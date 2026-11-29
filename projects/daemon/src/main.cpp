@@ -200,7 +200,9 @@ static std::atomic<bool> g_eventRefreshPending{false};
 static std::atomic<bool> g_eventGcMountFailure{false};
 static std::atomic<bool> g_batteryRefreshPending{true};
 static std::atomic<Result> g_eventGcMountRc{0};
-static bool g_initialEventSkipped = false;
+// Record events this soon after the event thread starts are its catch-up.
+static uint64_t g_eventThreadStartTick = 0;
+static constexpr uint64_t kRecordCatchUpNs = 10'000'000'000ULL;
 static int  g_eventPollCountdown  = 0;
 static int  g_eventPollsRemaining = 0;
 // Polling application views touches enough NS state to stutter the menu. Keep
@@ -1217,20 +1219,11 @@ static bool sendViewFlagsUpdates() {
     const s32 count = static_cast<s32>(records.size());
 
     if (count != g_lastRecordCount) {
-        const s32 prevCount = g_lastRecordCount;
         switchu::FileLog::log("[views] title count changed %d -> %d, full reload needed",
                               g_lastRecordCount, count);
-
-        for (s32 i = 0; i < count; ++i) {
-            g_lastRecordTids[i] = records[i].id;
-            g_lastViewFlags[i]  = views[i].flags;
-        }
-        for (s32 i = count; i < prevCount && i < kMaxTrackedApplicationRecords; ++i) {
-            g_lastRecordTids[i] = 0;
-            g_lastViewFlags[i]  = 0;
-        }
-        g_lastRecordCount = count;
-
+        // The catalogue on the SD is still the old one. The baseline stays, so
+        // rebuildAppCatalog() sees the change: it rewrites the file, drops the
+        // removed title's cache and only then tells the menu.
         return true;
     }
 
@@ -2065,8 +2058,7 @@ static void mainLoop() {
         g_eventPollCountdown = kViewPollIntervalTicks;
         g_eventPollsRemaining = 1;
     } else if (g_eventRefreshPending.exchange(false)) {
-        if (!g_initialEventSkipped) {
-            g_initialEventSkipped = true;
+        if (elapsedNsSince(g_eventThreadStartTick) < kRecordCatchUpNs) {
             g_appCatalogRefreshPending.store(false);
             clearCatalogHold();
             switchu::FileLog::log("[views] skipping initial catch-up event");
@@ -2106,10 +2098,7 @@ static void mainLoop() {
     } else if (g_eventPollsRemaining > 0 && --g_eventPollCountdown == 0) {
         bool needFullReload = sendViewFlagsUpdates();
         if (needFullReload) {
-            if (daemon::menu_la::isActive())
-                pushNotification(smi::MenuMessage::AppRecordsChanged);
-            else
-                g_catalogChangedWhileMenuAway.store(true);
+            g_appCatalogRefreshPending.store(true); // next pass
             g_eventPollsRemaining = 0;
         } else {
             --g_eventPollsRemaining;
@@ -2592,6 +2581,7 @@ static void eventManagerThreadFunc(void* arg) {
 }
 
 static Result startEventManager() {
+    g_eventThreadStartTick = armGetSystemTick();
     ueventCreate(&g_eventStopEvent, false);
     g_eventRunning.store(true);
     Result rc = threadCreate(&g_eventThread, eventManagerThreadFunc, nullptr,

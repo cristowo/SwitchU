@@ -4235,6 +4235,30 @@ void WiiUMenuApp::createWidget(int targetSlot, switchu::widgets::WidgetType type
     applyDisplayModel(buildRootFolderModel(), switchu::widgets::widgetTitleId(id), true);
 }
 
+void WiiUMenuApp::dropDeletedTitle(std::uint64_t titleId) {
+    const auto removed = std::erase_if(m_allApps,
+        [titleId](const AppEntry& app) { return app.titleId == titleId; });
+    if (removed == 0 || !m_grid)
+        return;
+    const int slot = m_grid->focusedGlobalIndex();
+    for (const auto& icon : m_grid->allIcons()) {
+        focusManager().invalidateWidget(icon.get());
+        m_grid->focusManager().invalidateWidget(icon.get());
+    }
+    m_editBoundIcon = nullptr;
+    m_editSourceIcon = nullptr;
+    applyDisplayModel(m_openFolderId != 0 ? buildOpenFolderModel(m_openFolderId)
+                                          : buildRootFolderModel(),
+                      0, false, {}, true);
+    // The cursor stays where the game was (the next one, in a single row).
+    if (slot >= 0 && m_model.count() > 0
+        && m_grid->focusGlobalIndex(std::min(slot, m_model.count() - 1), true)) {
+        if (auto* focused = m_grid->focusManager().current())
+            focusManager().setFocus(focused);
+    }
+    updateCursor();
+}
+
 void WiiUMenuApp::removeWidget(std::uint32_t widgetId) {
     if (!m_widgetStore.remove(widgetId) || !saveWidgetsOrReport("delete")) return;
     const auto pseudoId = switchu::widgets::widgetTitleId(widgetId);
