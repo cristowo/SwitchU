@@ -1719,10 +1719,10 @@ void WiiUMenuApp::createGameOptions() {
         });
     m_gameOptions->onClosed([this]() {
         m_navigator.routeDidClose(switchu::navigation::Route::GameOptions);
-        if (focusTitle(m_gameOptionsTitleId)) {
-            if (auto* focused = m_grid->focusManager().current())
-                focusManager().setFocus(focused);
-        }
+        // (Not found after a delete: the focus still has to leave the screen.)
+        focusTitle(m_gameOptionsTitleId);
+        if (auto* focused = m_grid->focusManager().current())
+            focusManager().setFocus(focused);
     });
 }
 
@@ -4106,6 +4106,7 @@ void WiiUMenuApp::startSoftwareDeletion(uint64_t titleId, const std::string& tit
     DebugLog::log("[software-delete] queued title=%016llX",
                   static_cast<unsigned long long>(titleId));
     m_softwareDeleteResult = MAKERESULT(Module_Libnx, LibnxError_BadInput);
+    m_softwareDeleteStartTick = armGetSystemTick();
     m_softwareDeleteFuture = m_threadPool.submit([this, titleId]() {
         m_softwareDeleteResult = nsDeleteApplicationCompletely(titleId);
     });
@@ -4132,12 +4133,18 @@ void WiiUMenuApp::syncSoftwareDeletion() {
 
     auto& i18n = nxui::I18n::instance();
     if (R_SUCCEEDED(rc)) {
-        DebugLog::log("[software-delete] complete: %s", m_softwareDeleteTitle.c_str());
+        DebugLog::log("[software-delete] complete in %lums: %s",
+                      static_cast<unsigned long>(
+                          armTicksToNs(armGetSystemTick() - m_softwareDeleteStartTick)
+                          / 1'000'000ULL),
+                      m_softwareDeleteTitle.c_str());
         // Drop NACP/icon cache so a reinstall with a new icon is not stuck
         // on the previous control_cache entry.
         if (m_softwareDeleteTitleId != 0)
             switchu::control_cache::remove(m_softwareDeleteTitleId);
         m_audio.playSfx(Sfx::ConfirmPositive);
+        // Before the screens below: rebuilding the grid moves the focus.
+        dropDeletedTitle(m_softwareDeleteTitleId);
         if (m_softwareDeleteClosesGameOptions && m_gameOptions) {
             m_gameOptions->hide();
         } else if (m_settings) {
@@ -4146,8 +4153,6 @@ void WiiUMenuApp::syncSoftwareDeletion() {
             m_settings->rebuildCurrentTab();
             focusManager().setFocus(m_settings.get());
         }
-        m_refreshQueued = true;
-        m_deferredRefreshFrames = std::max(m_deferredRefreshFrames, 3);
     } else {
         DebugLog::log("[software-delete] failed rc=0x%08X module=%u description=%u",
                       rc, R_MODULE(rc), R_DESCRIPTION(rc));

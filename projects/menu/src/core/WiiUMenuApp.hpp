@@ -1289,6 +1289,8 @@ private:
     std::future<void> m_softwareDeleteFuture;
     Result m_softwareDeleteResult = 0;
     std::uint64_t m_softwareDeleteTitleId = 0;
+    std::uint64_t m_softwareDeleteStartTick = 0;
+    void dropDeletedTitle(std::uint64_t titleId);
     std::string m_softwareDeleteTitle;
     bool m_softwareDeleteClosesGameOptions = false;
     std::shared_ptr<ThemePackageTransferShared> m_themePackageTransfer;
