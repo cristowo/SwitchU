@@ -227,6 +227,10 @@ WaraWaraBackground::Layout toBackgroundLayout(ThemeBackgroundLayout layout) {
     switch (layout) {
         case ThemeBackgroundLayout::Grid:
             return WaraWaraBackground::Layout::Grid;
+        case ThemeBackgroundLayout::Rain:
+            return WaraWaraBackground::Layout::Rain;
+        case ThemeBackgroundLayout::Snowfall:
+            return WaraWaraBackground::Layout::Snowfall;
         case ThemeBackgroundLayout::Floating:
         default:
             return WaraWaraBackground::Layout::Floating;
@@ -1789,8 +1793,14 @@ void WiiUMenuApp::createAutoThemeScreen() {
                                                     forceRepeat, forceContext);
         });
     m_autoThemeScreen->onChanged([this](const AutoThemeScreen::State& st) {
-        m_config.autoThemeMode = st.mode == 1 ? "manual"
-                               : (st.mode == 2 ? "geo" : "off");
+        static const char* const kModes[] = {"off", "manual", "geo", "random", "schedule"};
+        m_config.autoThemeMode = kModes[std::clamp(st.mode, 0, 4)];
+        m_config.autoThemeRotation.clear();
+        m_config.autoThemeRotationHours.clear();
+        for (const auto& [id, hour] : st.rotation) {
+            m_config.autoThemeRotation.push_back(id);
+            m_config.autoThemeRotationHours.push_back(hour);
+        }
         m_config.autoThemeDayPreset = st.dayPreset;
         m_config.autoThemeNightPreset = st.nightPreset;
         m_config.autoThemeDayStartHour = std::clamp(st.dayStartHour, 0, 23);
@@ -1832,7 +1842,13 @@ void WiiUMenuApp::openAutoThemeSettings() {
 
     AutoThemeScreen::State st;
     st.mode = m_config.autoThemeMode == "manual" ? 1
-            : (m_config.autoThemeMode == "geo" ? 2 : 0);
+            : m_config.autoThemeMode == "geo" ? 2
+            : m_config.autoThemeMode == "random" ? 3
+            : m_config.autoThemeMode == "schedule" ? 4 : 0;
+    for (std::size_t i = 0; i < m_config.autoThemeRotation.size(); ++i)
+        st.rotation.emplace_back(m_config.autoThemeRotation[i],
+                                 i < m_config.autoThemeRotationHours.size()
+                                     ? m_config.autoThemeRotationHours[i] : 0);
     st.dayPreset = m_config.autoThemeDayPreset;
     st.nightPreset = m_config.autoThemeNightPreset;
     st.dayStartHour = m_config.autoThemeDayStartHour;
@@ -1865,6 +1881,12 @@ void WiiUMenuApp::refreshAutoThemeSummary() {
                               std::clamp(m_config.autoThemeNightStartHour, 0, 23));
     } else if (m_config.autoThemeMode == "geo") {
         summary = i18n.tr("autotheme.summary.geo", "Geolocation (IP)");
+    } else if (m_config.autoThemeMode == "random" || m_config.autoThemeMode == "schedule") {
+        summary = fmt::format("{} ({})",
+            m_config.autoThemeMode == "random"
+                ? i18n.tr("autotheme.summary.random", "At random")
+                : i18n.tr("autotheme.summary.schedule", "By the hour"),
+            m_config.autoThemeRotation.size());
     } else {
         summary = i18n.tr("autotheme.summary.off", "Off");
     }
@@ -3292,7 +3314,8 @@ void WiiUMenuApp::activateThemePreset(ThemePreset* preset, bool applyBundledSoun
     m_themeRenderDebugFrames = 6;
     if (m_themeShop)
         m_themeShop->requestRenderDiagnostics(6);
-    m_audio.playSfx(Sfx::ThemeToggle);
+    if (!m_quietThemeApply)
+        m_audio.playSfx(Sfx::ThemeToggle);
     DebugLog::log("[theme-apply] complete preset=%s", presetRef.c_str());
 }
 
@@ -3305,8 +3328,16 @@ void WiiUMenuApp::applyAutoThemeConfig() {
         settings.mode = AutoThemeMode::ManualHours;
     else if (m_config.autoThemeMode == "geo")
         settings.mode = AutoThemeMode::Geolocation;
+    else if (m_config.autoThemeMode == "random")
+        settings.mode = AutoThemeMode::Random;
+    else if (m_config.autoThemeMode == "schedule")
+        settings.mode = AutoThemeMode::Schedule;
     else
         settings.mode = AutoThemeMode::Off;
+    for (std::size_t i = 0; i < m_config.autoThemeRotation.size(); ++i)
+        settings.rotation.push_back({m_config.autoThemeRotation[i],
+                                     i < m_config.autoThemeRotationHours.size()
+                                         ? m_config.autoThemeRotationHours[i] : 0});
 
     settings.dayPreset = m_config.autoThemeDayPreset;
     settings.nightPreset = m_config.autoThemeNightPreset;
@@ -3351,8 +3382,67 @@ void WiiUMenuApp::evaluateAutoTheme(bool force) {
     DebugLog::log("[auto-theme] switching to preset=%s (hour=%u)",
                   desired->c_str(),
                   static_cast<unsigned>(snapshot.calendar.hour));
-    // Auto switching keeps the current sound preset (applyBundledSound=false).
+    // Picked by the user just now (the settings): the song follows as well.
     activateThemePreset(preset, false);
+    useThemeSound(*preset, true);
+}
+
+void WiiUMenuApp::useThemeSound(const ThemePreset& preset, bool loadNow) {
+    // Already this theme's: the song goes on where it was (every HOME start
+    // passes here).
+    const std::string sound = themeSoundFor(preset);
+    if (sound == resolveSoundPresetId(m_config.soundPreset))
+        return;
+    DebugLog::log("[auto-theme] song of %s: %s", preset.name.c_str(), sound.c_str());
+    m_config.soundPreset = sound;
+    // From its first song, from the top.
+    m_config.musicTrackKey.clear();
+    m_config.musicTrackIndex = 0;
+    m_config.musicPositionSeconds = 0.f;
+    // Spotify first: localMusicWanted() keeps HOME's songs quiet while it is
+    // the source or playing; the theme's set is only made ready.
+    if (loadNow && m_audioStarted)
+        changeSoundPreset(sound);
+}
+
+bool WiiUMenuApp::switchThemeInTheDark(const char* when, bool rotate) {
+    using switchu::services::AutoThemeMode;
+    const auto mode = m_autoTheme.mode();
+    if (mode == AutoThemeMode::Off)
+        return false;
+    std::optional<std::string> target;
+    if (mode == AutoThemeMode::Random) {
+        if (!rotate)
+            return false;
+        std::vector<std::string> themes;
+        for (const auto& entry : m_autoTheme.rotation())
+            if (findPresetPtr(entry.preset))
+                themes.push_back(entry.preset);
+        const std::string next = switchu::services::nextFromBag(
+            m_config.autoThemeRotationBag, themes, m_activePresetName,
+            static_cast<std::uint32_t>(armGetSystemTick()));
+        if (!next.empty())
+            target = next;
+    } else {
+        // The hour (or the sun) may have moved on while it was dark.
+        m_clockService.invalidate();
+        m_autoTheme.reset();
+        target = m_autoTheme.evaluate(m_clockService.refresh());
+    }
+    if (!target || *target == m_activePresetName)
+        return false;
+    ThemePreset* preset = findPresetPtr(*target);
+    if (!preset)
+        return false;
+    const std::uint64_t started = armGetSystemTick();
+    m_quietThemeApply = true;
+    activateThemePreset(preset, false);
+    m_quietThemeApply = false;
+    useThemeSound(*preset, true);
+    m_config.save();
+    DebugLog::log("[auto-theme] %s: now %s in %lums", when, target->c_str(),
+                  static_cast<unsigned long>(armTicksToNs(armGetSystemTick() - started) / 1'000'000ULL));
+    return true;
 }
 
 void WiiUMenuApp::maybeFetchGeoLocation() {

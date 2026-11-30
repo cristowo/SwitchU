@@ -846,6 +846,8 @@ void WiiUMenuApp::onAfterPresent(nxui::Renderer& ren) {
     if (m_sleepAfterPresent) {
         // The lock frame is on screen: now stop presenting for the sleep.
         m_sleepAfterPresent = false;
+        // The screen is black: the next theme now, unseen.
+        switchThemeInTheDark("sleep", true);
         app().setSleeping(true);
         return;
     }
@@ -6753,9 +6755,10 @@ void WiiUMenuApp::buildGrid() {
     {
         const auto snapshot = m_clockService.refresh();
         if (auto desired = m_autoTheme.evaluate(snapshot)) {
-            if (findPresetPtr(*desired)) {
+            if (ThemePreset* picked = findPresetPtr(*desired)) {
                 m_activePresetName = *desired;
                 m_config.themePreset = *desired;
+                useThemeSound(*picked, false);
             }
         }
     }
@@ -7663,6 +7666,12 @@ void WiiUMenuApp::resumeMenuMusicAfterReturn() {
 }
 
 
+std::string WiiUMenuApp::themeSoundFor(const ThemePreset& preset) const {
+    // A theme without songs of its own plays HOME's (the Wii U set).
+    return resolveSoundPresetId(preset.soundPreset.empty() ? std::string(kBuiltInSoundPreset)
+                                                           : preset.soundPreset);
+}
+
 void WiiUMenuApp::changeSoundPreset(const std::string& preset) {
     const std::string effectivePreset = resolveSoundPresetId(preset);
     if (m_presetChangePending && effectivePreset == m_pendingSoundPreset) {
@@ -7999,6 +8008,7 @@ void WiiUMenuApp::enterSystemSleep() {
 
     // Stop presenting. A loop that keeps submitting frames never lets the
     // console settle into its low-power sleep state.
+    switchThemeInTheDark("sleep", true);
     app().setSleeping(true);
 }
 
@@ -8021,6 +8031,10 @@ void WiiUMenuApp::leaveSystemSleep() {
     DebugLog::log("[power] wake: swapchain done");
 
     m_wakePostSwapchainFrames = 3;
+    // The hour moved on while it slept: its theme is set now, before the
+    // first frame (the screen still shows the black one it went dark on).
+    // A rotation at random already changed when it went to sleep.
+    switchThemeInTheDark("wake", false);
 
     // Notifications pushed during sleep were only inspected for the wake
     // message, so re-read the catalogue and realign the screen state.
@@ -9480,11 +9494,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     if (m_autoTheme.mode() != switchu::services::AutoThemeMode::Off) {
         pollGeoLocationFetch();
         maybeFetchGeoLocation();
-        m_autoThemeCheckTimer += dt;
-        if (m_autoThemeCheckTimer >= 30.f) {
-            m_autoThemeCheckTimer = 0.f;
-            evaluateAutoTheme(false);
-        }
+        // (The theme itself changes only in the dark: see switchThemeInTheDark.)
     }
 
     lap("folder capture+auto theme");
@@ -9910,7 +9920,13 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                                                            : m_pendingSoundPreset;
         m_pendingSoundPreset.clear();
         m_presetChangePending = false;
-        if (localMusicWanted() && m_audio.trackCount() > 0) {
+        if (localMusicWanted() && m_audio.trackCount() > 0 &&
+            (m_systemAsleep || (m_lockScreenActive && !lockAllowsLocalMusic()))) {
+            // Asleep or on a lock that keeps HOME's songs quiet: the wake or
+            // the unlock starts it (from its first song, set above).
+            m_themeMusicStartPending = false;
+            m_musicWasPlayingBeforeSleep = true;
+        } else if (localMusicWanted() && m_audio.trackCount() > 0) {
             m_themeMusicStartPending = true;
             m_themeMusicStartDelayFrames = 8;
             m_themeMusicStartTrackIndex = 0;
@@ -10064,10 +10080,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
             case switchu::smi::MenuMessage::WakeUp:
                 leaveSystemSleep();
                 m_clockService.invalidate();
-                // Time may have jumped across the day/night boundary while
-                // asleep; force an immediate re-evaluation on the next check.
-                m_autoThemeCheckTimer = 30.f;
-                evaluateAutoTheme(true);
+                // The theme for the new hour was set in leaveSystemSleep(),
+                // before the first frame.
                 break;
             case switchu::smi::MenuMessage::OperationFailed:
                 if (m_dialog) {

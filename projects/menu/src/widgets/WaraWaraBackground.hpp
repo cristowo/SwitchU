@@ -12,6 +12,16 @@ public:
     enum class Layout {
         Floating,
         Grid,
+        // Falling streaks, slanted by the wind ("wobble", px/s to the right),
+        // "size" their length and "speed" how fast; the bigger ones are
+        // nearer: faster, wider, brighter. Where one lands on screen, a ring.
+        Rain,
+        // Snow seen from above, the camera looking down: a flake starts by
+        // the lens, big and from any side, and falls away from it, smaller
+        // and closer to the middle of the picture, until it settles there.
+        // "size" its radius one unit away, "speed" how fast it falls away
+        // (hundredths of a unit a second), "wobble" its sway.
+        Snowfall,
     };
 
     enum class ShapeSet {
@@ -102,7 +112,23 @@ private:
         float twinkleRate;
         nxui::Color color;
         float glassAlpha;
+        float ground = 0.f; // rain: where this drop lands; snow: its depth
+        float depth = 0.f;  // rain: 0 far, 1 near
+        nxui::Vec2 target{}; // snow: where on the screen it settles
     };
+    // A drop that landed: a flat ring that widens and fades.
+    struct Ripple {
+        nxui::Vec2 pos;
+        float size = 0.f;
+        float age = 0.f;
+        float alpha = 0.f;
+    };
+    void respawnDrop(Shape& s, bool anywhere);
+    void respawnFlake(Shape& s, bool anywhere);
+    void drawSnowFlakes(nxui::Renderer& ren) const;
+    void drawRainDrop(nxui::Renderer& ren, const Shape& s) const;
+    void drawRipples(nxui::Renderer& ren) const;
+    void drawEffects(nxui::Renderer& ren);
 
     ShapeType pickShapeType() const;
     nxui::Rect backgroundImageRect() const;
@@ -112,6 +138,7 @@ private:
 
     Config m_config;
     std::vector<Shape> m_shapes;
+    std::vector<Ripple> m_ripples;
     nxui::Texture m_backgroundImage;
     float m_time = 0.f;
     bool m_motionPaused = false;

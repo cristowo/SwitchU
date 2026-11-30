@@ -255,6 +255,10 @@ ThemeBackgroundLayout parseBackgroundLayout(std::string value) {
     value = lowerString(trimString(value));
     if (value == "grid" || value == "tiles" || value == "tiled")
         return ThemeBackgroundLayout::Grid;
+    if (value == "rain" || value == "lluvia")
+        return ThemeBackgroundLayout::Rain;
+    if (value == "snowfall" || value == "snow" || value == "nieve")
+        return ThemeBackgroundLayout::Snowfall;
     return ThemeBackgroundLayout::Floating;
 }
 

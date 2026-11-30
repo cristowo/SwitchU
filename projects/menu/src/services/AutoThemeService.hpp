@@ -1,6 +1,7 @@
 #pragma once
 
 #include "services/ClockService.hpp"
+#include "services/ThemeRotation.hpp"
 
 #include <memory>
 #include <optional>
@@ -13,6 +14,8 @@ enum class AutoThemeMode {
     Off,          // feature disabled, manual theme selection stays authoritative
     ManualHours,  // fixed day/night hours configured by the user
     Geolocation,  // IP-based geolocation -> sunrise/sunset (placeholder for now)
+    Random,       // several themes, another one each time the console sleeps
+    Schedule,     // several themes, each from its own hour
 };
 
 enum class DayPhase {
@@ -41,6 +44,7 @@ struct AutoThemeSettings {
     std::string   nightPreset;        // preset id/name applied during the night
     int           dayStartHour = 7;   // manual boundary: when day begins [0..23]
     int           nightStartHour = 19;// manual boundary: when night begins [0..23]
+    std::vector<RotationEntry> rotation; // Random and Schedule
 };
 
 // Abstraction over the day/night boundary so the manual schedule can be swapped
@@ -97,9 +101,10 @@ public:
 
     // Forget the last phase so the next evaluate() re-applies unconditionally
     // (e.g. after the console wakes from sleep or the settings changed).
-    void reset() { m_lastPhase.reset(); }
+    void reset() { m_lastPhase.reset(); m_lastScheduled.reset(); }
 
     AutoThemeMode mode() const { return m_settings.mode; }
+    const std::vector<RotationEntry>& rotation() const { return m_settings.rotation; }
 
     // Push the IP-resolved location into the geolocation provider.
     void setGeoLocation(std::optional<GeoLocation> location) {
@@ -125,6 +130,7 @@ private:
     ManualScheduleProvider      m_manual{7, 19};
     GeolocationProvider         m_geo;
     std::optional<DayPhase>     m_lastPhase;
+    std::optional<std::string>  m_lastScheduled;
 };
 
 } // namespace switchu::services

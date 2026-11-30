@@ -73,7 +73,8 @@ void main() {
     if (blurIntensity > 0.01) {
         float spread = min(blurIntensity, 2.5);
         color = mix(color,
-                    overlappingBlur(screenUv, 1.0 / screenSize.xy, spread),
+                    // The capture is half the screen's size: its own texels.
+                    overlappingBlur(screenUv, 2.0 / screenSize.xy, spread),
                     clamp(blurIntensity * 0.12, 0.0, 0.30));
     }
 

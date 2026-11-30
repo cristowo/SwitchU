@@ -995,6 +995,14 @@
     "unused_deleted": "Páginas sin uso eliminadas"
   },
   "autotheme": {
+    "mode_desc2": "Día y noche: dos temas, por horas fijas o por tu ubicación. Rotación: varios temas, al azar o cada uno desde su hora. El tema solo cambia con la pantalla apagada.",
+    "mode_random": "Rotación al azar",
+    "mode_schedule": "Rotación por horario",
+    "rotation_off": "No está",
+    "rotation_from": "Desde las",
+    "rotation_when": "Cuándo cambia",
+    "rotation_when_hour": "Al dormir la consola, o al despertar si pasó la hora de otro tema",
+    "rotation_when_random": "Cada vez que la consola se duerme, sin repetir hasta pasar por todos",
     "day_starts": "El día comienza a las",
     "day_theme": "Tema de día",
     "day_theme_desc": "Se aplica durante el día.",
@@ -1015,12 +1023,15 @@
     "night_theme": "Tema de noche",
     "night_theme_desc": "Se aplica durante la noche.",
     "section": {
+      "rotation": "Temas en la rotación",
       "geo": "Geolocalización",
       "mode": "Modo",
       "schedule": "Horario",
       "themes": "Temas"
     },
     "summary": {
+      "schedule": "Por horario",
+      "random": "Al azar",
       "geo": "Geolocalización (IP)",
       "manual": "Horas manuales",
       "off": "Desactivado"

@@ -15,6 +15,15 @@ constexpr int kGlowLayers = 3;
 // composition while bounding fill/geometry cost on the handheld GPU.
 constexpr int kGridRenderedShapeBudget = 160;
 constexpr int kFloatingRenderedShapeBudget = 80;
+// A drop is two thin quads; a ring, 14. Many of them stay cheap.
+constexpr int kRainRenderedShapeBudget = 160;
+constexpr int kMaxRipples = 28;
+constexpr float kRippleLife = 0.55f;
+// Snow from above: the depth a flake starts at (by the lens) and lands at.
+// On screen a flake is its size, and its distance from the middle, over its
+// depth.
+constexpr float kFlakeNear = 0.5f;
+constexpr float kFlakeFar = 2.2f;
 constexpr int kDenseRenderCopyThreshold = 64;
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kHalfPi = kPi * 0.5f;
@@ -93,7 +102,10 @@ int maxVisualBaseShapeCount(const WaraWaraBackground::Config& config) {
     const int multiplier = std::max(1, symmetryMultiplier(config.symmetry));
     const int renderedBudget = (config.layout == WaraWaraBackground::Layout::Grid)
         ? kGridRenderedShapeBudget
-        : kFloatingRenderedShapeBudget;
+        : (config.layout == WaraWaraBackground::Layout::Rain ||
+           config.layout == WaraWaraBackground::Layout::Snowfall)
+            ? kRainRenderedShapeBudget
+            : kFloatingRenderedShapeBudget;
     return std::max(1, renderedBudget / multiplier);
 }
 
@@ -217,7 +229,9 @@ void WaraWaraBackground::regenerate(int count) {
     const int shapeCount = std::min(requestedShapeCount, std::min(safeShapeCount, visualShapeCount));
     if (shapeCount != requestedShapeCount) {
         DebugLog::log("[background] shape request clamped: layout=%s requested=%d effective=%d symmetry=%d estVerts=%llu safeVerts=%d visualCap=%d renderedCopies=%d",
-                      m_config.layout == Layout::Grid ? "grid" : "floating",
+                      m_config.layout == Layout::Grid ? "grid"
+                          : m_config.layout == Layout::Rain ? "rain"
+                          : m_config.layout == Layout::Snowfall ? "snowfall" : "floating",
                       requestedShapeCount,
                       shapeCount,
                       symmetryMultiplier(m_config.symmetry),
@@ -228,6 +242,31 @@ void WaraWaraBackground::regenerate(int count) {
     }
 
     m_shapes.resize(shapeCount);
+    m_ripples.clear();
+    if (m_config.layout == Layout::Rain) {
+        // Already raining when it shows: drops all over, not a first wave.
+        for (auto& s : m_shapes) {
+            s.type = Circle;
+            s.rotation = 0.f;
+            s.rotSpeed = 0.f;
+            s.phase = random01() * 6.28f;
+            s.twinkleRate = 0.f;
+            s.wobble = 0.f;
+            respawnDrop(s, true);
+        }
+        return;
+    }
+    if (m_config.layout == Layout::Snowfall) {
+        for (auto& s : m_shapes) {
+            s.type = Circle;
+            s.rotation = 0.f;
+            s.rotSpeed = 0.f;
+            s.twinkleRate = 0.f;
+            s.wobble = 0.f;
+            respawnFlake(s, true);
+        }
+        return;
+    }
     for (int index = 0; index < shapeCount; ++index) {
         Shape& s = m_shapes[index];
         s.type = pickShapeType();
@@ -264,10 +303,118 @@ void WaraWaraBackground::regenerate(int count) {
     }
 }
 
+void WaraWaraBackground::respawnDrop(Shape& s, bool anywhere) {
+    const float top = m_rect.y;
+    const float height = (m_rect.height > 1.f) ? m_rect.height : 720.f;
+    const float left = m_rect.x;
+    const float width = (m_rect.width > 1.f) ? m_rect.width : 1280.f;
+    s.depth = random01();
+    // Near drops: longer, faster, wider and brighter than far ones.
+    s.size = m_config.sizeMin + (m_config.sizeMax - m_config.sizeMin) * s.depth;
+    s.speed = m_config.speedMin + (m_config.speedMax - m_config.speedMin) *
+              std::clamp(s.depth + randomRange(-0.15f, 0.15f), 0.f, 1.f);
+    s.glassAlpha = m_config.opacity * (0.35f + 0.65f * s.depth);
+    s.color = nxui::Color::white().withAlpha(s.glassAlpha);
+    // Where it lands: far drops higher up the picture, near ones lower; some
+    // fall past the bottom edge.
+    s.ground = top + height * (0.45f + 0.62f * s.depth) + randomRange(-30.f, 30.f);
+    // The wind carries a drop sideways as it falls: start it upwind.
+    const float fall = height * 1.1f;
+    const float drift = s.speed > 0.f ? m_config.wobble * fall / s.speed : 0.f;
+    s.pos.x = left - drift + random01() * (width + drift);
+    s.pos.y = anywhere ? top + random01() * (s.ground - top)
+                       : top - s.size - random01() * height * 0.25f;
+}
+
+void WaraWaraBackground::respawnFlake(Shape& s, bool anywhere) {
+    const float halfW = ((m_rect.width > 1.f) ? m_rect.width : 1280.f) * 0.5f;
+    const float halfH = ((m_rect.height > 1.f) ? m_rect.height : 720.f) * 0.5f;
+    // Big by the lens anywhere, past the edges too; it settles anywhere on
+    // the picture, each flake its own way (offsets from the middle).
+    s.pos = {randomRange(-halfW, halfW) * 1.25f, randomRange(-halfH, halfH) * 1.25f};
+    s.target = {randomRange(-halfW, halfW) * 0.92f, randomRange(-halfH, halfH) * 0.92f};
+    s.ground = anywhere ? randomRange(kFlakeNear, kFlakeFar) // its depth now
+                        : kFlakeNear + random01() * 0.2f;
+    s.speed = randomRange(m_config.speedMin, m_config.speedMax) * 0.01f;
+    s.size = randomRange(m_config.sizeMin, m_config.sizeMax);
+    s.phase = random01() * 6.28f;
+    s.glassAlpha = m_config.opacity * randomRange(0.7f, 1.f);
+    s.color = nxui::Color::white().withAlpha(s.glassAlpha);
+}
+
+void WaraWaraBackground::drawSnowFlakes(nxui::Renderer& ren) const {
+    const float cx = m_rect.x + ((m_rect.width > 1.f) ? m_rect.width : 1280.f) * 0.5f;
+    const float cy = m_rect.y + ((m_rect.height > 1.f) ? m_rect.height : 720.f) * 0.5f;
+    // The furthest first: a near flake passes over the far ones.
+    std::vector<const Shape*> order;
+    order.reserve(m_shapes.size());
+    for (const auto& s : m_shapes)
+        order.push_back(&s);
+    std::sort(order.begin(), order.end(),
+              [](const Shape* a, const Shape* b) { return a->ground > b->ground; });
+    for (const Shape* s : order) {
+        const float z = std::max(kFlakeNear, s->ground);
+        const float scale = 1.f / z;
+        const float radius = s->size * scale;
+        // From where it started to where it settles, as depth goes: quick
+        // while it is near the lens, slow as it falls away.
+        const float along = (scale - 1.f / kFlakeFar) / (1.f / kFlakeNear - 1.f / kFlakeFar);
+        const float sway = m_config.wobble * 0.5f * scale;
+        const nxui::Vec2 p{
+            cx + s->target.x + (s->pos.x - s->target.x) * along +
+                std::sin(m_time * 0.8f + s->phase) * sway,
+            cy + s->target.y + (s->pos.y - s->target.y) * along +
+                std::cos(m_time * 0.6f + s->phase * 1.3f) * sway * 0.6f};
+        if (p.x < m_rect.x - radius * 2.f || p.y < m_rect.y - radius * 2.f ||
+            p.x > cx * 2.f + radius * 2.f || p.y > cy * 2.f + radius * 2.f)
+            continue;
+        // In from nothing by the lens, out as it settles.
+        const float travel = (z - kFlakeNear) / (kFlakeFar - kFlakeNear);
+        float a = s->glassAlpha * m_opacity *
+                  std::clamp(travel / 0.12f, 0.f, 1.f) *
+                  std::clamp((1.f - travel) / 0.14f, 0.f, 1.f);
+        // Out of focus near the lens: bigger, softer, fainter.
+        const float blur = std::clamp((scale - 1.f) / 2.f, 0.f, 1.f);
+        a *= 1.f - 0.45f * blur;
+        if (a < 0.01f)
+            continue;
+        ren.drawCircle(p, radius * (1.9f + 0.8f * blur), m_shapeColor.withAlpha(a * 0.16f), 14);
+        ren.drawCircle(p, radius * (1.35f + 0.4f * blur), m_shapeColor.withAlpha(a * 0.28f), 14);
+        ren.drawCircle(p, radius, m_shapeColor.withAlpha(a * (0.85f - 0.35f * blur)), 12);
+    }
+}
+
 void WaraWaraBackground::onUpdate(float dt) {
     if (m_motionPaused || m_liteSuppressed)
         return;
     m_time += dt;
+    if (m_config.layout == Layout::Snowfall) {
+        for (auto& s : m_shapes) {
+            s.ground += s.speed * dt;
+            if (s.ground >= kFlakeFar)
+                respawnFlake(s, false);
+        }
+        return;
+    }
+    if (m_config.layout == Layout::Rain) {
+        const float bottom = m_rect.y + ((m_rect.height > 1.f) ? m_rect.height : 720.f);
+        for (auto& s : m_shapes) {
+            s.pos.y += s.speed * dt;
+            s.pos.x += m_config.wobble * dt;
+            if (s.pos.y < s.ground)
+                continue;
+            if (s.ground < bottom - 4.f && static_cast<int>(m_ripples.size()) < kMaxRipples)
+                m_ripples.push_back({{s.pos.x, s.ground}, 6.f + s.size * 0.55f, 0.f,
+                                     s.glassAlpha});
+            respawnDrop(s, false);
+        }
+        for (auto& r : m_ripples)
+            r.age += dt;
+        m_ripples.erase(std::remove_if(m_ripples.begin(), m_ripples.end(),
+                                       [](const Ripple& r) { return r.age >= kRippleLife; }),
+                        m_ripples.end());
+        return;
+    }
     for (auto& s : m_shapes) {
         if (m_config.layout == Layout::Floating) {
             float top = m_rect.y - s.size - 20.f;
@@ -319,12 +466,77 @@ void WaraWaraBackground::onRender(nxui::Renderer& ren) {
     }
 
     // Lite keeps wallpaper; only the floating/grid glass shapes are skipped.
-    if (!m_liteSuppressed) {
-        for (const auto& s : m_shapes)
-            drawShapeWithSymmetry(ren, s);
-    }
+    if (!m_liteSuppressed)
+        drawEffects(ren);
 
     ren.flush();
+}
+
+void WaraWaraBackground::drawEffects(nxui::Renderer& ren) {
+    if (m_config.layout == Layout::Snowfall) {
+        drawSnowFlakes(ren);
+        return;
+    }
+    if (m_config.layout == Layout::Rain) {
+        drawRipples(ren);
+        for (const auto& s : m_shapes)
+            drawRainDrop(ren, s);
+        return;
+    }
+    for (const auto& s : m_shapes)
+        drawShapeWithSymmetry(ren, s);
+}
+
+void WaraWaraBackground::drawRainDrop(nxui::Renderer& ren, const Shape& s) const {
+    const float a = s.glassAlpha * m_opacity;
+    if (a < 0.01f)
+        return;
+    // Along the fall: down, and sideways with the wind.
+    float dx = m_config.wobble;
+    float dy = std::max(1.f, s.speed);
+    const float length = std::sqrt(dx * dx + dy * dy);
+    dx /= length;
+    dy /= length;
+    const float half = 0.5f + 0.75f * s.depth; // half the streak's width
+    const nxui::Vec2 n{-dy * half, dx * half};
+    const nxui::Vec2 head = s.pos;
+    const nxui::Vec2 mid{head.x - dx * s.size * 0.45f, head.y - dy * s.size * 0.45f};
+    const nxui::Vec2 tail{head.x - dx * s.size, head.y - dy * s.size};
+    auto quad = [&ren](nxui::Vec2 p, nxui::Vec2 q, nxui::Vec2 off, const nxui::Color& c) {
+        const nxui::Vec2 p0{p.x - off.x, p.y - off.y}, p1{p.x + off.x, p.y + off.y};
+        const nxui::Vec2 q0{q.x - off.x, q.y - off.y}, q1{q.x + off.x, q.y + off.y};
+        ren.drawTriangle(p0, p1, q1, c);
+        ren.drawTriangle(p0, q1, q0, c);
+    };
+    // The tail fades; the head is the brightest.
+    quad(tail, mid, {n.x * 0.6f, n.y * 0.6f}, m_shapeColor.withAlpha(a * 0.28f));
+    quad(mid, head, n, m_shapeColor.withAlpha(a * 0.8f));
+}
+
+void WaraWaraBackground::drawRipples(nxui::Renderer& ren) const {
+    constexpr int kSegments = 14;
+    for (const auto& r : m_ripples) {
+        const float t = std::clamp(r.age / kRippleLife, 0.f, 1.f);
+        const float ease = 1.f - (1.f - t) * (1.f - t);
+        const float rx = 2.f + r.size * ease;
+        const float ry = rx * 0.28f; // seen from above, on the water
+        const float thick = 1.4f * (1.f - t) + 0.4f;
+        const nxui::Color c = m_shapeColor.withAlpha(r.alpha * m_opacity * 0.55f * (1.f - t));
+        if (c.a < 0.01f)
+            continue;
+        for (int i = 0; i < kSegments; ++i) {
+            const float a0 = 6.28318f * i / kSegments;
+            const float a1 = 6.28318f * (i + 1) / kSegments;
+            const nxui::Vec2 o0{r.pos.x + std::cos(a0) * rx, r.pos.y + std::sin(a0) * ry};
+            const nxui::Vec2 o1{r.pos.x + std::cos(a1) * rx, r.pos.y + std::sin(a1) * ry};
+            const nxui::Vec2 i0{r.pos.x + std::cos(a0) * (rx - thick),
+                                r.pos.y + std::sin(a0) * std::max(0.f, ry - thick * 0.6f)};
+            const nxui::Vec2 i1{r.pos.x + std::cos(a1) * (rx - thick),
+                                r.pos.y + std::sin(a1) * std::max(0.f, ry - thick * 0.6f)};
+            ren.drawTriangle(o0, o1, i1, c);
+            ren.drawTriangle(o0, i1, i0, c);
+        }
+    }
 }
 
 void WaraWaraBackground::renderLetterboxOverlay(nxui::Renderer& ren, float opacityMul) {
@@ -336,10 +548,8 @@ void WaraWaraBackground::renderLetterboxOverlay(nxui::Renderer& ren, float opaci
                         backgroundImageRect(),
                         nxui::Color::white().withAlpha(m_config.imageOpacity * m_opacity * 0.55f));
     }
-    if (!m_liteSuppressed) {
-        for (const auto& s : m_shapes)
-            drawShapeWithSymmetry(ren, s);
-    }
+    if (!m_liteSuppressed)
+        drawEffects(ren);
     ren.flush();
     m_opacity = prev;
 }
@@ -347,8 +557,7 @@ void WaraWaraBackground::renderLetterboxOverlay(nxui::Renderer& ren, float opaci
 void WaraWaraBackground::renderShapes(nxui::Renderer& ren, float opacityMul) {
     const float prev = m_opacity;
     m_opacity = prev * std::clamp(opacityMul, 0.f, 1.f);
-    for (const auto& s : m_shapes)
-        drawShapeWithSymmetry(ren, s);
+    drawEffects(ren);
     m_opacity = prev;
 }
 

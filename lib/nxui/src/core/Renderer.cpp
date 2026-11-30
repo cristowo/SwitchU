@@ -485,7 +485,10 @@ void Renderer::captureToOffscreen(bool reuseIfValid) {
         (uint32_t)m_gpu.height() / 2,
         1,
     };
-    cmd.blitImage(src, srcRect, dst, dstRect, 0);
+    // Linear: each half-size pixel the average of the four under it. Nearest
+    // kept one of four, and glass with nothing on it (an empty HOME cell)
+    // showed a painted background in blocks.
+    cmd.blitImage(src, srcRect, dst, dstRect, DkBlitFlag_FilterLinear);
 
     // Barrier: ensure the blit completes before subsequent reads of offscreen 0
     cmd.barrier(DkBarrier_Full, DkInvalidateFlags_Image);

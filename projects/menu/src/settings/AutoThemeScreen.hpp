@@ -18,7 +18,8 @@ public:
     };
 
     struct State {
-        int         mode = 0;            // 0 = off, 1 = manual hours, 2 = geolocation
+        int         mode = 0;            // 0 off, 1 manual hours, 2 geolocation,
+                                         // 3 rotation at random, 4 rotation by the hour
         std::string dayPreset;           // preset id used during the day
         std::string nightPreset;         // preset id used during the night
         int         dayStartHour = 7;    // manual boundary [0..23]
@@ -27,6 +28,8 @@ public:
         std::string geoCity;             // resolved-location hint
         std::string geoSunrise;          // formatted sunrise for the geo section
         std::string geoSunset;           // formatted sunset for the geo section
+        // The rotation, in the presets' order: id and start hour (by the hour).
+        std::vector<std::pair<std::string, int>> rotation;
     };
 
     AutoThemeScreen();
@@ -52,6 +55,8 @@ protected:
 
 private:
     int presetIndexOf(const std::string& id) const;
+    int rotationHourOf(const std::string& id) const; // -1: not in the rotation
+    void setRotation(const std::string& id, int hour);
     std::vector<std::string> presetNames() const;
     std::string modeSummary() const;
     void notifyChanged() { if (m_changedCb) m_changedCb(m_state); }
