@@ -288,6 +288,16 @@ target("SwitchU")
         set_values("switch.install_contents", false)
         set_values("switch.assets_dir", "SwitchU")
         set_values("switch.raw_exefs_dir", "switch/SwitchU/bin/menu")
+
+        -- The fork's own themes (themes/<id>): installed packages, where the
+        -- Theme Shop and the automatic themes find them (package:<id>).
+        after_install(function(target)
+            local dest = path.join(target:installdir(), "config/SwitchU/themes")
+            for _, dir in ipairs(os.dirs(path.join(os.projectdir(), "themes/*"))) do
+                os.mkdir(dest)
+                os.cp(dir, dest)
+            end
+        end)
     end
 target_end()
 
