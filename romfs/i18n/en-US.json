@@ -1,5 +1,5 @@
 {
-  "page_tools": {"hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)"},
+  "page_tools": {"hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -544,6 +544,20 @@
     "set_default": "Set as default"
   },
   "game": {
+    "tile_grid": "Your grid",
+    "tile_square": "Square",
+    "tile_wide": "Wide",
+    "tile_tall": "Tall",
+    "tile_face_icon": "Shows the game's icon.",
+    "tile_face_hero": "Shows the background with the logo.",
+    "tile_face_poster": "Shows the vertical cover.",
+    "tile_no_hero": "No background yet: the icon stands in.",
+    "tile_no_poster": "No cover yet: the icon stands in.",
+    "tile_search_icon": "X: look for an icon",
+    "tile_search_hero": "X: look for a background",
+    "tile_search_poster": "X: look for a cover",
+    "tile_apply": "A: use this size",
+    "tile_enter": "Press right to try other sizes",
     "tile_size": "Tile size",
     "tile_size_desc": "Changes the size of this game on the grid.",
     "options": "Software Options",

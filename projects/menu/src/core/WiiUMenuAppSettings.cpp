@@ -1250,6 +1250,7 @@ void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
         ec.clear();
         const bool hasLogo = std::filesystem::exists(
             SteamGridDbManager::logoPath(titleId), ec);
+        m_sizePreviewTitleId = 0;
         m_gameOptions->refreshArtworkPresence(
             hasHero, hasLogo, SteamGridDbManager::hasIcon(titleId),
             SteamGridDbManager::hasPoster(titleId),
@@ -1482,6 +1483,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                 ec.clear();
                 const bool hasLogo = std::filesystem::exists(
                     SteamGridDbManager::logoPath(result.titleId), ec);
+                m_sizePreviewTitleId = 0;
                 m_gameOptions->refreshArtworkPresence(
                     hasHero, hasLogo, SteamGridDbManager::hasIcon(result.titleId),
                     SteamGridDbManager::hasPoster(result.titleId),

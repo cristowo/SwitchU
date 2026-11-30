@@ -116,7 +116,8 @@ struct FillSearch {
     std::vector<PageFillSpot> best;
     bool found = false;
     int bestEmpty = INT_MAX;
-    double bestSpread = 0.0;
+    int bestKinds = 0;
+    int bestRank = 0;
     long bestOrder = 0;
     long nodes = 0;
     // ponytail: the search stops here; on 8x5 grids with few tiles the answer
@@ -141,29 +142,44 @@ struct FillSearch {
                 used ^= std::uint64_t{1} << (cell + dy * columns + dx);
     }
 
+    static int priorityRank(WidgetSize size) {
+        int rank = 0;
+        for (const auto& wanted : kPageFillPriority) {
+            if (wanted == size)
+                return rank;
+            ++rank;
+        }
+        return rank;
+    }
+
     void score(int empty) {
-        double mean = 0.0;
-        for (const auto& spot : current)
-            mean += spot.size.columns * spot.size.rows;
-        mean /= static_cast<double>(current.size());
-        double spread = 0.0;
+        std::vector<WidgetSize> kinds;
+        int rank = 0;
         long order = 0;
         const long count = static_cast<long>(current.size());
         for (long i = 0; i < count; ++i) {
-            const double area = current[static_cast<std::size_t>(i)].size.columns *
-                                current[static_cast<std::size_t>(i)].size.rows;
-            spread += (area - mean) * (area - mean);
-            order += static_cast<long>(area) * (count - i);
+            const auto& spot = current[static_cast<std::size_t>(i)];
+            if (!(*items)[static_cast<std::size_t>(i)].resizable)
+                continue;
+            if (std::find(kinds.begin(), kinds.end(), spot.size) == kinds.end())
+                kinds.push_back(spot.size);
+            rank += priorityRank(spot.size);
+            order += static_cast<long>(spot.size.columns * spot.size.rows) * (count - i);
         }
-        const bool better = !found || empty < bestEmpty ||
-            (empty == bestEmpty && (spread < bestSpread - 1e-9 ||
-             (spread < bestSpread + 1e-9 && order > bestOrder)));
+        const int kindCount = static_cast<int>(kinds.size());
+        bool better = !found || empty < bestEmpty;
+        if (found && empty == bestEmpty) {
+            if (kindCount != bestKinds) better = kindCount > bestKinds;
+            else if (rank != bestRank) better = rank < bestRank;
+            else better = order > bestOrder;
+        }
         if (!better)
             return;
         found = true;
         best = current;
         bestEmpty = empty;
-        bestSpread = spread;
+        bestKinds = kindCount;
+        bestRank = rank;
         bestOrder = order;
     }
 

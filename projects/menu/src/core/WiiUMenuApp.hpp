@@ -466,13 +466,24 @@ private:
     bool pageMenuAvailable() const;
     std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
     void showPageMenu();
-    void showPageMoveMenu(int selected);
     void movePage(int delta);
     void fillPage();
     void undoPageFill();
     void showPageAfterLayoutChange(int page, const std::vector<std::uint64_t>& resized);
     std::vector<std::uint64_t> m_pageMoveOriginal; // to put back on B
     int m_pageMoveStartPage = 0;
+    // Moving a page: the input goes to m_pageMoveKeys (out of the widget tree,
+    // so HOME's own L, R, ZL and ZR do not also fire).
+    bool m_pageMoveMode = false;
+    std::shared_ptr<nxui::Widget> m_pageMoveKeys;
+    void enterPageMoveMode();
+    bool swapHomePages(int a, int b); // model, streamer, grid, layout; false: rebuild
+    void openPlusOptions();          // the focused tile's options (+)
+    bool m_plusHoldArmed = false;    // + down on HOME's grid: options, or held, the page menu
+    float m_plusHoldSeconds = 0.f;
+    void showGridSizeMenu(int selected);
+    void changeGridSize(int columns, int rows, int selected);
+    void finishPageMove(bool keep);
     struct PageFillUndo {
         int page = -1;
         std::vector<std::uint64_t> slots;
@@ -1055,6 +1066,12 @@ private:
         std::unique_ptr<nxui::Texture> logo;
     };
     std::unordered_map<std::uint64_t, GameArtworkTextures> m_gameArtwork;
+    // The tile-size preview in a game's options: its icon and poster, read
+    // when that tab is first shown; hero and logo come from m_gameArtwork.
+    void prepareSizePreview();
+    std::uint64_t m_sizePreviewTitleId = 0;
+    std::unique_ptr<nxui::Texture> m_sizePreviewIcon;
+    std::unique_ptr<nxui::Texture> m_sizePreviewPoster;
     struct GameArtworkDecodeState {
         std::uint64_t titleId = 0;
         steamgriddb::artwork::DecodedImage hero;
