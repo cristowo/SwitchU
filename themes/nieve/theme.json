@@ -1,0 +1,57 @@
+{
+  "id": "nieve",
+  "name": "Nieve desde arriba",
+  "version": "1.0.0",
+  "theme": {
+    "mode": "light",
+    "colors": {
+      "background": [
+        0.75,
+        0.2,
+        0.85
+      ],
+      "backgroundAccent": [
+        0.75,
+        0.2,
+        0.78
+      ],
+      "shapes": [
+        0.72,
+        0.4,
+        0.97
+      ],
+      "accent": [
+        0.47,
+        0.45,
+        0.5
+      ],
+      "cursor": [
+        0.47,
+        0.45,
+        0.5
+      ]
+    },
+    "background": {
+      "image": {
+        "path": "background.png",
+        "opacity": 1,
+        "fit": "cover"
+      },
+      "layout": "snowfall",
+      "count": 45,
+      "size": [
+        6,
+        13
+      ],
+      "speed": [
+        14,
+        26
+      ],
+      "wobble": 14,
+      "opacity": 0.95
+    }
+  },
+  "audio": {
+    "preset": "wiiu"
+  }
+}

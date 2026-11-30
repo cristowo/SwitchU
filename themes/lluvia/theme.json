@@ -1,0 +1,57 @@
+{
+  "id": "lluvia",
+  "name": "Lluvia en el bosque",
+  "version": "1.0.0",
+  "theme": {
+    "mode": "dark",
+    "colors": {
+      "background": [
+        0.3,
+        0.15,
+        0.12
+      ],
+      "backgroundAccent": [
+        0.3,
+        0.15,
+        0.08
+      ],
+      "shapes": [
+        0.55,
+        0.35,
+        0.9
+      ],
+      "accent": [
+        0.02,
+        0.62,
+        0.52
+      ],
+      "cursor": [
+        0.02,
+        0.62,
+        0.52
+      ]
+    },
+    "background": {
+      "image": {
+        "path": "background.png",
+        "opacity": 1,
+        "fit": "cover"
+      },
+      "layout": "rain",
+      "count": 120,
+      "size": [
+        18,
+        44
+      ],
+      "speed": [
+        480,
+        820
+      ],
+      "wobble": 35,
+      "opacity": 0.6
+    }
+  },
+  "audio": {
+    "preset": "wiiu"
+  }
+}
