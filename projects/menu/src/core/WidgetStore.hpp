@@ -28,9 +28,35 @@ struct WidgetSize {
     bool operator==(const WidgetSize&) const = default;
 };
 
-/// 2×1 and 4×2 share the same 2:1 aspect — Hero / Poster-wide landscape faces.
+/// A game's tile sizes, by the face they show (cells are square):
+/// - square, the icon: 1x1, 2x2, 3x3;
+/// - wide, the hero with the logo: 2x1 and 4x2 (~2:1), 5x2 (~2.6:1) and 3x1
+///   (~3.3:1, the hero's own shape);
+/// - tall, the 2:3 poster: 2x3, and 3x4 on grids of four rows or more.
+/// 1x2 and 1x3 stay out (a poster in them loses a third of its width or
+/// more), as 3x2 does (the old wide art cropped badly there).
+inline constexpr WidgetSize kGameTileSizes[] = {
+    {1, 1}, {2, 2}, {3, 3},
+    {2, 1}, {3, 1}, {4, 2}, {5, 2},
+    {2, 3}, {3, 4},
+};
+
+inline constexpr bool isGameTileSize(int columns, int rows) {
+    for (const auto& size : kGameTileSizes)
+        if (size.columns == columns && size.rows == rows)
+            return true;
+    return false;
+}
+
 inline constexpr bool isLandscapeWideGameTile(int columns, int rows) {
-    return (columns == 2 && rows == 1) || (columns == 4 && rows == 2);
+    return (columns == 2 && rows == 1) || (columns == 3 && rows == 1) ||
+           (columns == 4 && rows == 2) || (columns == 5 && rows == 2);
+}
+
+/// 1x2 only comes from old layouts; it is drawn with the poster still.
+inline constexpr bool isTallPosterGameTile(int columns, int rows) {
+    return (columns == 2 && rows == 3) || (columns == 3 && rows == 4) ||
+           (columns == 1 && rows == 2);
 }
 
 inline constexpr bool isLandscapeWideGameTile(WidgetSize size) {
@@ -72,6 +98,22 @@ const char* typeKey(WidgetType type);
 const char* fallbackName(WidgetType type);
 bool parseType(const std::string& value, WidgetType& type);
 std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout);
+
+/// One tile of a page, for planPageFill(), in the page's order.
+struct PageFillItem {
+    bool resizable = false; // a game: any of the sizes offered
+    WidgetSize size{1, 1};  // anything else keeps this one
+};
+struct PageFillSpot {
+    int cell = 0;           // top-left cell, row-major within the page
+    WidgetSize size{1, 1};
+};
+/// Sizes and places for a page's tiles, in their order, so they cover it:
+/// the fewest empty cells, then the most even tiles, then the larger ones
+/// first. Empty when the items do not fit on the page at all.
+std::vector<PageFillSpot> planPageFill(int columns, int rows,
+                                       const std::vector<PageFillItem>& items,
+                                       const std::vector<WidgetSize>& gameSizes);
 WidgetSize validatedSize(WidgetType type, WidgetSize requested, AppLayoutMode layout);
 // month is 1-12.
 int calendarDaysInMonth(int year, int month);

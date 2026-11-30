@@ -88,14 +88,12 @@ void GameOptionsScreen::buildTabs() {
         size.description = i18n.tr(
             "game.tile_size_desc", "Changes the size of this game on the grid.");
         size.type = ItemType::Selector;
-        // ASCII "x" avoids mojibake if the source encoding is wrong.
-        // 1x2 dropped — cell aspect (~1:2) can't match poster (2:3); use 2x3.
-        // 3x2 dropped — SGDB "Poster wide" (460x215) crops badly in a 3x2 cell.
-        // 4x2 kept — same 2:1 aspect as 2x1 (larger twin; Hero / Poster wide).
-        size.options = {"1x1", "2x1", "4x2", "2x2", "2x3"};
-        size.intVal = std::clamp(m_game.sizeIndex, 0, 4);
-        size.onChange = [this](SettingItem& self) {
-            m_game.sizeIndex = std::clamp(self.intVal, 0, 4);
+        // The sizes that fit this grid (WidgetStore.hpp: kGameTileSizes).
+        size.options = m_game.sizeOptions;
+        const int last = std::max(0, static_cast<int>(size.options.size()) - 1);
+        size.intVal = std::clamp(m_game.sizeIndex, 0, last);
+        size.onChange = [this, last](SettingItem& self) {
+            m_game.sizeIndex = std::clamp(self.intVal, 0, last);
             if (m_resizeCb) m_resizeCb(m_game.sizeIndex);
         };
         data.items.push_back(std::move(size));
@@ -175,8 +173,8 @@ void GameOptionsScreen::buildTabs() {
                       "game.steamgriddb.poster_desc",
                       "Tall cover for single-row and 2x3 grid tiles.",
                       ArtworkKind::Poster, m_game.hasPosterArt);
-    // 2x1 / 4x2 tiles can use a landscape SGDB grid instead of Hero+Logo.
-    if (m_game.sizeIndex == 1 || m_game.sizeIndex == 2) {
+    // Wide tiles can use a landscape SGDB grid instead of Hero+Logo.
+    if (m_game.wideTile) {
         addArtworkActions("game.steamgriddb.poster_wide", "Poster wide",
                           "game.steamgriddb.poster_wide_desc",
                           "Landscape grid art for this 2x1 / 4x2 tile.",

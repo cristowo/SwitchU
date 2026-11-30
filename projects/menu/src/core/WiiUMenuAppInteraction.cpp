@@ -1752,11 +1752,16 @@ void WiiUMenuApp::wireGlobalActions() {
 #ifdef SWITCHU_MENU
     root.addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
         if (m_editMode) return;
-        if (m_launcher.suspendedTitleId() == 0) return;
         auto* cur = focusManager().current();
-        if (!cur || cur->tag() != "glossy_icon") return;
+        const bool onSuspended = m_launcher.suspendedTitleId() != 0 && cur &&
+            cur->tag() == "glossy_icon" &&
+            m_launcher.isAppSuspended(static_cast<GlossyIcon*>(cur)->titleId());
+        if (!onSuspended) {
+            if (pageMenuAvailable())
+                showPageMenu();
+            return;
+        }
         auto* icon = static_cast<GlossyIcon*>(cur);
-        if (!m_launcher.isAppSuspended(icon->titleId())) return;
 
         m_audio.playSfx(Sfx::ModalShow);
         m_dialogReturnFocus = cur;
@@ -1809,16 +1814,17 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     game.canMove = m_openFolderId == 0;
     game.canResize = m_openFolderId == 0;
     const auto currentSize = gameGridSize(titleId, AppLayoutMode::Grid);
-    if (currentSize == switchu::widgets::WidgetSize{2, 1})
-        game.sizeIndex = 1;
-    else if (currentSize == switchu::widgets::WidgetSize{4, 2})
-        game.sizeIndex = 2;
-    else if (currentSize == switchu::widgets::WidgetSize{2, 2})
-        game.sizeIndex = 3;
-    else if (currentSize == switchu::widgets::WidgetSize{2, 3})
-        game.sizeIndex = 4;
-    else
-        game.sizeIndex = 0;
+    const auto sizes = gameTileSizesForGrid();
+    game.sizeOptions.clear();
+    game.sizeIndex = 0;
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        // ASCII "x": a UTF-8 times sign was mojibaked before.
+        game.sizeOptions.push_back(std::to_string(sizes[i].columns) + "x" +
+                                   std::to_string(sizes[i].rows));
+        if (sizes[i] == currentSize)
+            game.sizeIndex = static_cast<int>(i);
+    }
+    game.wideTile = switchu::widgets::isLandscapeWideGameTile(currentSize);
     {
         std::error_code ec;
         game.hasHeroArt = std::filesystem::exists(
@@ -1840,15 +1846,10 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         enterEditMode();
         m_audio.playSfx(Sfx::Activate);
     });
-    m_gameOptions->onResize([this, titleId](int sizeIndex) {
-        switchu::widgets::WidgetSize requested{1, 1};
-        switch (sizeIndex) {
-            case 1: requested = {2, 1}; break;
-            case 2: requested = {4, 2}; break;
-            case 3: requested = {2, 2}; break;
-            case 4: requested = {2, 3}; break;
-            default: break;
-        }
+    m_gameOptions->onResize([this, titleId, sizes](int sizeIndex) {
+        if (sizeIndex < 0 || sizeIndex >= static_cast<int>(sizes.size()))
+            return;
+        const switchu::widgets::WidgetSize requested = sizes[static_cast<std::size_t>(sizeIndex)];
         m_gameSizes[titleId] = requested;
         if (switchu::widgets::isLandscapeWideGameTile(requested)) {
             m_gameArtwork.erase(titleId);
@@ -2552,7 +2553,7 @@ void WiiUMenuApp::updateCursor() {
             const int cols = icon->gridSpanColumns();
             const int rows = icon->gridSpanRows();
             const bool tallPosterTile =
-                (cols == 2 && rows == 3) || (cols == 1 && rows == 2);
+                switchu::widgets::isTallPosterGameTile(cols, rows);
             outsideFitCursor = tallPosterTile
                 || switchu::widgets::isLandscapeWideGameTile(cols, rows);
         }

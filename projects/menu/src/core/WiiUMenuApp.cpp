@@ -2189,9 +2189,7 @@ void WiiUMenuApp::loadMenuLayout() {
                 m_gameSizes[titleId] = {2, 2};
                 continue;
             }
-            if ((columns == 1 && rows == 1) ||
-                (columns == 2 && (rows == 1 || rows == 2 || rows == 3)) ||
-                (columns == 4 && rows == 2))
+            if (switchu::widgets::isGameTileSize(columns, rows))
                 m_gameSizes[titleId] = {columns, rows};
         }
     }
@@ -2254,9 +2252,12 @@ switchu::widgets::WidgetSize WiiUMenuApp::gameGridSize(
     const auto found = m_gameSizes.find(titleId);
     if (found == m_gameSizes.end()) return {1, 1};
     const auto size = found->second;
-    if ((size.columns == 1 && size.rows == 1) ||
-        (size.columns == 2 && (size.rows == 1 || size.rows == 2 || size.rows == 3)) ||
-        (size.columns == 4 && size.rows == 2))
+    // Only what fits the grid as it is now (rows and columns can be changed
+    // after a tile was made big); the size itself is kept for a larger grid.
+    if (size.columns > std::clamp(m_config.gridColumns, 1, 8) ||
+        size.rows > std::clamp(m_config.gridRows, 1, 5))
+        return {1, 1};
+    if (switchu::widgets::isGameTileSize(size.columns, size.rows))
         return size;
     // Legacy 3x2 → 2x2 so saved layouts keep a multi-cell tile without wide art.
     if (size.columns == 3 && size.rows == 2)
@@ -5199,8 +5200,7 @@ bool WiiUMenuApp::preferPosterIconData(std::uint64_t titleId) const {
     // 1x1 or 2x2. Independent of single-row / Battery Saver lite.
     const auto size = gameGridSize(titleId, AppLayoutMode::Grid);
     const bool tallPosterSpan =
-        (size.columns == 2 && size.rows == 3)
-        || (size.columns == 1 && size.rows == 2);
+        switchu::widgets::isTallPosterGameTile(size.columns, size.rows);
     if (tallPosterSpan && SteamGridDbManager::hasPoster(titleId))
         return true;
     return preferSingleRowPosters();
@@ -6696,9 +6696,8 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
     icon->setGameCardTexture(&m_gameCardTex);
     icon->setNotLaunchable(!entry.isLaunchable());
     {
-        const bool tallPosterTile =
-            (entry.widgetColumns == 2 && entry.widgetRows == 3)
-            || (entry.widgetColumns == 1 && entry.widgetRows == 2);
+        const bool tallPosterTile = switchu::widgets::isTallPosterGameTile(
+            entry.widgetColumns, entry.widgetRows);
         icon->setPosterFrame(
             (preferSingleRowPosters() || tallPosterTile)
             && SteamGridDbManager::hasPoster(entry.titleId));
@@ -10322,7 +10321,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 const int cols = icon->gridSpanColumns();
                 const int rows = icon->gridSpanRows();
                 resample =
-                    (cols == 2 && rows == 3) || (cols == 1 && rows == 2)
+                    switchu::widgets::isTallPosterGameTile(cols, rows)
                     || switchu::widgets::isLandscapeWideGameTile(cols, rows);
             }
             if (resample)
@@ -10576,6 +10575,13 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildActionHints() {
             add(buttonGlyph(nxui::Button::A), i18n.tr("quick_settings.title", "Quick Settings"));
     }
 
+    if (pageMenuAvailable()) {
+        auto* focused = focusManager().current();
+        const bool onSuspended = focused && focused->tag() == "glossy_icon" &&
+            m_launcher.isAppSuspended(static_cast<GlossyIcon*>(focused)->titleId());
+        if (!onSuspended)
+            add(buttonGlyph(nxui::Button::X), i18n.tr("page_tools.hint", "Page"));
+    }
     if (m_navigator.route() == switchu::navigation::Route::Home && !m_editMode) {
         if (deletePageAvailable())
             add(buttonGlyph(nxui::Button::Minus),
@@ -10915,6 +10921,253 @@ bool WiiUMenuApp::currentPageEmpty() const {
             return false;
     }
     return true;
+}
+
+bool WiiUMenuApp::pageMenuAvailable() const {
+    return m_grid && m_openFolderId == 0 && !m_editMode &&
+           m_appLayoutMode == AppLayoutMode::Grid &&
+           m_navigator.route() == switchu::navigation::Route::Home &&
+           !(m_contextMenu && m_contextMenu->isActive()) &&
+           !(m_dialog && m_dialog->isActive());
+}
+
+std::vector<switchu::widgets::WidgetSize> WiiUMenuApp::gameTileSizesForGrid() const {
+    const int columns = std::clamp(m_config.gridColumns, 1, 8);
+    const int rows = std::clamp(m_config.gridRows, 1, 5);
+    std::vector<switchu::widgets::WidgetSize> sizes;
+    for (const auto size : switchu::widgets::kGameTileSizes)
+        if (size.columns <= columns && size.rows <= rows)
+            sizes.push_back(size);
+    return sizes;
+}
+
+void WiiUMenuApp::showPageMenu() {
+    auto& i18n = nxui::I18n::instance();
+    const int page = m_grid->currentPage();
+    const int pages = m_grid->totalPages();
+    m_contextMenuReturnFocus = focusManager().current();
+    const nxui::Rect content = m_grid->contentRect();
+    const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+    const bool personal = m_config.sortMode == 0;
+    std::vector<ContextMenu::Item> items;
+    items.push_back({i18n.tr("page_tools.move", "Move this page"),
+        [this]() {
+            m_pageMoveOriginal = m_layoutSlots;
+            m_pageMoveStartPage = m_grid->currentPage();
+            showPageMoveMenu(m_grid->currentPage() > 0 ? 0 : 1);
+        }, personal && pages > 1});
+    items.push_back({i18n.tr("page_tools.fill", "Resize games to fill the page"),
+        [this]() { fillPage(); }, personal});
+    if (m_pageFillUndo.page == page)
+        items.push_back({i18n.tr("page_tools.undo_fill", "Undo the resize"),
+            [this]() { undoPageFill(); }});
+    if (!personal)
+        items.push_back({i18n.tr("page_tools.needs_personal",
+                                 "Only with your own order (R)"), {}, false});
+    m_contextMenu->show(anchor,
+        i18n.tr("page_tools.title", "Page") + " " + std::to_string(page + 1) + "/" +
+            std::to_string(pages),
+        std::move(items));
+    m_audio.playSfx(Sfx::ModalShow);
+    focusManager().setFocus(m_contextMenu.get());
+}
+
+void WiiUMenuApp::showPageMoveMenu(int selected) {
+    auto& i18n = nxui::I18n::instance();
+    const int page = m_grid->currentPage();
+    const int pages = m_grid->totalPages();
+    const nxui::Rect content = m_grid->contentRect();
+    const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+    m_contextMenu->show(anchor,
+        i18n.tr("page_tools.title", "Page") + " " + std::to_string(page + 1) + "/" +
+            std::to_string(pages),
+        {
+            {i18n.tr("page_tools.left", "Move left"), [this]() { movePage(-1); }, page > 0},
+            {i18n.tr("page_tools.right", "Move right"), [this]() { movePage(+1); },
+             page + 1 < pages},
+            {i18n.tr("page_tools.done", "Done"), [this]() {
+                m_pageMoveOriginal.clear();
+                m_contextMenu->hide();
+                if (auto* cur = m_grid->focusManager().current())
+                    focusManager().setFocus(cur);
+                updateCursor();
+            }},
+        },
+        selected,
+        // B: the pages go back where they were.
+        [this]() {
+            if (m_pageMoveOriginal.empty())
+                return;
+            m_layoutSlots = std::move(m_pageMoveOriginal);
+            m_pageMoveOriginal.clear();
+            m_layoutDirty = true;
+            saveMenuLayout();
+            showPageAfterLayoutChange(m_pageMoveStartPage, {});
+        });
+    focusManager().setFocus(m_contextMenu.get());
+}
+
+void WiiUMenuApp::movePage(int delta) {
+    const int perPage = std::max(1, m_grid->iconsPerPage());
+    const int page = m_grid->currentPage();
+    const int target = page + delta;
+    if (target < 0 || target >= m_grid->totalPages())
+        return;
+    const std::size_t needed = static_cast<std::size_t>(m_grid->totalPages() * perPage);
+    if (m_layoutSlots.size() < needed)
+        m_layoutSlots.resize(needed, 0);
+    // Big tiles never cross a page, so a page moves as one block.
+    std::swap_ranges(m_layoutSlots.begin() + page * perPage,
+                     m_layoutSlots.begin() + (page + 1) * perPage,
+                     m_layoutSlots.begin() + target * perPage);
+    if (m_pageFillUndo.page == page || m_pageFillUndo.page == target)
+        m_pageFillUndo = {};
+    m_layoutDirty = true;
+    saveMenuLayout();
+    showPageAfterLayoutChange(target, {});
+    m_audio.playSfx(Sfx::Navigate);
+    showPageMoveMenu(delta < 0 ? 0 : 1);
+}
+
+void WiiUMenuApp::fillPage() {
+    auto& i18n = nxui::I18n::instance();
+    const int columns = std::clamp(m_config.gridColumns, 1, 8);
+    const int rows = std::clamp(m_config.gridRows, 1, 5);
+    const int perPage = columns * rows;
+    const int page = m_grid->currentPage();
+    const std::size_t base = static_cast<std::size_t>(page * perPage);
+    if (m_layoutSlots.size() < base + static_cast<std::size_t>(perPage))
+        m_layoutSlots.resize(base + static_cast<std::size_t>(perPage), 0);
+
+    // What is on the page, in its order. Games may change size; folders and
+    // widgets keep theirs. Slots of uninstalled games are dropped.
+    std::vector<std::uint64_t> ids;
+    std::vector<switchu::widgets::PageFillItem> items;
+    for (int cell = 0; cell < perPage; ++cell) {
+        const std::uint64_t id = m_layoutSlots[base + static_cast<std::size_t>(cell)];
+        if (id == 0)
+            continue;
+        switchu::widgets::PageFillItem item;
+        if (const auto* widget = m_widgetStore.find(switchu::widgets::widgetIdFromTitleId(id));
+            widget && switchu::widgets::isWidgetTitleId(id)) {
+            item.size = switchu::widgets::validatedSize(widget->type, widget->size,
+                                                        AppLayoutMode::Grid);
+            if (item.size.columns == 0)
+                return; // a widget the grid cannot show: leave the page alone
+        } else if (isFolderTitleId(id)) {
+            if (!m_folderStore.find(folderIdFromTitleId(id)))
+                continue;
+        } else if (std::any_of(m_allApps.begin(), m_allApps.end(),
+                       [id](const AppEntry& app) { return app.titleId == id; })) {
+            item.resizable = true;
+        } else {
+            continue;
+        }
+        ids.push_back(id);
+        items.push_back(item);
+    }
+    const auto plan = switchu::widgets::planPageFill(columns, rows, items,
+                                                     gameTileSizesForGrid());
+    if (std::none_of(items.begin(), items.end(),
+                     [](const auto& item) { return item.resizable; }) || plan.empty()) {
+        m_contextMenu->hide();
+        m_dialogReturnFocus = m_contextMenuReturnFocus;
+        m_dialog->show(i18n.tr("page_tools.fill", "Resize games to fill the page"),
+            i18n.tr("page_tools.fill_none", "There are no games on this page to resize."),
+            {{i18n.tr("button.ok", "OK"), {}, true}});
+        focusManager().setFocus(m_dialog.get());
+        return;
+    }
+
+    m_pageFillUndo = {};
+    m_pageFillUndo.page = page;
+    m_pageFillUndo.slots.assign(m_layoutSlots.begin() + static_cast<std::ptrdiff_t>(base),
+                                m_layoutSlots.begin() + static_cast<std::ptrdiff_t>(base + perPage));
+    std::fill(m_layoutSlots.begin() + static_cast<std::ptrdiff_t>(base),
+              m_layoutSlots.begin() + static_cast<std::ptrdiff_t>(base + perPage), 0);
+    std::vector<std::uint64_t> resized;
+    for (std::size_t i = 0; i < plan.size(); ++i) {
+        m_layoutSlots[base + static_cast<std::size_t>(plan[i].cell)] = ids[i];
+        if (!items[i].resizable)
+            continue;
+        const auto before = gameGridSize(ids[i], AppLayoutMode::Grid);
+        m_pageFillUndo.sizes[ids[i]] = before;
+        if (before == plan[i].size)
+            continue;
+        if (plan[i].size == switchu::widgets::WidgetSize{1, 1})
+            m_gameSizes.erase(ids[i]);
+        else
+            m_gameSizes[ids[i]] = plan[i].size;
+        resized.push_back(ids[i]);
+    }
+    DebugLog::log("[page] fill page=%d tiles=%zu resized=%zu", page, plan.size(),
+                  resized.size());
+    m_layoutDirty = true;
+    saveMenuLayout();
+    m_contextMenu->hide();
+    showPageAfterLayoutChange(page, resized);
+    m_audio.playSfx(Sfx::ConfirmPositive);
+}
+
+void WiiUMenuApp::undoPageFill() {
+    const int columns = std::clamp(m_config.gridColumns, 1, 8);
+    const int perPage = columns * std::clamp(m_config.gridRows, 1, 5);
+    const auto undo = std::move(m_pageFillUndo);
+    m_pageFillUndo = {};
+    m_contextMenu->hide();
+    const std::size_t base = static_cast<std::size_t>(undo.page * perPage);
+    if (undo.page < 0 || static_cast<int>(undo.slots.size()) != perPage ||
+        m_layoutSlots.size() < base + undo.slots.size())
+        return;
+    std::copy(undo.slots.begin(), undo.slots.end(),
+              m_layoutSlots.begin() + static_cast<std::ptrdiff_t>(base));
+    std::vector<std::uint64_t> resized;
+    for (const auto& [titleId, size] : undo.sizes) {
+        if (gameGridSize(titleId, AppLayoutMode::Grid) == size)
+            continue;
+        if (size == switchu::widgets::WidgetSize{1, 1})
+            m_gameSizes.erase(titleId);
+        else
+            m_gameSizes[titleId] = size;
+        resized.push_back(titleId);
+    }
+    m_layoutDirty = true;
+    saveMenuLayout();
+    showPageAfterLayoutChange(undo.page, resized);
+    m_audio.playSfx(Sfx::ConfirmPositive);
+}
+
+void WiiUMenuApp::showPageAfterLayoutChange(int page,
+                                            const std::vector<std::uint64_t>& resized) {
+    // As a resize from the game's options does: the art follows the new shape.
+    for (const auto titleId : resized) {
+        m_gameArtwork.erase(titleId);
+        markThumbnailsStale(titleId);
+        if (switchu::widgets::isLandscapeWideGameTile(gameGridSize(titleId, AppLayoutMode::Grid)))
+            ensureGameArtwork(titleId);
+    }
+    normalizeWidgetPlacements();
+    for (const auto& icon : m_grid->allIcons()) {
+        focusManager().invalidateWidget(icon.get());
+        m_grid->focusManager().invalidateWidget(icon.get());
+    }
+    m_editBoundIcon = nullptr;
+    m_editSourceIcon = nullptr;
+    applyDisplayModel(buildRootFolderModel(), 0, false, {}, true);
+    syncPageIndicator();
+    m_grid->setPage(page);
+    const int perPage = std::max(1, m_grid->iconsPerPage());
+    if (m_grid->focusGlobalIndex(page * perPage, true))
+        if (auto* cur = m_grid->focusManager().current())
+            focusManager().setFocus(cur);
+    for (const auto titleId : resized) {
+        markThumbnailsStale(titleId);
+        m_iconStreamer.reloadTitle(titleId, m_grid->currentPage(), perPage,
+                                   app().gpu(), app().renderer(), m_grid->allIcons());
+    }
+    m_iconStreamer.onPageChanged(m_grid->currentPage(), perPage, app().gpu(),
+                                 app().renderer(), m_grid->allIcons());
+    updateCursor();
 }
 
 bool WiiUMenuApp::deletePageAvailable() const {

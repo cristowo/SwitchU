@@ -462,6 +462,23 @@ private:
     bool addPageAvailable();
     bool currentPageEmpty() const;
     bool deletePageAvailable() const;
+    // X on HOME's grid (not on the suspended game, which X closes).
+    bool pageMenuAvailable() const;
+    std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
+    void showPageMenu();
+    void showPageMoveMenu(int selected);
+    void movePage(int delta);
+    void fillPage();
+    void undoPageFill();
+    void showPageAfterLayoutChange(int page, const std::vector<std::uint64_t>& resized);
+    std::vector<std::uint64_t> m_pageMoveOriginal; // to put back on B
+    int m_pageMoveStartPage = 0;
+    struct PageFillUndo {
+        int page = -1;
+        std::vector<std::uint64_t> slots;
+        std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize> sizes;
+    };
+    PageFillUndo m_pageFillUndo;
     void createPage();
     void showDeletePageDialog();
     void deleteCurrentPage();

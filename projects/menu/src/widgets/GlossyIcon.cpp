@@ -1352,13 +1352,12 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         return;
     }
 
-    // Landscape wide face: 2x1 / 4x2 (same 2:1 aspect). 3x2 removed — aspect misfit.
+    // Landscape wide face (hero + logo) and tall poster face; the square
+    // sizes use the icon path. WidgetStore.hpp lists which size is which.
     const bool landscapeWideTile =
         switchu::widgets::isLandscapeWideGameTile(m_widgetColumns, m_widgetRows);
-    // Tall poster face: 2x3 (and legacy 1x2). 2x2 / 1x1 always use the icon path.
     const bool tallPosterTile =
-        (m_widgetColumns == 2 && m_widgetRows == 3)
-        || (m_widgetColumns == 1 && m_widgetRows == 2);
+        switchu::widgets::isTallPosterGameTile(m_widgetColumns, m_widgetRows);
 
     if (m_entryKind == GridEntryKind::Application && tallPosterTile) {
         const nxui::Rect card = r.shrunk(std::max(8.f, 10.f * s));
@@ -1380,7 +1379,11 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         && !m_posterFrame) {
         const nxui::Rect card = r.shrunk(std::max(8.f, 10.f * s));
         const float contentRadius = std::max(8.f, rad - 5.f);
-        const bool wideThumbUsable = m_wideThumb && m_wideThumb->valid();
+        const float cardAspect = card.width / std::max(1.f, card.height);
+        const float thumbAspect = m_wideThumbSource.width
+            / std::max(1.f, m_wideThumbSource.height);
+        const bool wideThumbUsable = m_wideThumb && m_wideThumb->valid()
+            && std::abs(cardAspect - thumbAspect) < thumbAspect * 0.2f;
         if (m_wideGameHero && m_wideGameHero->valid()) {
             ren.drawTextureSubRounded(
                 m_wideGameHero, centeredCoverSource(*m_wideGameHero, card), card,
