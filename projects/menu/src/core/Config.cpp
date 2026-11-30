@@ -198,6 +198,10 @@ bool AppConfig::load() {
     else if (iconPack == "tinted" || iconPack == "grayscale" || iconPack == "solid")
         iconPack = "atmos";
     readJsonOpt(j, "autoThemeMode", autoThemeMode);
+    readJsonOpt(j, "autoThemeRotation", autoThemeRotation);
+    readJsonOpt(j, "autoThemeRotationHours", autoThemeRotationHours);
+    readJsonOpt(j, "autoThemeRotationBag", autoThemeRotationBag);
+    autoThemeRotationHours.resize(autoThemeRotation.size(), 0);
     readJsonOpt(j, "autoThemeDayPreset", autoThemeDayPreset);
     readJsonOpt(j, "autoThemeNightPreset", autoThemeNightPreset);
     readJsonOpt(j, "autoThemeDayStartHour", autoThemeDayStartHour);
@@ -251,7 +255,8 @@ bool AppConfig::load() {
     }
     folderStyle = std::clamp(folderStyle, 0, switchu::folders::kFolderStyleCount - 1);
 
-    if (autoThemeMode != "off" && autoThemeMode != "manual" && autoThemeMode != "geo")
+    if (autoThemeMode != "off" && autoThemeMode != "manual" && autoThemeMode != "geo" &&
+        autoThemeMode != "random" && autoThemeMode != "schedule")
         autoThemeMode = "off";
     autoThemeDayStartHour = std::clamp(autoThemeDayStartHour, 0, 23);
     autoThemeNightStartHour = std::clamp(autoThemeNightStartHour, 0, 23);
@@ -360,7 +365,12 @@ bool AppConfig::save() const {
     }
     j["themePreset"] = themePreset;
     j["iconPack"] = iconPack.empty() ? "default" : iconPack;
-    j["autoThemeMode"] = (autoThemeMode == "manual" || autoThemeMode == "geo") ? autoThemeMode : "off";
+    j["autoThemeMode"] = (autoThemeMode == "manual" || autoThemeMode == "geo" ||
+                          autoThemeMode == "random" || autoThemeMode == "schedule")
+        ? autoThemeMode : "off";
+    j["autoThemeRotation"] = autoThemeRotation;
+    j["autoThemeRotationHours"] = autoThemeRotationHours;
+    j["autoThemeRotationBag"] = autoThemeRotationBag;
     j["autoThemeDayPreset"] = autoThemeDayPreset;
     j["autoThemeNightPreset"] = autoThemeNightPreset;
     j["autoThemeDayStartHour"] = std::clamp(autoThemeDayStartHour, 0, 23);

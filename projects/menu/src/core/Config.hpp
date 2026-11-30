@@ -163,7 +163,12 @@ struct AppConfig {
     int folderDefaultView = 0;
 
     // Automatic day/night theme switching.
-    std::string autoThemeMode = "off";       // "off" | "manual" | "geo"
+    std::string autoThemeMode = "off";       // "off" | "manual" | "geo" | "random" | "schedule"
+    // The rotation ("random", "schedule"): preset ids, each with the hour it
+    // starts at (by the hour), and what is left of the random round.
+    std::vector<std::string> autoThemeRotation;
+    std::vector<int>         autoThemeRotationHours;
+    std::vector<std::string> autoThemeRotationBag;
     std::string autoThemeDayPreset;          // preset id/name used during the day
     std::string autoThemeNightPreset;        // preset id/name used during the night
     int         autoThemeDayStartHour = 7;   // manual boundary [0..23]

@@ -1066,6 +1066,12 @@ private:
         std::unique_ptr<nxui::Texture> logo;
     };
     std::unordered_map<std::uint64_t, GameArtworkTextures> m_gameArtwork;
+    // Automatic themes change only in the dark: after the sleep's last (black)
+    // frame, and on waking before the first one. The theme's song comes along.
+    bool switchThemeInTheDark(const char* when, bool rotate);
+    std::string themeSoundFor(const ThemePreset& preset) const;
+    void useThemeSound(const ThemePreset& preset, bool loadNow);
+    bool m_quietThemeApply = false; // no "theme changed" sound
     // The tile-size preview in a game's options: its icon and poster, read
     // when that tab is first shown; hero and logo come from m_gameArtwork.
     void prepareSizePreview();

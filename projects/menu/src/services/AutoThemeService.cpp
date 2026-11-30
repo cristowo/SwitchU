@@ -171,8 +171,10 @@ void AutoThemeService::configure(const AutoThemeSettings& settings) {
     m_settings.dayStartHour = clampHour(m_settings.dayStartHour);
     m_settings.nightStartHour = clampHour(m_settings.nightStartHour);
     m_manual = ManualScheduleProvider(m_settings.dayStartHour, m_settings.nightStartHour);
+    for (auto& entry : m_settings.rotation)
+        entry.startHour = clampHour(entry.startHour);
     // Force a fresh decision against the new configuration.
-    m_lastPhase.reset();
+    reset();
 }
 
 const DaylightProvider* AutoThemeService::activeProvider() const {
@@ -193,6 +195,18 @@ std::optional<std::string> AutoThemeService::evaluate(const CalendarSnapshot& no
 
     if (!now.valid)
         return std::nullopt;
+
+    // At random: only when the console sleeps (WiiUMenuApp asks the bag).
+    if (m_settings.mode == AutoThemeMode::Random)
+        return std::nullopt;
+    if (m_settings.mode == AutoThemeMode::Schedule) {
+        std::string target = scheduledTheme(m_settings.rotation,
+                                            static_cast<int>(now.calendar.hour));
+        if (target.empty() || (m_lastScheduled && *m_lastScheduled == target))
+            return std::nullopt;
+        m_lastScheduled = target;
+        return target;
+    }
 
     const DaylightProvider* provider = activeProvider();
     if (!provider || !provider->available())

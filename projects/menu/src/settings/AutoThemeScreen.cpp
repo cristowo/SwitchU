@@ -14,7 +14,7 @@ AutoThemeScreen::AutoThemeScreen()
 
 void AutoThemeScreen::configure(const State& state, std::vector<PresetOption> presets) {
     m_state = state;
-    m_state.mode = std::clamp(m_state.mode, 0, 2);
+    m_state.mode = std::clamp(m_state.mode, 0, 4);
     m_state.dayStartHour = std::clamp(m_state.dayStartHour, 0, 23);
     m_state.nightStartHour = std::clamp(m_state.nightStartHour, 0, 23);
     m_presets = std::move(presets);
@@ -29,6 +29,24 @@ int AutoThemeScreen::presetIndexOf(const std::string& id) const {
         if (m_presets[i].id == id)
             return static_cast<int>(i);
     return 0;
+}
+
+int AutoThemeScreen::rotationHourOf(const std::string& id) const {
+    for (const auto& [preset, hour] : m_state.rotation)
+        if (preset == id)
+            return hour;
+    return -1;
+}
+
+void AutoThemeScreen::setRotation(const std::string& id, int hour) {
+    // Kept in the presets' order, so the screen and the config read alike.
+    std::vector<std::pair<std::string, int>> rotation;
+    for (const auto& preset : m_presets) {
+        const int current = preset.id == id ? hour : rotationHourOf(preset.id);
+        if (current >= 0)
+            rotation.emplace_back(preset.id, current);
+    }
+    m_state.rotation = std::move(rotation);
 }
 
 std::vector<std::string> AutoThemeScreen::presetNames() const {
@@ -48,6 +66,10 @@ std::string AutoThemeScreen::modeSummary() const {
             if (m_state.geoResolved && !m_state.geoCity.empty())
                 return m_state.geoCity;
             return i18n.tr("autotheme.summary.geo", "Geolocation (IP)");
+        case 3:
+            return i18n.tr("autotheme.summary.random", "At random");
+        case 4:
+            return i18n.tr("autotheme.summary.schedule", "By the hour");
         default:
             return i18n.tr("autotheme.summary.off", "Off");
     }
@@ -85,29 +107,81 @@ void AutoThemeScreen::buildTabs() {
     {
         SettingItem it;
         it.label = i18n.tr("autotheme.mode", "Switching");
-        it.description = i18n.tr("autotheme.mode_desc",
-                                 "Off keeps your chosen theme. Manual uses fixed hours. "
-                                 "Geolocation uses your approximate location (needs internet).");
+        it.description = i18n.tr("autotheme.mode_desc2",
+                                 "Day and night: two themes, by fixed hours or by your location. "
+                                 "Rotation: several themes, at random or each from its hour. "
+                                 "The theme only changes while the screen is dark.");
         it.type = ItemType::Selector;
         it.options = {
             i18n.tr("autotheme.mode_off", "Off"),
             i18n.tr("autotheme.mode_manual", "Manual hours"),
-            i18n.tr("autotheme.mode_geo", "Geolocation (IP)")
+            i18n.tr("autotheme.mode_geo", "Geolocation (IP)"),
+            i18n.tr("autotheme.mode_random", "Rotation at random"),
+            i18n.tr("autotheme.mode_schedule", "Rotation by the hour")
         };
-        it.intVal = std::clamp(m_state.mode, 0, 2);
+        it.intVal = std::clamp(m_state.mode, 0, 4);
         // Changing the mode reshapes the rest of the window (manual hours vs
         // geolocation info), so request a deferred rebuild — done outside the
         // item iteration in onContentUpdate() to stay safe.
         it.onChange = [this](SettingItem& self) {
-            m_state.mode = std::clamp(self.intVal, 0, 2);
+            m_state.mode = std::clamp(self.intVal, 0, 4);
             notifyChanged();
             requestRebuild();
         };
         tab.items.push_back(std::move(it));
     }
 
-    // --- Themes section (only when switching is enabled) -------------------
-    if (m_state.mode != 0) {
+    // --- Rotation: the themes in it (and, by the hour, from when) ---------
+    if (m_state.mode == 3 || m_state.mode == 4) {
+        {
+            SettingItem section;
+            section.label = i18n.tr("autotheme.section.rotation", "Themes in the rotation");
+            section.type = ItemType::Section;
+            tab.items.push_back(std::move(section));
+        }
+        const bool byHour = m_state.mode == 4;
+        for (const auto& preset : m_presets) {
+            SettingItem it;
+            it.label = preset.name.empty() ? preset.id : preset.name;
+            const int hour = rotationHourOf(preset.id);
+            if (byHour) {
+                // "No", or the hour it starts at.
+                it.type = ItemType::Selector;
+                it.options = {i18n.tr("autotheme.rotation_off", "Not in it")};
+                const auto hours = hourOptions();
+                for (const auto& h : hours)
+                    it.options.push_back(i18n.tr("autotheme.rotation_from", "From") + " " + h);
+                it.intVal = hour < 0 ? 0 : hour + 1;
+                it.onChange = [this, id = preset.id](SettingItem& self) {
+                    setRotation(id, self.intVal <= 0 ? -1 : std::clamp(self.intVal - 1, 0, 23));
+                    notifyChanged();
+                };
+            } else {
+                it.type = ItemType::Toggle;
+                it.boolVal = hour >= 0;
+                it.onChange = [this, id = preset.id](SettingItem& self) {
+                    setRotation(id, self.boolVal ? 0 : -1);
+                    notifyChanged();
+                };
+            }
+            tab.items.push_back(std::move(it));
+        }
+        {
+            SettingItem it;
+            it.type = ItemType::Info;
+            it.label = i18n.tr("autotheme.rotation_when", "When it changes");
+            it.infoText = byHour
+                ? i18n.tr("autotheme.rotation_when_hour",
+                          "When the console sleeps or wakes past a theme's hour")
+                : i18n.tr("autotheme.rotation_when_random",
+                          "Each time the console sleeps, every theme before any repeats");
+            it.wrapLabel = true;
+            tab.items.push_back(std::move(it));
+        }
+    }
+
+    // --- Themes section (day and night) ------------------------------------
+    if (m_state.mode == 1 || m_state.mode == 2) {
         {
             SettingItem section;
             section.label = i18n.tr("autotheme.section.themes", "Themes");

@@ -20,6 +20,8 @@ struct ThemeColorSet {
 enum class ThemeBackgroundLayout {
     Floating,
     Grid,
+    Rain,
+    Snowfall,
 };
 
 enum class ThemeBackgroundShapeSet {
