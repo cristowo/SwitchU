@@ -1,6 +1,9 @@
 #include "core/WidgetStore.hpp"
 
+#include <algorithm>
 #include <array>
+#include <iterator>
+#include <vector>
 #include <cassert>
 #include <string>
 
@@ -96,4 +99,45 @@ int main() {
                 WidgetType::NowPlaying, {1, 2}, AppLayoutMode::Grid) == WidgetSize{2, 1}));
     assert(switchu::widgets::parseType("spotify_playlists", parsed));
     assert(parsed == WidgetType::SpotifyPlaylists);
+
+    // Filling a page: every cell once, the items in their order.
+    using switchu::widgets::PageFillItem;
+    const std::vector<WidgetSize> sizes(std::begin(switchu::widgets::kGameTileSizes),
+                                        std::end(switchu::widgets::kGameTileSizes));
+    const auto check = [&](int columns, int rows, const std::vector<PageFillItem>& items,
+                           int wantEmpty) {
+        std::vector<WidgetSize> fitting;
+        for (const auto size : sizes)
+            if (size.columns <= columns && size.rows <= rows) fitting.push_back(size);
+        const auto plan = switchu::widgets::planPageFill(columns, rows, items, fitting);
+        assert(plan.size() == items.size());
+        std::vector<int> owner(static_cast<std::size_t>(columns * rows), -1);
+        int last = -1;
+        for (std::size_t i = 0; i < plan.size(); ++i) {
+            const auto& spot = plan[i];
+            assert(spot.cell > last); // reading order kept
+            last = spot.cell;
+            if (!items[i].resizable) assert(spot.size == items[i].size);
+            else assert(switchu::widgets::isGameTileSize(spot.size.columns, spot.size.rows));
+            const int column = spot.cell % columns, row = spot.cell / columns;
+            assert(column + spot.size.columns <= columns && row + spot.size.rows <= rows);
+            for (int dy = 0; dy < spot.size.rows; ++dy)
+                for (int dx = 0; dx < spot.size.columns; ++dx) {
+                    auto& cell = owner[static_cast<std::size_t>(spot.cell + dy * columns + dx)];
+                    assert(cell == -1);
+                    cell = static_cast<int>(i);
+                }
+        }
+        const int empty = static_cast<int>(std::count(owner.begin(), owner.end(), -1));
+        assert(empty == wantEmpty);
+    };
+    const PageFillItem game{true, {1, 1}};
+    check(5, 3, std::vector<PageFillItem>(4, game), 0);
+    check(5, 3, std::vector<PageFillItem>(7, game), 0);
+    check(5, 3, std::vector<PageFillItem>(15, game), 0);
+    check(5, 3, {game}, 5);                       // 5x2 at most: 10 of 15 cells
+    check(5, 3, {{false, {2, 2}}, game, game, game}, 0);
+    check(4, 2, std::vector<PageFillItem>(3, game), 0);
+    check(6, 4, std::vector<PageFillItem>(5, game), 0);
+    assert(switchu::widgets::planPageFill(2, 1, std::vector<PageFillItem>(3, game), sizes).empty());
 }

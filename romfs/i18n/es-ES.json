@@ -1,4 +1,5 @@
 {
+  "page_tools": {"hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)"},
   "common": {
     "auto": "Auto",
     "na": "N/A",

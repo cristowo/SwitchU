@@ -17,7 +17,9 @@ public:
         bool suspended = false;
         bool canMove = true;
         bool canResize = true;
-        int sizeIndex = 0;
+        int sizeIndex = 0;                  // into sizeOptions
+        std::vector<std::string> sizeOptions{"1x1"};
+        bool wideTile = false;              // its size shows the hero
         bool hasHeroArt = false;
         bool hasLogoArt = false;
         bool hasIconArt = false;

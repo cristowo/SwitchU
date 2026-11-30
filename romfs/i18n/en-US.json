@@ -1,4 +1,5 @@
 {
+  "page_tools": {"hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
