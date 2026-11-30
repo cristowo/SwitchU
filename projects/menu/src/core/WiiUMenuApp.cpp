@@ -365,6 +365,33 @@ bool appEntriesRefreshEquivalent(const AppEntry& a, const AppEntry& b) {
            a.widgetAssetRef == b.widgetAssetRef;
 }
 
+// The same tile in the same place. What may still differ is what it says: a
+// name, the view flags, who may start it.
+bool appEntriesSameTile(const AppEntry& a, const AppEntry& b) {
+    return a.id == b.id &&
+           a.titleId == b.titleId &&
+           a.kind == b.kind &&
+           a.folderId == b.folderId &&
+           a.folderPreviewCount == b.folderPreviewCount &&
+           a.folderColorIndex == b.folderColorIndex &&
+           a.folderCoverTitleId == b.folderCoverTitleId &&
+           a.widgetId == b.widgetId &&
+           a.widgetType == b.widgetType &&
+           a.widgetColumns == b.widgetColumns &&
+           a.widgetRows == b.widgetRows &&
+           a.widgetAssetRef == b.widgetAssetRef;
+}
+
+bool gridModelsSameTiles(const GridModel& a, const GridModel& b) {
+    if (a.count() != b.count())
+        return false;
+    for (int i = 0; i < a.count(); ++i) {
+        if (!appEntriesSameTile(a.at(i), b.at(i)))
+            return false;
+    }
+    return true;
+}
+
 bool gridModelsRefreshEquivalent(const GridModel& a, const GridModel& b) {
     if (a.count() != b.count())
         return false;
@@ -7740,6 +7767,50 @@ void WiiUMenuApp::finalizeRefresh() {
         if (m_layoutDirty)
             saveMenuLayout();
         return;
+    }
+
+    // Nothing moved, came or went: say the new things on the tiles there are.
+    // Rebuilding them all for that showed as a hitch, 2 s after a delete.
+    // (Launching reads m_model at the press, so it gets the new data too.)
+    if (m_grid && gridModelsSameTiles(m_model, refreshedModel)
+        && static_cast<int>(m_grid->allIcons().size()) == m_model.count()) {
+        int updated = 0;
+        for (int i = 0; i < m_model.count(); ++i) {
+            const AppEntry& now = refreshedModel.at(i);
+            if (appEntriesRefreshEquivalent(m_model.at(i), now))
+                continue;
+            if (updated++ == 0)
+                DebugLog::log("[refresh] data changed tid=%016lX flags %08X->%08X name=%d user=%d",
+                              static_cast<unsigned long>(now.titleId),
+                              m_model.at(i).viewFlags, now.viewFlags,
+                              m_model.at(i).title != now.title ? 1 : 0,
+                              m_model.at(i).userRequired != now.userRequired ? 1 : 0);
+            m_model.at(i) = now;
+            const auto& icon = m_grid->allIcons()[static_cast<std::size_t>(i)];
+            if (!icon || !now.isApplication())
+                continue;
+            icon->setTitle(now.title);
+            icon->setAccessibilityLabel(now.title);
+            icon->setIsGameCard(now.isGameCard());
+            icon->setNotLaunchable(!now.isLaunchable());
+        }
+        DebugLog::log("[refresh] updated %d tiles in place", updated);
+        m_refreshPrevFocusTitleId = 0;
+        m_refreshCooldownFrames = 20;
+        if (m_layoutDirty)
+            saveMenuLayout();
+        return;
+    }
+    // Say what moved, for the log: the first place that is not what it was.
+    for (int i = 0; i < std::min(m_model.count(), refreshedModel.count()); ++i) {
+        const AppEntry& was = m_model.at(i);
+        const AppEntry& now = refreshedModel.at(i);
+        if (appEntriesSameTile(was, now))
+            continue;
+        DebugLog::log("[refresh] tiles differ at %d: %016lX %dx%d -> %016lX %dx%d", i,
+                      static_cast<unsigned long>(was.titleId), was.widgetColumns, was.widgetRows,
+                      static_cast<unsigned long>(now.titleId), now.widgetColumns, now.widgetRows);
+        break;
     }
 
     // Keep already-uploaded textures mapped by title. Destroying and
