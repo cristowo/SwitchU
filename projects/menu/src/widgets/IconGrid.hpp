@@ -83,6 +83,11 @@ public:
     // durationSec < 0 uses the default line scroll; ignored when instant.
     bool focusGlobalIndex(int idx, bool instant = false, float durationSec = -1.f);
     bool swapSlots(int a, int b);
+    // Every cell of page a with the same cell of page b (big tiles never
+    // cross a page, so each page moves as one block), one layout for all.
+    bool swapPages(int a, int b);
+    // A short push of the page's tiles toward dir and back: the page moved.
+    void nudgePage(int dir);
 
     void startAppearAnimation(const IconAppearOptions& opt = IconAppearOptions{});
     // Mirror of a fromTile appear: icons fly back into opt.origin, last in, first out.

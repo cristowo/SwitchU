@@ -13,6 +13,10 @@ public:
     // Folder view tints the active dot with the folder colour.
     void setActiveColor(const nxui::Color& c) { m_activeColor = c; m_hasActiveColor = true; }
     void clearActiveColor() { m_hasActiveColor = false; }
+    // A page being moved: the dots breathe and the current one wears arrows.
+    void setEditing(bool editing) { m_editing = editing; }
+    // 0..1 while + is held toward the page menu.
+    void setHoldProgress(float progress) { m_hold = progress; }
 
 protected:
     void onContentRender(nxui::Renderer& ren) override;
@@ -26,6 +30,10 @@ private:
     // echoes the sliding page instead of silently re-colouring.
     static constexpr float kDotPopDuration = 0.30f;
     float m_popT = kDotPopDuration;
+    bool m_editing = false;
+    float m_hold = 0.f;
+    int m_previous = 0; // the dot glides from here to m_current
+    float m_editT = 0.f;
 
     int m_total   = 1;
     int m_current = 0;

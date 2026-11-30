@@ -1,5 +1,5 @@
 {
-  "page_tools": {"hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)"},
+  "page_tools": {"hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -358,6 +358,20 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "tile_grid": "Tu cuadrícula",
+    "tile_square": "Cuadrada",
+    "tile_wide": "Horizontal",
+    "tile_tall": "Vertical",
+    "tile_face_icon": "Muestra el ícono del juego.",
+    "tile_face_hero": "Muestra el fondo con el logo.",
+    "tile_face_poster": "Muestra la carátula vertical.",
+    "tile_no_hero": "Aún sin fondo: se ve el ícono.",
+    "tile_no_poster": "Aún sin carátula: se ve el ícono.",
+    "tile_search_icon": "X: buscar un ícono",
+    "tile_search_hero": "X: buscar un fondo",
+    "tile_search_poster": "X: buscar una carátula",
+    "tile_apply": "A: usar este tamaño",
+    "tile_enter": "Derecha para probar otros tamaños",
     "move": "Mover",
     "move_prefix": "Mover: ",
     "close_title": "Cerrar juego",

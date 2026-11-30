@@ -1,4 +1,6 @@
 #pragma once
+#include "core/WidgetStore.hpp"
+#include <functional>
 
 #include "TabbedOverlayScreen.hpp"
 #include <nxui/core/Texture.hpp>
@@ -17,8 +19,10 @@ public:
         bool suspended = false;
         bool canMove = true;
         bool canResize = true;
-        int sizeIndex = 0;                  // into sizeOptions
-        std::vector<std::string> sizeOptions{"1x1"};
+        int sizeIndex = 0;                  // into sizes: the current one
+        std::vector<switchu::widgets::WidgetSize> sizes{{1, 1}}; // what fits the grid
+        int gridColumns = 5;
+        int gridRows = 3;
         bool wideTile = false;              // its size shows the hero
         bool hasHeroArt = false;
         bool hasLogoArt = false;
@@ -26,6 +30,17 @@ public:
         bool hasPosterArt = false;
         bool hasPosterWideArt = false;
     };
+
+    // What the size preview draws with; looked up each frame (null: not
+    // loaded yet, or there is none).
+    struct PreviewArt {
+        nxui::Texture* icon = nullptr;
+        nxui::Texture* hero = nullptr;
+        nxui::Texture* logo = nullptr;
+        nxui::Texture* poster = nullptr;
+    };
+    void setPreviewArt(std::function<PreviewArt()> provider) { m_previewArt = std::move(provider); }
+    bool sizePreviewShown() const { return m_active && m_sizeTab >= 0 && m_tabIndex == m_sizeTab; }
 
     GameOptionsScreen();
 
@@ -51,8 +66,22 @@ protected:
     float overlayHeaderHeight() const override { return 132.f; }
     float overlayTabWidth() const override { return 250.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
+    bool usesCustomContentLayout() const override { return m_sizeTab >= 0 && m_tabIndex == m_sizeTab; }
+    void drawCustomContent(nxui::Renderer& ren, const nxui::Rect& panel, const nxui::Rect& content,
+                           float opacity) override;
+    bool handleCustomPressA() override;
+    bool handleCustomPressX() override;
+    bool handleCustomNavLeft() override { return stepSize(-1); }
+    bool handleCustomNavRight() override;
+    bool handleCustomNavUp() override { return jumpSizeGroup(-1); }
+    bool handleCustomNavDown() override { return jumpSizeGroup(+1); }
 
 private:
+    bool stepSize(int delta);
+    bool jumpSizeGroup(int delta);
+    int m_sizeTab = -1;
+    int m_sizeHover = 0;
+    std::function<PreviewArt()> m_previewArt;
     GameInfo m_game;
     VoidCb m_moveCb;
     VoidCb m_renameCb;

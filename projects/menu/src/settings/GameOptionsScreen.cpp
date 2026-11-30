@@ -2,9 +2,29 @@
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace {
+
+// 0 square (icon), 1 wide (hero + logo), 2 tall (poster).
+int tileFace(switchu::widgets::WidgetSize size) {
+    if (switchu::widgets::isLandscapeWideGameTile(size)) return 1;
+    if (switchu::widgets::isTallPosterGameTile(size.columns, size.rows)) return 2;
+    return 0;
+}
+
+nxui::Rect coverSource(const nxui::Texture& texture, const nxui::Rect& destination) {
+    const float w = static_cast<float>(texture.width());
+    const float h = static_cast<float>(texture.height());
+    if (w <= 0.f || h <= 0.f || destination.width <= 0.f || destination.height <= 0.f)
+        return {0.f, 0.f, w, h};
+    const float target = destination.width / destination.height;
+    if (w / h > target)
+        return {(w - h * target) * 0.5f, 0.f, h * target, h};
+    return {0.f, (h - w / target) * 0.5f, w, w / target};
+}
+
 std::string ellipsize(nxui::Font* font, std::string text, float maxWidth, float scale) {
     if (!font || font->measure(text).x * scale <= maxWidth)
         return text;
@@ -25,6 +45,7 @@ GameOptionsScreen::GameOptionsScreen()
 
 void GameOptionsScreen::setGame(const GameInfo& info) {
     m_game = info;
+    m_sizeHover = m_game.sizeIndex;
     m_tabs.clear();
     m_cachedTabContentWidgets.clear();
     warmup();
@@ -82,22 +103,6 @@ void GameOptionsScreen::buildTabs() {
         data.items.push_back(std::move(move));
     }
 
-    if (m_game.canResize) {
-        SettingItem size;
-        size.label = i18n.tr("game.tile_size", "Tile size");
-        size.description = i18n.tr(
-            "game.tile_size_desc", "Changes the size of this game on the grid.");
-        size.type = ItemType::Selector;
-        // The sizes that fit this grid (WidgetStore.hpp: kGameTileSizes).
-        size.options = m_game.sizeOptions;
-        const int last = std::max(0, static_cast<int>(size.options.size()) - 1);
-        size.intVal = std::clamp(m_game.sizeIndex, 0, last);
-        size.onChange = [this, last](SettingItem& self) {
-            m_game.sizeIndex = std::clamp(self.intVal, 0, last);
-            if (m_resizeCb) m_resizeCb(m_game.sizeIndex);
-        };
-        data.items.push_back(std::move(size));
-    }
 
     if (m_game.suspended) {
         SettingItem close;
@@ -119,6 +124,14 @@ void GameOptionsScreen::buildTabs() {
     erase.onChange = [this](SettingItem&) { if (m_deleteSoftwareCb) m_deleteSoftwareCb(); };
     data.items.push_back(std::move(erase));
     m_tabs.push_back(std::move(data));
+
+    m_sizeTab = -1;
+    if (m_game.canResize && m_game.sizes.size() > 1) {
+        Tab size;
+        size.name = i18n.tr("game.tile_size", "Tile size");
+        m_sizeTab = static_cast<int>(m_tabs.size());
+        m_tabs.push_back(std::move(size));
+    }
 
     Tab info;
     info.name = i18n.tr("game.information", "Information");
@@ -190,6 +203,207 @@ void GameOptionsScreen::buildTabs() {
     m_cachedTabContentWidgets.resize(m_tabs.size());
     rebuildTabBar();
     rebuildContentItems();
+}
+
+bool GameOptionsScreen::stepSize(int delta) {
+    if (m_focusArea != FocusArea::Content)
+        return false;
+    const int count = static_cast<int>(m_game.sizes.size());
+    const int next = std::clamp(m_sizeHover + delta, 0, count - 1);
+    if (next != m_sizeHover) {
+        m_sizeHover = next;
+        if (m_navSfxCb) m_navSfxCb();
+    }
+    return true;
+}
+
+bool GameOptionsScreen::jumpSizeGroup(int delta) {
+    if (m_focusArea != FocusArea::Content)
+        return false;
+    const int count = static_cast<int>(m_game.sizes.size());
+    const int face = tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)]);
+    for (int i = delta > 0 ? 0 : count - 1; i >= 0 && i < count; i += delta > 0 ? 1 : -1) {
+        const int other = tileFace(m_game.sizes[static_cast<std::size_t>(i)]);
+        if (delta > 0 ? other > face : other < face) {
+            // The first size of the next group, or the last of the previous.
+            int target = i;
+            if (delta < 0)
+                while (target > 0 &&
+                       tileFace(m_game.sizes[static_cast<std::size_t>(target - 1)]) == other)
+                    --target;
+            m_sizeHover = target;
+            if (m_navSfxCb) m_navSfxCb();
+            return true;
+        }
+    }
+    return true; // stay in the preview at the first or last group
+}
+
+bool GameOptionsScreen::handleCustomNavRight() {
+    if (m_focusArea == FocusArea::Tabs) {
+        m_focusArea = FocusArea::Content;
+        m_sizeHover = m_game.sizeIndex;
+        if (m_navSfxCb) m_navSfxCb();
+        return true;
+    }
+    return stepSize(+1);
+}
+
+bool GameOptionsScreen::handleCustomPressA() {
+    if (m_focusArea == FocusArea::Tabs)
+        return handleCustomNavRight();
+    if (m_sizeHover == m_game.sizeIndex)
+        return true;
+    if (m_activateSfxCb) m_activateSfxCb();
+    m_game.sizeIndex = m_sizeHover;
+    if (m_resizeCb) m_resizeCb(m_sizeHover);
+    return true;
+}
+
+bool GameOptionsScreen::handleCustomPressX() {
+    if (m_focusArea != FocusArea::Content || !m_selectArtworkCb)
+        return false;
+    static constexpr ArtworkKind kSearch[] = {
+        ArtworkKind::Icon, ArtworkKind::Hero, ArtworkKind::Poster};
+    m_selectArtworkCb(kSearch[tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)])]);
+    return true;
+}
+
+void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
+                                          const nxui::Rect& cr, float opacity) {
+    if (!m_theme || !m_font || !m_smallFont || m_game.sizes.empty())
+        return;
+    auto& i18n = nxui::I18n::instance();
+    const bool inContent = m_focusArea == FocusArea::Content;
+    m_sizeHover = std::clamp(m_sizeHover, 0, static_cast<int>(m_game.sizes.size()) - 1);
+    const auto shown = m_game.sizes[static_cast<std::size_t>(inContent ? m_sizeHover
+                                                                       : m_game.sizeIndex)];
+    const int face = tileFace(shown);
+    const auto text = m_theme->textPrimary;
+    const auto soft = m_theme->textSecondary;
+    const auto accent = m_theme->cursorNormal;
+
+    // The sizes, by group: square, wide, tall.
+    static const char* const kGroupKeys[] = {"game.tile_square", "game.tile_wide", "game.tile_tall"};
+    static const char* const kGroupNames[] = {"Square", "Wide", "Tall"};
+    constexpr float kChipW = 58.f, kChipH = 36.f, kChipGap = 8.f, kGroupGap = 22.f;
+    float x = cr.x + 24.f;
+    const float labelY = cr.y + 16.f;
+    const float chipY = cr.y + 40.f;
+    int lastFace = -1;
+    for (std::size_t i = 0; i < m_game.sizes.size(); ++i) {
+        const auto size = m_game.sizes[i];
+        const int group = tileFace(size);
+        if (group != lastFace) {
+            if (lastFace >= 0) x += kGroupGap - kChipGap;
+            ren.drawText(i18n.tr(kGroupKeys[group], kGroupNames[group]), {x, labelY},
+                         m_smallFont, soft.withAlpha(opacity), 0.66f);
+            lastFace = group;
+        }
+        const nxui::Rect chip{x, chipY, kChipW, kChipH};
+        const bool hovered = inContent && static_cast<int>(i) == m_sizeHover;
+        const bool current = static_cast<int>(i) == m_game.sizeIndex;
+        ren.drawRoundedRect(chip, (hovered ? accent : m_theme->panelBorder)
+                                      .withAlpha((hovered ? 0.95f : 0.22f) * opacity), 12.f);
+        if (current && !hovered)
+            ren.drawRoundedRect({chip.x + chip.width * 0.5f - 3.f, chip.bottom() - 7.f, 6.f, 3.f},
+                                accent.withAlpha(opacity), 1.5f);
+        const std::string label = std::to_string(size.columns) + "x" + std::to_string(size.rows);
+        const auto measured = m_smallFont->measure(label);
+        ren.drawText(label, {chip.x + (chip.width - measured.x * 0.8f) * 0.5f,
+                             chip.y + (chip.height - measured.y * 0.8f) * 0.5f},
+                     m_smallFont, (hovered ? nxui::Color::white() : text).withAlpha(opacity), 0.8f);
+        x += kChipW + kChipGap;
+    }
+
+    // The page in small, and the tile on it at this size.
+    const int columns = std::max(1, m_game.gridColumns);
+    const int rows = std::max(1, m_game.gridRows);
+    const nxui::Rect area{cr.x + 24.f, chipY + kChipH + 22.f, cr.width - 48.f,
+                          cr.bottom() - (chipY + kChipH + 22.f) - 96.f};
+    const float gapRatio = 0.12f;
+    const float cell = std::min(area.width / (columns + (columns - 1) * gapRatio),
+                                area.height / (rows + (rows - 1) * gapRatio));
+    const float gap = cell * gapRatio;
+    const float gridW = columns * cell + (columns - 1) * gap;
+    const float gridH = rows * cell + (rows - 1) * gap;
+    const float gx = area.x + (area.width - gridW) * 0.5f;
+    const float gy = area.y + (area.height - gridH) * 0.5f;
+    for (int r = 0; r < rows; ++r)
+        for (int c = 0; c < columns; ++c)
+            ren.drawRoundedRect({gx + c * (cell + gap), gy + r * (cell + gap), cell, cell},
+                                m_theme->panelBorder.withAlpha(0.16f * opacity), cell * 0.16f);
+
+    const std::string gridLabel = i18n.tr("game.tile_grid", "Your grid") + " " +
+        std::to_string(columns) + "x" + std::to_string(rows);
+    ren.drawText(gridLabel, {gx + gridW - m_smallFont->measure(gridLabel).x * 0.66f,
+                             gy + gridH + 6.f},
+                 m_smallFont, soft.withAlpha(0.8f * opacity), 0.66f);
+
+    const nxui::Rect tile{gx, gy, shown.columns * cell + (shown.columns - 1) * gap,
+                          shown.rows * cell + (shown.rows - 1) * gap};
+    const float radius = cell * 0.16f;
+    const PreviewArt art = m_previewArt ? m_previewArt() : PreviewArt{};
+    nxui::Texture* picture = nullptr;
+    bool missing = false;
+    if (face == 1) {
+        picture = art.hero;
+        missing = !picture || !picture->valid();
+    } else if (face == 2) {
+        picture = art.poster;
+        missing = !picture || !picture->valid();
+    }
+    if (!picture || !picture->valid())
+        picture = art.icon ? art.icon : m_game.icon;
+    const auto white = nxui::Color::white().withAlpha(opacity);
+    ren.drawRoundedRect(tile.shrunk(-4.f), accent.withAlpha(0.85f * opacity), radius + 4.f);
+    if (picture && picture->valid())
+        ren.drawTextureSubRounded(picture, coverSource(*picture, tile), tile, radius, white);
+    else
+        ren.drawRoundedRect(tile, m_theme->panelBorder.withAlpha(0.4f * opacity), radius);
+    if (face == 1 && art.logo && art.logo->valid() && !missing) {
+        const nxui::Rect logoArea{tile.x + tile.width * 0.05f, tile.y + tile.height * 0.58f,
+                                  tile.width * 0.58f, tile.height * 0.32f};
+        const float aspect = static_cast<float>(art.logo->width()) /
+                             std::max(1.f, static_cast<float>(art.logo->height()));
+        nxui::Rect logo = logoArea;
+        if (aspect > logoArea.width / logoArea.height) {
+            logo.height = logoArea.width / aspect;
+            logo.y += (logoArea.height - logo.height) * 0.5f;
+        } else {
+            logo.width = logoArea.height * aspect;
+        }
+        ren.drawTexture(art.logo, logo, white);
+    }
+
+    // What it shows, and what X looks for.
+    static const char* const kFaceKeys[] = {
+        "game.tile_face_icon", "game.tile_face_hero", "game.tile_face_poster"};
+    static const char* const kFaceText[] = {
+        "Shows the game's icon.", "Shows the background with the logo.",
+        "Shows the vertical cover."};
+    static const char* const kMissingKeys[] = {
+        "", "game.tile_no_hero", "game.tile_no_poster"};
+    static const char* const kMissingText[] = {
+        "", "No background yet: the icon stands in.", "No cover yet: the icon stands in."};
+    float y = cr.bottom() - 64.f;
+    const std::string line = missing ? i18n.tr(kMissingKeys[face], kMissingText[face])
+                                     : i18n.tr(kFaceKeys[face], kFaceText[face]);
+    ren.drawText(ellipsize(m_smallFont, line, cr.width - 48.f, 0.76f), {cr.x + 24.f, y},
+                 m_smallFont, (missing ? accent : soft).withAlpha(opacity), 0.76f);
+    if (inContent) {
+        static const char* const kSearchKeys[] = {
+            "game.tile_search_icon", "game.tile_search_hero", "game.tile_search_poster"};
+        static const char* const kSearchText[] = {
+            "X: look for an icon", "X: look for a background", "X: look for a cover"};
+        const std::string hints = i18n.tr("game.tile_apply", "A: use this size") + "   " +
+                                  i18n.tr(kSearchKeys[face], kSearchText[face]);
+        ren.drawText(ellipsize(m_smallFont, hints, cr.width - 48.f, 0.72f),
+                     {cr.x + 24.f, y + 26.f}, m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+    } else {
+        ren.drawText(i18n.tr("game.tile_enter", "Press right to try other sizes"),
+                     {cr.x + 24.f, y + 26.f}, m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+    }
 }
 
 void GameOptionsScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {

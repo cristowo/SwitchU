@@ -32,13 +32,14 @@ struct WidgetSize {
 /// - square, the icon: 1x1, 2x2, 3x3;
 /// - wide, the hero with the logo: 2x1 and 4x2 (~2:1), 5x2 (~2.6:1) and 3x1
 ///   (~3.3:1, the hero's own shape);
-/// - tall, the 2:3 poster: 2x3, and 3x4 on grids of four rows or more.
-/// 1x2 and 1x3 stay out (a poster in them loses a third of its width or
-/// more), as 3x2 does (the old wide art cropped badly there).
+/// - tall, the 2:3 poster: 2x3, 3x4 on grids of four rows or more, and 1x2
+///   (narrower than a poster: its sides are cut, ~70% of it shows).
+/// 1x3 stays out (half a poster), as 3x2 does (the old wide art cropped
+/// badly there).
 inline constexpr WidgetSize kGameTileSizes[] = {
     {1, 1}, {2, 2}, {3, 3},
     {2, 1}, {3, 1}, {4, 2}, {5, 2},
-    {2, 3}, {3, 4},
+    {1, 2}, {2, 3}, {3, 4},
 };
 
 inline constexpr bool isGameTileSize(int columns, int rows) {
@@ -53,7 +54,6 @@ inline constexpr bool isLandscapeWideGameTile(int columns, int rows) {
            (columns == 4 && rows == 2) || (columns == 5 && rows == 2);
 }
 
-/// 1x2 only comes from old layouts; it is drawn with the poster still.
 inline constexpr bool isTallPosterGameTile(int columns, int rows) {
     return (columns == 2 && rows == 3) || (columns == 3 && rows == 4) ||
            (columns == 1 && rows == 2);
@@ -109,8 +109,13 @@ struct PageFillSpot {
     WidgetSize size{1, 1};
 };
 /// Sizes and places for a page's tiles, in their order, so they cover it:
-/// the fewest empty cells, then the most even tiles, then the larger ones
-/// first. Empty when the items do not fit on the page at all.
+/// the fewest empty cells, then as many different sizes as it can (a page of
+/// equal tiles is what the user had), then sizes earlier in
+/// kPageFillPriority, then the larger ones first. Empty when the items do not
+/// fit on the page at all.
+inline constexpr WidgetSize kPageFillPriority[] = {
+    {1, 1}, {1, 2}, {2, 2}, {2, 1}, {3, 1}, {2, 3}, {3, 3}, {4, 2}, {5, 2}, {3, 4},
+};
 std::vector<PageFillSpot> planPageFill(int columns, int rows,
                                        const std::vector<PageFillItem>& items,
                                        const std::vector<WidgetSize>& gameSizes);

@@ -14,6 +14,8 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
+#include <fstream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
@@ -25,7 +27,51 @@ bool g_nifmInitialized = false;
 bool g_socketInitialized = false;
 bool g_curlInitialized = false;
 
-constexpr int kRequestAttemptCount = 2;
+constexpr int kRequestAttemptCount = 3;
+
+// The console's DNS sometimes does not answer (seen with cdn2.steamgriddb.com:
+// nine seconds, then "Couldn't resolve host"), and the SteamGridDB previews
+// stayed empty. The last address a host worked at is kept on the SD and
+// tried when its name does not resolve. Under g_themeHttpMutex.
+constexpr const char* kHostCachePath = "sdmc:/config/SwitchU/cache/hosts.txt";
+std::map<std::string, std::string> g_hostIps;
+bool g_hostIpsLoaded = false;
+
+void loadHostIpsLocked() {
+    if (g_hostIpsLoaded)
+        return;
+    g_hostIpsLoaded = true;
+    std::ifstream in(kHostCachePath);
+    std::string host, ip;
+    while (in >> host >> ip)
+        g_hostIps[host] = ip;
+}
+
+void saveHostIpsLocked() {
+    std::ofstream out(kHostCachePath, std::ios::trunc);
+    for (const auto& [host, ip] : g_hostIps)
+        out << host << ' ' << ip << '\n';
+}
+
+// "https://host:port/path" -> host and port.
+bool splitHost(const std::string& url, std::string& host, int& port) {
+    const auto scheme = url.find("://");
+    if (scheme == std::string::npos)
+        return false;
+    port = url.compare(0, scheme, "http") == 0 ? 80 : 443;
+    const auto start = scheme + 3;
+    const auto end = url.find_first_of("/?#", start);
+    host = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    if (const auto colon = host.rfind(':'); colon != std::string::npos) {
+        port = std::atoi(host.c_str() + colon + 1);
+        host.resize(colon);
+    }
+    return !host.empty();
+}
+
+bool isResolveFailure(const std::string& error) {
+    return error.find("resolve host") != std::string::npos;
+}
 
 std::string resultToString(Result rc) {
     char buf[32];
@@ -141,13 +187,31 @@ void configureRequest(curlpp::Easy& request,
 std::vector<std::uint8_t> performRequestBytes(const std::string& url,
                                               const std::list<std::string>& headers,
                                               const themeshop::http::ProgressCallback& onProgress,
-                                              const themeshop::http::AbortCheck& shouldAbort) {
+                                              const themeshop::http::AbortCheck& shouldAbort,
+                                              bool useKnownAddress = false) {
     if (isAbortRequested(shouldAbort))
         throw std::runtime_error("Cancelled");
 
     std::ostringstream response;
     curlpp::Easy request;
     configureRequest(request, url, response, headers, onProgress, shouldAbort);
+    std::string host;
+    int port = 443;
+    const bool haveHost = splitHost(url, host, port);
+    struct ResolveList {
+        curl_slist* list = nullptr;
+        ~ResolveList() { if (list) curl_slist_free_all(list); }
+    } resolve;
+    if (useKnownAddress && haveHost) {
+        loadHostIpsLocked();
+        if (const auto known = g_hostIps.find(host); known != g_hostIps.end()) {
+            const std::string entry = host + ":" + std::to_string(port) + ":" + known->second;
+            resolve.list = curl_slist_append(nullptr, entry.c_str());
+            curl_easy_setopt(request.getHandle(), CURLOPT_RESOLVE, resolve.list);
+            DebugLog::log("[themeshop] %s: name did not resolve, trying %s",
+                          host.c_str(), known->second.c_str());
+        }
+    }
     try {
         request.perform();
     } catch (const curlpp::LibcurlRuntimeError& ex) {
@@ -179,6 +243,19 @@ std::vector<std::uint8_t> performRequestBytes(const std::string& url,
     if (isAbortRequested(shouldAbort))
         throw std::runtime_error("Cancelled");
 
+    if (haveHost) {
+        char* ip = nullptr;
+        if (curl_easy_getinfo(request.getHandle(), CURLINFO_PRIMARY_IP, &ip) == CURLE_OK &&
+            ip && ip[0] != '\0') {
+            loadHostIpsLocked();
+            auto& known = g_hostIps[host];
+            if (known != ip) {
+                known = ip;
+                saveHostIpsLocked();
+            }
+        }
+    }
+
     long statusCode = curlpp::infos::ResponseCode::get(request);
     std::string body = response.str();
     if (statusCode < 200 || statusCode >= 300) {
@@ -199,6 +276,7 @@ std::vector<std::uint8_t> performBytes(const std::string& url,
     std::lock_guard<std::mutex> lk(g_themeHttpMutex);
 
     std::string lastError = "Theme Shop HTTP request failed";
+    bool nameFailed = false;
     for (int attempt = 1; attempt <= kRequestAttemptCount; ++attempt) {
         if (isAbortRequested(shouldAbort))
             throw std::runtime_error("Cancelled");
@@ -208,7 +286,7 @@ std::vector<std::uint8_t> performBytes(const std::string& url,
             }
 
             ensureInternetConnectionReady(url);
-            auto bytes = performRequestBytes(url, headers, onProgress, shouldAbort);
+            auto bytes = performRequestBytes(url, headers, onProgress, shouldAbort, nameFailed);
             if (attempt > 1) {
                 DebugLog::log("[themeshop] request recovered on retry %d: %s", attempt, url.c_str());
             }
@@ -235,7 +313,14 @@ std::vector<std::uint8_t> performBytes(const std::string& url,
         }
 
         if (attempt < kRequestAttemptCount) {
-            shutdownRuntimeLocked();
+            if (isResolveFailure(lastError)) {
+                // The network is fine; the name did not resolve. Starting the
+                // sockets over again changed nothing: wait, and go by address.
+                nameFailed = true;
+                svcSleepThread(800'000'000LL * attempt);
+            } else {
+                shutdownRuntimeLocked();
+            }
         }
     }
 

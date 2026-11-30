@@ -601,6 +601,28 @@ bool IconGrid::swapSlots(int a, int b) {
     return true;
 }
 
+bool IconGrid::swapPages(int a, int b) {
+    const int perPage = iconsPerPage();
+    if (m_layoutMode != AppLayoutMode::Grid || a < 0 || b < 0 || a == b || perPage <= 0 ||
+        (std::max(a, b) + 1) * perPage > static_cast<int>(m_allIcons.size()))
+        return false;
+    std::swap_ranges(m_allIcons.begin() + a * perPage, m_allIcons.begin() + (a + 1) * perPage,
+                     m_allIcons.begin() + b * perPage);
+    layoutPage();
+    return true;
+}
+
+void IconGrid::nudgePage(int dir) {
+    if (m_layoutMode != AppLayoutMode::Grid || dir == 0 || m_sliding)
+        return;
+    // Unlike bumpEdge(), again at once on every press (a held arrow repeats).
+    m_bumping = true;
+    m_edgeBump.set(dir * kEdgeBumpDistance * 1.6f, 0.08f, nxui::Easing::outCubic);
+    m_edgeBump.onComplete([this]() {
+        m_edgeBump.set(0.f, 0.30f, nxui::Easing::outBack);
+    });
+}
+
 std::vector<GlossyIcon*> IconGrid::pageIcons() const {
     std::vector<GlossyIcon*> out;
     if (m_layoutMode == AppLayoutMode::DynamicLine) {

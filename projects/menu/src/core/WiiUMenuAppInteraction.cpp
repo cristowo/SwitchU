@@ -300,7 +300,7 @@ void WiiUMenuApp::syncEditJiggle() {
     for (std::size_t i = 0; i < icons.size(); ++i) {
         if (!icons[i])
             continue;
-        const bool on = m_editMode && icons[i].get() != m_editSourceIcon;
+        const bool on = (m_editMode && icons[i].get() != m_editSourceIcon) || m_pageMoveMode;
         icons[i]->setJiggle(on, static_cast<float>(i) * 1.7f);
     }
 }
@@ -1332,6 +1332,8 @@ bool WiiUMenuApp::moveFocusedIcon(nxui::FocusDirection dir) {
 void WiiUMenuApp::wireFocusCallback() {
     focusManager().onFocusChanged([this](nxui::Widget*, nxui::Widget* cur) {
         updateCursor();
+        if (m_pageMoveMode)
+            return;
         announceFocusedWidget(cur);
 
         if ((m_contextMenu && m_contextMenu->isActive()) ||
@@ -1540,6 +1542,7 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
     m_navigator.resetToHome();
     if (m_editMode)
         exitEditMode();
+    finishPageMove(true); // HOME: the page stays where it was carried
     if (m_userSelect && m_userSelect->isActive())
         m_userSelect->hide();
     if (m_contextMenu && m_contextMenu->isActive())
@@ -1581,6 +1584,7 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
     if (m_textEntry && m_textEntry->isActive()) return m_textEntry.get();
     if (m_dialog && m_dialog->isActive()) return m_dialog.get();
     if (m_contextMenu && m_contextMenu->isActive()) return m_contextMenu.get();
+    if (m_pageMoveMode && m_pageMoveKeys) return m_pageMoveKeys.get();
     if (m_quickSettings && m_quickSettings->isActive()) return m_quickSettings.get();
     if (m_userSelect && m_userSelect->isActive()) return m_userSelect.get();
     if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
@@ -1756,11 +1760,8 @@ void WiiUMenuApp::wireGlobalActions() {
         const bool onSuspended = m_launcher.suspendedTitleId() != 0 && cur &&
             cur->tag() == "glossy_icon" &&
             m_launcher.isAppSuspended(static_cast<GlossyIcon*>(cur)->titleId());
-        if (!onSuspended) {
-            if (pageMenuAvailable())
-                showPageMenu();
+        if (!onSuspended)
             return;
-        }
         auto* icon = static_cast<GlossyIcon*>(cur);
 
         m_audio.playSfx(Sfx::ModalShow);
@@ -1815,16 +1816,15 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     game.canResize = m_openFolderId == 0;
     const auto currentSize = gameGridSize(titleId, AppLayoutMode::Grid);
     const auto sizes = gameTileSizesForGrid();
-    game.sizeOptions.clear();
+    game.sizes = sizes;
     game.sizeIndex = 0;
-    for (std::size_t i = 0; i < sizes.size(); ++i) {
-        // ASCII "x": a UTF-8 times sign was mojibaked before.
-        game.sizeOptions.push_back(std::to_string(sizes[i].columns) + "x" +
-                                   std::to_string(sizes[i].rows));
+    for (std::size_t i = 0; i < sizes.size(); ++i)
         if (sizes[i] == currentSize)
             game.sizeIndex = static_cast<int>(i);
-    }
+    game.gridColumns = std::clamp(m_config.gridColumns, 1, 8);
+    game.gridRows = std::clamp(m_config.gridRows, 1, 5);
     game.wideTile = switchu::widgets::isLandscapeWideGameTile(currentSize);
+    m_sizePreviewTitleId = 0; // its art is read again for this game
     {
         std::error_code ec;
         game.hasHeroArt = std::filesystem::exists(
@@ -1837,6 +1837,19 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         game.hasPosterWideArt = SteamGridDbManager::hasGridWide(titleId);
     }
     m_gameOptions->setGame(game);
+    m_gameOptions->setPreviewArt([this, titleId]() {
+        GameOptionsScreen::PreviewArt art;
+        if (m_sizePreviewTitleId != titleId)
+            return art;
+        art.icon = m_sizePreviewIcon && m_sizePreviewIcon->valid() ? m_sizePreviewIcon.get() : nullptr;
+        art.poster = m_sizePreviewPoster && m_sizePreviewPoster->valid()
+            ? m_sizePreviewPoster.get() : nullptr;
+        if (const auto found = m_gameArtwork.find(titleId); found != m_gameArtwork.end()) {
+            art.hero = found->second.hero.get();
+            art.logo = found->second.logo.get();
+        }
+        return art;
+    });
     m_gameOptions->onMove([this]() {
         if (m_gameOptions) m_gameOptions->hide();
         if (focusTitle(m_gameOptionsTitleId)) {
@@ -2515,7 +2528,8 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
 void WiiUMenuApp::updateCursor() {
     if (!m_cursor)
         return;
-    if (m_contextMenu && m_contextMenu->isActive()) {
+    // A menu, or a whole page on the move: no ring on any one tile.
+    if ((m_contextMenu && m_contextMenu->isActive()) || m_pageMoveMode) {
         m_cursor->setVisible(false);
         return;
     }
