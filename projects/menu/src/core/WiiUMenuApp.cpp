@@ -7981,7 +7981,7 @@ void WiiUMenuApp::enterSystemSleep() {
     // Sleep cuts the network and stops every process. Spotify going under while
     // it plays comes back broken, so it goes under paused, like the songs here.
     // (Still reconnecting from the last wake: it was playing too.)
-    m_spotifyPausedForSleep = m_switify.nowPlaying().playing || m_switify.nowPlaying().reloading;
+    m_spotifyPausedForSleep = m_switify.status().playing || m_switify.status().reloading;
     if (m_spotifyPausedForSleep) {
         DebugLog::log("[power] pausing spotify for sleep");
         m_switify.send(switchu::switify::IpcCommand::Pause);

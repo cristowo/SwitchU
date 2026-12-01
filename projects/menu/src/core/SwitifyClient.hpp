@@ -28,7 +28,8 @@ enum class ServiceState : std::uint8_t {
     Ready,
 };
 
-struct NowPlaying {
+// The flags alone: what the per-frame checks read, without the strings.
+struct PlayStatus {
     ServiceState state = ServiceState::NotRunning;
     bool hasTrack = false;
     bool playing = false;
@@ -36,6 +37,11 @@ struct NowPlaying {
     bool canSeek = false;
     bool reloading = false; // waiting for the connection to load the song again
     int repeat = 0; // SwitchU MusicRepeatMode numbering
+
+    bool controllable() const { return state == ServiceState::Ready; }
+};
+
+struct NowPlaying : PlayStatus {
     std::uint32_t positionMs = 0;
     std::uint32_t durationMs = 0;
     std::uint32_t volumePermille = 0;
@@ -43,7 +49,6 @@ struct NowPlaying {
     std::string artist;
     std::string album;
 
-    bool controllable() const { return state == ServiceState::Ready; }
     // Everything a static display depends on (no progress/volume).
     bool sameDisplay(const NowPlaying& other) const {
         return state == other.state && hasTrack == other.hasTrack &&
@@ -114,6 +119,7 @@ public:
     void levels(float* out) const;
 
     NowPlaying nowPlaying() const;
+    PlayStatus status() const;
     BrowsePage browsePage() const;
     std::shared_ptr<const Cover> cover() const;
 

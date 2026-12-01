@@ -265,6 +265,8 @@ void WaraWaraBackground::regenerate(int count) {
             s.wobble = 0.f;
             respawnFlake(s, true);
         }
+        std::sort(m_shapes.begin(), m_shapes.end(), // furthest first, even paused
+                  [](const Shape& a, const Shape& b) { return a.ground > b.ground; });
         return;
     }
     for (int index = 0; index < shapeCount; ++index) {
@@ -345,14 +347,9 @@ void WaraWaraBackground::respawnFlake(Shape& s, bool anywhere) {
 void WaraWaraBackground::drawSnowFlakes(nxui::Renderer& ren) const {
     const float cx = m_rect.x + ((m_rect.width > 1.f) ? m_rect.width : 1280.f) * 0.5f;
     const float cy = m_rect.y + ((m_rect.height > 1.f) ? m_rect.height : 720.f) * 0.5f;
-    // The furthest first: a near flake passes over the far ones.
-    std::vector<const Shape*> order;
-    order.reserve(m_shapes.size());
-    for (const auto& s : m_shapes)
-        order.push_back(&s);
-    std::sort(order.begin(), order.end(),
-              [](const Shape* a, const Shape* b) { return a->ground > b->ground; });
-    for (const Shape* s : order) {
+    // Kept furthest first by onUpdate: a near flake passes over the far ones.
+    for (const Shape& flake : m_shapes) {
+        const Shape* s = &flake;
         const float z = std::max(kFlakeNear, s->ground);
         const float scale = 1.f / z;
         const float radius = s->size * scale;
@@ -394,6 +391,10 @@ void WaraWaraBackground::onUpdate(float dt) {
             if (s.ground >= kFlakeFar)
                 respawnFlake(s, false);
         }
+        // Drawn in this order, furthest first. Nearly sorted already, and in
+        // place: no list to build each frame.
+        std::sort(m_shapes.begin(), m_shapes.end(),
+                  [](const Shape& a, const Shape& b) { return a.ground > b.ground; });
         return;
     }
     if (m_config.layout == Layout::Rain) {
