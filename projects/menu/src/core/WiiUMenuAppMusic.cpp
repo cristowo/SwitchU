@@ -106,7 +106,7 @@ void WiiUMenuApp::pauseLocalForSpotify() {
 }
 
 void WiiUMenuApp::pauseSpotifyForLocal() {
-    if (m_switify.nowPlaying().playing)
+    if (m_switify.status().playing)
         m_switify.send(sw::IpcCommand::Pause);
 }
 
@@ -128,7 +128,7 @@ void WiiUMenuApp::setMusicSource(bool spotify) {
 }
 
 void WiiUMenuApp::requestSwitifyPlayback() {
-    const auto now = m_switify.nowPlaying();
+    const auto now = m_switify.status();
     auto& i18n = nxui::I18n::instance();
     auto showInfo = [this](const std::string& title, const std::string& text) {
         if (!m_dialog) return;
@@ -188,7 +188,7 @@ void WiiUMenuApp::toggleActiveMusic() {
 
 void WiiUMenuApp::stepActiveMusic(bool next) {
     if (spotifySource()) {
-        if (m_switify.nowPlaying().controllable())
+        if (m_switify.status().controllable())
             m_switify.send(next ? sw::IpcCommand::Next : sw::IpcCommand::Previous);
         return;
     }
@@ -284,7 +284,7 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
 }
 
 void WiiUMenuApp::activateSpotifyRow(int index) {
-    if (!m_switify.nowPlaying().controllable()) {
+    if (!m_switify.status().controllable()) {
         requestSwitifyPlayback();
         return;
     }
@@ -461,7 +461,7 @@ void WiiUMenuApp::startSpotifyPinPicker(int targetSlot, const nxui::Rect& anchor
                                         switchu::widgets::WidgetSize size,
                                         std::uint32_t replaceWidgetId) {
     auto& i18n = nxui::I18n::instance();
-    if (!m_switify.nowPlaying().controllable()) {
+    if (!m_switify.status().controllable()) {
         nxui::Widget* returnFocus = m_contextMenuReturnFocus;
         m_contextMenu->hide();
         m_dialogReturnFocus = returnFocus;
@@ -644,7 +644,7 @@ void WiiUMenuApp::requestSpotifyPinPicture(const std::string& assetRef, const Sp
 
 void WiiUMenuApp::playSpotifyPin(std::uint32_t widgetId) {
     if (!m_widgetStore.find(widgetId)) return;
-    if (!m_switify.nowPlaying().controllable()) {
+    if (!m_switify.status().controllable()) {
         // Starting the service asks first; the playlist starts once it is up.
         m_pinPlay = {};
         m_pinPlay.widgetId = widgetId;
@@ -662,7 +662,7 @@ void WiiUMenuApp::startSpotifyPin(std::uint32_t widgetId) {
     const auto info = m_switify.pinInfo();
     // Already what plays: A is play/pause, like the song's widget.
     if (spotifySource() && info.state == sw::kPinStarted && info.current &&
-        info.uri == pin.uri && m_switify.nowPlaying().hasTrack) {
+        info.uri == pin.uri && m_switify.status().hasTrack) {
         toggleActiveMusic();
         return;
     }
@@ -732,7 +732,7 @@ void WiiUMenuApp::pollSpotifyPins() {
 
     if (play.waitingForService) {
         play.waited += kMusicLinkPeriod;
-        if (m_switify.nowPlaying().controllable()) {
+        if (m_switify.status().controllable()) {
             const std::uint32_t widgetId = play.widgetId;
             play = {};
             startSpotifyPin(widgetId);
@@ -863,7 +863,7 @@ void WiiUMenuApp::stepPlaylistShelf(int delta) {
 
 void WiiUMenuApp::playPlaylistShelf() {
     auto& shelf = m_playlistShelf;
-    if (!m_switify.nowPlaying().controllable()) {
+    if (!m_switify.status().controllable()) {
         requestSwitifyPlayback(); // starting the service asks first
         return;
     }
@@ -897,7 +897,7 @@ void WiiUMenuApp::pollPlaylistShelf() {
         }))
         return;
     const bool browsingByHand = m_quickSettings && m_quickSettings->isActive();
-    const auto now = m_switify.nowPlaying();
+    const auto now = m_switify.status();
     if (!now.controllable()) {
         shelf.step = PlaylistShelf::Step::Idle;
         return;
@@ -1112,7 +1112,7 @@ void WiiUMenuApp::updateLockMusic() {
         // Only with a track: starting the service asks through a dialog the lock
         // would cover.
         if (spotifySource()) {
-            const auto now = m_switify.nowPlaying();
+            const auto now = m_switify.status();
             // Waking, the song from before the sleep stays (the album look
             // dropped to the plain one for that second).
             hasTrack = (now.controllable() && now.hasTrack)
@@ -1150,16 +1150,14 @@ void WiiUMenuApp::updateMusicBars(float dt) {
 
     m_spotifyReconnecting = std::max(0.f, m_spotifyReconnecting - dt);
     // Decided at the sleep, let go only once the song plays again.
-    {
-        const auto now = m_switify.nowPlaying();
-        m_spotifyWakeHold = now.controllable() && now.hasTrack && now.playing
-            ? 0.f : std::max(0.f, m_spotifyWakeHold - dt);
-    }
+    const auto now = m_switify.status();
+    m_spotifyWakeHold = now.controllable() && now.hasTrack && now.playing
+        ? 0.f : std::max(0.f, m_spotifyWakeHold - dt);
     // Slowly, while it plays.
     if (m_lockScreenActive && m_lockMusicPlaying)
         m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
     const bool local = !spotifySource();
-    const bool playing = onScreen && (local ? m_audio.isPlaying() : m_switify.nowPlaying().playing);
+    const bool playing = onScreen && (local ? m_audio.isPlaying() : now.playing);
     m_audio.setSpectrumEnabled(onScreen && local);
     // Spotify's audio is in Switify's process, so it measures it there. The
     // console's output recorder is not an option: it froze the console.
@@ -1177,7 +1175,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
         m_switify.levels(levels);
     // Sound means it is back, unless Switify says it still waits: then the sound
     // is what was loaded before the sleep.
-    if (!m_switify.nowPlaying().reloading &&
+    if (!now.reloading &&
         std::any_of(std::begin(levels), std::end(levels), [](float v) { return v > 0.01f; }))
         m_spotifyReconnecting = 0.f;
     // Up quickly, down slowly.
@@ -1348,7 +1346,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
 
     // Linked sources: Spotify starting (from here or from the Switify
     // overlay) takes over, so HOME's BGM never plays on top of it.
-    const auto now = m_switify.nowPlaying();
+    const auto now = m_switify.status();
     if (now.playing && !m_spotifyWasPlaying) {
         pauseLocalForSpotify();
         if (!spotifySource()) {

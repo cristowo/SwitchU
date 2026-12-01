@@ -259,7 +259,7 @@ private:
     // never two sources at once. (Spotify started from the overlay during a game
     // used to have HOME open with its songs decoding underneath.)
     bool localMusicWanted() const {
-        return m_config.musicEnabled && !spotifySource() && !m_switify.nowPlaying().playing;
+        return m_config.musicEnabled && !spotifySource() && !m_switify.status().playing;
     }
     void setMusicSource(bool spotify);
     void toggleActiveMusic();

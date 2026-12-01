@@ -146,6 +146,11 @@ NowPlaying Client::nowPlaying() const {
     return m_now;
 }
 
+PlayStatus Client::status() const {
+    std::lock_guard lock(m_mutex);
+    return m_now;
+}
+
 BrowsePage Client::browsePage() const {
     std::lock_guard lock(m_mutex);
     return m_browse;
@@ -550,7 +555,7 @@ void Client::run() {
         if (!requests.empty() || Clock::now() >= nextFullPoll) {
             pollStatus();
             if (active) pollBrowse();
-            pollCover(nowPlaying().hasTrack);
+            pollCover(status().hasTrack);
             if (m_pinWatch.load()) pollPin();
             nextFullPoll = Clock::now() + period;
         }

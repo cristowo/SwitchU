@@ -842,7 +842,7 @@ void WiiUMenuApp::createQuickSettings() {
     };
     callbacks.onMusicSeek = [this](float seconds) {
         if (spotifySource()) {
-            if (m_switify.nowPlaying().canSeek)
+            if (m_switify.status().canSeek)
                 m_switify.send(switchu::switify::IpcCommand::Seek,
                                static_cast<std::uint32_t>(std::max(0.f, seconds) * 1000.f));
             return;
