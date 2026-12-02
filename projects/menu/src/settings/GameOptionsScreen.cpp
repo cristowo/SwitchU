@@ -286,8 +286,29 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     // The sizes, by group: square, wide, tall.
     static const char* const kGroupKeys[] = {"game.tile_square", "game.tile_wide", "game.tile_tall"};
     static const char* const kGroupNames[] = {"Square", "Wide", "Tall"};
-    constexpr float kChipW = 58.f, kChipH = 36.f, kChipGap = 8.f, kGroupGap = 22.f;
+    constexpr float kChipH = 36.f, kChipGap = 8.f, kGroupGap = 22.f;
+    // Each group as wide as its chips or its name; the chips narrow until the
+    // whole row fits the panel (ten sizes at full width did not).
+    int groupCount[3]{};
+    for (const auto size : m_game.sizes)
+        ++groupCount[tileFace(size)];
+    float labelW[3]{};
+    for (int g = 0; g < 3; ++g)
+        if (groupCount[g] > 0)
+            labelW[g] = m_smallFont->measure(i18n.tr(kGroupKeys[g], kGroupNames[g])).x * 0.66f;
+    const auto groupWidth = [&](int g, float w) {
+        return std::max(groupCount[g] * w + (groupCount[g] - 1) * kChipGap, labelW[g]);
+    };
+    const float room = cr.width - 48.f;
+    float chipW = 58.f;
+    for (; chipW > 40.f; chipW -= 2.f) { // ponytail: 40 px still holds "3x4"
+        float total = -kGroupGap;
+        for (int g = 0; g < 3; ++g)
+            if (groupCount[g] > 0) total += groupWidth(g, chipW) + kGroupGap;
+        if (total <= room) break;
+    }
     float x = cr.x + 24.f;
+    float groupEnd = x;
     const float labelY = cr.y + 16.f;
     const float chipY = cr.y + 40.f;
     int lastFace = -1;
@@ -295,12 +316,13 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         const auto size = m_game.sizes[i];
         const int group = tileFace(size);
         if (group != lastFace) {
-            if (lastFace >= 0) x += kGroupGap - kChipGap;
+            if (lastFace >= 0) x = groupEnd + kGroupGap;
+            groupEnd = x + groupWidth(group, chipW);
             ren.drawText(i18n.tr(kGroupKeys[group], kGroupNames[group]), {x, labelY},
                          m_smallFont, soft.withAlpha(opacity), 0.66f);
             lastFace = group;
         }
-        const nxui::Rect chip{x, chipY, kChipW, kChipH};
+        const nxui::Rect chip{x, chipY, chipW, kChipH};
         const bool hovered = inContent && static_cast<int>(i) == m_sizeHover;
         const bool current = static_cast<int>(i) == m_game.sizeIndex;
         ren.drawRoundedRect(chip, (hovered ? accent : m_theme->panelBorder)
@@ -313,7 +335,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         ren.drawText(label, {chip.x + (chip.width - measured.x * 0.8f) * 0.5f,
                              chip.y + (chip.height - measured.y * 0.8f) * 0.5f},
                      m_smallFont, (hovered ? nxui::Color::white() : text).withAlpha(opacity), 0.8f);
-        x += kChipW + kChipGap;
+        x += chipW + kChipGap;
     }
 
     // The page in small, and the tile on it at this size.
