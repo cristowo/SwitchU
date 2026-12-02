@@ -1295,6 +1295,12 @@ private:
     int m_bgPreloadH = 0;
     std::uint64_t m_profUpdateEndTick = 0;
     int m_profFrames = 0;
+    // Slow-frame log: this frame's slowest update stage, and what the laps
+    // did not cover (onUpdate's tail; the widget tree is updateMs minus all).
+    const char* m_frameTopStage = "-";
+    float m_frameTopMs = 0.f;
+    float m_frameLapsMs = 0.f;
+    float m_frameOnUpdateMs = 0.f;
     std::vector<AccountUid> m_pendingProfileUids;
     std::size_t m_pendingProfileIndex = 0;
     std::future<void> m_accessibilityFuture;

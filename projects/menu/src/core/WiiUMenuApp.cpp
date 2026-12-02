@@ -7930,8 +7930,10 @@ void WiiUMenuApp::onUpdate(float dt) {
         return;
     }
 
+    const std::uint64_t start = armGetSystemTick();
     onUpdateAwake(dt);
     m_profUpdateEndTick = armGetSystemTick();
+    m_frameOnUpdateMs = static_cast<float>(armTicksToNs(m_profUpdateEndTick - start)) / 1e6f;
 }
 
 void WiiUMenuApp::enterScreenOff() {
@@ -8728,7 +8730,7 @@ void WiiUMenuApp::installFrameLog() {
     constexpr float kSlowFrameMs = 16.f;
     constexpr float kMinSecondsBetweenLines = 0.25f; // The log must not cause hitches.
     constexpr float kSummarySeconds = 10.f;
-    app().setFrameObserver([frames = 0u, slow = 0u, worst = 0.f, sinceSummary = 0.f,
+    app().setFrameObserver([this, frames = 0u, slow = 0u, worst = 0.f, sinceSummary = 0.f,
                             sinceLine = kMinSecondsBetweenLines](
                                const nxui::FrameTiming& t) mutable {
         const float seconds = t.totalMs / 1000.f;
@@ -8741,10 +8743,15 @@ void WiiUMenuApp::installFrameLog() {
             worst = std::max(worst, workMs);
             if (sinceLine >= kMinSecondsBetweenLines) {
                 sinceLine = 0.f;
+                // Which part of update: the slowest stage, onUpdate's
+                // unlapped tail, and the widget tree (animations, layout).
                 DebugLog::log("[frame] slow %.1fms input=%.1f update=%.1f acquire=%.1f "
-                              "render=%.1f present=%.1f after=%.1f",
+                              "render=%.1f present=%.1f after=%.1f | top=%s %.1f tail=%.1f "
+                              "tree=%.1f",
                               t.totalMs, t.inputMs, t.updateMs, t.acquireMs,
-                              t.renderMs, t.presentMs, t.afterMs);
+                              t.renderMs, t.presentMs, t.afterMs, m_frameTopStage, m_frameTopMs,
+                              std::max(0.f, m_frameOnUpdateMs - m_frameLapsMs),
+                              std::max(0.f, t.updateMs - m_frameOnUpdateMs));
             }
         }
         if (sinceSummary >= kSummarySeconds) {
@@ -9155,15 +9162,24 @@ void WiiUMenuApp::tickFrameTapLightPath(float dt) {
 
 void WiiUMenuApp::onUpdateAwake(float dt) {
     // Startup only: what the first frames spend their time on.
+    // Every frame: the slowest stage, for the slow-frame log.
     const bool prof = m_profFrames < 5;
     std::uint64_t profTick = armGetSystemTick();
+    m_frameTopStage = "-";
+    m_frameTopMs = 0.f;
+    m_frameLapsMs = 0.f;
     const auto lap = [&](const char* what) {
-        if (!prof) return;
         const std::uint64_t now = armGetSystemTick();
-        const unsigned long ms = static_cast<unsigned long>(armTicksToNs(now - profTick) / 1'000'000ULL);
-        if (ms >= 8)
-            DebugLog::log("[startup] frame=%d %s %lums", m_profFrames, what, ms);
+        const float ms = static_cast<float>(armTicksToNs(now - profTick)) / 1e6f;
         profTick = now;
+        m_frameLapsMs += ms;
+        if (ms > m_frameTopMs) {
+            m_frameTopMs = ms;
+            m_frameTopStage = what;
+        }
+        if (prof && ms >= 8.f)
+            DebugLog::log("[startup] frame=%d %s %lums", m_profFrames, what,
+                          static_cast<unsigned long>(ms));
     };
     if (m_wakePostSwapchainFrames > 0) {
         const int step = m_wakePostSwapchainFrames;
