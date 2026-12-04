@@ -424,6 +424,7 @@ private:
     void restoreLeaveSession();
     void setLeaveMotionFrozen(bool frozen);
     void updateLeaveSplashHandoff(float dt);
+    void settleLeaveSplashHandoff();
     bool leaveSplashActive() const;
     void renameFolder(std::uint32_t folderId);
     void showFolderContextMenu(std::uint32_t folderId);
@@ -544,6 +545,7 @@ private:
     float m_plusHoldSeconds = 0.f;
     void showGridSizeMenu(int selected);
     void changeGridSize(int columns, int rows, int selected);
+    void setGridSize(int columns, int rows);
     void finishPageMove(bool keep);
     struct PageFillUndo {
         int page = -1;
@@ -1186,6 +1188,8 @@ private:
     // Countdown while the hover-opened folder swaps in.
     float m_editDragFolderOpenWait = 0.f;
     std::vector<uint64_t> m_layoutSlots;          // canonical landscape
+    // Landscape slots stashed per "CxR" grid size, restored on return.
+    std::unordered_map<std::string, std::vector<uint64_t>> m_gridViews;
     std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
     std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
     // The A-Z / Recent grid as shown (empty when the personal layout is shown).

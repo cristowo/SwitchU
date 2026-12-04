@@ -705,12 +705,10 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
     if (LeaveFrameCache::load(m_leaveSession, image) && image.valid()
         && m_leaveSplashTex.loadFromPixels(app().gpu(), ren,
                                            image.rgba.data(), image.width, image.height)) {
-        // Micro scale punch starts at 1.02× (eases to 1.0 over hold+fade).
-        constexpr float kPunch = 1.02f;
-        const float w = 1280.f * kPunch;
-        const float h = 720.f * kPunch;
-        ren.drawTexture(&m_leaveSplashTex,
-                        {(1280.f - w) * 0.5f, (720.f - h) * 0.5f, w, h});
+        // At HOME's own size: the live grid fades in under it 1:1. (A 1.02
+        // punch easing to 1.0 during the crossfade made the tiles swell and
+        // shrink against the live ones.)
+        ren.drawTexture(&m_leaveSplashTex, {0.f, 0.f, 1280.f, 720.f});
         m_leaveSplashDrawn = true;
         m_leaveSplashPhase = LeaveSplashPhase::Hold;
         m_leaveSplashHoldRemaining = kLeaveSplashHoldDur;
@@ -757,9 +755,9 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
                 1.f, armTicksToNs(armGetSystemTick() - start) / 1e9f / kGameFrameRevealDur);
             const float e = nxui::Easing::outCubic(t);
             ren.drawRect({0.f, 0.f, 1280.f, 720.f}, base);
-            // Ends on the scale the splash's own punch starts from.
+            // Settles at 1.0, the scale the splash holds and fades at.
             if (m_leaveSplashTex.valid())
-                ren.drawTexture(&m_leaveSplashTex, centered(1.06f - 0.04f * e),
+                ren.drawTexture(&m_leaveSplashTex, centered(1.04f - 0.04f * e),
                                 nxui::Color::white().withAlpha(e));
             if (t < 1.f)
                 ren.drawTexture(&m_gameFrameTex, centered(1.f - 0.14f * e),
@@ -1104,6 +1102,57 @@ void WiiUMenuApp::setLeaveMotionFrozen(bool frozen) {
     }
 }
 
+void WiiUMenuApp::settleLeaveSplashHandoff() {
+    // Runs as the crossfade begins, while the frosted cover is still opaque:
+    // every snap here (layout, focus pin, cursor, focus grow) lands unseen
+    // instead of popping once the cover is gone.
+    setLeaveMotionFrozen(false);
+    if (m_lockViewActive || m_startLocked)
+        return;
+    // Leave-restore can open the folder before the grid has its final
+    // content rect; re-anchor glass + title once HOME is interactive.
+    refreshOpenFolderChrome();
+    if (m_grid) {
+        m_grid->setLayoutMode(m_appLayoutMode, false);
+        // Snap sidebars — gliding on splash handoff reads as a fly-in.
+        configureDynamicLineNavigation(false);
+    }
+    // Splash blocks focusRoot() the whole hold/fade. Re-pin a title
+    // when input returns so D-pad isn't stranded on chrome/spatial.
+    {
+        std::uint64_t pin = 0;
+        if (auto* cur = focusManager().current();
+            cur && cur->tag() == "glossy_icon")
+            pin = static_cast<GlossyIcon*>(cur)->titleId();
+        if (pin == 0 && m_grid) {
+            const int idx = m_grid->focusedGlobalIndex();
+            if (idx >= 0 && idx < m_model.count())
+                pin = m_model.at(idx).titleId;
+        }
+        ensureHomeTitleFocus(pin);
+        if (m_appLayoutMode == AppLayoutMode::DynamicLine && m_grid) {
+            for (auto& icon : m_grid->allIcons()) {
+                if (icon)
+                    icon->forceVisible();
+            }
+        }
+        beginForcedCursorTeleport();
+        snapCursorToFocus();
+        endForcedCursorTeleport();
+        DebugLog::log("[focus] splash handoff pin=%016lX cur=%s gridIdx=%d",
+                      static_cast<unsigned long>(pin),
+                      focusManager().current()
+                          ? focusManager().current()->tag().c_str()
+                          : "<none>",
+                      m_grid ? m_grid->focusedGlobalIndex() : -1);
+    }
+    if (m_grid) {
+        for (auto& icon : m_grid->allIcons())
+            if (icon)
+                icon->settleFocus();
+    }
+}
+
 void WiiUMenuApp::updateLeaveSplashHandoff(float dt) {
     if (m_leaveMotionFreezePending && m_background) {
         setLeaveMotionFrozen(true);
@@ -1138,6 +1187,7 @@ void WiiUMenuApp::updateLeaveSplashHandoff(float dt) {
             m_leaveSplashHoldRemaining = 0.f;
             m_leaveSplashPhase = LeaveSplashPhase::Fade;
             DebugLog::log("[leave] splash crossfade begin");
+            settleLeaveSplashHandoff();
         }
         return;
     }
@@ -1152,43 +1202,6 @@ void WiiUMenuApp::updateLeaveSplashHandoff(float dt) {
             if (m_lockViewActive || m_startLocked) {
                 DebugLog::log("[leave] splash handoff skipped (lock view)");
                 return;
-            }
-            // Leave-restore can open the folder before the grid has its final
-            // content rect; re-anchor glass + title once HOME is interactive.
-            refreshOpenFolderChrome();
-            if (m_grid) {
-                m_grid->setLayoutMode(m_appLayoutMode, false);
-                // Snap sidebars — gliding on splash handoff reads as a fly-in.
-                configureDynamicLineNavigation(false);
-            }
-            // Splash blocks focusRoot() the whole hold/fade. Re-pin a title
-            // when input returns so D-pad isn't stranded on chrome/spatial.
-            {
-                std::uint64_t pin = 0;
-                if (auto* cur = focusManager().current();
-                    cur && cur->tag() == "glossy_icon")
-                    pin = static_cast<GlossyIcon*>(cur)->titleId();
-                if (pin == 0 && m_grid) {
-                    const int idx = m_grid->focusedGlobalIndex();
-                    if (idx >= 0 && idx < m_model.count())
-                        pin = m_model.at(idx).titleId;
-                }
-                ensureHomeTitleFocus(pin);
-                if (m_appLayoutMode == AppLayoutMode::DynamicLine && m_grid) {
-                    for (auto& icon : m_grid->allIcons()) {
-                        if (icon)
-                            icon->forceVisible();
-                    }
-                }
-                beginForcedCursorTeleport();
-                snapCursorToFocus();
-                endForcedCursorTeleport();
-                DebugLog::log("[focus] splash handoff pin=%016lX cur=%s gridIdx=%d",
-                              static_cast<unsigned long>(pin),
-                              focusManager().current()
-                                  ? focusManager().current()->tag().c_str()
-                                  : "<none>",
-                              m_grid ? m_grid->focusedGlobalIndex() : -1);
             }
             // Soft-land then pace the deferred burst: tight streamer → widen →
             // paced hero preload → peeks last (logs showed all three dumping
@@ -3063,6 +3076,7 @@ void WiiUMenuApp::loadMenuLayout() {
     m_portraitLayoutSlots.clear();
     m_derivedPortraitSlots.clear();
     m_gameSizes.clear();
+    m_gridViews.clear();
 
     std::ifstream f(kLayoutPath);
     if (!f.is_open())
@@ -3094,11 +3108,10 @@ void WiiUMenuApp::loadMenuLayout() {
         }
     }
 
-    auto readSlots = [&](const char* key, std::vector<std::uint64_t>& out) {
-        const auto it = j.find(key);
-        if (it == j.end() || !it->is_array())
+    auto readSlotArray = [&](const nlohmann::json& arr, std::vector<std::uint64_t>& out) {
+        if (!arr.is_array())
             return;
-        for (const auto& v : *it) {
+        for (const auto& v : arr) {
             uint64_t tid = 0;
             if (v.is_string()) {
                 std::string s = v.get<std::string>();
@@ -3113,8 +3126,15 @@ void WiiUMenuApp::loadMenuLayout() {
             out.push_back(tid);
         }
     };
+    auto readSlots = [&](const char* key, std::vector<std::uint64_t>& out) {
+        if (const auto it = j.find(key); it != j.end())
+            readSlotArray(*it, out);
+    };
     readSlots("slots", m_layoutSlots);
     readSlots("portraitSlots", m_portraitLayoutSlots);
+    if (const auto views = j.find("gridViews"); views != j.end() && views->is_object())
+        for (const auto& [key, value] : views->items())
+            readSlotArray(value, m_gridViews[key]);
 }
 
 void WiiUMenuApp::saveMenuLayout() {
@@ -3138,6 +3158,9 @@ void WiiUMenuApp::saveMenuLayout() {
     j["version"] = 1;
     writeSlots("slots", m_layoutSlots, j);
     writeSlots("portraitSlots", m_portraitLayoutSlots, j);
+    j["gridViews"] = nlohmann::json::object();
+    for (const auto& [key, slots] : m_gridViews)
+        writeSlots(key.c_str(), slots, j["gridViews"]);
     j["gameSizes"] = nlohmann::json::array();
     for (const auto& [titleId, size] : m_gameSizes) {
         if (size == switchu::widgets::WidgetSize{1, 1}) continue;
@@ -14422,13 +14445,36 @@ void WiiUMenuApp::showGridSizeMenu(int selected) {
     focusManager().setFocus(m_contextMenu.get());
 }
 
+static std::string gridViewKey(int columns, int rows) {
+    return std::to_string(columns) + "x" + std::to_string(rows);
+}
+
+// Every grid size keeps its own arrangement: leaving one stashes its slots,
+// coming back restores them. buildRootFolderModel already reconciles them
+// (removed titles dropped, new ones into the first free cell that fits).
+// ponytail: landscape slots only; a separate portrait layout is not stashed.
+void WiiUMenuApp::setGridSize(int columns, int rows) {
+    columns = std::clamp(columns, 1, 8);
+    rows = std::clamp(rows, 1, 5);
+    if (columns == m_config.gridColumns && rows == m_config.gridRows)
+        return;
+    if (m_openFolderId == 0 && !m_layoutSlots.empty())
+        m_gridViews[gridViewKey(m_config.gridColumns, m_config.gridRows)] = m_layoutSlots;
+    m_config.gridColumns = columns;
+    m_config.gridRows = rows;
+    const auto saved = m_gridViews.find(gridViewKey(columns, rows));
+    const bool restored = m_openFolderId == 0 && saved != m_gridViews.end();
+    if (restored)
+        m_layoutSlots = saved->second;
+    m_layoutDirty = true;
+    DebugLog::log("[grid] size %dx%d view=%s", columns, rows, restored ? "restored" : "new");
+    reflowHomeGrid();
+}
+
 void WiiUMenuApp::changeGridSize(int columns, int rows, int selected) {
     // As Theme Shop > Interface does; the menu stays open over the new grid.
-    m_config.gridColumns = std::clamp(columns, 1, 8);
-    m_config.gridRows = std::clamp(rows, 1, 5);
     m_pageFillUndo = {};
-    DebugLog::log("[page] grid %dx%d", m_config.gridColumns, m_config.gridRows);
-    reflowHomeGrid();
+    setGridSize(columns, rows);
     m_config.save();
     m_audio.playSfx(Sfx::Navigate);
     showGridSizeMenu(selected);
@@ -15666,20 +15712,11 @@ void WiiUMenuApp::onRender(nxui::Renderer& ren) {
         const float alpha = (m_leaveSplashPhase == LeaveSplashPhase::Hold)
             ? 1.f
             : m_leaveSplashFade;
-        // 1.02 → 1.0 scale punch over ~0.2s (hold is short; finishes into fade).
-        float elapsed = 0.f;
-        if (m_leaveSplashPhase == LeaveSplashPhase::Hold)
-            elapsed = kLeaveSplashHoldDur - m_leaveSplashHoldRemaining;
-        else
-            elapsed = kLeaveSplashHoldDur
-                + (1.f - m_leaveSplashFade) * kLeaveSplashFadeDur;
-        constexpr float kPunchDur = 0.20f;
-        const float punchT = std::clamp(elapsed / kPunchDur, 0.f, 1.f);
-        const float scale = 1.f + 0.02f * (1.f - nxui::Easing::outCubic(punchT));
+        // 1:1 with the live grid under it (the reveal already settled at 1.0).
         // FB-captured splash — map into the current layout so portrait stays tall.
         ren.drawTextureFramebufferCover(&m_leaveSplashTex,
                                         nxui::Color::white().withAlpha(alpha),
-                                        scale);
+                                        1.f);
     }
     renderLockScreen(ren);
 
