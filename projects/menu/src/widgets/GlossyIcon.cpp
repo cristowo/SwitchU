@@ -772,7 +772,7 @@ void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
 
 void GlossyIcon::onFocusGained() {
     m_focused = true;
-    m_focusScale.set(1.075f, 0.18f, nxui::Easing::outBack);
+    m_focusScale.set(kFocusScale, 0.18f, nxui::Easing::outBack);
     m_focusGlow.set(1.f, 0.16f, nxui::Easing::outCubic);
 }
 

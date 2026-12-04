@@ -46,6 +46,13 @@ public:
     bool isSuspended() const      { return m_suspended; }
     void setMotionPaused(bool paused) { m_motionPaused = paused; }
     bool motionPaused() const { return m_motionPaused; }
+    // Focus grow/glow straight to rest: a handoff under a cover that already
+    // shows the focused tile grown must not replay the outBack overshoot.
+    void settleFocus() {
+        m_focusScale.setImmediate(m_focused ? kFocusScale : 1.f);
+        m_focusGlow.setImmediate(m_focused ? 1.f : 0.f);
+    }
+    static constexpr float kFocusScale = 1.075f;
 
     void setIsGameCard(bool gc)     { m_isGameCard = gc; }
     bool isGameCard() const         { return m_isGameCard; }

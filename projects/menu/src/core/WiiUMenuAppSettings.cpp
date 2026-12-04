@@ -418,18 +418,10 @@ void WiiUMenuApp::createSettings() {
         }
     });
     m_settings->onGridColumnsChange([this](int cols) {
-        cols = std::clamp(cols, 1, 8);
-        if (m_config.gridColumns == cols)
-            return;
-        m_config.gridColumns = cols;
-        reflowHomeGrid();
+        setGridSize(cols, m_config.gridRows);
     });
     m_settings->onGridRowsChange([this](int rows) {
-        rows = std::clamp(rows, 1, 5);
-        if (m_config.gridRows == rows)
-            return;
-        m_config.gridRows = rows;
-        reflowHomeGrid();
+        setGridSize(m_config.gridColumns, rows);
     });
     m_settings->onUiLanguageChange([this](const std::string& tag) {
         m_config.uiLanguageOverride = tag;
@@ -2604,18 +2596,10 @@ void WiiUMenuApp::createThemeShop() {
         m_config.sfxVolume = v;
     });
     m_themeShop->onGridColumnsChange([this](int cols) {
-        cols = std::clamp(cols, 1, 8);
-        if (m_config.gridColumns == cols)
-            return;
-        m_config.gridColumns = cols;
-        reflowHomeGrid();
+        setGridSize(cols, m_config.gridRows);
     });
     m_themeShop->onGridRowsChange([this](int rows) {
-        rows = std::clamp(rows, 1, 5);
-        if (m_config.gridRows == rows)
-            return;
-        m_config.gridRows = rows;
-        reflowHomeGrid();
+        setGridSize(m_config.gridColumns, rows);
     });
     m_themeShop->onActionHintStyleChange([this](int style) {
         m_config.actionHintStyle = style == 0 ? "panel" : "capsules";
