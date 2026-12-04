@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <algorithm>
+#include <cstring>
 #include <cctype>
 #include <system_error>
 
@@ -333,6 +334,8 @@ void readThemeBackgroundFromObject(const nlohmann::json& j, ThemeBackgroundConfi
                 readJsonAliases(*imageIt, {"path", "file", "src"}, background.imagePath);
                 readJsonAliases(*imageIt, {"opacity", "alpha"}, background.imageOpacity);
                 readJsonAliases(*imageIt, {"cover", "fill"}, background.imageCover);
+                readJsonAliases(*imageIt, {"focusX", "focus_x"}, background.imageFocusX);
+                readJsonAliases(*imageIt, {"focusY", "focus_y"}, background.imageFocusY);
 
                 std::string fit;
                 if (readJsonAliases(*imageIt, {"fit", "mode"}, fit))
@@ -341,6 +344,38 @@ void readThemeBackgroundFromObject(const nlohmann::json& j, ThemeBackgroundConfi
         } catch (...) {
         }
     }
+
+    auto readPortraitImage = [&](const nlohmann::json& node) {
+        try {
+            if (node.is_string()) {
+                background.imagePortraitPath = node.get<std::string>();
+            } else if (node.is_object()) {
+                readJsonAliases(node, {"path", "file", "src"}, background.imagePortraitPath);
+                // Optional overrides; otherwise inherit landscape opacity/fit/focus.
+                float opacity = background.imageOpacity;
+                if (readJsonAliases(node, {"opacity", "alpha"}, opacity))
+                    background.imageOpacity = opacity;
+                bool cover = background.imageCover;
+                if (readJsonAliases(node, {"cover", "fill"}, cover))
+                    background.imageCover = cover;
+                std::string fit;
+                if (readJsonAliases(node, {"fit", "mode"}, fit))
+                    background.imageCover = lowerString(trimString(fit)) != "contain";
+                readJsonAliases(node, {"focusX", "focus_x"}, background.imageFocusX);
+                readJsonAliases(node, {"focusY", "focus_y"}, background.imageFocusY);
+            }
+        } catch (...) {
+        }
+    };
+    auto portraitIt = j.find("imagePortrait");
+    if (portraitIt == j.end())
+        portraitIt = j.find("image_portrait");
+    if (portraitIt == j.end())
+        portraitIt = j.find("backgroundPortrait");
+    if (portraitIt == j.end())
+        portraitIt = j.find("background_portrait");
+    if (portraitIt != j.end() && !portraitIt->is_null())
+        readPortraitImage(*portraitIt);
 
     auto gridIt = findObjectAlias(j, {"grid"});
     if (gridIt) {
@@ -367,6 +402,8 @@ void readThemeBackgroundFromObject(const nlohmann::json& j, ThemeBackgroundConfi
     background.speedMax = std::max(background.speedMin, background.speedMax);
     background.wobble = std::max(0.f, background.wobble);
     background.imageOpacity = std::clamp(background.imageOpacity, 0.f, 1.f);
+    background.imageFocusX = std::clamp(background.imageFocusX, 0.f, 1.f);
+    background.imageFocusY = std::clamp(background.imageFocusY, 0.f, 1.f);
     background.opacity = std::clamp(background.opacity, 0.f, 1.f);
     background.cornerRoundness = std::clamp(background.cornerRoundness, 0.f, 1.f);
     background.twinkle = std::clamp(background.twinkle, 0.f, 1.f);
@@ -631,12 +668,33 @@ nxui::Theme ThemePreset::toTheme() const {
     const float cursorL = hasExplicitCursor ? colors.cursorL : colors.accentL;
 
     t.cursorNormal     = nxui::Color::fromHSL(cursorH, cursorS, cursorL, 1.f);
-    float glowAlpha    = (mode == nxui::ThemeMode::Dark) ? 0.12f : 0.15f;
+    float glowAlpha    = (mode == nxui::ThemeMode::Dark) ? 0.12f : 0.14f;
     t.cursorGlow       = t.cursorNormal.withAlpha(glowAlpha);
 
     t.background       = nxui::Color::fromHSL(colors.bgH, colors.bgS, colors.bgL, 1.f);
     t.backgroundAccent = nxui::Color::fromHSL(colors.bgAccH, colors.bgAccS, colors.bgAccL, 1.f);
-    t.shapeColor       = nxui::Color::fromHSL(colors.shapeH, colors.shapeS, colors.shapeL, 0.10f);
+    t.shapeColor       = nxui::Color::fromHSL(colors.shapeH, colors.shapeS, colors.shapeL, 0.08f);
+
+    // Harmonize existing chrome fields with the theme background.
+    if (mode == nxui::ThemeMode::Dark) {
+        t.panelBase = nxui::Color::lerp(t.background, nxui::Color::white(), 0.12f).withAlpha(0.94f);
+        t.panelBorder = nxui::Color::lerp(t.background, nxui::Color(0.72f, 0.76f, 0.84f, 1.f), 0.55f)
+                            .withAlpha(0.18f);
+        t.panelHighlight = nxui::Color::white().withAlpha(0.08f);
+        t.iconDefault = nxui::Color::lerp(t.background, nxui::Color::white(), 0.06f).withAlpha(0.48f);
+        t.textPrimary = nxui::Color(0.96f, 0.97f, 0.99f, 1.f);
+        t.textSecondary = nxui::Color(0.70f, 0.73f, 0.80f, 0.85f);
+        t.pageIndicator = nxui::Color::white().withAlpha(0.22f);
+    } else {
+        t.panelBase = nxui::Color::lerp(t.background, nxui::Color::white(), 0.55f).withAlpha(0.96f);
+        t.panelBorder = nxui::Color(0.08f, 0.10f, 0.14f, 0.14f);
+        t.panelHighlight = nxui::Color::white().withAlpha(0.40f);
+        t.iconDefault = nxui::Color::white().withAlpha(0.62f);
+        t.textPrimary = nxui::Color(0.08f, 0.09f, 0.12f, 1.f);
+        t.textSecondary = nxui::Color(0.28f, 0.30f, 0.36f, 0.88f);
+        t.pageIndicator = nxui::Color(0.28f, 0.30f, 0.36f, 0.28f);
+    }
+    t.pageIndicatorActive = t.cursorNormal;
 
     return t;
 }
@@ -686,7 +744,56 @@ const std::vector<ThemePreset>& ThemePreset::builtInPresets() {
 }
 
 static constexpr const char* kUserPresetsPath = "sdmc:/config/SwitchU/theme_presets.ini";
-static constexpr const char* kInstalledThemesDir = "sdmc:/config/SwitchU/themes";
+
+static bool isReservedBuiltInThemeFolder(const std::string& dirName) {
+    return dirName == "Default Dark" || dirName == "Default Light";
+}
+
+static void ensureThemeInstallRoots() {
+    std::error_code ec;
+    std::filesystem::create_directories("sdmc:/config/SwitchU/themes", ec);
+    ec.clear();
+    // Keep the user-facing manual drop folder visible even before the first zip install.
+    std::filesystem::create_directories("sdmc:/switch/SwitchU/themes", ec);
+}
+
+static void appendInstalledPackagesFromRoot(const char* rootDir,
+                                            bool skipReservedBuiltIns,
+                                            std::vector<ThemePreset>& result,
+                                            std::vector<std::string>& seenIds) {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(rootDir, ec)) {
+        if (ec)
+            break;
+        if (!entry.is_directory(ec)) {
+            ec.clear();
+            continue;
+        }
+
+        std::string dirName = entry.path().filename().string();
+        if (dirName.empty() || dirName == "." || dirName == "..")
+            continue;
+        if (skipReservedBuiltIns && isReservedBuiltInThemeFolder(dirName))
+            continue;
+
+        std::string installDir = entry.path().string();
+        std::string manifestPath = installDir + "/theme.json";
+        ThemePreset preset;
+        if (!loadThemePresetFromManifest(manifestPath,
+                                         ThemePresetSource::InstalledPackage,
+                                         dirName,
+                                         nxui::ThemeMode::Dark,
+                                         installDir,
+                                         preset)) {
+            continue;
+        }
+
+        if (std::find(seenIds.begin(), seenIds.end(), preset.id) != seenIds.end())
+            continue;
+        seenIds.push_back(preset.id);
+        result.push_back(std::move(preset));
+    }
+}
 
 std::vector<ThemePreset> ThemePreset::loadUserPresets() {
     std::vector<ThemePreset> result;
@@ -751,37 +858,41 @@ std::vector<ThemePreset> ThemePreset::loadUserPresets() {
 }
 
 std::vector<ThemePreset> ThemePreset::loadInstalledPackages() {
+    ensureThemeInstallRoots();
+
     std::vector<ThemePreset> result;
+    std::vector<std::string> seenIds;
 
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(kInstalledThemesDir, ec)) {
-        if (ec)
-            break;
-        if (!entry.is_directory(ec)) {
-            ec.clear();
-            continue;
-        }
-
-        std::string dirName = entry.path().filename().string();
-        std::string installDir = entry.path().string();
-
-        std::string manifestPath = installDir + "/theme.json";
-        ThemePreset preset;
-        if (!loadThemePresetFromManifest(manifestPath,
-                                         ThemePresetSource::InstalledPackage,
-                                         dirName,
-                                         nxui::ThemeMode::Dark,
-                                         installDir,
-                                         preset)) {
-            continue;
-        }
-        result.push_back(std::move(preset));
-    }
+    // Theme Shop / managed installs win on id collision.
+    // Skip Default Dark/Light in both roots so they stay BuiltIn-only.
+    appendInstalledPackagesFromRoot(kShopThemesDir, true, result, seenIds);
+    // Manual drops under /switch/SwitchU/themes.
+    appendInstalledPackagesFromRoot(kManualThemesDir, true, result, seenIds);
 
     std::sort(result.begin(), result.end(), [](const ThemePreset& lhs, const ThemePreset& rhs) {
         return lhs.name < rhs.name;
     });
     return result;
+}
+
+std::string ThemePreset::resolveInstalledThemePath(const std::string& packageOrSlug) {
+    std::string slug = packageOrSlug;
+    constexpr const char* kPrefix = "package:";
+    if (slug.rfind(kPrefix, 0) == 0)
+        slug = slug.substr(std::strlen(kPrefix));
+    if (slug.empty())
+        return {};
+
+    const std::string shopPath = std::string(kShopThemesDir) + "/" + slug;
+    std::error_code ec;
+    if (std::filesystem::is_directory(shopPath, ec))
+        return shopPath;
+    ec.clear();
+
+    const std::string manualPath = std::string(kManualThemesDir) + "/" + slug;
+    if (std::filesystem::is_directory(manualPath, ec))
+        return manualPath;
+    return {};
 }
 
 bool ThemePreset::saveUserPresets(const std::vector<ThemePreset>& presets) {

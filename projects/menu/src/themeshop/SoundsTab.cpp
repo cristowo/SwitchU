@@ -11,6 +11,7 @@ ThemeShopScreen::Tab themeshop::tabs::SoundsTab::build(ThemeShopScreen& screen) 
 
     Tab t;
     t.name = i18n.tr("themeshop.tabs.sounds", "Sounds");
+    t.glyph = ThemeShopScreen::TabGlyph::Sounds;
 
     {
         SettingItem it;
@@ -49,6 +50,24 @@ ThemeShopScreen::Tab themeshop::tabs::SoundsTab::build(ThemeShopScreen& screen) 
             self.anim01 = self.floatVal;
             screen.m_sfxVolume = std::clamp(self.floatVal, 0.f, 1.f);
             if (screen.m_sfxVolumeCb) screen.m_sfxVolumeCb(screen.m_sfxVolume);
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it;
+        it.label = i18n.tr("settings.music.resume_on_home",
+                           "Resume music on return home");
+        it.description = i18n.tr(
+            "settings.music.resume_on_home_desc",
+            "When possible, continue mid-track after HOME or reboot.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_musicResumePosition;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_musicResumePosition = self.boolVal;
+            if (screen.m_musicResumePositionCb)
+                screen.m_musicResumePositionCb(self.boolVal);
         };
         t.items.push_back(std::move(it));
     }

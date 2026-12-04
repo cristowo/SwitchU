@@ -2,6 +2,7 @@
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "DebugLog.hpp"
+#include "screen_fit.hpp"
 #ifdef SWITCHU_MENU
 #include <switchu/control_cache.hpp>
 #endif
@@ -21,6 +22,49 @@ namespace {
 constexpr float kEditGhostMoveDuration = 0.20f;
 // How long a dragged game must rest on a folder tile before it opens.
 constexpr float kEditDragFolderHoldDelay = 0.55f;
+
+// True when another meaningful button is down/held with a HOME shortcut —
+// overlays like Ultrahand use L+R (+ face / D-pad) chords that should not
+// fire Quick Settings / sort / move / launch / page / Plus / Minus taps.
+bool homeChordHasCompanions(const nxui::Input& input, nxui::Button self,
+                            nxui::Button alsoIgnore) {
+    static constexpr nxui::Button kCompanions[] = {
+        nxui::Button::A, nxui::Button::B, nxui::Button::X, nxui::Button::Y,
+        nxui::Button::Plus, nxui::Button::Minus,
+        nxui::Button::L, nxui::Button::R, nxui::Button::ZL, nxui::Button::ZR,
+        nxui::Button::DLeft, nxui::Button::DRight, nxui::Button::DUp, nxui::Button::DDown,
+        nxui::Button::LStick, nxui::Button::RStick,
+    };
+    for (nxui::Button b : kCompanions) {
+        if (b == self || b == alsoIgnore)
+            continue;
+        if (input.isHeld(b) || input.isDown(b))
+            return true;
+    }
+    return false;
+}
+
+bool homeChordHasCompanions(const nxui::Input& input, nxui::Button self) {
+    return homeChordHasCompanions(input, self, self);
+}
+
+// Face / shoulder modifiers used by Ultrahand-style chords. Excludes D-pad so
+// diagonals and solo browsing stay responsive; HOME spatial D-pad is gated when
+// any of these are held.
+bool homeChordHasOverlayModifiers(const nxui::Input& input) {
+    static constexpr nxui::Button kModifiers[] = {
+        nxui::Button::A, nxui::Button::B, nxui::Button::X, nxui::Button::Y,
+        nxui::Button::Plus, nxui::Button::Minus,
+        nxui::Button::L, nxui::Button::R, nxui::Button::ZL, nxui::Button::ZR,
+        nxui::Button::LStick, nxui::Button::RStick,
+    };
+    for (nxui::Button b : kModifiers) {
+        if (input.isHeld(b) || input.isDown(b))
+            return true;
+    }
+    return false;
+}
+
 }
 
 bool WiiUMenuApp::isEditableIcon(nxui::Widget* w) const {
@@ -69,6 +113,8 @@ std::string WiiUMenuApp::accessibilityContextFor(nxui::Widget* w) const {
     if (m_layoutFlip && m_layoutFlip.get() == w)
         return i18n.tr("accessibility.context.main_menu", "Main menu");
     if (m_musicChip && m_musicChip.get() == w)
+        return i18n.tr("accessibility.context.main_menu", "Main menu");
+    if (m_orientationBtn && m_orientationBtn.get() == w)
         return i18n.tr("accessibility.context.main_menu", "Main menu");
     if (m_battery && m_battery.get() == w)
         return i18n.tr("accessibility.context.main_menu", "Main menu");
@@ -202,8 +248,49 @@ nxui::Texture* WiiUMenuApp::adoptEditGhostTexture(GlossyIcon* sourceIcon) {
     // recycled at that point, replacing the carried icon with a spinner (or,
     // worse, another game's icon). Give the ghost one stable texture for the
     // complete edit operation. The source bytes include custom SGDB icons.
-    // Match on-tile art: single-row posters and grid 2x3 posters both carry
-    // tall artwork — never fall back to a square icon while a poster exists.
+    // Match on-tile art: grid 2x3 / 4x2 dedicated faces, else streamer poster.
+    if (sourceIcon->entryKind() == GridEntryKind::Application) {
+        const int cols = sourceIcon->gridSpanColumns();
+        const int rows = sourceIcon->gridSpanRows();
+        auto owned = std::make_unique<nxui::Texture>();
+        if (switchu::widgets::isTallPosterGameTile(cols, rows)
+            && SteamGridDbManager::hasPoster(sourceIcon->titleId())) {
+            auto decoded = steamgriddb::artwork::decode(
+                SteamGridDbManager::posterPath(sourceIcon->titleId()),
+                400, 600, true);
+            if (!decoded.rgba.empty()
+                && owned->loadFromPixels(app().gpu(), app().renderer(),
+                                         decoded.rgba.data(),
+                                         decoded.width, decoded.height)) {
+                m_editGhostTexture = std::move(owned);
+                return m_editGhostTexture.get();
+            }
+        } else if (switchu::widgets::isLandscapeWideGameTile(cols, rows)) {
+            if (SteamGridDbManager::hasGridWide(sourceIcon->titleId())) {
+                auto decoded = steamgriddb::artwork::decode(
+                    SteamGridDbManager::gridWidePath(sourceIcon->titleId()),
+                    460, 215, true);
+                if (!decoded.rgba.empty()
+                    && owned->loadFromPixels(app().gpu(), app().renderer(),
+                                             decoded.rgba.data(),
+                                             decoded.width, decoded.height)) {
+                    m_editGhostTexture = std::move(owned);
+                    return m_editGhostTexture.get();
+                }
+            } else if (SteamGridDbManager::hasArtwork(sourceIcon->titleId())) {
+                auto decoded = steamgriddb::artwork::decode(
+                    SteamGridDbManager::heroPath(sourceIcon->titleId()),
+                    640, 360, true);
+                if (!decoded.rgba.empty()
+                    && owned->loadFromPixels(app().gpu(), app().renderer(),
+                                             decoded.rgba.data(),
+                                             decoded.width, decoded.height)) {
+                    m_editGhostTexture = std::move(owned);
+                    return m_editGhostTexture.get();
+                }
+            }
+        }
+    }
     const bool preferPoster = sourceIcon->entryKind() == GridEntryKind::Application
         && preferPosterIconData(sourceIcon->titleId());
     const auto bytes = AppListLoader::loadIconData(sourceIcon->titleId(), preferPoster);
@@ -238,7 +325,21 @@ void WiiUMenuApp::startEditGhost(GlossyIcon* sourceIcon) {
     // copyWidgetPresentationFrom also copies the source's borrowed streamer
     // pointer. Install the owned texture afterwards so leaving a folder cannot
     // make the ghost inherit the first remaining game's recycled pool slot.
-    ghost->setTexture(adoptEditGhostTexture(sourceIcon));
+    // Wrapped gifts keep the gift face while dragging — never flash real art.
+    if (sourceIcon->isGifted()) {
+        ghost->setGiftTexture(sourceIcon->giftTexture()
+                                  ? sourceIcon->giftTexture()
+                                  : &m_giftTex);
+        ghost->setGifted(true);
+        ghost->setTexture(nullptr);
+        ghost->setGridSpan(1, 1);
+        ghost->setWideGameTextures(nullptr, nullptr);
+        ghost->setTallGamePoster(nullptr);
+        ghost->setPosterFrame(false);
+    } else {
+        ghost->setGifted(false);
+        ghost->setTexture(adoptEditGhostTexture(sourceIcon));
+    }
     ghost->setIsGameCard(sourceIcon->isGameCard());
     ghost->setGameCardTexture(sourceIcon->gameCardTexture());
     ghost->setNotLaunchable(sourceIcon->isNotLaunchable());
@@ -321,8 +422,18 @@ void WiiUMenuApp::reattachEditSourceIcon() {
     m_editSourceIcon->setOpacity(0.10f);
     syncEditJiggle();
     m_iconStreamer.setPinnedIndex(index);
-    if (m_editGhostIcon && !m_editGhostTexture)
-        m_editGhostIcon->setTexture(m_editSourceIcon->texture());
+    if (m_editGhostIcon && !m_editGhostTexture) {
+        if (m_editSourceIcon->isGifted()) {
+            m_editGhostIcon->setGiftTexture(m_editSourceIcon->giftTexture()
+                                                ? m_editSourceIcon->giftTexture()
+                                                : &m_giftTex);
+            m_editGhostIcon->setGifted(true);
+            m_editGhostIcon->setTexture(nullptr);
+        } else {
+            m_editGhostIcon->setGifted(false);
+            m_editGhostIcon->setTexture(m_editSourceIcon->texture());
+        }
+    }
 }
 
 void WiiUMenuApp::syncEditPlacementAfterModelChange(bool preferEmptySlot) {
@@ -336,13 +447,32 @@ void WiiUMenuApp::syncEditPlacementAfterModelChange(bool preferEmptySlot) {
     if (preferEmptySlot || stale) {
         target = 0;
         if (preferEmptySlot) {
-            for (int i = 0; i < count; ++i) {
+            // Stay on the page the user is looking at. Scanning the whole
+            // model yanked full folders onto a later blank page (jarring).
+            const int perPage = std::max(1, m_grid->iconsPerPage());
+            const int page = m_grid->currentPage();
+            const int pageStart = page * perPage;
+            const int pageEnd = std::min(pageStart + perPage, count);
+            bool foundEmpty = false;
+            for (int i = pageStart; i < pageEnd; ++i) {
                 const auto& entry = m_model.at(i);
                 if (entry.kind == GridEntryKind::Empty ||
                     (entry.titleId == 0 &&
                      entry.kind != GridEntryKind::WidgetContinuation)) {
                     target = i;
+                    foundEmpty = true;
                     break;
+                }
+            }
+            if (!foundEmpty) {
+                target = pageStart;
+                const auto& icons = m_grid->allIcons();
+                for (int i = pageStart; i < pageEnd && i < static_cast<int>(icons.size()); ++i) {
+                    if (icons[static_cast<std::size_t>(i)]
+                        && icons[static_cast<std::size_t>(i)]->isFocusable()) {
+                        target = i;
+                        break;
+                    }
                 }
             }
         } else {
@@ -361,6 +491,14 @@ void WiiUMenuApp::syncEditPlacementAfterModelChange(bool preferEmptySlot) {
         }
     }
 
+    // Prefer-empty (and other retargets) can setPage onto a slot whose page
+    // never received startAppear — GlossyIcons default to opacity 0, so a
+    // reopen-while-moving folder looks empty. Snap the landing page visible.
+    for (GlossyIcon* icon : m_grid->pageIcons()) {
+        if (icon)
+            icon->forceVisible();
+    }
+
     const int spanColumns = m_editGhostIcon
         ? std::max(1, m_editGhostIcon->gridSpanColumns()) : 1;
     const int spanRows = m_editGhostIcon
@@ -370,8 +508,9 @@ void WiiUMenuApp::syncEditPlacementAfterModelChange(bool preferEmptySlot) {
     if (m_editGhostIcon)
         m_editGhostIcon->setRect(m_editGhostTargetRect);
     updateCursor();
-    DebugLog::log("[edit] sync placement target=%d preferEmpty=%d stale=%d",
-                  m_editTargetIndex, preferEmptySlot ? 1 : 0, stale ? 1 : 0);
+    DebugLog::log("[edit] sync placement target=%d preferEmpty=%d stale=%d page=%d",
+                  m_editTargetIndex, preferEmptySlot ? 1 : 0, stale ? 1 : 0,
+                  m_grid->currentPage());
 }
 
 void WiiUMenuApp::updateEditGhost(float dt) {
@@ -446,7 +585,9 @@ void WiiUMenuApp::updateEditGhost(float dt) {
             heldIsNestableTitle &&
             m_editTargetIndex >= 0 && m_editTargetIndex < m_model.count();
         if (canHoverOpen) {
-            const AppEntry hovered = m_model.at(m_editTargetIndex);
+            const int folderAnchor = resolveEditFolderDropAnchor(m_editTargetIndex);
+            const AppEntry& hovered = m_model.at(
+                folderAnchor >= 0 ? folderAnchor : m_editTargetIndex);
             if (hovered.isFolder()) {
                 m_editDragFolderHold += dt;
                 if (m_editDragFolderHold >= kEditDragFolderHoldDelay) {
@@ -534,6 +675,8 @@ void WiiUMenuApp::bindEditActions(GlossyIcon* icon) {
         // dispatch. Mark this press consumed so root does not arm Activate
         // (which would open the folder / launch the game we just placed).
         activateEditModeTarget();
+        m_editPlacementConsumedA = true;
+        cancelHomeChordShortcuts();
     });
     icon->addAction(static_cast<uint64_t>(nxui::Button::B), [this]() {
         if (m_openFolderId != 0) {
@@ -569,9 +712,9 @@ void WiiUMenuApp::enterEditMode() {
     if (m_openFolderId == 0 && m_appLayoutMode == AppLayoutMode::Grid
         && m_config.sortMode != 0) {
         if (!m_lastProjectedSlots.empty())
-            m_layoutSlots = m_lastProjectedSlots;
+            mutableLayoutSlots() = m_lastProjectedSlots;
         DebugLog::log("[edit] sort %d -> My order (adopted the on-screen order, %zu slots)",
-                      m_config.sortMode, m_layoutSlots.size());
+                      m_config.sortMode, mutableLayoutSlots().size());
         m_config.sortMode = 0;
         m_config.save();
         m_layoutDirty = true;
@@ -707,8 +850,8 @@ bool WiiUMenuApp::commitEditModePlacement() {
             const std::unordered_set<std::uint64_t> visibleIds(
                 visibleOrder.begin(), visibleOrder.end());
             visibleSlots.reserve(visibleOrder.size());
-            for (std::size_t index = 0; index < m_layoutSlots.size(); ++index) {
-                if (visibleIds.count(m_layoutSlots[index]))
+            for (std::size_t index = 0; index < mutableLayoutSlots().size(); ++index) {
+                if (visibleIds.count(mutableLayoutSlots()[index]))
                     visibleSlots.push_back(index);
             }
             if (visibleSlots.size() != visibleOrder.size()) {
@@ -727,7 +870,7 @@ bool WiiUMenuApp::commitEditModePlacement() {
                               m_editHeldTitleId, false);
         } else {
             for (std::size_t index = 0; index < visibleOrder.size(); ++index)
-                m_layoutSlots[visibleSlots[index]] = visibleOrder[index];
+                mutableLayoutSlots()[visibleSlots[index]] = visibleOrder[index];
             m_editSourceIndex = static_cast<int>(destinationOrder);
             m_editTargetIndex = m_editSourceIndex;
             m_editOriginRootSlot = m_editSourceIndex;
@@ -758,7 +901,7 @@ bool WiiUMenuApp::commitEditModePlacement() {
         // Resolve on a copy so a refused placement leaves the layout untouched.
         // Clear the held tile first so its old cells can host a displacee
         // (4x2 ↔ 2x1).
-        std::vector<std::uint64_t> slots = m_layoutSlots;
+        std::vector<std::uint64_t> slots = mutableLayoutSlots();
         std::replace(slots.begin(), slots.end(), m_editHeldTitleId, std::uint64_t{0});
 
         auto collectOverlappingAnchors = [&](int footprintAnchor) {
@@ -877,7 +1020,7 @@ bool WiiUMenuApp::commitEditModePlacement() {
                     {displaced.front().second, from}};
                 detachEditSourceIcon();
                 unbindEditActions();
-                m_layoutSlots = std::move(slots);
+                mutableLayoutSlots() = std::move(slots);
                 m_editSourceIndex = placeAt;
                 m_editOriginRootSlot = placeAt;
                 m_layoutDirty = true;
@@ -1046,7 +1189,7 @@ bool WiiUMenuApp::commitEditModePlacement() {
         if (from != placeAt || !displacedMoves.empty()) {
             detachEditSourceIcon();
             unbindEditActions();
-            m_layoutSlots = std::move(slots);
+            mutableLayoutSlots() = std::move(slots);
             m_editSourceIndex = placeAt;
             m_editOriginRootSlot = placeAt;
             m_layoutDirty = true;
@@ -1081,8 +1224,8 @@ bool WiiUMenuApp::commitEditModePlacement() {
             m_iconStreamer.swapIndices(from, target);
             return false;
         }
-        if (!m_layoutSlots.empty() && from < (int)m_layoutSlots.size() && target < (int)m_layoutSlots.size())
-            std::swap(m_layoutSlots[from], m_layoutSlots[target]);
+        if (!mutableLayoutSlots().empty() && from < (int)mutableLayoutSlots().size() && target < (int)mutableLayoutSlots().size())
+            std::swap(mutableLayoutSlots()[from], mutableLayoutSlots()[target]);
 
         m_editSourceIndex = target;
         m_iconStreamer.setPinnedIndex(m_editSourceIndex);
@@ -1119,6 +1262,42 @@ bool WiiUMenuApp::commitEditModePlacement() {
     return true;
 }
 
+int WiiUMenuApp::resolveEditFolderDropAnchor(int cell) const {
+    if (cell < 0 || cell >= m_model.count() || m_openFolderId != 0)
+        return -1;
+    const AppEntry& direct = m_model.at(cell);
+    if (direct.isFolder())
+        return cell;
+    if (!m_grid)
+        return -1;
+
+    const int cols = std::max(1, m_grid->columns());
+    const int rows = std::max(1, m_grid->rowsPerPage());
+    const int perPage = cols * rows;
+    if (perPage <= 0)
+        return -1;
+    const int pageStart = (cell / perPage) * perPage;
+    const int pageEnd = std::min(m_model.count(), pageStart + perPage);
+    const int cellCol = (cell - pageStart) % cols;
+    const int cellRow = (cell - pageStart) / cols;
+
+    for (int anchor = pageStart; anchor < pageEnd; ++anchor) {
+        const AppEntry& entry = m_model.at(anchor);
+        if (!entry.isFolder())
+            continue;
+        const int fCols = std::max(1, entry.widgetColumns);
+        const int fRows = std::max(1, entry.widgetRows);
+        if (fCols <= 1 && fRows <= 1)
+            continue;
+        const int aCol = (anchor - pageStart) % cols;
+        const int aRow = (anchor - pageStart) / cols;
+        if (cellCol >= aCol && cellCol < aCol + fCols
+            && cellRow >= aRow && cellRow < aRow + fRows)
+            return anchor;
+    }
+    return -1;
+}
+
 bool WiiUMenuApp::activateEditModeTarget() {
     if (!m_editMode || !m_grid)
         return false;
@@ -1153,7 +1332,9 @@ bool WiiUMenuApp::activateEditModeTarget() {
         m_editTargetIndex = target;
     }
 
-    const AppEntry targetEntry = m_model.at(target);
+    // Multi-cell folders: drop on any spanned cell, not only the top-left.
+    const int folderAnchor = resolveEditFolderDropAnchor(target);
+    const AppEntry targetEntry = m_model.at(folderAnchor >= 0 ? folderAnchor : target);
     // Games dropped on a folder open it for slot pick. Folders dropped on a
     // folder fall through to commitEditModePlacement and swap like any tile.
     if (m_openFolderId == 0 && targetEntry.isFolder()
@@ -1185,8 +1366,8 @@ bool WiiUMenuApp::activateEditModeTarget() {
         refreshFolderPeekComposite(targetFolderId);
 
         if (m_editOriginFolderId == 0 && m_editOriginRootSlot >= 0 &&
-            m_editOriginRootSlot < static_cast<int>(m_layoutSlots.size())) {
-            m_layoutSlots[static_cast<std::size_t>(m_editOriginRootSlot)] = 0;
+            m_editOriginRootSlot < static_cast<int>(mutableLayoutSlots().size())) {
+            mutableLayoutSlots()[static_cast<std::size_t>(m_editOriginRootSlot)] = 0;
             m_layoutDirty = true;
         }
         const std::uint64_t titleId = m_editHeldTitleId;
@@ -1201,7 +1382,7 @@ bool WiiUMenuApp::activateEditModeTarget() {
     // empty slots at all, so any tile is a valid destination there.
     const bool dropIntoRootSlot =
         targetEntry.kind == GridEntryKind::Empty
-        && target < static_cast<int>(m_layoutSlots.size());
+        && target < static_cast<int>(mutableLayoutSlots().size());
     const bool dropAtRootRow = m_appLayoutMode == AppLayoutMode::DynamicLine;
     if (m_openFolderId == 0 && m_editOriginFolderId != 0 &&
         m_editHeldTitleId < kFolderTitleIdPrefix &&
@@ -1212,7 +1393,7 @@ bool WiiUMenuApp::activateEditModeTarget() {
         refreshFolderPeekComposite(m_editOriginFolderId);
         const std::uint64_t titleId = m_editHeldTitleId;
         if (dropIntoRootSlot)
-            m_layoutSlots[static_cast<std::size_t>(target)] = titleId;
+            mutableLayoutSlots()[static_cast<std::size_t>(target)] = titleId;
         // Single-row relies on buildRootFolderModel()'s first-free-slot pass.
         m_layoutDirty = true;
         exitEditMode();
@@ -1320,6 +1501,10 @@ bool WiiUMenuApp::moveFocusedIcon(nxui::FocusDirection dir) {
     // Focus the underlying selectable item when possible, but the edit anchor
     // remains valid even over an invisible continuation cell.
     if (m_grid->focusGlobalIndex(target)) {
+        if (auto* focused = m_grid->focusManager().current())
+            focusManager().setFocus(focused);
+    } else if (const int folderAnchor = resolveEditFolderDropAnchor(target);
+               folderAnchor >= 0 && m_grid->focusGlobalIndex(folderAnchor)) {
         if (auto* focused = m_grid->focusManager().current())
             focusManager().setFocus(focused);
     }
@@ -1435,6 +1620,12 @@ void WiiUMenuApp::wireFocusCallback() {
                 m_titlePill->setVisible(true);
                 return;
             }
+            if (m_orientationBtn && m_orientationBtn.get() == cur) {
+                m_titlePill->setText(nxui::I18n::instance().tr(
+                    "hint.switch_orientation", "Switch orientation"));
+                m_titlePill->setVisible(true);
+                return;
+            }
             if (m_battery && m_battery.get() == cur) {
                 m_titlePill->setText(nxui::I18n::instance().tr(
                     "quick_settings.title", "Quick Settings"));
@@ -1470,6 +1661,7 @@ bool WiiUMenuApp::isCurrentFocusableWidget(nxui::Widget* w) const {
     if (m_profileLock && m_profileLock.get() == w) return w->isFocusable();
     if (m_layoutFlip && m_layoutFlip.get() == w) return w->isFocusable();
     if (m_musicChip && m_musicChip.get() == w) return w->isVisible() && w->isFocusable();
+    if (m_orientationBtn && m_orientationBtn.get() == w) return w->isFocusable();
     if (m_battery && m_battery.get() == w) return w->isFocusable();
     if (m_grid)
         for (const auto& icon : m_grid->allIcons())
@@ -1567,10 +1759,49 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
         m_profileCarousel->hide();
     if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
         m_steamGridDbPicker->hide();
+    if (m_heroCustomize && m_heroCustomize->isActive())
+        m_heroCustomize->hide();
     // Returning from a suspended title must keep the open folder — closing then
     // focusTitle(game) reopens it and re-captures a dimmed frosted backdrop.
     if (closeFolders && m_openFolderId != 0)
         closeFolder();
+}
+
+bool WiiUMenuApp::allowDpadFocusNavigation(nxui::Button button) {
+    // Stick browsing and overlay focus roots keep framework steps. Widget
+    // D-pad actions (edit-mode move, chrome) still fire before this gate.
+    if (m_navigator.route() != switchu::navigation::Route::Home ||
+        focusRoot() != &rootBox())
+        return true;
+
+    HomeChordShortcut which = HomeChordShortcut::Count;
+    switch (button) {
+        case nxui::Button::DLeft:  which = HomeChordShortcut::NavLeft; break;
+        case nxui::Button::DRight: which = HomeChordShortcut::NavRight; break;
+        case nxui::Button::DUp:    which = HomeChordShortcut::NavUp; break;
+        case nxui::Button::DDown:  which = HomeChordShortcut::NavDown; break;
+        default: return true;
+    }
+
+    const auto& input = app().input();
+    const auto idx = static_cast<std::size_t>(which);
+
+    // Ultrahand-style L+R (+ face) + D-pad: swallow spatial steps.
+    if (homeChordHasOverlayModifiers(input)) {
+        m_pendingHomeChordSec[idx] = -1.f;
+        return false;
+    }
+
+    // Same grace as other HOME shortcuts: arm on press, fire after settle.
+    if (input.isDown(button)) {
+        armHomeChordShortcut(which);
+        return false;
+    }
+    if (m_pendingHomeChordSec[idx] >= 0.f)
+        return false;
+
+    // Held after grace already stepped — allow Application repeat.
+    return true;
 }
 
 nxui::Widget* WiiUMenuApp::focusRoot() {
@@ -1580,6 +1811,10 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
     if (leaveSplashActive()) return nullptr;
     if (m_launchAnim && m_launchAnim->isPlaying()) return nullptr;
     if (m_folderCaptureRequested || m_folderClosing) return nullptr;
+    // Sign-in must beat Lock and Theme Shop so D-pad/A never leak behind the pad.
+    if (m_lockAuthOverlay && m_lockAuthOverlay->isActive())
+        return m_lockAuthOverlay.get();
+    if (m_lockViewActive && m_lockScreen) return m_lockScreen.get();
     if (m_progressDialog && m_progressDialog->isActive()) return m_progressDialog.get();
     if (m_textEntry && m_textEntry->isActive()) return m_textEntry.get();
     if (m_dialog && m_dialog->isActive()) return m_dialog.get();
@@ -1587,6 +1822,8 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
     if (m_pageMoveMode && m_pageMoveKeys) return m_pageMoveKeys.get();
     if (m_quickSettings && m_quickSettings->isActive()) return m_quickSettings.get();
     if (m_userSelect && m_userSelect->isActive()) return m_userSelect.get();
+    if (m_heroCustomize && m_heroCustomize->isActive())
+        return m_heroCustomize.get();
     if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
         return m_steamGridDbPicker.get();
     switch (m_navigator.route()) {
@@ -1654,6 +1891,331 @@ bool WiiUMenuApp::handleAccessibilityToggleCombo() {
     return true;
 }
 
+void WiiUMenuApp::tryActivateFocusedHomeIcon() {
+    if (m_editPlacementConsumedA) {
+        m_editPlacementConsumedA = false;
+        return;
+    }
+    if (m_editMode || m_navigator.route() != switchu::navigation::Route::Home ||
+        focusRoot() != &rootBox())
+        return;
+    auto* cur = focusManager().current();
+    if (!cur || cur->tag() != "glossy_icon")
+        return;
+    const auto& input = app().input();
+    if (input.isHeld(nxui::Button::R) || input.isDown(nxui::Button::R))
+        DebugLog::log("[launch] title override (R held)");
+    cur->activate();
+}
+
+void WiiUMenuApp::armHomeChordShortcut(HomeChordShortcut which) {
+    const auto idx = static_cast<std::size_t>(which);
+    if (idx >= static_cast<std::size_t>(HomeChordShortcut::Count))
+        return;
+
+    nxui::Button self = nxui::Button::L;
+    switch (which) {
+        case HomeChordShortcut::QuickSettings: self = nxui::Button::L; break;
+        case HomeChordShortcut::Sort:          self = nxui::Button::R; break;
+        case HomeChordShortcut::EditMove:      self = nxui::Button::Y; break;
+        case HomeChordShortcut::Activate:      self = nxui::Button::A; break;
+        case HomeChordShortcut::PagePrev:      self = nxui::Button::ZL; break;
+        case HomeChordShortcut::PageNext:      self = nxui::Button::ZR; break;
+        case HomeChordShortcut::Properties:    self = nxui::Button::Plus; break;
+        case HomeChordShortcut::ChangeView:    self = nxui::Button::Minus; break;
+        case HomeChordShortcut::Orientation:   self = nxui::Button::LStick; break;
+        case HomeChordShortcut::NavLeft:       self = nxui::Button::DLeft; break;
+        case HomeChordShortcut::NavRight:      self = nxui::Button::DRight; break;
+        case HomeChordShortcut::NavUp:         self = nxui::Button::DUp; break;
+        case HomeChordShortcut::NavDown:       self = nxui::Button::DDown; break;
+        case HomeChordShortcut::Count:         return;
+    }
+
+    const auto& input = app().input();
+    // D-pad nav only treats face/shoulder as chord companions so diagonals
+    // (two D-pad buttons) still settle into a focus step.
+    // Atmosphere title override is R held + A — do not treat R as an overlay
+    // companion for Activate, and launch immediately while R is still down.
+    const bool overlayNav =
+        which == HomeChordShortcut::NavLeft || which == HomeChordShortcut::NavRight ||
+        which == HomeChordShortcut::NavUp || which == HomeChordShortcut::NavDown;
+    const bool chordBlocked = overlayNav
+            ? homeChordHasOverlayModifiers(input)
+            : (which == HomeChordShortcut::Activate
+                   ? homeChordHasCompanions(input, self, nxui::Button::R)
+                   : homeChordHasCompanions(input, self));
+    if (chordBlocked) {
+        if (overlayNav)
+            m_pendingHomeChordSec[idx] = -1.f;
+        else
+            cancelHomeChordShortcuts();
+        return;
+    }
+    if (which == HomeChordShortcut::Activate &&
+        (input.isHeld(nxui::Button::R) || input.isDown(nxui::Button::R))) {
+        tryActivateFocusedHomeIcon();
+        return;
+    }
+    m_pendingHomeChordSec[idx] = 0.f;
+}
+
+void WiiUMenuApp::cancelHomeChordShortcuts() {
+    for (float& pending : m_pendingHomeChordSec)
+        pending = -1.f;
+}
+
+void WiiUMenuApp::openFocusedSelectionProperties() {
+#ifdef SWITCHU_MENU
+    if (m_navigator.route() != switchu::navigation::Route::Home ||
+        m_editMode ||
+        (m_contextMenu && m_contextMenu->isActive()) ||
+        (m_dialog && m_dialog->isActive()) ||
+        (m_quickSettings && m_quickSettings->isActive()) ||
+        (m_textEntry && m_textEntry->isActive()) ||
+        (m_settings && m_settings->isActive()) ||
+        (m_themeShop && m_themeShop->isActive()) ||
+        (m_gameOptions && m_gameOptions->isActive()) ||
+        (m_folderOptions && m_folderOptions->isActive()) ||
+        (m_controllerTest && m_controllerTest->isActive()) ||
+        (m_profileCarousel && m_profileCarousel->isActive()) ||
+        (m_userSelect && m_userSelect->isActive()))
+        return;
+
+    auto* current = focusManager().current();
+    if (!current || current->tag() != "glossy_icon" || !m_grid)
+        return;
+
+    auto* icon = static_cast<GlossyIcon*>(current);
+    const auto& icons = m_grid->allIcons();
+    const auto found = std::find_if(
+        icons.begin(), icons.end(),
+        [icon](const auto& candidate) { return candidate.get() == icon; });
+    const int index = found == icons.end()
+        ? -1 : static_cast<int>(std::distance(icons.begin(), found));
+    if (index < 0 || index >= m_model.count())
+        return;
+
+    DebugLog::log("[plus] direct index=%d kind=%u title=0x%016lX",
+                  index, static_cast<unsigned>(m_model.at(index).kind),
+                  static_cast<unsigned long>(m_model.at(index).titleId));
+    // titleId=0 is the canonical empty-slot marker. Keep this
+    // defensive check even if a stale loader entry carries the
+    // wrong kind so Plus can never route an empty slot as a game.
+    if (m_model.at(index).titleId == 0 ||
+        m_model.at(index).kind == GridEntryKind::Empty) {
+        if (m_openFolderId == 0) // folders do not nest
+            showAddContextMenu(index, icon->focusRect());
+    } else if (m_model.at(index).isFolder())
+        showFolderContextMenu(m_model.at(index).folderId);
+    else if (m_model.at(index).isWidget())
+        showWidgetOptionsMenu(m_model.at(index).widgetId,
+                              index, icon->focusRect());
+    else if (m_model.at(index).isApplication()) {
+        if (m_giftStore.isGifted(icon->titleId()))
+            showGiftOptionsDialog(icon);
+        else
+            showGameContextMenu(icon);
+    }
+#endif
+}
+
+void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
+    auto& input = app().input();
+
+    // Leave HOME / overlays: drop any armed HOME chord action.
+    // Edit-move / page / activate stay valid while rearranging; cancel only
+    // when focus leaves the HOME root or a modal takes over.
+    const bool homeRoot = m_navigator.route() == switchu::navigation::Route::Home
+        && focusRoot() == &rootBox();
+    if (!homeRoot
+        || (m_quickSettings && m_quickSettings->isActive())
+        || (m_settings && m_settings->isActive())
+        || (m_themeShop && m_themeShop->isActive())
+        || (m_dialog && m_dialog->isActive())
+        || (m_contextMenu && m_contextMenu->isActive())
+        || (m_textEntry && m_textEntry->isActive())
+        || (m_gameOptions && m_gameOptions->isActive())
+        || (m_folderOptions && m_folderOptions->isActive())
+        || (m_controllerTest && m_controllerTest->isActive())
+        || (m_profileCarousel && m_profileCarousel->isActive())
+        || (m_userSelect && m_userSelect->isActive())) {
+        cancelHomeChordShortcuts();
+        return;
+    }
+
+    // Shoulder/face: fire only on a clean short release. Holding past
+    // kHomeChordTapMaxSec (or with companions) treats the button as a modifier
+    // for Sphaira / Ultrahand / HOS — never opens Quick Settings mid-hold.
+    auto settleTapOnly = [&](HomeChordShortcut which, nxui::Button self, auto&& fire) {
+        float& pendingSec = m_pendingHomeChordSec[static_cast<std::size_t>(which)];
+        if (pendingSec < 0.f)
+            return;
+        if (homeChordHasCompanions(input, self)) {
+            pendingSec = -1.f;
+            return;
+        }
+        if (!input.isHeld(self)) {
+            const float heldFor = pendingSec;
+            pendingSec = -1.f;
+            if (heldFor < kHomeChordTapMaxSec)
+                fire();
+            return;
+        }
+        pendingSec += dt;
+        if (pendingSec >= kHomeChordTapMaxSec)
+            pendingSec = -1.f; // became a hold-modifier; ignore later release
+    };
+
+    // D-pad: short grace then fire while held so Application repeat can continue.
+    auto settleNav = [&](HomeChordShortcut which, nxui::Button self, auto&& fire) {
+        float& pendingSec = m_pendingHomeChordSec[static_cast<std::size_t>(which)];
+        if (pendingSec < 0.f)
+            return;
+        if (homeChordHasOverlayModifiers(input)) {
+            pendingSec = -1.f;
+            return;
+        }
+        if (!input.isHeld(self)) {
+            pendingSec = -1.f;
+            fire();
+            return;
+        }
+        pendingSec += dt;
+        if (pendingSec >= kHomeChordGraceSec) {
+            pendingSec = -1.f;
+            fire();
+        }
+    };
+
+    settleTapOnly(HomeChordShortcut::QuickSettings, nxui::Button::L, [this]() {
+        if (m_editMode || m_navigator.route() != switchu::navigation::Route::Home ||
+            focusRoot() != &rootBox())
+            return;
+        openQuickSettings();
+    });
+    settleTapOnly(HomeChordShortcut::Sort, nxui::Button::R, [this]() {
+        if (m_navigator.route() != switchu::navigation::Route::Home ||
+            focusRoot() != &rootBox() || m_openFolderId != 0 || m_editMode ||
+            m_appLayoutMode == AppLayoutMode::DynamicLine)
+            return;
+        cycleSortMode();
+    });
+    settleTapOnly(HomeChordShortcut::EditMove, nxui::Button::Y, [this]() {
+        if ((m_contextMenu && m_contextMenu->isActive()) ||
+            (m_dialog && m_dialog->isActive()) ||
+            (m_themeShop && m_themeShop->isActive()) ||
+            (m_settings && m_settings->isActive()) ||
+            (m_gameOptions && m_gameOptions->isActive()) ||
+            (m_folderOptions && m_folderOptions->isActive()) ||
+            (m_controllerTest && m_controllerTest->isActive()) ||
+            (m_profileCarousel && m_profileCarousel->isActive()) ||
+            (m_userSelect && m_userSelect->isActive()))
+            return;
+        if (m_editMode)
+            return;
+        auto* cur = focusManager().current();
+        if (!isEditableIcon(cur))
+            return;
+        enterEditMode();
+        m_audio.playSfx(Sfx::Activate);
+    });
+    {
+        // R is Atmosphere title override — keep Activate armed while R is held.
+        float& pendingSec =
+            m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::Activate)];
+        if (pendingSec >= 0.f) {
+            if (homeChordHasCompanions(input, nxui::Button::A, nxui::Button::R)) {
+                pendingSec = -1.f;
+            } else if (!input.isHeld(nxui::Button::A)) {
+                const float heldFor = pendingSec;
+                pendingSec = -1.f;
+                if (heldFor < kHomeChordTapMaxSec)
+                    tryActivateFocusedHomeIcon();
+            } else {
+                pendingSec += dt;
+                if (pendingSec >= kHomeChordTapMaxSec)
+                    pendingSec = -1.f;
+            }
+        }
+    }
+    settleTapOnly(HomeChordShortcut::Properties, nxui::Button::Plus, [this]() {
+#ifdef SWITCHU_HOMEBREW
+        if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
+            return;
+        if (handleAccessibilityToggleCombo())
+            return;
+        m_plusExitPending = true;
+        m_plusExitPendingTimer = 0.80f;
+#endif
+        openFocusedSelectionProperties();
+    });
+    settleTapOnly(HomeChordShortcut::ChangeView, nxui::Button::Minus, [this]() {
+        if (handleAccessibilityToggleCombo())
+            return;
+        // Empty-page Minus hold opens delete; that path owns the button.
+        if (deletePageAvailable())
+            return;
+        if (m_navigator.route() != switchu::navigation::Route::Home ||
+            m_editMode ||
+            (m_contextMenu && m_contextMenu->isActive()) ||
+            (m_dialog && m_dialog->isActive()) ||
+            (m_quickSettings && m_quickSettings->isActive()) ||
+            (m_settings && m_settings->isActive()) ||
+            (m_themeShop && m_themeShop->isActive()) ||
+            (m_gameOptions && m_gameOptions->isActive()) ||
+            (m_folderOptions && m_folderOptions->isActive()) ||
+            (m_controllerTest && m_controllerTest->isActive()) ||
+            (m_profileCarousel && m_profileCarousel->isActive()) ||
+            (m_userSelect && m_userSelect->isActive()))
+            return;
+        toggleAppLayoutMode();
+    });
+    settleTapOnly(HomeChordShortcut::Orientation, nxui::Button::LStick, [this]() {
+        if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
+            return;
+        if (m_quickSettings && m_quickSettings->isActive())
+            return;
+        if (m_navigator.route() == switchu::navigation::Route::Home
+            && focusRoot() == &rootBox()
+            && !m_editMode
+            && !(m_dialog && m_dialog->isActive())
+            && m_config.homeOrientationButton) {
+            const auto cycle = sanitizeHomeOrientationCycle(
+                m_config.homeOrientationCycle,
+                m_config.homeOrientation,
+                true);
+            int enabled = 0;
+            for (std::uint8_t i = 0; i < kHomeOrientationCount; ++i) {
+                if (homeOrientationCycleIncludes(cycle, static_cast<HomeOrientation>(i)))
+                    ++enabled;
+            }
+            if (enabled >= 2) {
+                m_audio.playSfx(Sfx::Navigate);
+                cycleHomeOrientation();
+                return;
+            }
+        }
+        m_accessibility.repeatLastAnnouncement();
+    });
+
+    auto fireNav = [this](nxui::FocusDirection dir) {
+        if (m_navigator.route() != switchu::navigation::Route::Home ||
+            focusRoot() != &rootBox())
+            return;
+        if (homeChordHasOverlayModifiers(app().input()))
+            return;
+        focusManager().navigate(dir, focusRoot());
+    };
+    settleNav(HomeChordShortcut::NavLeft, nxui::Button::DLeft,
+              [&]() { fireNav(nxui::FocusDirection::LEFT); });
+    settleNav(HomeChordShortcut::NavRight, nxui::Button::DRight,
+              [&]() { fireNav(nxui::FocusDirection::RIGHT); });
+    settleNav(HomeChordShortcut::NavUp, nxui::Button::DUp,
+              [&]() { fireNav(nxui::FocusDirection::UP); });
+    settleNav(HomeChordShortcut::NavDown, nxui::Button::DDown,
+              [&]() { fireNav(nxui::FocusDirection::DOWN); });
+}
+
 void WiiUMenuApp::wireGlobalActions() {
     auto& root = rootBox();
 
@@ -1676,12 +2238,26 @@ void WiiUMenuApp::wireGlobalActions() {
         if (m_editMode || m_navigator.route() != switchu::navigation::Route::Home ||
             focusRoot() != &rootBox())
             return;
-        openQuickSettings();
+        // Arm only — Ultrahand-style chords cancel during the grace window.
+        armHomeChordShortcut(HomeChordShortcut::QuickSettings);
     });
 
     root.addAction(static_cast<uint64_t>(nxui::Button::LStick), [this]() {
         if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
             return;
+        // Quick Settings owns L3 for repeat/modes while open.
+        if (m_quickSettings && m_quickSettings->isActive())
+            return;
+        // HOME orientation uses chord grace so Ultrahand-style L3 combos do not
+        // spin the shell. Elsewhere L3 still repeats the last a11y announcement.
+        if (m_navigator.route() == switchu::navigation::Route::Home
+            && focusRoot() == &rootBox()
+            && !m_editMode
+            && !(m_dialog && m_dialog->isActive())
+            && m_config.homeOrientationButton) {
+            armHomeChordShortcut(HomeChordShortcut::Orientation);
+            return;
+        }
         m_accessibility.repeatLastAnnouncement();
     });
 
@@ -1690,19 +2266,19 @@ void WiiUMenuApp::wireGlobalActions() {
             focusRoot() != &rootBox() || m_openFolderId != 0 || m_editMode ||
             m_appLayoutMode == AppLayoutMode::DynamicLine)
             return;
-        cycleSortMode();
+        armHomeChordShortcut(HomeChordShortcut::Sort);
     });
 
     // The grid holds the open folder's model, so paging works inside a folder too.
     root.addAction(static_cast<uint64_t>(nxui::Button::ZL), [this]() {
         if (m_navigator.route() != switchu::navigation::Route::Home || focusRoot() != &rootBox())
             return;
-        flipPage(-1);
+        flipPage(-1); // on press: the release wait made paging feel slow
     });
     root.addAction(static_cast<uint64_t>(nxui::Button::ZR), [this]() {
         if (m_navigator.route() != switchu::navigation::Route::Home || focusRoot() != &rootBox())
             return;
-        flipPage(+1);
+        flipPage(+1); // on press: the release wait made paging feel slow
     });
     root.addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() {
         if ((m_contextMenu && m_contextMenu->isActive()) ||
@@ -1716,21 +2292,40 @@ void WiiUMenuApp::wireGlobalActions() {
             (m_userSelect && m_userSelect->isActive())) {
             return;
         }
-
-        auto* cur = focusManager().current();
         if (m_editMode)
             return;
-        if (!isEditableIcon(cur))
+        if (!isEditableIcon(focusManager().current()))
             return;
-
-        enterEditMode();
-        m_audio.playSfx(Sfx::Activate);
+        armHomeChordShortcut(HomeChordShortcut::EditMove);
+    });
+    // Consume A on HOME so Ultrahand chords can cancel launch. R+A is
+    // Atmosphere title override and still launches. Chrome widgets activate
+    // immediately. Edit-mode icons keep their own A action.
+    root.addAction(static_cast<uint64_t>(nxui::Button::A), [this]() {
+        if (m_editPlacementConsumedA) {
+            m_editPlacementConsumedA = false;
+            return;
+        }
+        if (m_editMode || m_navigator.route() != switchu::navigation::Route::Home ||
+            focusRoot() != &rootBox())
+            return;
+        auto* cur = focusManager().current();
+        if (cur && cur->tag() == "glossy_icon") {
+            armHomeChordShortcut(HomeChordShortcut::Activate);
+            return;
+        }
+        if (cur)
+            cur->activate();
     });
 #ifdef SWITCHU_DEBUG_UI
     root.addAction(static_cast<uint64_t>(nxui::Button::Minus), [this]() {
         if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
             return;
         if (handleAccessibilityToggleCombo())
+            return;
+        // Solo Minus still arms ChangeView from onUpdateAwake; debug overlay
+        // stays an immediate chord-safe toggle for developers.
+        if (homeChordHasCompanions(app().input(), nxui::Button::Minus))
             return;
         m_showDebugOverlay = !m_showDebugOverlay;
         DebugLog::log("[debug] ImGui overlay toggled: %d", m_showDebugOverlay ? 1 : 0);
@@ -1748,8 +2343,7 @@ void WiiUMenuApp::wireGlobalActions() {
             return;
         if (handleAccessibilityToggleCombo())
             return;
-        m_plusExitPending = true;
-        m_plusExitPendingTimer = 0.80f;
+        armHomeChordShortcut(HomeChordShortcut::Properties);
     });
 #endif
 
@@ -1835,6 +2429,8 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         game.hasIconArt = SteamGridDbManager::hasIcon(titleId);
         game.hasPosterArt = SteamGridDbManager::hasPoster(titleId);
         game.hasPosterWideArt = SteamGridDbManager::hasGridWide(titleId);
+        game.hasSquareCoverArt = SteamGridDbManager::hasGridSquare(titleId);
+        game.hasHeroPresentation = SteamGridDbManager::hasHeroPresentation(titleId);
     }
     m_gameOptions->setGame(game);
     m_gameOptions->setPreviewArt([this, titleId]() {
@@ -1864,7 +2460,8 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
             return;
         const switchu::widgets::WidgetSize requested = sizes[static_cast<std::size_t>(sizeIndex)];
         m_gameSizes[titleId] = requested;
-        if (switchu::widgets::isLandscapeWideGameTile(requested)) {
+        if (switchu::widgets::isLandscapeWideGameTile(requested)
+            || switchu::widgets::isTallPosterGameTile(requested)) {
             m_gameArtwork.erase(titleId);
             markThumbnailsStale(titleId);
             ensureGameArtwork(titleId);
@@ -1930,6 +2527,32 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     m_gameOptions->onClearArtwork([this, titleId](GameOptionsScreen::ArtworkKind kind) {
         clearSteamGridDbArtwork(titleId, kind);
     });
+    m_gameOptions->onCustomizeHero([this]() { openHeroCustomize(); });
+    m_gameOptions->onClearHeroPresentation([this, titleId]() {
+        SteamGridDbManager::clearHeroPresentation(titleId);
+        SteamGridDbManager::clearHeroDecodeCaches(titleId);
+        if (m_steamGridDbBackdrop)
+            m_steamGridDbBackdrop->invalidateArtworkCaches();
+        showFocusedSteamGridDbArtwork(true);
+        m_audio.playSfx(Sfx::ConfirmPositive);
+        if (m_gameOptions && m_gameOptions->isActive()) {
+            std::error_code ec;
+            const bool hasHero = std::filesystem::exists(
+                SteamGridDbManager::heroPath(titleId), ec);
+            ec.clear();
+            const bool hasLogo = std::filesystem::exists(
+                SteamGridDbManager::logoPath(titleId), ec);
+            m_gameOptions->refreshArtworkPresence(
+                hasHero, hasLogo, SteamGridDbManager::hasIcon(titleId),
+                SteamGridDbManager::hasPoster(titleId),
+                SteamGridDbManager::hasGridWide(titleId),
+                false,
+                SteamGridDbManager::hasGridSquare(titleId));
+            m_gameOptions->requestToast(nxui::I18n::instance().tr(
+                "game.steamgriddb.hero_presentation_cleared",
+                "Hero crop reset to default."), 2.6f);
+        }
+    });
     m_audio.playSfx(Sfx::ModalShow);
     m_gameOptionsTitleId = titleId;
     m_navigator.navigate(switchu::navigation::Route::GameOptions);
@@ -1942,20 +2565,44 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
     if (!folder || !m_folderOptions || !m_dialog) return;
 
     const std::string name = folder->name;
+    const std::uint64_t folderPseudo = folderTitleId(folderId);
+    auto fillFolderOptionsInfo = [this](FolderOptionsScreen::FolderInfo& info,
+                                        const switchu::folders::Folder& folder,
+                                        std::uint64_t pseudo) {
+        info.id = folder.id;
+        info.name = folder.name;
+        info.itemCount = static_cast<int>(folder.titleCount());
+        info.colorIndex = folder.colorIndex;
+        info.sizeIndex = folder.sizeIndex;
+        info.styleIndex = m_config.folderStyle;
+        info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
+        info.showCover = m_config.folderShowCover;
+        const auto tile = gameGridSize(pseudo, AppLayoutMode::Grid);
+        if (tile.columns == 2 && tile.rows == 1) info.tileSizeIndex = 1;
+        else if (tile.columns == 4 && tile.rows == 2) info.tileSizeIndex = 2;
+        else if (tile.columns == 2 && tile.rows == 2) info.tileSizeIndex = 3;
+        else if (tile.columns == 2 && tile.rows == 3) info.tileSizeIndex = 4;
+        else info.tileSizeIndex = 0;
+        info.hasCustomIcon = SteamGridDbManager::hasIcon(pseudo);
+        info.hasCustomSquareCover = SteamGridDbManager::hasGridSquare(pseudo);
+        info.hasCustomPoster = SteamGridDbManager::hasPoster(pseudo);
+        info.hasCustomPosterWide = SteamGridDbManager::hasGridWide(pseudo);
+        {
+            std::error_code ec;
+            info.hasCustomLogo = std::filesystem::exists(
+                SteamGridDbManager::logoPath(pseudo), ec);
+            ec.clear();
+            info.hasCustomHero = std::filesystem::exists(
+                SteamGridDbManager::heroPath(pseudo), ec);
+        }
+        info.hasHeroPresentation = SteamGridDbManager::hasHeroPresentation(pseudo);
+        info.overrideTitleHeroes = folder.overrideTitleHeroes && info.hasCustomHero;
+        const std::uint64_t coverTitleId = resolveFolderCoverTitleId(
+            folder, preferSingleRowPosters());
+        info.cover = folderCoverTexture(coverTitleId, preferSingleRowPosters());
+    };
     FolderOptionsScreen::FolderInfo info;
-    info.id = folder->id;
-    info.name = folder->name;
-    info.itemCount = static_cast<int>(folder->titleCount());
-    info.colorIndex = folder->colorIndex;
-    info.sizeIndex = folder->sizeIndex;
-    info.styleIndex = m_config.folderStyle;
-    info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
-    info.showCover = m_config.folderShowCover;
-    info.hasCustomIcon = SteamGridDbManager::hasIcon(folderTitleId(folderId));
-    info.hasCustomPoster = SteamGridDbManager::hasPoster(folderTitleId(folderId));
-    const std::uint64_t coverTitleId = resolveFolderCoverTitleId(
-        *folder, preferSingleRowPosters());
-    info.cover = folderCoverTexture(coverTitleId, preferSingleRowPosters());
+    fillFolderOptionsInfo(info, *folder, folderPseudo);
     m_folderOptions->setFolder(info);
     m_folderOptions->onOpen([this, folderId]() {
         if (m_folderOptions) m_folderOptions->hide();
@@ -1987,6 +2634,40 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         if (!m_folderStore.setSizeIndex(folderId, sizeIndex))
             return;
         saveFoldersOrReport("folder_size");
+    });
+    m_folderOptions->onTileSizeChange([this, folderId](int sizeIndex) {
+        const std::uint64_t pseudo = folderTitleId(folderId);
+        switchu::widgets::WidgetSize requested{1, 1};
+        switch (sizeIndex) {
+            case 1: requested = {2, 1}; break;
+            case 2: requested = {4, 2}; break;
+            case 3: requested = {2, 2}; break;
+            case 4: requested = {2, 3}; break;
+            default: break;
+        }
+        m_gameSizes[pseudo] = requested;
+        if (switchu::widgets::isLandscapeWideGameTile(requested)
+            || switchu::widgets::isTallPosterGameTile(requested)) {
+            m_gameArtwork.erase(pseudo);
+            ensureGameArtwork(pseudo);
+        } else {
+            m_gameArtwork.erase(pseudo);
+        }
+        normalizeWidgetPlacements();
+        m_layoutDirty = true;
+        saveMenuLayout();
+        if (m_folderOptions) m_folderOptions->hide();
+        m_navigator.resetToHome();
+        if (m_openFolderId == 0)
+            applyDisplayModel(buildRootFolderModel(), pseudo, false);
+        if (m_grid) {
+            m_iconStreamer.reloadTitle(pseudo, m_grid->currentPage(),
+                                       m_grid->iconsPerPage(),
+                                       app().gpu(), app().renderer(),
+                                       m_grid->allIcons());
+        }
+        applyFolderCoversToIcons();
+        showFocusedSteamGridDbArtwork(true);
     });
     m_folderOptions->onStyleChange([this](int styleIndex) {
         const int clamped = std::clamp(styleIndex, 0, switchu::folders::kFolderStyleCount - 1);
@@ -2035,35 +2716,41 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         openSteamGridDbPickerForTitle(pseudo, name,
                                       GameOptionsScreen::ArtworkKind::Icon, name);
     });
-    auto refreshFolderOptionsAfterArt = [this, folderId]() {
+    auto refreshFolderOptionsAfterArt = [this, folderId, fillFolderOptionsInfo]() {
         if (!m_folderOptions) return;
-        FolderOptionsScreen::FolderInfo info = {};
         if (const auto* folder = m_folderStore.find(folderId)) {
-            info.id = folder->id;
-            info.name = folder->name;
-            info.itemCount = static_cast<int>(folder->titleCount());
-            info.colorIndex = folder->colorIndex;
-            info.sizeIndex = folder->sizeIndex;
-            info.styleIndex = m_config.folderStyle;
-            info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
-            info.showCover = m_config.folderShowCover;
-            info.hasCustomIcon = SteamGridDbManager::hasIcon(folderTitleId(folderId));
-            info.hasCustomPoster = SteamGridDbManager::hasPoster(folderTitleId(folderId));
-            const std::uint64_t coverId = resolveFolderCoverTitleId(
-                *folder, preferSingleRowPosters());
-            info.cover = folderCoverTexture(coverId, preferSingleRowPosters());
+            FolderOptionsScreen::FolderInfo info = {};
+            fillFolderOptionsInfo(info, *folder, folderTitleId(folderId));
             m_folderOptions->setFolder(info);
         }
+        const std::uint64_t pseudo = folderTitleId(folderId);
         if (m_openFolderId == 0)
-            applyDisplayModel(buildRootFolderModel(), folderTitleId(folderId), false);
+            applyDisplayModel(buildRootFolderModel(), pseudo, false);
         else
             applyFolderCoversToIcons();
+        const auto tile = gameGridSize(pseudo, AppLayoutMode::Grid);
+        if (switchu::widgets::isLandscapeWideGameTile(tile)
+            || switchu::widgets::isTallPosterGameTile(tile)) {
+            m_gameArtwork.erase(pseudo);
+            ensureGameArtwork(pseudo);
+        }
+        showFocusedSteamGridDbArtwork(true);
     };
     m_folderOptions->onCustomIconClear([this, folderId, refreshFolderOptionsAfterArt]() {
         clearSteamGridDbArtwork(folderTitleId(folderId),
                                 GameOptionsScreen::ArtworkKind::Icon);
         refreshFolderOptionsAfterArt();
     });
+    m_folderOptions->onCustomSquareCoverSelect([this, folderId, name]() {
+        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
+                                      GameOptionsScreen::ArtworkKind::SquareCover, name);
+    });
+    m_folderOptions->onCustomSquareCoverClear(
+        [this, folderId, refreshFolderOptionsAfterArt]() {
+            clearSteamGridDbArtwork(folderTitleId(folderId),
+                                    GameOptionsScreen::ArtworkKind::SquareCover);
+            refreshFolderOptionsAfterArt();
+        });
     m_folderOptions->onCustomPosterSelect([this, folderId, name]() {
         openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
                                       GameOptionsScreen::ArtworkKind::Poster, name);
@@ -2073,11 +2760,62 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
                                 GameOptionsScreen::ArtworkKind::Poster);
         refreshFolderOptionsAfterArt();
     });
+    m_folderOptions->onCustomPosterWideSelect([this, folderId, name]() {
+        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
+                                      GameOptionsScreen::ArtworkKind::PosterWide, name);
+    });
+    m_folderOptions->onCustomPosterWideClear(
+        [this, folderId, refreshFolderOptionsAfterArt]() {
+            clearSteamGridDbArtwork(folderTitleId(folderId),
+                                    GameOptionsScreen::ArtworkKind::PosterWide);
+            refreshFolderOptionsAfterArt();
+        });
+    m_folderOptions->onCustomLogoSelect([this, folderId, name]() {
+        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
+                                      GameOptionsScreen::ArtworkKind::Logo, name);
+    });
+    m_folderOptions->onCustomLogoClear([this, folderId, refreshFolderOptionsAfterArt]() {
+        clearSteamGridDbArtwork(folderTitleId(folderId),
+                                GameOptionsScreen::ArtworkKind::Logo);
+        refreshFolderOptionsAfterArt();
+    });
+    m_folderOptions->onCustomHeroSelect([this, folderId, name]() {
+        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
+                                      GameOptionsScreen::ArtworkKind::Hero, name);
+    });
+    m_folderOptions->onCustomHeroClear([this, folderId, refreshFolderOptionsAfterArt]() {
+        const std::uint64_t pseudo = folderTitleId(folderId);
+        clearSteamGridDbArtwork(pseudo, GameOptionsScreen::ArtworkKind::Hero);
+        SteamGridDbManager::clearHeroPresentation(pseudo);
+        if (m_folderStore.setOverrideTitleHeroes(folderId, false))
+            saveFoldersOrReport("folder_hero_clear");
+        refreshFolderOptionsAfterArt();
+    });
+    m_folderOptions->onCustomizeHero([this, folderId, name]() {
+        openHeroCustomize(folderTitleId(folderId), name);
+    });
+    m_folderOptions->onClearHeroPresentation(
+        [this, folderId, refreshFolderOptionsAfterArt]() {
+            SteamGridDbManager::clearHeroPresentation(folderTitleId(folderId));
+            SteamGridDbManager::clearHeroDecodeCaches(folderTitleId(folderId));
+            refreshFolderOptionsAfterArt();
+            if (m_folderOptions)
+                m_folderOptions->requestToast(nxui::I18n::instance().tr(
+                    "game.steamgriddb.hero_presentation_cleared",
+                    "Hero crop reset to default."), 2.6f);
+        });
+    m_folderOptions->onOverrideTitleHeroesChange(
+        [this, folderId, refreshFolderOptionsAfterArt](bool enabled) {
+            if (!m_folderStore.setOverrideTitleHeroes(folderId, enabled)
+                || !saveFoldersOrReport("folder_override_heroes"))
+                return;
+            refreshFolderOptionsAfterArt();
+        });
     m_folderOptions->onDelete([this, folderId, name]() {
         auto& local = nxui::I18n::instance();
         m_dialogReturnFocus = m_folderOptions.get();
         m_dialog->show(local.tr("folder.delete", "Delete folder"),
-                       local.tr("folder.delete_desc", "Games inside will return to the HOME menu."),
+                       local.tr("folder.delete_desc", "Games inside will return to HOME."),
                        {
                            {local.tr("button.cancel", "Cancel"), {}, true},
                            {local.tr("button.delete", "Delete"), [this, folderId]() {
@@ -2085,8 +2823,15 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
                                m_folderStore.remove(folderId);
                                if (!saveFoldersOrReport("delete")) return;
                                const auto pseudo = folderTitleId(folderId);
-                               std::replace(m_layoutSlots.begin(), m_layoutSlots.end(), pseudo, std::uint64_t{0});
+                               m_gameSizes.erase(pseudo);
+                               m_gameArtwork.erase(pseudo);
+                               std::replace(m_layoutSlots.begin(), m_layoutSlots.end(),
+                                            pseudo, std::uint64_t{0});
+                               std::replace(m_portraitLayoutSlots.begin(),
+                                            m_portraitLayoutSlots.end(),
+                                            pseudo, std::uint64_t{0});
                                m_layoutDirty = true;
+                               saveMenuLayout();
                                if (m_folderOptions) m_folderOptions->hide();
                                m_navigator.resetToHome();
                                applyDisplayModel(buildRootFolderModel(), 0, false);
@@ -2155,10 +2900,23 @@ void WiiUMenuApp::handleTouch() {
         focusManager().setFocus(cur);
         if (m_cursor) {
             nxui::Rect cursorRect = cur->focusRect();
-            if (m_editMode && m_editGhostIcon)
-                cursorRect = m_grid->gridSpanRect(
-                    global, m_editGhostIcon->gridSpanColumns(),
-                    m_editGhostIcon->gridSpanRows());
+            if (m_editMode && m_editGhostIcon) {
+                const int folderAnchor = resolveEditFolderDropAnchor(global);
+                if (folderAnchor >= 0
+                    && m_editHeldTitleId != 0
+                    && !isFolderTitleId(m_editHeldTitleId)
+                    && !switchu::widgets::isWidgetTitleId(m_editHeldTitleId)) {
+                    const AppEntry& folder = m_model.at(folderAnchor);
+                    cursorRect = m_grid->gridSpanRect(
+                        folderAnchor,
+                        std::max(1, folder.widgetColumns),
+                        std::max(1, folder.widgetRows));
+                } else {
+                    cursorRect = m_grid->gridSpanRect(
+                        global, m_editGhostIcon->gridSpanColumns(),
+                        m_editGhostIcon->gridSpanRows());
+                }
+            }
             m_cursor->moveTo(cursorRect.expanded(4.f), 0.f);
             m_cursor->setVisible(true);
         } else {
@@ -2179,6 +2937,7 @@ void WiiUMenuApp::handleTouch() {
         m_touchBattery = false;
         m_touchMusicChip = false;
         m_touchLayoutFlip = false;
+        m_touchOrientationBtn = false;
         if (m_arrowAnimLeft.show > 0.5f && pageArrowRect(true).expanded(12.f).contains(tx, ty)) {
             m_touchArrowLeft = true;
             m_touchHitIndex = -1;
@@ -2215,6 +2974,12 @@ void WiiUMenuApp::handleTouch() {
         if (m_layoutFlip && m_layoutFlip->isVisible()
             && m_layoutFlip->hitTest(tx, ty)) {
             m_touchLayoutFlip = true;
+            m_touchHitIndex = -1;
+            return;
+        }
+        if (m_orientationBtn && m_orientationBtn->isVisible()
+            && m_orientationBtn->hitTest(tx, ty)) {
+            m_touchOrientationBtn = true;
             m_touchHitIndex = -1;
             return;
         }
@@ -2258,7 +3023,8 @@ void WiiUMenuApp::handleTouch() {
         && !m_grid->isLayoutMorphing()
         && m_layoutTransition.kind == LayoutTransitionKind::Idle
         && !m_touchArrowLeft && !m_touchArrowRight
-        && !m_touchBattery && !m_touchLayoutFlip && !m_touchProfileLock
+        && !m_touchBattery && !m_touchLayoutFlip && !m_touchOrientationBtn
+        && !m_touchProfileLock
         && !m_touchDeletePage) {
         const float dx = input.touchDeltaX();
         const float dy = input.touchDeltaY();
@@ -2361,6 +3127,10 @@ void WiiUMenuApp::handleTouch() {
             m_touchLayoutFlip = false;
             return;
         }
+        if (m_touchOrientationBtn) {
+            m_touchOrientationBtn = false;
+            return;
+        }
 
         if (m_touchArrowLeft || m_touchArrowRight) {
             const bool left = m_touchArrowLeft;
@@ -2439,11 +3209,14 @@ void WiiUMenuApp::handleTouch() {
         } else if (m_openFolderId != 0
                    && m_touchHitIndex < 0
                    && !m_touchLayoutFlip
+                   && !m_touchOrientationBtn
                    && std::abs(dx) < 20.f && std::abs(dy) < 20.f
                    && m_grid
                    && m_grid->hitTest(input.touchX(), input.touchY()) < 0
                    && !(m_layoutFlip && m_layoutFlip->isVisible()
-                        && m_layoutFlip->hitTest(input.touchX(), input.touchY()))) {
+                        && m_layoutFlip->hitTest(input.touchX(), input.touchY()))
+                   && !(m_orientationBtn && m_orientationBtn->isVisible()
+                        && m_orientationBtn->hitTest(input.touchX(), input.touchY()))) {
             // Tap anywhere that isn't an icon / Change View (dimmed margins,
             // empty gaps) to leave - mirrors B, including edit-mode keep-move.
             closeFolder(m_editMode, true);
@@ -2458,6 +3231,11 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
     switch (a) {
         case SysAction::HomeDismiss: {
             // Physical HOME while already browsing the menu.
+            if (m_lockViewActive && m_lockScreen) {
+                DebugLog::log("[pump] HomeDismiss -> unlock Lock view");
+                m_lockScreen->requestUnlock();
+                break;
+            }
             DebugLog::log("[pump] HomeDismiss -> close folder/overlays");
             m_launcher.setAppHasForeground(false);
             // On the lock screen HOME is one more button towards unlocking, and
@@ -2468,6 +3246,9 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
             }
             // Like the stock HOME menu: with nothing left to dismiss, HOME goes
             // back to the suspended game instead of doing nothing.
+            // Keep folder-open as a dismiss step first — resume from inside a
+            // folder would leave the folder open on return and bake folder UI
+            // into the leave splash.
             const std::uint64_t suspendedId = m_launcher.suspendedTitleId();
             if (suspendedId != 0 && m_openFolderId == 0 && !m_editMode &&
                 m_navigator.route() == switchu::navigation::Route::Home &&
@@ -2487,6 +3268,15 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
                 focusTitle(folderTitleId(folderBefore));
             }
             showFocusedSteamGridDbArtwork(true);
+            break;
+        }
+        case SysAction::OperationModeChanged: {
+            // Prefer daemon-forwarded mode (payload path). Fallback query is
+            // often stale — library applet rarely processes msg=30 itself.
+            DebugLog::log("[display] OperationModeChanged -> apply layer fit mode=%d",
+                          m_lastOperationMode);
+            switchu::menu::applyScreenUnderscan(m_lastOperationMode);
+            applyHomeOrientationState(false);
             break;
         }
         case SysAction::HomeButton: {
@@ -2566,15 +3356,26 @@ void WiiUMenuApp::updateCursor() {
             auto* icon = static_cast<GlossyIcon*>(cur);
             const int cols = icon->gridSpanColumns();
             const int rows = icon->gridSpanRows();
-            const bool tallPosterTile =
-                switchu::widgets::isTallPosterGameTile(cols, rows);
-            outsideFitCursor = tallPosterTile
+            outsideFitCursor =
+                switchu::widgets::isTallPosterGameTile(cols, rows)
                 || switchu::widgets::isLandscapeWideGameTile(cols, rows);
         }
         if (m_editMode && m_editGhostIcon && m_grid) {
-            fr = m_grid->gridSpanRect(m_editTargetIndex,
-                                      m_editGhostIcon->gridSpanColumns(),
-                                      m_editGhostIcon->gridSpanRows());
+            const int folderAnchor = resolveEditFolderDropAnchor(m_editTargetIndex);
+            if (folderAnchor >= 0
+                && m_editHeldTitleId != 0
+                && !isFolderTitleId(m_editHeldTitleId)
+                && !switchu::widgets::isWidgetTitleId(m_editHeldTitleId)) {
+                // Nestable game over a multi-cell folder: frame the whole folder.
+                const AppEntry& folder = m_model.at(folderAnchor);
+                fr = m_grid->gridSpanRect(folderAnchor,
+                                          std::max(1, folder.widgetColumns),
+                                          std::max(1, folder.widgetRows));
+            } else {
+                fr = m_grid->gridSpanRect(m_editTargetIndex,
+                                          m_editGhostIcon->gridSpanColumns(),
+                                          m_editGhostIcon->gridSpanRows());
+            }
             outsideFitCursor = false;
         } else if (outsideFitCursor && glossyFocus) {
             // GlossyIcon also applies focusScale at draw time; without it the

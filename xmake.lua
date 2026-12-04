@@ -6,12 +6,13 @@ add_repositories("switch-repo https://github.com/PoloNX/switch-repo.git")
 includes("toolchain/*.lua")
 add_rules("mode.debug", "mode.release")
 
-local version = "1.3.0"
+local version = "1.5.0"
 local version_define = string.format('SWITCHU_VERSION="%s"', version)
 
 set_version(version)
 
-add_requires("libsdl", "libsdl_mixer", "libsdl_ttf", "zlib", "libwebp", "nlohmann_json", "fmt", "libcurl", "curlpp", {configs = {toolchains = "devkita64"}})
+-- Pin fmt 12.2.0: xmake's fmt 12.2.1 cmake install mangles MSYS paths on this host.
+add_requires("libsdl", "libsdl_mixer", "libsdl_ttf", "zlib", "libwebp", "nlohmann_json", "fmt 12.2.0", "libcurl", "curlpp", {configs = {toolchains = "devkita64"}})
 if get_config("backend") ~= "sdl2" then
     add_requires("deko3d", {configs = {toolchains = "devkita64"}})
     if is_mode("debug") then
@@ -48,6 +49,7 @@ target("nxui")
     add_files("lib/nxui/src/widgets/*.cpp")
     add_files("lib/nxui/src/focus/*.cpp")
     add_files("lib/nxui/src/core/Font.cpp")
+    add_files("lib/nxui/src/core/SharedFonts.cpp")
 
     if get_config("backend") == "sdl2" then
         add_defines("NXUI_BACKEND_SDL2", {public = true})
@@ -217,6 +219,8 @@ target("SwitchU")
         add_linkorders(is_mode("debug") and "deko3dd" or "deko3d", "nx")
     end
     add_syslinks("nx")
+    -- CLOCK_MONOTONIC from the CPU counter (projects/menu/src/services/SystemTime.cpp).
+    add_ldflags("-Wl,--wrap=clock_gettime", {force = true})
 
     if is_mode("release") then
         add_cxflags("-O3", "-ffast-math", {force = true})

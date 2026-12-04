@@ -8,7 +8,7 @@
 
 class GameOptionsScreen final : public TabbedOverlayScreen {
 public:
-    enum class ArtworkKind { Hero, Logo, Icon, Poster, PosterWide };
+    enum class ArtworkKind { Hero, Logo, Icon, Poster, PosterWide, SquareCover };
     struct GameInfo {
         std::uint64_t titleId = 0;
         std::string name;
@@ -25,10 +25,12 @@ public:
         int gridRows = 3;
         bool wideTile = false;              // its size shows the hero
         bool hasHeroArt = false;
+        bool hasHeroPresentation = false;
         bool hasLogoArt = false;
         bool hasIconArt = false;
         bool hasPosterArt = false;
         bool hasPosterWideArt = false;
+        bool hasSquareCoverArt = false;
     };
 
     // What the size preview draws with; looked up each frame (null: not
@@ -48,7 +50,9 @@ public:
     void setGameIcon(nxui::Texture* icon) { m_game.icon = icon; }
     /// Rebuild SteamGridDB rows so × only appears when that kind has art.
     void refreshArtworkPresence(bool hasHero, bool hasLogo, bool hasIcon,
-                                bool hasPoster, bool hasPosterWide);
+                                bool hasPoster, bool hasPosterWide,
+                                bool hasHeroPresentation = false,
+                                bool hasSquareCover = false);
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onResize(IntCb cb) { m_resizeCb = std::move(cb); }
@@ -60,21 +64,27 @@ public:
     void onClearArtwork(std::function<void(ArtworkKind)> cb) {
         m_clearArtworkCb = std::move(cb);
     }
+    void onCustomizeHero(VoidCb cb) { m_customizeHeroCb = std::move(cb); }
+    void onClearHeroPresentation(VoidCb cb) {
+        m_clearHeroPresentationCb = std::move(cb);
+    }
 
 protected:
     void buildTabs() override;
     float overlayHeaderHeight() const override { return 132.f; }
-    float overlayTabWidth() const override { return 250.f; }
+    // Wide enough for "Data Management" beside its tab icon without shrinking the label.
+    float overlayTabWidth() const override { return 282.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
     bool usesCustomContentLayout() const override { return m_sizeTab >= 0 && m_tabIndex == m_sizeTab; }
     void drawCustomContent(nxui::Renderer& ren, const nxui::Rect& panel, const nxui::Rect& content,
                            float opacity) override;
+    // The base calls these on every tab: only the size tab may take them.
     bool handleCustomPressA() override;
     bool handleCustomPressX() override;
-    bool handleCustomNavLeft() override { return stepSize(-1); }
+    bool handleCustomNavLeft() override { return usesCustomContentLayout() && stepSize(-1); }
     bool handleCustomNavRight() override;
-    bool handleCustomNavUp() override { return jumpSizeGroup(-1); }
-    bool handleCustomNavDown() override { return jumpSizeGroup(+1); }
+    bool handleCustomNavUp() override { return usesCustomContentLayout() && jumpSizeGroup(-1); }
+    bool handleCustomNavDown() override { return usesCustomContentLayout() && jumpSizeGroup(+1); }
 
 private:
     bool stepSize(int delta);
@@ -90,4 +100,6 @@ private:
     VoidCb m_deleteSoftwareCb;
     std::function<void(ArtworkKind)> m_selectArtworkCb;
     std::function<void(ArtworkKind)> m_clearArtworkCb;
+    VoidCb m_customizeHeroCb;
+    VoidCb m_clearHeroPresentationCb;
 };

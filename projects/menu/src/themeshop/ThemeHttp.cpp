@@ -17,6 +17,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -26,6 +27,12 @@ std::mutex g_themeHttpMutex;
 bool g_nifmInitialized = false;
 bool g_socketInitialized = false;
 bool g_curlInitialized = false;
+
+// DNS answers and open connections shared by every request. Requests are
+// serialized by g_themeHttpMutex, so the share needs no lock callbacks. Art
+// downloads hit the same two hosts back to back; without this each one paid a
+// fresh DNS lookup and TLS handshake.
+CURLSH* g_share = nullptr;
 
 constexpr int kRequestAttemptCount = 3;
 
@@ -45,6 +52,34 @@ void loadHostIpsLocked() {
     std::string host, ip;
     while (in >> host >> ip)
         g_hostIps[host] = ip;
+}
+
+// Names that did not resolve this session go straight to an address next time
+// instead of paying the DNS timeout again for every thumbnail.
+std::set<std::string> g_unresolvedHosts;
+
+// "a.b.example.com" -> "example.com".
+std::string siteOf(const std::string& host) {
+    const auto last = host.rfind('.');
+    if (last == std::string::npos || last == 0)
+        return host;
+    const auto prev = host.rfind('.', last - 1);
+    return prev == std::string::npos ? host : host.substr(prev + 1);
+}
+
+// The host's own last address, else one a sibling name of the same site was
+// reached at: cdn2.steamgriddb.com never resolves on some networks (port 53
+// filtered), but it is served by the same Cloudflare addresses as www.
+// ponytail: sibling guess holds for one-CDN sites; a real DoH lookup if not.
+const std::string* knownAddressLocked(const std::string& host) {
+    loadHostIpsLocked();
+    if (const auto it = g_hostIps.find(host); it != g_hostIps.end())
+        return &it->second;
+    const std::string site = siteOf(host);
+    for (const auto& [other, ip] : g_hostIps)
+        if (siteOf(other) == site)
+            return &ip;
+    return nullptr;
 }
 
 void saveHostIpsLocked() {
@@ -84,6 +119,10 @@ bool runtimeInitializedLocked() {
 }
 
 void shutdownRuntimeLocked() {
+    if (g_share) {
+        curl_share_cleanup(g_share);
+        g_share = nullptr;
+    }
     if (g_curlInitialized) {
         curl_global_cleanup();
         g_curlInitialized = false;
@@ -132,6 +171,14 @@ bool initializeRuntimeLocked() {
         g_curlInitialized = true;
     }
 
+    if (!g_share) {
+        g_share = curl_share_init();
+        if (g_share) {
+            curl_share_setopt(g_share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+            curl_share_setopt(g_share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+        }
+    }
+
     DebugLog::log("[themeshop] http runtime ready");
     return true;
 }
@@ -159,6 +206,8 @@ void configureRequest(curlpp::Easy& request,
                       const themeshop::http::ProgressCallback& onProgress = {},
                       const themeshop::http::AbortCheck& shouldAbort = {}) {
     request.setOpt<curlpp::options::Url>(url);
+    if (g_share)
+        curl_easy_setopt(request.getHandle(), CURLOPT_SHARE, g_share);
     request.setOpt<curlpp::options::FollowLocation>(true);
     request.setOpt<curlpp::options::NoSignal>(true);
     request.setOpt<curlpp::options::ConnectTimeout>(12L);
@@ -202,14 +251,14 @@ std::vector<std::uint8_t> performRequestBytes(const std::string& url,
         curl_slist* list = nullptr;
         ~ResolveList() { if (list) curl_slist_free_all(list); }
     } resolve;
-    if (useKnownAddress && haveHost) {
-        loadHostIpsLocked();
-        if (const auto known = g_hostIps.find(host); known != g_hostIps.end()) {
-            const std::string entry = host + ":" + std::to_string(port) + ":" + known->second;
+    if (haveHost && (useKnownAddress || g_unresolvedHosts.count(host))) {
+        if (const std::string* known = knownAddressLocked(host)) {
+            const std::string entry = host + ":" + std::to_string(port) + ":" + *known;
             resolve.list = curl_slist_append(nullptr, entry.c_str());
             curl_easy_setopt(request.getHandle(), CURLOPT_RESOLVE, resolve.list);
-            DebugLog::log("[themeshop] %s: name did not resolve, trying %s",
-                          host.c_str(), known->second.c_str());
+            if (g_unresolvedHosts.insert(host).second || useKnownAddress)
+                DebugLog::log("[themeshop] %s: name did not resolve, trying %s",
+                              host.c_str(), known->c_str());
         }
     }
     try {

@@ -5,17 +5,20 @@
 #include "core/WidgetStore.hpp"
 #include "BatteryDrawing.hpp"
 #include "core/DebugLog.hpp"
+#include "core/UiMetrics.hpp"
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Font.hpp>
 #include <nxui/core/I18n.hpp>
+#include <nxui/core/GifDecode.hpp>
+#include <nxui/core/ImageDecode.hpp>
 #include <nxui/core/ThreadPool.hpp>
-#include <nxui/third_party/stb/stb_image.h>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
 #include <ctime>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 struct WidgetGifDecodeState {
@@ -29,6 +32,17 @@ struct WidgetGifDecodeState {
 };
 
 namespace {
+
+// Widget card caption: caption role from the type scale, shrunk to fit.
+float fitHeaderScale(nxui::Font* font, const std::string& text, float maxWidth, float s) {
+    float scale = ui::fontScale(ui::kCaptionPx, ui::kNormalFontPx) * s;
+    if (font && !text.empty()) {
+        const float w = font->measure(text).x;
+        if (w > 0.f && w * scale > maxWidth)
+            scale = std::max(0.40f * s, maxWidth / w);
+    }
+    return scale;
+}
 
 constexpr int kWidgetAnimationMaximumSide = 192;
 constexpr std::size_t kWidgetAnimationGpuBytes = 1u * 1024u * 1024u;
@@ -70,27 +84,19 @@ void decodeWidgetStaticImage(const std::string& path,
                              const std::shared_ptr<WidgetGifDecodeState>& state) {
     if (!state || state->cancelled.load()) return;
     const auto started = std::chrono::steady_clock::now();
-    int width = 0, height = 0, channels = 0;
-    stbi_uc* decoded = stbi_load(path.c_str(), &width, &height, &channels, 4);
+    // Size-checked (a huge picture is refused, big ones decode one at a time)
+    // and fitted to the widget's largest side.
+    int outputWidth = 0, outputHeight = 0;
+    std::uint8_t* decoded = nxui::image::decodeFile(path.c_str(), kWidgetImageMaximumSide,
+                                                    outputWidth, outputHeight);
     if (!decoded) return;
-    if (width <= 0 || height <= 0 || state->cancelled.load()) {
-        stbi_image_free(decoded);
+    if (state->cancelled.load()) {
+        std::free(decoded);
         return;
     }
-    const float scale = std::min(1.f, static_cast<float>(kWidgetImageMaximumSide) /
-                                          static_cast<float>(std::max(width, height)));
-    const int outputWidth = std::max(1, static_cast<int>(static_cast<float>(width) * scale));
-    const int outputHeight = std::max(1, static_cast<int>(static_cast<float>(height) * scale));
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(outputWidth) * outputHeight * 4u);
-    for (int y = 0; y < outputHeight; ++y) {
-        const int sourceY = y * height / outputHeight;
-        for (int x = 0; x < outputWidth; ++x) {
-            const int sourceX = x * width / outputWidth;
-            std::copy_n(decoded + (static_cast<std::size_t>(sourceY) * width + sourceX) * 4u, 4,
-                        pixels.data() + (static_cast<std::size_t>(y) * outputWidth + x) * 4u);
-        }
-    }
-    stbi_image_free(decoded);
+    std::vector<std::uint8_t> pixels(decoded, decoded + static_cast<std::size_t>(outputWidth) *
+                                                            outputHeight * 4u);
+    std::free(decoded);
     state->width = outputWidth;
     state->height = outputHeight;
     state->frames.push_back(std::move(pixels));
@@ -114,22 +120,26 @@ void decodeWidgetGif(const std::string& path,
         state->cancelled.load())
         return;
 
-    int* delays = nullptr;
-    int width = 0;
-    int height = 0;
-    int frameCount = 0;
-    int channels = 0;
-    stbi_uc* decoded = stbi_load_gif_from_memory(
-        bytes.data(), static_cast<int>(bytes.size()), &delays,
-        &width, &height, &frameCount, &channels, 4);
-    if (!decoded || width <= 0 || height <= 0 || frameCount <= 0) {
-        if (decoded) stbi_image_free(decoded);
-        if (delays) stbi_image_free(delays);
+    nxui::gif::Info info;
+    if (!nxui::gif::probe(bytes.data(), bytes.size(), info)) {
+        DebugLog::log("[widget-gif] probe failed path=%s", path.c_str());
+        return;
+    }
+    constexpr std::int64_t kMaxPixels = 3840ll * 2160ll;
+    if (static_cast<std::int64_t>(info.width) * info.height > kMaxPixels) {
+        DebugLog::log("[widget-gif] refused %dx%d (>%dx%d) path=%s",
+                      info.width, info.height, 3840, 2160, path.c_str());
         return;
     }
 
-    int outputWidth = width;
-    int outputHeight = height;
+    const bool stillOnly = info.frameCount > 1000;
+    if (stillOnly) {
+        DebugLog::log("[widget-gif] %d frames > 1000; keeping still first frame path=%s",
+                      info.frameCount, path.c_str());
+    }
+
+    int outputWidth = info.width;
+    int outputHeight = info.height;
     if (outputWidth > kWidgetAnimationMaximumSide ||
         outputHeight > kWidgetAnimationMaximumSide) {
         const float scale = std::min(
@@ -140,7 +150,7 @@ void decodeWidgetGif(const std::string& path,
     }
     const std::size_t bytesPerFrame = static_cast<std::size_t>(outputWidth) *
         outputHeight * 4u;
-    const int selectedFrameCount = std::min(frameCount, static_cast<int>(
+    const int selectedFrameCount = stillOnly ? 1 : std::min(info.frameCount, static_cast<int>(
         std::max<std::size_t>(1u, kWidgetAnimationGpuBytes /
             std::max<std::size_t>(1u, bytesPerFrame))));
 
@@ -148,39 +158,66 @@ void decodeWidgetGif(const std::string& path,
     state->height = outputHeight;
     state->frames.reserve(static_cast<std::size_t>(selectedFrameCount));
     state->durationsMs.reserve(static_cast<std::size_t>(selectedFrameCount));
-    for (int frame = 0; frame < selectedFrameCount && !state->cancelled.load(); ++frame) {
-        const int sourceFrame = frame * frameCount / selectedFrameCount;
-        const int nextSourceFrame = (frame + 1) * frameCount / selectedFrameCount;
-        const auto* source = decoded +
-            static_cast<std::size_t>(sourceFrame) * width * height * 4u;
-        std::vector<std::uint8_t> pixels(bytesPerFrame);
-        if (outputWidth == width && outputHeight == height) {
-            std::copy_n(source, bytesPerFrame, pixels.data());
-        } else {
-            for (int y = 0; y < outputHeight; ++y) {
-                const int sourceY = y * height / outputHeight;
-                for (int x = 0; x < outputWidth; ++x) {
-                    const int sourceX = x * width / outputWidth;
-                    const auto* pixel = source +
-                        (static_cast<std::size_t>(sourceY) * width + sourceX) * 4u;
-                    auto* target = pixels.data() +
-                        (static_cast<std::size_t>(y) * outputWidth + x) * 4u;
-                    std::copy_n(pixel, 4, target);
-                }
+
+    int keepCursor = 0;
+    int durationAccum = 0;
+    bool holding = false;
+    std::vector<std::uint8_t> held(bytesPerFrame);
+
+    const bool streamed = nxui::gif::decode(
+        bytes.data(), bytes.size(),
+        [&](const std::uint8_t* rgba, int width, int height, int delayMs, int index) {
+            if (state->cancelled.load())
+                return false;
+            if (stillOnly) {
+                if (index > 0)
+                    return false;
+            } else if (keepCursor >= selectedFrameCount) {
+                return false;
             }
-        }
-        int duration = 0;
-        for (int sourceIndex = sourceFrame;
-             sourceIndex < nextSourceFrame; ++sourceIndex)
-            duration += delays ? delays[sourceIndex] : 100;
-        state->frames.push_back(std::move(pixels));
-        state->durationsMs.push_back(std::max(20, duration));
-    }
-    stbi_image_free(decoded);
-    if (delays) stbi_image_free(delays);
-    if (state->cancelled.load()) {
+
+            const int sourceFrame = keepCursor * info.frameCount / selectedFrameCount;
+            const int nextSourceFrame = (keepCursor + 1) * info.frameCount / selectedFrameCount;
+
+            if (index == sourceFrame) {
+                if (outputWidth == width && outputHeight == height) {
+                    std::copy_n(rgba, bytesPerFrame, held.data());
+                } else {
+                    for (int y = 0; y < outputHeight; ++y) {
+                        const int sourceY = y * height / outputHeight;
+                        for (int x = 0; x < outputWidth; ++x) {
+                            const int sourceX = x * width / outputWidth;
+                            const auto* pixel = rgba +
+                                (static_cast<std::size_t>(sourceY) * width + sourceX) * 4u;
+                            auto* target = held.data() +
+                                (static_cast<std::size_t>(y) * outputWidth + x) * 4u;
+                            std::copy_n(pixel, 4, target);
+                        }
+                    }
+                }
+                durationAccum = delayMs;
+                holding = true;
+            } else if (holding && index > sourceFrame && index < nextSourceFrame) {
+                durationAccum += delayMs;
+            }
+
+            if (holding && (index + 1 >= nextSourceFrame || stillOnly)) {
+                state->frames.push_back(held);
+                state->durationsMs.push_back(std::max(20, durationAccum));
+                ++keepCursor;
+                holding = false;
+                durationAccum = 0;
+                if (stillOnly || keepCursor >= selectedFrameCount)
+                    return false;
+            }
+            return true;
+        });
+
+    if (!streamed || state->frames.empty() || state->cancelled.load()) {
         state->frames.clear();
         state->durationsMs.clear();
+        if (!streamed && !state->cancelled.load())
+            DebugLog::log("[widget-gif] decode failed path=%s", path.c_str());
     }
     state->decodeMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
@@ -267,18 +304,96 @@ void drawCalendar(nxui::Renderer& ren, nxui::Font& font, const nxui::Rect& inner
     }
 }
 
+enum class BatteryGlyphKind { Console, JoyLeft, JoyRight, Pro };
+
+float textureAspect(nxui::Texture* tex, float fallback) {
+    if (!tex || !tex->valid())
+        return fallback;
+    return static_cast<float>(tex->width()) /
+        std::max(1.f, static_cast<float>(tex->height()));
+}
+
+nxui::Rect containIcon(const nxui::Vec2& center, float maxWidth, float maxHeight,
+                       float aspect) {
+    nxui::Rect iconRect{center.x - maxWidth * 0.5f,
+                        center.y - maxHeight * 0.50f,
+                        maxWidth, maxHeight};
+    if (aspect > maxWidth / maxHeight) {
+        iconRect.height = maxWidth / aspect;
+        iconRect.y += (maxHeight - iconRect.height) * 0.5f;
+    } else {
+        iconRect.width = maxHeight * aspect;
+        iconRect.x += (maxWidth - iconRect.width) * 0.5f;
+    }
+    return iconRect;
+}
+
+void drawSwitchAssembly(nxui::Renderer& ren, const nxui::Rect& bounds,
+                        nxui::Texture* body, nxui::Texture* left,
+                        nxui::Texture* right, const nxui::Color& bodyTint,
+                        const nxui::Color& leftTint, const nxui::Color& rightTint) {
+    // Tablet-only Console_Screen between independently tinted Joy-Cons.
+    // Console.png draws the rails ~95% of the tablet height and centered;
+    // standalone Joy-Con glyphs are taller, so match that composite ratio.
+    constexpr float kJoyHeightFrac = 238.6f / 250.f;
+    const float joyAspect = textureAspect(left, 194.f / 600.f);
+    const float rightAspect = textureAspect(right, joyAspect);
+    const float bodyAspect = textureAspect(body, 431.f / 250.f);
+    float bodyH = bounds.height;
+    float joyH = bodyH * kJoyHeightFrac;
+    float joyW = joyH * joyAspect;
+    float rightW = joyH * rightAspect;
+    float bodyW = bodyH * bodyAspect;
+    float gap = std::max(1.6f, bodyH * 0.028f);
+    float width = joyW + rightW + bodyW + 2.f * gap;
+    if (width > bounds.width && width > 1.f) {
+        const float scale = bounds.width / width;
+        bodyH *= scale;
+        joyH *= scale;
+        joyW *= scale;
+        rightW *= scale;
+        bodyW *= scale;
+        gap *= scale;
+        width = bounds.width;
+    }
+    const float x0 = bounds.x + (bounds.width - width) * 0.5f;
+    const float bodyY = bounds.y + (bounds.height - bodyH) * 0.5f;
+    const float joyY = bodyY + (bodyH - joyH) * 0.5f;
+    if (left && left->valid())
+        ren.drawTexture(left, {x0, joyY, joyW, joyH}, leftTint);
+    if (body && body->valid())
+        ren.drawTexture(body, {x0 + joyW + gap, bodyY, bodyW, bodyH}, bodyTint);
+    if (right && right->valid())
+        ren.drawTexture(right,
+                        {x0 + joyW + gap + bodyW + gap, joyY, rightW, joyH},
+                        rightTint);
+}
+
 void drawBatteryRing(nxui::Renderer& ren, const nxui::Vec2& center,
                      float radius, int percent, bool charging,
-                     bool console, nxui::Texture* deviceIcon,
-                     nxui::Font* font, float opacity) {
-    constexpr int segments = 96;
+                     BatteryGlyphKind kind, nxui::Texture* deviceIcon,
+                     const nxui::Color& deviceTint,
+                     nxui::Texture* consoleBody, nxui::Texture* joyLeft,
+                     nxui::Texture* joyRight, const nxui::Color& bodyTint,
+                     const nxui::Color& railLeft, const nxui::Color& railRight,
+                     nxui::Font* font, float opacity,
+                     float percentY, float percentScale,
+                     bool lightTheme) {
+    constexpr int segments = 64;
     constexpr float tau = 6.28318530718f;
     constexpr float startAngle = -1.57079632679f;
-    const float thickness = std::max(4.f, radius * 0.13f);
+    const float thickness = std::max(3.2f, radius * 0.075f);
     const float progress = std::clamp(percent / 100.f, 0.f, 1.f);
+    const nxui::Color track = lightTheme
+        ? nxui::Color(0.f, 0.f, 0.f, 0.16f * opacity)
+        : nxui::Color::white().withAlpha(0.22f * opacity);
     const nxui::Color activeColor = percent <= 20
-        ? nxui::Color(1.f, 0.25f, 0.22f, opacity)
-        : nxui::Color(0.25f, 0.92f, 0.48f, opacity);
+        ? nxui::Color(1.f, 0.32f, 0.28f, opacity)
+        : nxui::Color(0.18f, 0.86f, 0.48f, opacity);
+    const nxui::Color stage = lightTheme
+        ? nxui::Color(0.f, 0.f, 0.f, 0.05f * opacity)
+        : nxui::Color::white().withAlpha(0.08f * opacity);
+    ren.drawCircle(center, std::max(1.f, radius - thickness), stage, 40);
     for (int i = 0; i < segments; ++i) {
         const float a0 = startAngle + tau * static_cast<float>(i) / segments;
         const float a1 = startAngle + tau * static_cast<float>(i + 1) / segments;
@@ -286,7 +401,7 @@ void drawBatteryRing(nxui::Renderer& ren, const nxui::Vec2& center,
                       center.y + std::sin(a0) * radius},
                      {center.x + std::cos(a1) * radius,
                       center.y + std::sin(a1) * radius},
-                     nxui::Color::white().withAlpha(0.13f * opacity), thickness);
+                     track, thickness);
     }
     if (progress > 0.f) {
         const int activeSegments = std::max(1,
@@ -303,54 +418,47 @@ void drawBatteryRing(nxui::Renderer& ren, const nxui::Vec2& center,
                          activeColor, thickness);
         }
         const float endAngle = startAngle + tau * progress;
-        ren.drawCircle({center.x, center.y - radius}, thickness * 0.5f,
-                       activeColor, 20);
+        const float cap = thickness * 0.5f;
+        ren.drawCircle({center.x, center.y - radius}, cap, activeColor, 16);
         ren.drawCircle({center.x + std::cos(endAngle) * radius,
                         center.y + std::sin(endAngle) * radius},
-                       thickness * 0.5f, activeColor, 20);
+                       cap, activeColor, 16);
     }
 
-    const nxui::Color glyph = nxui::Color::white().withAlpha(0.88f * opacity);
-    if (deviceIcon && deviceIcon->valid()) {
-        const float maxWidth = radius * (console ? 0.86f : 0.48f);
-        const float maxHeight = radius * (console ? 0.55f : 0.78f);
-        const float aspect = static_cast<float>(deviceIcon->width()) /
-            std::max(1.f, static_cast<float>(deviceIcon->height()));
-        nxui::Rect iconRect{center.x - maxWidth * 0.5f,
-                            center.y - maxHeight * 0.58f,
-                            maxWidth, maxHeight};
-        if (aspect > maxWidth / maxHeight) {
-            iconRect.height = maxWidth / aspect;
-            iconRect.y += (maxHeight - iconRect.height) * 0.5f;
-        } else {
-            iconRect.width = maxHeight * aspect;
-            iconRect.x += (maxWidth - iconRect.width) * 0.5f;
-        }
-        ren.drawTexture(deviceIcon, iconRect,
-                        nxui::Color::white().withAlpha(0.95f * opacity));
-    } else if (console) {
-        const nxui::Rect body{center.x - radius * 0.22f,
-                              center.y - radius * 0.30f,
-                              radius * 0.44f, radius * 0.56f};
-        ren.drawRoundedRectOutline(body, glyph, radius * 0.07f,
-                                   std::max(1.4f, radius * 0.045f));
-        ren.drawLine({body.x + body.width * 0.35f, body.bottom() - radius * 0.07f},
-                     {body.x + body.width * 0.65f, body.bottom() - radius * 0.07f},
-                     glyph, std::max(1.f, radius * 0.025f));
+    const nxui::Color tint = deviceTint.withAlpha(opacity);
+    if (kind == BatteryGlyphKind::Console) {
+        // Keep a clear air gap vs the ring (same breathing room as Joy-Cons).
+        const nxui::Rect assembly{center.x - radius * 0.82f,
+                                  center.y - radius * 0.34f,
+                                  radius * 1.64f, radius * 0.68f};
+        drawSwitchAssembly(ren, assembly, consoleBody, joyLeft, joyRight,
+                           bodyTint.withAlpha(opacity),
+                           railLeft.withAlpha(opacity),
+                           railRight.withAlpha(opacity));
+    } else if (deviceIcon && deviceIcon->valid()) {
+        const bool landscape = kind == BatteryGlyphKind::Pro;
+        const float maxWidth = radius * (landscape ? 1.58f : 0.58f);
+        const float maxHeight = radius * (landscape ? 1.08f : 1.52f);
+        const float aspect = textureAspect(deviceIcon, landscape ? 1.44f : 0.33f);
+        ren.drawTexture(deviceIcon,
+                        containIcon(center, maxWidth, maxHeight, aspect), tint);
+    } else if (kind == BatteryGlyphKind::Pro) {
+        const nxui::Rect hull{center.x - radius * 0.64f,
+                              center.y - radius * 0.24f,
+                              radius * 1.28f, radius * 0.48f};
+        ren.drawRoundedRect(hull, tint, hull.height * 0.42f);
     } else {
-        ren.drawCircle({center.x - radius * 0.16f, center.y - radius * 0.05f},
-                       radius * 0.13f, glyph, 18);
-        ren.drawCircle({center.x + radius * 0.16f, center.y - radius * 0.05f},
-                       radius * 0.13f, glyph, 18);
-        ren.drawRoundedRect({center.x - radius * 0.22f,
-                             center.y - radius * 0.09f,
-                             radius * 0.44f, radius * 0.18f}, glyph,
-                            radius * 0.08f);
+        const float jw = radius * 0.42f;
+        const float jh = radius * 1.28f;
+        const nxui::Rect joy{center.x - jw * 0.5f, center.y - jh * 0.5f, jw, jh};
+        ren.drawRoundedRect(joy, tint, jw * 0.46f);
     }
-    if (charging) {
-        const nxui::Rect bolt{center.x + radius * 0.18f,
-                              center.y - radius * 0.52f,
-                              radius * 0.25f, radius * 0.34f};
+    // Console charging is already shown in the top HUD; keep the bolt for
+    // controller rings only so the handheld glyph stays uncluttered.
+    if (charging && kind != BatteryGlyphKind::Console) {
+        const nxui::Rect bolt{center.x + radius * 0.42f,
+                              center.y - radius * 0.62f,
+                              radius * 0.22f, radius * 0.30f};
         switchu::battery_drawing::drawLightningBolt(
             ren, bolt, nxui::Color(1.f, 0.86f, 0.18f, opacity),
             nxui::Color(1.f, 0.64f, 0.08f, opacity * 0.72f),
@@ -358,12 +466,13 @@ void drawBatteryRing(nxui::Renderer& ren, const nxui::Vec2& center,
     }
     if (font) {
         const std::string text = std::to_string(percent) + "%";
-        const float scale = std::max(0.34f, radius / 72.f * 0.50f);
         const auto measured = font->measure(text);
+        const nxui::Color textColor = lightTheme
+            ? nxui::Color(0.12f, 0.14f, 0.18f, 0.92f * opacity)
+            : nxui::Color::white().withAlpha(0.94f * opacity);
         ren.drawText(text,
-                     {center.x - measured.x * scale * 0.5f,
-                      center.y + radius * 0.28f}, font,
-                     nxui::Color::white().withAlpha(0.92f * opacity), scale);
+                     {center.x - measured.x * percentScale * 0.5f, percentY}, font,
+                     textColor, percentScale);
     }
 }
 
@@ -385,6 +494,9 @@ GlossyIcon::GlossyIcon() {
 GlossyIcon::~GlossyIcon() {
     if (m_widgetGifDecode)
         m_widgetGifDecode->cancelled.store(true);
+    // A mid-unwrap grid refresh used to destroy the icon before onDone ran,
+    // leaving the title wrapped and looking like the A press was cancelled.
+    completeGiftUnwrapNow();
 }
 
 void GlossyIcon::setWidgetData(switchu::widgets::WidgetType type,
@@ -620,6 +732,8 @@ void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
     m_folderPeekComposite = source.m_folderPeekComposite;
     m_folderPeeks = source.m_folderPeeks;
     m_folderPeekCount = source.m_folderPeekCount;
+    m_folderPeekColumns = source.m_folderPeekColumns;
+    m_folderPeekRows = source.m_folderPeekRows;
     m_folderCoverTitleId = source.m_folderCoverTitleId;
     m_themeMode = source.m_themeMode;
     m_widgetType = source.m_widgetType;
@@ -633,13 +747,20 @@ void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
     m_widgetTime = source.m_widgetTime;
     m_consoleBatteryPercent = source.m_consoleBatteryPercent;
     m_consoleBatteryCharging = source.m_consoleBatteryCharging;
+    m_controllerBatteries = source.m_controllerBatteries;
     m_batteryConsoleIcon = source.m_batteryConsoleIcon;
+    m_batteryJoyconLeftIcon = source.m_batteryJoyconLeftIcon;
+    m_batteryJoyconRightIcon = source.m_batteryJoyconRightIcon;
+    m_batteryProIcon = source.m_batteryProIcon;
+    m_batteryRailLeft = source.m_batteryRailLeft;
+    m_batteryRailRight = source.m_batteryRailRight;
     m_widgetGameTitleId = source.m_widgetGameTitleId;
     m_widgetHero = source.m_widgetHero;
     m_widgetLogo = source.m_widgetLogo;
     m_widgetGameIcon = source.m_widgetGameIcon;
     m_wideGameHero = source.m_wideGameHero;
     m_wideGameLogo = source.m_wideGameLogo;
+    m_tallGamePoster = source.m_tallGamePoster;
     m_widgetExternalTexture = source.m_widgetAnimation.hasFrames()
         ? source.m_widgetAnimation.currentFrame()
         : source.m_widgetTexture.get();
@@ -709,7 +830,55 @@ void GlossyIcon::setJiggle(bool on, float phaseSeed) {
         m_jigglePhase = 0.f;
     m_jiggle = on;
     m_jiggleSeed = phaseSeed;
+    if (!on)
+        m_jigglePulseRemain = 0.f;
     m_jiggleAmount.set(on ? 1.f : 0.f, 0.18f, nxui::Easing::outCubic);
+}
+
+void GlossyIcon::pulseJiggle(float seconds, float phaseSeed) {
+    setJiggle(true, phaseSeed);
+    m_jigglePulseRemain = std::max(0.05f, seconds);
+}
+
+void GlossyIcon::startGiftUnwrap(nxui::VoidCallback onDone,
+                                 nxui::VoidCallback onBurst) {
+    if (m_giftUnwrapActive)
+        return;
+    m_giftUnwrapActive = true;
+    m_giftUnwrapRevealed = false;
+    m_giftUnwrapBurstSpawned = false;
+    m_giftUnwrapT = 0.f;
+    m_giftFlash = 0.f;
+    m_giftParticles.clear();
+    m_onGiftUnwrapDone = std::move(onDone);
+    m_onGiftUnwrapBurst = std::move(onBurst);
+    // Same jiggle as non-focused tiles in move mode — gift only.
+    setJiggle(true, 0.37f);
+}
+
+void GlossyIcon::completeGiftUnwrapNow() {
+    if (!m_giftUnwrapActive)
+        return;
+    if (!m_giftUnwrapBurstSpawned && m_onGiftUnwrapBurst) {
+        auto burst = std::move(m_onGiftUnwrapBurst);
+        m_onGiftUnwrapBurst = {};
+        burst();
+    } else {
+        m_onGiftUnwrapBurst = {};
+    }
+    if (!m_giftUnwrapRevealed && m_onGiftUnwrapDone) {
+        auto cb = std::move(m_onGiftUnwrapDone);
+        m_onGiftUnwrapDone = {};
+        m_giftUnwrapRevealed = true;
+        cb();
+    } else {
+        m_onGiftUnwrapDone = {};
+    }
+    m_giftUnwrapActive = false;
+    m_giftUnwrapBurstSpawned = false;
+    m_giftFlash = 0.f;
+    m_giftParticles.clear();
+    setJiggle(false);
 }
 
 void GlossyIcon::onContentUpdate(float dt) {
@@ -727,6 +896,99 @@ void GlossyIcon::onContentUpdate(float dt) {
         m_widgetAnimation.update(dt, true);
     if (!m_motionPaused && (m_jiggle || m_jiggleAmount.value() > 0.001f))
         m_jigglePhase += dt;
+
+    if (m_jigglePulseRemain > 0.f) {
+        m_jigglePulseRemain -= dt;
+        if (m_jigglePulseRemain <= 0.f) {
+            m_jigglePulseRemain = 0.f;
+            // Don't kill an in-progress gift wiggle that still owns jiggle.
+            if (!(m_giftUnwrapActive && !m_giftUnwrapRevealed))
+                setJiggle(false);
+        }
+    }
+
+    if (m_giftFlash > 0.f)
+        m_giftFlash = std::max(0.f, m_giftFlash - dt * 2.4f);
+
+    if (m_giftUnwrapActive && !m_motionPaused) {
+        constexpr float kBurstAt = 0.48f;
+        constexpr float kRevealAt = 0.62f;
+        constexpr float kDoneAt = 1.55f;
+        m_giftUnwrapT += dt;
+
+        if (!m_giftUnwrapBurstSpawned && m_giftUnwrapT >= kBurstAt) {
+            m_giftUnwrapBurstSpawned = true;
+            m_giftFlash = 1.f;
+            setJiggle(false);
+            if (m_onGiftUnwrapBurst) {
+                auto burst = std::move(m_onGiftUnwrapBurst);
+                m_onGiftUnwrapBurst = {};
+                burst();
+            }
+
+            // Screen-filling burst — offsets from tile centre in layout px.
+            const nxui::Color kConfetti[] = {
+                {0.95f, 0.28f, 0.32f, 1.f},
+                {0.98f, 0.78f, 0.22f, 1.f},
+                {0.28f, 0.72f, 0.95f, 1.f},
+                {0.42f, 0.88f, 0.45f, 1.f},
+                {0.95f, 0.48f, 0.82f, 1.f},
+                {1.00f, 1.00f, 1.00f, 1.f},
+                {0.98f, 0.55f, 0.18f, 1.f},
+                {0.55f, 0.40f, 0.98f, 1.f},
+            };
+            constexpr int kCount = 72;
+            m_giftParticles.reserve(kCount);
+            for (int i = 0; i < kCount; ++i) {
+                GiftParticle p;
+                const float t = static_cast<float>(i) / static_cast<float>(kCount);
+                const float ang = t * 6.28318f
+                    + 0.55f * std::sin(static_cast<float>(i) * 1.7f);
+                // Fast ring + slower outer spray so pieces cross most of HOME.
+                const float ring = (i % 3 == 0) ? 1.35f : 1.f;
+                const float speed = (420.f + 480.f * std::fabs(std::sin(i * 2.1f + 0.4f))) * ring;
+                p.x = 0.f;
+                p.y = 0.f;
+                p.vx = std::cos(ang) * speed;
+                p.vy = std::sin(ang) * speed - 160.f
+                    - 120.f * std::fabs(std::cos(i * 0.8f));
+                p.maxLife = 0.85f + 0.55f * std::fabs(std::sin(i * 0.9f));
+                p.life = p.maxLife;
+                p.size = 7.f + 12.f * std::fabs(std::sin(i * 1.3f));
+                p.spin = (std::sin(i * 2.7f) >= 0.f ? 1.f : -1.f)
+                    * (10.f + 14.f * std::fabs(std::cos(i * 1.1f)));
+                p.angle = ang;
+                p.color = kConfetti[i % 8];
+                m_giftParticles.push_back(p);
+            }
+        }
+
+        for (auto& p : m_giftParticles) {
+            if (p.life <= 0.f)
+                continue;
+            p.life -= dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += 520.f * dt;
+            p.vx *= (1.f - 0.35f * dt); // slight air drag
+            p.angle += p.spin * dt;
+        }
+
+        if (!m_giftUnwrapRevealed && m_giftUnwrapT >= kRevealAt) {
+            m_giftUnwrapRevealed = true;
+            if (m_onGiftUnwrapDone) {
+                auto cb = std::move(m_onGiftUnwrapDone);
+                m_onGiftUnwrapDone = {};
+                cb();
+            }
+        }
+        if (m_giftUnwrapT >= kDoneAt) {
+            m_giftUnwrapActive = false;
+            m_giftUnwrapBurstSpawned = false;
+            m_giftFlash = 0.f;
+            m_giftParticles.clear();
+        }
+    }
 }
 
 void GlossyIcon::onRender(nxui::Renderer& ren) {
@@ -760,6 +1022,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
 
     const float jig = m_jiggleAmount.value();
     if (jig > 0.001f) {
+        // Identical to move-mode adjacent-tile jiggle (gift only — no neighbors).
         const float p = m_jigglePhase;
         const float sq = std::sin(p * 10.2f + m_jiggleSeed * 2.3f);
         const float jw = drawRect.width  * (1.f + 0.012f * jig * sq);
@@ -772,13 +1035,26 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         drawRect.height = jh;
     }
 
+    // Big pop right as the wrap bursts.
+    if (m_giftUnwrapActive && !m_giftUnwrapRevealed && m_giftUnwrapT >= 0.42f) {
+        const float u = std::clamp((m_giftUnwrapT - 0.42f) / 0.20f, 0.f, 1.f);
+        const float pop = 1.f + 0.48f * std::sin(u * 3.14159f);
+        const float pw = drawRect.width * pop;
+        const float ph = drawRect.height * pop;
+        drawRect.x += (drawRect.width - pw) * 0.5f;
+        drawRect.y += (drawRect.height - ph) * 0.5f;
+        drawRect.width = pw;
+        drawRect.height = ph;
+    }
+
     if (drawRect.x != savedRect.x || drawRect.y != savedRect.y ||
         drawRect.width != savedRect.width || drawRect.height != savedRect.height) {
         m_rect = drawRect;
     }
     setScale(1.f);
     float savedShade = liquidGlassShade();
-    setLiquidGlassShade(m_notLaunchable ? 0.58f : 0.0f);
+    // Gift art should stay bright — skip the dimmed "not launchable" glass shade.
+    setLiquidGlassShade((m_notLaunchable && !m_gifted) ? 0.58f : 0.0f);
 
     float savedOp = m_opacity;
     m_opacity = a * savedOp;
@@ -788,11 +1064,88 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
                         nxui::Color(0.02f, 0.04f, 0.06f,
                                     (m_entryKind == GridEntryKind::Empty ? 0.12f : 0.20f) * m_opacity),
                         cornerRadius() + 1.f);
-    nxui::GlassWidget::onRender(ren);
+
+    // Portrait: empty cells must stay see-through so wara-wara passes behind
+    // the plate. Liquid-glass capture UVs smear under orthoPortrait; skip the
+    // acrylic path and draw a light translucent plate onto the live FB.
+    const bool portraitLayout =
+        ren.layoutOrientation() == nxui::DisplayOrientation::Rot90
+        || ren.layoutOrientation() == nxui::DisplayOrientation::Rot270;
+    const bool emptyPortraitPassThrough =
+        m_entryKind == GridEntryKind::Empty && portraitLayout;
+    const bool savedLg = liquidGlassEnabled();
+    const bool savedLgShader = liquidGlassShaderEnabled();
+    if (emptyPortraitPassThrough) {
+        setLiquidGlassEnabled(false);
+        setLiquidGlassShaderEnabled(false);
+        const nxui::Color plate = baseColor().withAlpha(
+            std::min(0.22f, std::max(0.10f, baseColor().a)) * m_opacity);
+        ren.drawRoundedRect(drawRect, plate, cornerRadius());
+        if (borderColor().a > 0.01f)
+            ren.drawRoundedRectOutline(drawRect,
+                borderColor().withAlpha(borderColor().a * 0.80f * m_opacity),
+                cornerRadius(), std::max(1.f, borderWidth()));
+        if (highlightColor().a > 0.01f)
+            ren.drawRoundedRectOutline(drawRect.shrunk(1.f),
+                highlightColor().withAlpha(highlightColor().a * 0.55f * m_opacity),
+                std::max(0.f, cornerRadius() - 1.f), 1.f);
+    } else {
+        nxui::GlassWidget::onRender(ren);
+    }
+
+    const float cx = drawRect.x + drawRect.width * 0.5f;
+    const float cy = drawRect.y + drawRect.height * 0.5f;
+
+    // Expanding flash ring at the burst — sells the "pop".
+    if (m_giftFlash > 0.01f) {
+        const float flashT = 1.f - m_giftFlash;
+        const float ringR = std::max(drawRect.width, drawRect.height)
+            * (0.35f + 1.8f * flashT);
+        const float ringA = 0.55f * m_giftFlash * a;
+        ren.drawCircle({cx, cy}, ringR,
+                       nxui::Color::white().withAlpha(ringA * 0.22f));
+        ren.drawRoundedRectOutline(
+            {cx - ringR, cy - ringR, ringR * 2.f, ringR * 2.f},
+            nxui::Color(1.f, 0.92f, 0.55f, ringA),
+            ringR, std::max(2.f, 5.f * m_giftFlash));
+    }
+
+    // Confetti rides above the tile and sprays across HOME.
+    if (!m_giftParticles.empty()) {
+        for (std::size_t i = 0; i < m_giftParticles.size(); ++i) {
+            const auto& p = m_giftParticles[i];
+            if (p.life <= 0.f)
+                continue;
+            const float fade = std::clamp(p.life / std::max(0.001f, p.maxLife), 0.f, 1.f);
+            // Hold solid longer, then drop off — reads better at distance.
+            const float alpha = std::min(1.f, fade * 1.35f) * a;
+            const float px = cx + p.x;
+            const float py = cy + p.y;
+            const nxui::Color col = p.color.withAlpha(p.color.a * alpha);
+            if ((i % 4) == 0) {
+                ren.drawCircle({px, py}, p.size * 0.55f, col);
+            } else {
+                const float half = p.size * 0.5f;
+                const float c = std::cos(p.angle);
+                const float sAng = std::sin(p.angle);
+                const float dx = c * half;
+                const float dy = sAng * half;
+                ren.drawRect({px - dx - 1.f, py - dy - 1.f,
+                              p.size + 2.f, p.size * 0.45f + 1.f}, col);
+                ren.drawRect({px - dy - 1.f, py + dx - 1.f,
+                              p.size * 0.45f + 1.f, p.size + 2.f},
+                             col.withAlpha(col.a * 0.9f));
+            }
+        }
+    }
 
     m_opacity = savedOp;
     m_rect = savedRect;
     setLiquidGlassShade(savedShade);
+    if (emptyPortraitPassThrough) {
+        setLiquidGlassEnabled(savedLg);
+        setLiquidGlassShaderEnabled(savedLgShader);
+    }
     setScale(externalScale);
 
     nxui::Rect r = drawRect;
@@ -883,6 +1236,43 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         r.height = h;
     }
 
+    if (m_gifted && m_entryKind == GridEntryKind::Application && !m_giftUnwrapRevealed) {
+        const float a = m_opacity;
+        const float rr = std::max(8.f, rad - 2.f * s);
+        if (m_giftTex && m_giftTex->valid()) {
+            // Contain the gift art inside the tile with a little inset.
+            const float pad = std::max(4.f, 6.f * s);
+            nxui::Rect dest{r.x + pad, r.y + pad, r.width - pad * 2.f, r.height - pad * 2.f};
+            const float texAspect = static_cast<float>(m_giftTex->width()) /
+                std::max(1.f, static_cast<float>(m_giftTex->height()));
+            const float boxAspect = dest.width / std::max(1.f, dest.height);
+            if (texAspect > boxAspect) {
+                const float h = dest.width / texAspect;
+                dest.y += (dest.height - h) * 0.5f;
+                dest.height = h;
+            } else {
+                const float w = dest.height * texAspect;
+                dest.x += (dest.width - w) * 0.5f;
+                dest.width = w;
+            }
+            float giftA = a;
+            if (m_giftUnwrapActive && m_giftUnwrapT >= 0.42f) {
+                const float u = std::clamp((m_giftUnwrapT - 0.42f) / 0.20f, 0.f, 1.f);
+                giftA *= 1.f - u;
+            }
+            ren.drawTexture(m_giftTex, dest, nxui::Color::white().withAlpha(giftA));
+        } else {
+            // Procedural fallback if the PNG failed to load.
+            const nxui::Color box(0.95f, 0.78f, 0.22f, a);
+            const nxui::Color ribbon(0.90f, 0.24f, 0.30f, a);
+            ren.drawRoundedRect(r, box, rr);
+            const float band = std::clamp(std::min(r.width, r.height) * 0.14f, 8.f, 18.f) * s;
+            ren.drawRect({r.x + (r.width - band) * 0.5f, r.y, band, r.height}, ribbon);
+            ren.drawRect({r.x, r.y + r.height * 0.28f - band * 0.5f, r.width, band}, ribbon);
+        }
+        return;
+    }
+
     if (m_entryKind == GridEntryKind::Empty) {
         ren.drawRoundedRectOutline(r.shrunk(2.f * s),
                                    nxui::Color::white().withAlpha(0.42f * m_opacity),
@@ -907,7 +1297,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
                                     contentRadius);
             }
             if (m_font && !m_widgetHeader.empty()) {
-                const float headerScale = 0.44f * s;
+                const float headerScale = fitHeaderScale(m_font, m_widgetHeader, card.width - 24.f * s, s);
                 ren.drawText(m_widgetHeader,
                     {card.x + 12.f * s, card.y + 9.f * s}, m_font,
                     nxui::Color::white().withAlpha(0.92f * m_opacity),
@@ -1124,7 +1514,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
                                 std::max(9.f, rad - 5.f));
             if (!m_font) return;
 
-            const float headerScale = 0.48f * s;
+            const float headerScale = fitHeaderScale(m_font, m_widgetHeader, inner.width - 20.f * s, s);
             ren.drawText(m_widgetHeader, {inner.x + 10.f * s, inner.y + 8.f * s},
                          m_font, nxui::Color::white().withAlpha(0.68f * m_opacity),
                          headerScale);
@@ -1148,12 +1538,12 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
             const float textX = iconRect.right() + 12.f * s;
             const float textWidth = std::max(20.f, inner.right() - textX - 10.f * s);
             const nxui::Vec2 nameMeasure = m_font->measure(m_widgetPrimary);
-            float nameScale = 0.62f * s;
+            float nameScale = 0.70f * s;
             if (nameMeasure.x > 0.f)
                 nameScale = std::min(nameScale, textWidth / nameMeasure.x);
             nameScale = std::max(0.38f * s, nameScale);
             const nxui::Vec2 timeMeasure = m_font->measure(m_widgetSecondary);
-            float timeScale = 0.52f * s;
+            float timeScale = 0.60f * s;
             if (timeMeasure.x > 0.f)
                 timeScale = std::min(timeScale, textWidth / timeMeasure.x);
             const float nameHeight = nameMeasure.y * nameScale;
@@ -1186,16 +1576,74 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
             ren.drawRoundedRect(inner,
                 m_loadingColor.withAlpha(0.13f * m_opacity),
                 std::max(12.f, rad - 5.f));
-            const float cellW = inner.width;
-            const float cellH = inner.height;
-            const float radius = std::max(24.f,
-                std::min(cellW, cellH) * 0.36f);
-            const nxui::Vec2 center{
-                inner.x + cellW * 0.5f,
-                inner.y + cellH * 0.47f};
-            drawBatteryRing(ren, center, radius,
-                m_consoleBatteryPercent, m_consoleBatteryCharging,
-                true, m_batteryConsoleIcon, m_font, m_opacity);
+            const int capacity = m_widgetRows >= 2 ? 4 : 3;
+            const int count = std::min(capacity,
+                1 + static_cast<int>(m_controllerBatteries.size()));
+            const int columns = capacity == 4 ? 2 : 3;
+            const int rows = capacity == 4 ? 2 : 1;
+            const float cellW = inner.width / columns;
+            const float cellH = inner.height / rows;
+            const bool lightTheme = m_themeMode == nxui::ThemeMode::Light;
+            const nxui::Vec2 sample = m_font
+                ? m_font->measure("100%") : nxui::Vec2{48.f, 28.f};
+            const float pad = std::max(8.f, std::min(cellW, cellH) * 0.08f);
+            const float gap = std::max(10.f, cellH * 0.08f);
+            const float usableW = std::max(28.f, cellW - pad * 2.f);
+            const float usableH = std::max(28.f, cellH - pad * 2.f);
+            float percentScale = 0.66f;
+            if (sample.x > 0.f)
+                percentScale = std::min(percentScale, usableW * 0.70f / sample.x);
+            percentScale = std::clamp(percentScale, 0.50f, 0.74f);
+            const float percentH = sample.y * percentScale;
+            const float radius = std::max(18.f, std::min(usableW * 0.48f,
+                (usableH - gap - percentH) * 0.5f));
+            const float contentH = radius * 2.f + gap + percentH;
+            const nxui::Color bodyTint{0.06f, 0.06f, 0.07f, 1.f};
+            for (int i = 0; i < count; ++i) {
+                const int column = i % columns;
+                const int row = i / columns;
+                const float cellX = inner.x + cellW * column;
+                const float cellY = inner.y + cellH * row;
+                const float stackTop = cellY + (cellH - contentH) * 0.5f;
+                const nxui::Vec2 center{cellX + cellW * 0.5f, stackTop + radius};
+                const float percentY = stackTop + radius * 2.f + gap;
+                if (i == 0) {
+                    drawBatteryRing(ren, center, radius,
+                        m_consoleBatteryPercent, m_consoleBatteryCharging,
+                        BatteryGlyphKind::Console, nullptr, bodyTint,
+                        m_batteryConsoleIcon, m_batteryJoyconLeftIcon,
+                        m_batteryJoyconRightIcon, bodyTint,
+                        m_batteryRailLeft, m_batteryRailRight,
+                        m_font, m_opacity, percentY, percentScale, lightTheme);
+                } else {
+                    const auto& controller =
+                        m_controllerBatteries[static_cast<std::size_t>(i - 1)];
+                    BatteryGlyphKind kind = BatteryGlyphKind::Pro;
+                    nxui::Texture* controllerIcon = m_batteryProIcon;
+                    nxui::Color tint = controller.hasColor
+                        ? controller.tint
+                        : (lightTheme
+                            ? nxui::Color(0.16f, 0.18f, 0.22f, 1.f)
+                            : nxui::Color(0.90f, 0.92f, 0.95f, 1.f));
+                    if (controller.kind == GlossyIcon::BatteryDeviceKind::JoyLeft) {
+                        kind = BatteryGlyphKind::JoyLeft;
+                        controllerIcon = m_batteryJoyconLeftIcon;
+                        if (!controller.hasColor)
+                            tint = m_batteryRailLeft;
+                    } else if (controller.kind == GlossyIcon::BatteryDeviceKind::JoyRight) {
+                        kind = BatteryGlyphKind::JoyRight;
+                        controllerIcon = m_batteryJoyconRightIcon;
+                        if (!controller.hasColor)
+                            tint = m_batteryRailRight;
+                    }
+                    drawBatteryRing(ren, center, radius, controller.percent,
+                        controller.charging, kind, controllerIcon, tint,
+                        m_batteryConsoleIcon, m_batteryJoyconLeftIcon,
+                        m_batteryJoyconRightIcon, bodyTint,
+                        m_batteryRailLeft, m_batteryRailRight,
+                        m_font, m_opacity, percentY, percentScale, lightTheme);
+                }
+            }
             return;
         }
 
@@ -1317,10 +1765,23 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         return;
     }
 
+    // Landscape wide face: 2x1 / 4x2 (same 2:1 aspect). 3x2 removed — aspect misfit.
+    const bool landscapeWideTile =
+        switchu::widgets::isLandscapeWideGameTile(m_widgetColumns, m_widgetRows);
+    // Tall poster face: 2x3 (and legacy 1x2). 2x2 / 1x1 always use the icon path.
+    const bool tallPosterTile =
+        switchu::widgets::isTallPosterGameTile(m_widgetColumns, m_widgetRows);
+
+    // Folders always keep style chrome. Peeks, custom poster, and poster-wide
+    // are drawn inside drawFolderStyle — never as a bare game-tile face.
     if (m_entryKind == GridEntryKind::Folder) {
+        (void)landscapeWideTile;
         const int style = m_folderStyleIndex;
         const bool mosaic = style == switchu::folders::kFolderStyleClassic;
-        const float inset = (m_posterFrame ? 6.f : (mosaic ? 10.f : 8.f)) * s;
+        const bool tallFolderPoster = tallPosterTile && m_folderCoverIsPoster
+            && m_folderCover && m_folderCover->valid();
+        const bool posterChrome = m_posterFrame || tallFolderPoster;
+        const float inset = (posterChrome ? 6.f : (mosaic ? 10.f : 8.f)) * s;
         switchu::folders::FolderStyleDrawArgs args;
         args.renderer = &ren;
         args.bounds = r.shrunk(inset);
@@ -1335,37 +1796,39 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         args.cover = m_folderCover;
         args.peekCovers = m_folderPeeks;
         args.peekCoverCount = m_folderPeekCount;
+        args.peekColumns = m_folderPeekColumns;
+        args.peekRows = m_folderPeekRows;
         args.showCover = m_folderShowCover;
         args.focused = m_focused;
-        // Grid: name inside the tile. Single-row with peeks/covers: title pill
-        // only. Empty poster folders (FT lite suppresses peeks) get the same
-        // centered in-tile name as grid so the tile is not a blank plate.
+        // Grid: always keep the in-tile name (art reserved above). Single-row
+        // poster tiles stay title-pill-only when art is present; empty ones
+        // still get a centered name.
         const bool hasFolderArt =
             (m_folderCover && m_folderCover->valid())
             || m_folderPeekCount > 0
             || m_folderPeekComposite;
         args.drawName = !m_posterFrame || !hasFolderArt;
-        args.posterAspect = m_posterFrame;
+        args.posterAspect = posterChrome;
         args.coverIsFolderPoster = m_folderCoverIsPoster;
         args.coverIsPeekComposite = m_folderPeekComposite;
+        args.tileColumns = m_widgetColumns;
+        args.tileRows = m_widgetRows;
         switchu::folders::drawFolderStyle(args);
         return;
     }
 
-    // Landscape wide face (hero + logo) and tall poster face; the square
-    // sizes use the icon path. WidgetStore.hpp lists which size is which.
-    const bool landscapeWideTile =
-        switchu::widgets::isLandscapeWideGameTile(m_widgetColumns, m_widgetRows);
-    const bool tallPosterTile =
-        switchu::widgets::isTallPosterGameTile(m_widgetColumns, m_widgetRows);
-
     if (m_entryKind == GridEntryKind::Application && tallPosterTile) {
         const nxui::Rect card = r.shrunk(std::max(8.f, 10.f * s));
         const float contentRadius = std::max(8.f, rad - 5.f);
-        if (m_tex && m_tex->valid()) {
+        // Prefer dedicated high-res game-artwork poster (same treatment as
+        // 4x2 hero); fall back to streamer icon/poster while it loads.
+        nxui::Texture* face = (m_tallGamePoster && m_tallGamePoster->valid())
+            ? m_tallGamePoster
+            : m_tex;
+        if (face && face->valid()) {
             // Cover-fit so poster/icon aspect is never stretched into the cell.
             ren.drawTextureSubRounded(
-                m_tex, centeredCoverSource(*m_tex, card), card,
+                face, centeredCoverSource(*face, card), card,
                 contentRadius, nxui::Color::white().withAlpha(m_opacity));
         } else {
             ren.drawRoundedRect(card,

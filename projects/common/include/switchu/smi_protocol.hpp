@@ -21,8 +21,15 @@ enum class MenuMessage : uint32_t {
     AppViewFlagsUpdate    =  9,
     BatteryStatusChanged  = 10,
     OperationFailed       = 11,
-    ScreenOff             = 12,
-    ScreenOn              = 13,
+    ShowLock              = 12, // power-button Lock mode: show Lock, stay awake
+    // Daemon saw AppletMessage_OperationModeChanged (dock/TV ↔ handheld).
+    // payload = AppletOperationMode (0 handheld, 1 console).
+    OperationModeChanged  = 13,
+    // PlayGuard / stock pctl play-timer lockout. payload: 0=info, 1=force Lock.
+    ParentalLock          = 14,
+    // The fork's: a sleep request only turned the backlight off / back on.
+    ScreenOff             = 15,
+    ScreenOn              = 16,
 };
 
 enum class SystemMessage : uint32_t {
@@ -51,13 +58,30 @@ enum class SystemMessage : uint32_t {
     SetManualDateTime     = 33,
     SetInternetTimeSync   = 34,
     SetLockScreen         = 35,
-    SetScreenOffMusic     = 36,
+    // Bluetooth audio device search run by the daemon (the system applet):
+    // btm:sys refuses it from the menu's library applet with 0x4028F.
+    StartAudioDiscovery   = 36,
+    StopAudioDiscovery    = 37,
+    // POSIX UTC seconds — skip timezone calendar convert (sysmodule coexistence).
+    SetPosixNetworkTime   = 38,
+
+    // Close menu, run pctlauth (temporary unlock), then MainMenu / resume / launch.
+    ParentalAuthenticate  = 39,
 
     MenuReady             = 40,
     MenuClosing           = 41,
+
+    // Unlock→HOME while play-timer gated: clear soft Lock flag only (pctl still gates play).
+    ParentalDismissLock   = 42,
+
+    // Menu is a library applet — lbl Apply often no-ops there. Daemon owns lbl.
+    SetBrightness         = 43,
+
+    // The fork's: read when a sleep request arrives (screen off with music).
+    SetScreenOffMusic     = 44,
     // A log line while the menu starts: the daemon's log keeps it even when the
     // menu cannot write its own (payload: the text, not terminated).
-    MenuLog               = 42,
+    MenuLog               = 45,
 };
 
 enum class MenuStartMode : uint32_t {
@@ -70,6 +94,17 @@ enum class MenuStartMode : uint32_t {
     // only), the daemon sleeps once it is ready. The wake then lands on it.
     LockSleep      = 4,
 };
+
+// The fork keeps its own lock screen: when_docked (a password locks on the TV
+// too). power_button stays 0 (stock sleep): PoloNX's power-button Lock modes
+// belong to their lock screen, which the fork does not use.
+struct LockScreenArgs {
+    uint8_t enabled;
+    uint8_t power_button;
+    uint8_t when_docked;
+    uint8_t _pad[5];
+};
+static_assert(sizeof(LockScreenArgs) == 8);
 
 struct CommandHeader {
     uint32_t magic;
@@ -98,18 +133,24 @@ struct ManualDateTimeArgs {
 };
 static_assert(sizeof(ManualDateTimeArgs) == 20);
 
+struct PosixTimeArgs {
+    uint64_t posix_utc;
+};
+static_assert(sizeof(PosixTimeArgs) == 8);
+
+// Third applet InData on menu launch: wall-clock seed when menu time:s is dead.
+struct MenuTimeSeed {
+    uint64_t posix_utc;
+    int32_t  tz_offset_sec; // local = UTC + offset (from timeToCalendarTimeWithMyRule)
+    uint32_t _pad;
+};
+static_assert(sizeof(MenuTimeSeed) == 16);
+
 struct InternetTimeSyncArgs {
     uint8_t enabled;
     uint8_t _pad[7];
 };
 static_assert(sizeof(InternetTimeSyncArgs) == 8);
-
-struct LockScreenArgs {
-    uint8_t enabled;
-    uint8_t when_docked; // a password locks on the TV too
-    uint8_t _pad[6];
-};
-static_assert(sizeof(LockScreenArgs) == 8);
 
 struct ScreenOffMusicArgs {
     uint8_t wanted; // the option is on and music is audible right now
@@ -117,6 +158,12 @@ struct ScreenOffMusicArgs {
     uint8_t _pad[6];
 };
 static_assert(sizeof(ScreenOffMusicArgs) == 8);
+
+struct BrightnessArgs {
+    float brightness; // 0..1
+    uint32_t _pad;
+};
+static_assert(sizeof(BrightnessArgs) == 8);
 
 struct OperationOutcome {
     uint64_t request_id;
@@ -126,11 +173,32 @@ struct OperationOutcome {
 };
 static_assert(sizeof(OperationOutcome) == 24);
 
+// mode: 0 = HOME after PIN, 1 = resume suspended, 2 = launch title_id (+ user_uid)
+struct ParentalAuthArgs {
+    uint8_t  mode;
+    uint8_t  _pad[7];
+    uint64_t title_id;
+    uint8_t  user_uid[16];
+};
+static_assert(sizeof(ParentalAuthArgs) == 32);
+
+enum class ParentalAuthMode : uint8_t {
+    Home   = 0,
+    Resume = 1,
+    Launch = 2,
+};
+
 struct SystemStatus {
     uint64_t  suspended_app_id;
     uint8_t   selected_user[16];
     bool      app_running;
-    uint8_t   _pad[7];
+    // Daemon-lived: public clock already applied this console boot.
+    uint8_t   web_clock_synced;
+    // Non-zero when daemon opened the menu for Lock (belt if LaVersion lost).
+    uint8_t   lock_wake;
+    // PlayGuard / stock pctl: menu must show Lock and require PIN to leave.
+    uint8_t   parental_lock;
+    uint8_t   _pad[4];
     OperationOutcome last_failure;
 };
 static_assert(sizeof(SystemStatus) == 56);

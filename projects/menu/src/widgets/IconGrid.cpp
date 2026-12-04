@@ -88,7 +88,35 @@ bool IconGrid::isDynamicLineScrolling() const {
 }
 
 float IconGrid::lineItemSpacing() const {
-    return kLineIconBase + std::max(8.f, m_padX * 0.4f);
+    // Drag/flick: blend focus + side steps so stick travel matches the shelf.
+    if (m_linePosterAspect)
+        return (kPosterStepFocus * 0.45f + kPosterStepSide * 0.55f);
+    return (kLineIconStepFocus * 0.45f + kLineIconStepSide * 0.55f);
+}
+
+float IconGrid::lineShelfCenterY() const {
+    return m_rect.y + m_rect.height * (m_lineVerticallyCentered ? 0.50f : 0.66f);
+}
+
+float IconGrid::lineFocusedTileHeight() const {
+    if (m_linePosterAspect)
+        return (kPosterBaseW * 1.5f) * 1.08f;
+    return kLineIconBase * 1.18f;
+}
+
+float IconGrid::lineCarouselOffsetX(float d) const {
+    // One open step out of focus, then even shelf pitch (tiles and posters).
+    const float stepFocus = m_linePosterAspect ? kPosterStepFocus : kLineIconStepFocus;
+    const float stepSide  = m_linePosterAspect ? kPosterStepSide  : kLineIconStepSide;
+    const float sign = d >= 0.f ? 1.f : -1.f;
+    float rem = std::abs(d);
+    float x = 0.f;
+    const float take0 = std::min(rem, 1.f);
+    x += take0 * stepFocus;
+    rem -= take0;
+    if (rem > 0.f)
+        x += rem * stepSide;
+    return sign * x;
 }
 
 void IconGrid::beginLineDrag() {
@@ -462,14 +490,13 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
                                      float* outOpacity,
                                      float* outDistance) const {
     const float centerX = m_rect.x + m_rect.width * 0.5f;
-    // Unfocused row sits in the lower half; a focused Poster rises to true
-    // vertical centre so the title pill has equal air above/below.
-    const float lineCenterY = m_rect.y + m_rect.height * 0.66f;
+    // Logos on: sit in the lower half so the logo band stays clear. Logos off:
+    // true mid-band so tiles/posters feel centered (HOME + folders).
+    const float lineCenterY = m_rect.y
+        + m_rect.height * (m_lineVerticallyCentered ? 0.50f : 0.66f);
     const float offset = m_lineScrollOffset.value();
     // Carousel sizing is independent of grid density. Square icons stay square;
     // apps with a Poster and folders (when posters are enabled) use tall 2:3.
-    // Halfway between the large (300@1.18) and clock-safe (268@1.06) sizes.
-    constexpr float kPosterBaseW = 284.f;
     bool poster = false;
     if (m_linePosterAspect && index >= 0 && index < (int)m_allIcons.size()) {
         const auto& icon = m_allIcons[(std::size_t)index];
@@ -477,39 +504,60 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     }
     const float baseCellW = poster ? kPosterBaseW : kLineIconBase;
     const float baseCellH = poster ? (kPosterBaseW * 1.5f) : kLineIconBase;
-    // Scroll pitch stays icon-sized so posters can hero-overlap neighbours.
-    const float lineSpacing = lineItemSpacing();
 
     float d = static_cast<float>(index) - offset;
     const float absD = std::abs(d);
     float s = 1.f;
     float a = 1.f;
-    const float sSide = poster ? 0.72f : 0.82f;
-    const float sFocus = poster ? 1.12f : 1.36f;
+    // Posters: Home NX–style near sides + modest hero.
+    // Tiles: flatter scale so neighbours stay large and fill the shelf.
+    const float sNear = poster ? 0.84f : 0.92f;
+    const float sFar  = poster ? 0.76f : 0.86f;
+    const float sFocus = poster ? 1.08f : 1.18f;
     float focusBlend = 0.f;
     if (absD <= 1.0f) {
-        // Position drives the visual state: the departing icon now shrinks as
-        // it leaves centre while the incoming icon travels and grows into it.
+        // Only the focused (and transitioning) tile grows into near-side size.
         const float centerBlend = 1.f - absD;
         focusBlend = centerBlend * centerBlend * (3.f - 2.f * centerBlend);
-        s = sSide + focusBlend * (sFocus - sSide);
-        a = 0.76f + focusBlend * 0.24f;
+        s = sNear + focusBlend * (sFocus - sNear);
+        a = 0.88f + focusBlend * 0.12f;
+    } else if (poster) {
+        // ±1 stay full near size; ±2 taper slightly toward the edge.
+        if (absD <= 2.0f) {
+            const float t = std::clamp(absD - 1.0f, 0.f, 1.f);
+            s = sNear + (sFar - sNear) * t;
+            a = 0.88f;
+        } else {
+            s = sFar;
+            a = std::max(0.0f, 0.88f - (absD - 2.0f) * 1.6f);
+        }
     } else {
-        s = std::max(0.54f, sSide - (absD - 1.0f) * 0.12f);
-        a = std::max(0.0f, 0.76f - (absD - 1.0f) * 0.24f);
+        if (absD <= 2.0f) {
+            const float t = std::clamp(absD - 1.0f, 0.f, 1.f);
+            s = sNear + (sFar - sNear) * t;
+            a = 0.90f;
+        } else {
+            s = std::max(0.72f, sFar - (absD - 2.0f) * 0.08f);
+            a = std::max(0.0f, 0.84f - (absD - 2.0f) * 0.22f);
+        }
     }
 
     const float w = baseCellW * s;
     const float h = baseCellH * s;
     float centerY = lineCenterY;
-    if (poster && focusBlend > 0.f) {
+    // Landscape: focused posters rise toward screen mid. Portrait: keep the
+    // same baseline as neighbours so the carousel stays level.
+    const bool portraitLine = m_rect.height > m_rect.width + 0.5f;
+    if (poster && focusBlend > 0.f && !portraitLine) {
         // Clear the clock capsule (~y 70) and leave room for the title pill.
         constexpr float kTopPad = 100.f;
         constexpr float kBottomPad = 128.f;
-        const float focusedCenterY = kTopPad + (720.f - kTopPad - kBottomPad) * 0.5f;
+        const float layoutH = m_rect.height > 1.f ? (m_rect.y * 2.f + m_rect.height) : 720.f;
+        const float screenH = std::max(m_rect.bottom(), layoutH);
+        const float focusedCenterY = kTopPad + (screenH - kTopPad - kBottomPad) * 0.5f;
         centerY = lineCenterY + (focusedCenterY - lineCenterY) * focusBlend;
     }
-    const float x = centerX + d * lineSpacing - w * 0.5f;
+    const float x = centerX + lineCarouselOffsetX(d) - w * 0.5f;
     const float y = centerY - h * 0.5f;
 
     if (outScale) *outScale = s;
@@ -652,6 +700,8 @@ int IconGrid::hitTest(float screenX, float screenY) const {
     int start = m_page * iconsPerPage();
     int end   = std::min(start + iconsPerPage(), (int)m_allIcons.size());
     for (int i = start; i < end; ++i) {
+        if (!m_allIcons[i] || !m_allIcons[i]->isVisible())
+            continue; // Skip WidgetContinuation placeholders under multi-cell folders.
         nxui::Rect r = m_allIcons[i]->focusRect();
         if (r.contains(screenX, screenY))
             return i - start;
@@ -949,11 +999,12 @@ void IconGrid::renderPageAt(nxui::Renderer& ren, int page, float dx) {
 }
 
 void IconGrid::renderDynamicLine(nxui::Renderer& ren) {
-    // Focused Posters rise above the grid band for vertical centering — clip to
-    // the full screen height so their tops (and rounded corners) are not sheared.
+    // Focused Posters may rise above the grid band (landscape) — clip to the
+    // full layout height so their tops (and rounded corners) are not sheared.
     nxui::Rect clip = m_rect;
     clip.y = 0.f;
-    clip.height = 720.f;
+    const float layoutH = m_rect.height > m_rect.width + 0.5f ? 1280.f : 720.f;
+    clip.height = std::max(m_rect.bottom(), layoutH);
     ren.pushClipRect(clip);
 
     // The focused index is a linear scan over every icon. Reading it inside the
@@ -1019,7 +1070,7 @@ void IconGrid::renderLayoutMorph(nxui::Renderer& ren) {
 
     nxui::Rect clip = m_rect;
     clip.y = 0.f;
-    clip.height = 720.f;
+    clip.height = std::max(m_rect.bottom(), 720.f);
     ren.pushClipRect(clip);
     for (const auto& c : candidates) {
         auto& icon = m_allIcons[c.index];

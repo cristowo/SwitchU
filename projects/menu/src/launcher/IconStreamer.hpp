@@ -86,6 +86,9 @@ public:
                           float widenSeconds = 0.f, int widenRadius = 3);
     bool softLandingActive() const { return inSoftLanding(); }
 
+    // GPU uploads performed during the last onPageChanged / pumpShadowPrefetch.
+    int lastUploadsThisFrame() const { return m_lastUploadsThisFrame; }
+
     // Cap neighbor page radius while Frame Tap viewer light path is active.
     // Pass <0 to clear the cap (restore normal kPageCacheRadius behavior).
     void setPageCacheRadiusCap(int radius);
@@ -93,6 +96,10 @@ public:
     bool needsNeighbourLoads(int currentPage, int iconsPerPage,
                              const nxui::GpuDevice& gpu) const;
     int pageCacheRadiusCap() const { return m_pageCacheRadiusCap; }
+
+    // Single-row carousel: keep the visible ~5-up shelf (±2) warm even when
+    // soft-landing / light-path caps would otherwise shrink radius.
+    void setCarouselWarmFloor(bool enabled) { m_carouselWarmFloor = enabled; }
 
     // Destroy GPU textures on free pool slots. onPageChanged normally keeps
     // them for reuse; Frame Tap needs the bytes returned to process free.
@@ -216,8 +223,16 @@ private:
     static constexpr int kMaxPendingDecodes = 4;
     static constexpr int kBurstUploadsPerFrame = 4;
     static constexpr int kBurstMaxPendingDecodes = 16;
+    // Soft-land keeps a calm GPU cadence even if a burst window is open.
+    static constexpr int kSoftLandingUploadsPerFrame = 2;
+    static constexpr int kSoftLandingMaxPendingDecodes = 4;
     std::chrono::steady_clock::time_point m_burstUntil{};
     bool inBurst() const { return std::chrono::steady_clock::now() < m_burstUntil; }
+    int steadyPageCacheRadius() const { return kPageCacheRadius; }
+    int uploadsPerFrame() const;
+    int maxPendingDecodes() const;
+    bool m_carouselWarmFloor = false;
+    mutable int m_lastUploadsThisFrame = 0;
     std::chrono::steady_clock::time_point m_softLandingUntil{};
     std::chrono::steady_clock::time_point m_softLandingWidenUntil{};
     int m_softLandingRadius = kPageCacheRadius;
@@ -228,10 +243,14 @@ private:
     }
     int pageCacheRadius() const {
         const auto now = std::chrono::steady_clock::now();
-        auto clampRadius = [this](int radius) {
+        const int steady = steadyPageCacheRadius();
+        auto clampRadius = [this, steady](int radius) {
             if (radius <= 0)
                 return 0;
-            int capped = radius < kPageCacheRadius ? radius : kPageCacheRadius;
+            int capped = radius < steady ? radius : steady;
+            // Shelf-protected: never drop below the visible ~5-up (±2).
+            if (m_carouselWarmFloor)
+                capped = std::max(capped, 2);
             if (m_pageCacheRadiusCap >= 0 && capped > m_pageCacheRadiusCap)
                 capped = m_pageCacheRadiusCap;
             return capped;
@@ -240,7 +259,7 @@ private:
             return clampRadius(m_softLandingRadius);
         if (now < m_softLandingWidenUntil)
             return clampRadius(m_softLandingWidenRadius);
-        return clampRadius(kPageCacheRadius);
+        return clampRadius(steady);
     }
     int m_pageCacheRadiusCap = -1;
     bool canWarmGridNeighbours(int iconsPerPage, const nxui::GpuDevice& gpu) const;

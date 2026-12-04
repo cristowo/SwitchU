@@ -1,5 +1,6 @@
 #include "BatteryWidget.hpp"
 #include "BatteryDrawing.hpp"
+#include "core/UiMetrics.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <switch.h>
@@ -9,6 +10,11 @@
 #include <cmath>
 
 using switchu::battery_drawing::drawLightningBolt;
+
+namespace {
+// Percentage label under the battery (m_font is the 18 px small font).
+constexpr float kPercentScale = ui::fontScale(ui::kLabelPx, ui::kSmallFontPx);
+} // namespace
 
 BatteryWidget::BatteryWidget() {
     setTag("battery");
@@ -84,14 +90,13 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
     // Battery body + terminal (+ bolt when charging). Center this group in the pill.
     float groupW = bw + 2.f + 4.8f + gap + boltSlotW;
     float bx = cr.x + (cr.width - groupW) * 0.5f;
-    float textH = m_font ? m_font->measure("100%").y * 0.75f : 14.f;
+    float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
     float contentH = bh + 6.f + textH;
     float by = cr.y + (cr.height - contentH) * 0.5f;
     float op = m_opacity;
 
-    float level = m_level;
-    if (level < 0.f) level = 0.f;
-    if (level > 1.f) level = 1.f;
+    const bool known = m_level >= 0.f;
+    float level = known ? std::clamp(m_level, 0.f, 1.f) : 0.f;
 
     nxui::Rect body = {bx, by, bw, bh};
     float radius = bh * 0.44f;
@@ -108,21 +113,23 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
                         terminal, 2.4f);
 
     float chargePulse = m_charging ? (0.74f + 0.26f * (0.5f + 0.5f * std::sin(m_chargeAnim * 5.2f))) : 1.f;
-    nxui::Color fill = level > 0.20f
-        ? nxui::Color(0.32f, 0.93f, 0.52f, op * chargePulse)
-        : nxui::Color(0.95f, 0.24f, 0.20f, op);
-    if (m_charging && level > 0.20f)
-        fill = nxui::Color(0.46f, 0.96f, 0.66f, op * chargePulse);
+    if (known) {
+        nxui::Color fill = level > 0.20f
+            ? nxui::Color(0.32f, 0.93f, 0.52f, op * chargePulse)
+            : nxui::Color(0.95f, 0.24f, 0.20f, op);
+        if (m_charging && level > 0.20f)
+            fill = nxui::Color(0.46f, 0.96f, 0.66f, op * chargePulse);
 
-    nxui::Rect inner = body.shrunk(3.4f);
-    float innerW = std::max(0.f, inner.width * level);
-    if (innerW > 0.5f) {
-        nxui::Rect fillRect = {inner.x, inner.y, innerW, inner.height};
-        ren.drawRoundedRect(fillRect, fill, std::min(radius * 0.68f, fillRect.width * 0.5f));
-        ren.drawRoundedRect({fillRect.x + 1.4f, fillRect.y + 1.2f,
-                             std::max(0.f, fillRect.width - 2.8f), fillRect.height * 0.34f},
-                            nxui::Color::white().withAlpha(0.16f * op * chargePulse),
-                            std::min(radius * 0.45f, fillRect.width * 0.45f));
+        nxui::Rect inner = body.shrunk(3.4f);
+        float innerW = std::max(0.f, inner.width * level);
+        if (innerW > 0.5f) {
+            nxui::Rect fillRect = {inner.x, inner.y, innerW, inner.height};
+            ren.drawRoundedRect(fillRect, fill, std::min(radius * 0.68f, fillRect.width * 0.5f));
+            ren.drawRoundedRect({fillRect.x + 1.4f, fillRect.y + 1.2f,
+                                 std::max(0.f, fillRect.width - 2.8f), fillRect.height * 0.34f},
+                                nxui::Color::white().withAlpha(0.16f * op * chargePulse),
+                                std::min(radius * 0.45f, fillRect.width * 0.45f));
+        }
     }
 
     float groupRight = body.right() + 2.f + 4.8f;
@@ -149,14 +156,17 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
 
     if (m_font) {
         char buf[32];
-        if (m_temperature >= 0)
-            std::snprintf(buf, sizeof(buf), "%d%%  %d°C", (int)(level * 100), m_temperature);
+        const int percent = (int)(level * 100 + 0.5f);
+        if (!known)
+            std::snprintf(buf, sizeof(buf), "--%%");
+        else if (m_temperature >= 0)
+            std::snprintf(buf, sizeof(buf), "%d%%  %d°C", percent, m_temperature);
         else
-            std::snprintf(buf, sizeof(buf), "%d%%", (int)(level * 100));
+            std::snprintf(buf, sizeof(buf), "%d%%", percent);
         nxui::Vec2 sz = m_font->measure(buf);
-        float tx = cr.x + (cr.width - sz.x * 0.75f) * 0.5f;
+        float tx = cr.x + (cr.width - sz.x * kPercentScale) * 0.5f;
         float ty = by + bh + 6.f;
-        ren.drawText(buf, {tx, ty}, m_font, m_textColor.withAlpha(op), 0.75f);
+        ren.drawText(buf, {tx, ty}, m_font, m_textColor.withAlpha(op), kPercentScale);
     }
 
     // Chevron centered in the free space to the right of the battery group.
@@ -174,6 +184,6 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
 nxui::Vec2 BatteryWidget::computeContentSize() const {
     float bw = 46.f, bh = 22.f;
     float iconExtra = 8.f + 22.f;
-    float textH = m_font ? m_font->measure("100%").y * 0.75f : 14.f;
+    float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
     return {bw + 4.f + iconExtra, bh + 6.f + textH};
 }

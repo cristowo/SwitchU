@@ -235,4 +235,103 @@ std::vector<PageFillSpot> planPageFill(int columns, int rows,
     return search.found ? search.best : std::vector<PageFillSpot>{};
 }
 
+std::vector<WidgetSize> gameTileDemotionChain(WidgetSize preferred) {
+    preferred.columns = std::max(1, preferred.columns);
+    preferred.rows = std::max(1, preferred.rows);
+    // Legacy 3×2 → 2×2 so saved layouts keep a multi-cell tile without wide art.
+    if (preferred.columns == 3 && preferred.rows == 2)
+        preferred = {2, 2};
+
+    // The fork's extra sizes step down within their face first (a hero stays a
+    // hero, a poster a poster), then join PoloNX's ladder.
+    const bool knownGame = isGameTileSize(preferred.columns, preferred.rows) &&
+        !(preferred.columns == 1 && preferred.rows == 2);
+
+    std::vector<WidgetSize> chain;
+    auto pushUnique = [&](WidgetSize size) {
+        if (chain.empty() || !(chain.back() == size))
+            chain.push_back(size);
+    };
+
+    pushUnique(preferred);
+    // One step down to the face's PoloNX size, whose ladder follows.
+    static constexpr WidgetSize kStepDown[][2] = {
+        {{5, 2}, {4, 2}}, {{3, 4}, {2, 3}}, {{3, 3}, {2, 2}}, {{3, 1}, {2, 1}},
+    };
+    for (const auto& step : kStepDown) {
+        if (preferred == step[0]) {
+            preferred = step[1];
+            pushUnique(preferred);
+            break;
+        }
+    }
+    if (knownGame) {
+        if (preferred.columns == 4 && preferred.rows == 2) {
+            pushUnique({2, 2});
+            pushUnique({2, 1});
+        } else if (preferred.columns == 2 && preferred.rows == 3) {
+            pushUnique({2, 2});
+            pushUnique({2, 1});
+        } else if (preferred.columns == 2 && preferred.rows == 2) {
+            pushUnique({2, 1});
+        }
+    } else {
+        // Non-game spans (e.g. widget 1×2): shrink the oversized axis next.
+        if (preferred.columns > 1 && preferred.rows > 1)
+            pushUnique({std::max(1, preferred.columns / 2),
+                        std::max(1, preferred.rows / 2)});
+        if (preferred.columns > 1)
+            pushUnique({1, preferred.rows});
+        if (preferred.rows > 1)
+            pushUnique({preferred.columns, 1});
+    }
+    pushUnique({1, 1});
+    return chain;
+}
+
+WidgetSize demoteGameTileToFit(WidgetSize preferred, int gridColumns, int gridRows) {
+    const int cols = std::max(1, gridColumns);
+    const int rows = std::max(1, gridRows);
+    for (const WidgetSize candidate : gameTileDemotionChain(preferred)) {
+        if (candidate.columns <= cols && candidate.rows <= rows)
+            return candidate;
+    }
+    return {1, 1};
+}
+
+WidgetSize demoteWidgetTileToFit(WidgetType type, WidgetSize requested,
+                                 AppLayoutMode layout,
+                                 int gridColumns, int gridRows) {
+    const int cols = std::max(1, gridColumns);
+    const int rows = std::max(1, gridRows);
+    const WidgetSize preferred = validatedSize(type, requested, layout);
+    if (preferred.columns == 0 || preferred.rows == 0)
+        return preferred;
+    if (preferred.columns <= cols && preferred.rows <= rows)
+        return preferred;
+
+    auto sizes = supportedSizes(type, layout);
+    std::sort(sizes.begin(), sizes.end(), [](const WidgetSize& a, const WidgetSize& b) {
+        const int areaA = a.columns * a.rows;
+        const int areaB = b.columns * b.rows;
+        if (areaA != areaB)
+            return areaA > areaB;
+        if (a.columns != b.columns)
+            return a.columns > b.columns;
+        return a.rows > b.rows;
+    });
+    // Prefer a shrink of the requested face (no axis growth) before a reshape.
+    for (const WidgetSize candidate : sizes) {
+        if (candidate.columns <= cols && candidate.rows <= rows &&
+            candidate.columns <= preferred.columns &&
+            candidate.rows <= preferred.rows)
+            return candidate;
+    }
+    for (const WidgetSize candidate : sizes) {
+        if (candidate.columns <= cols && candidate.rows <= rows)
+            return candidate;
+    }
+    return {1, 1};
+}
+
 } // namespace switchu::widgets
