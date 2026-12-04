@@ -6,6 +6,7 @@
 #include <nxui/core/Animation.hpp>
 #include <nxui/widgets/GlassWidget.hpp>
 #include "widgets/SelectionCursor.hpp"
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <functional>
@@ -42,12 +43,55 @@ public:
 
     void setFont(nxui::Font* f)      { m_font = f; }
     void setSmallFont(nxui::Font* f)  { m_smallFont = f; }
+    // Material Icons (or similar) for Settings / Theme Shop tab glyphs.
+    void setIconFont(nxui::Font* f)  { m_iconFont = f; }
     void setTheme(const nxui::Theme* t);
     void setInstantCursorMotion(bool instant) { m_focusCursor.setInstantMotion(instant); }
+    // Logical canvas (1280×720 landscape, 720×1280 portrait). Settings /
+    // Game/Folder options use a top tab rail + full-width pages when portrait.
+    void setCanvasSize(float width, float height);
+
+    // Tab glyphs: portrait icon-only rail, and landscape icon+label side rail.
+    enum class TabGlyph : std::uint8_t {
+        None = 0,
+        System,
+        Accessibility,
+        Storage,
+        Audio,
+        Display,
+        Internet,
+        SteamGridDb,
+        Controllers,
+        Bluetooth,
+        Sleep,
+        About,
+        // Theme Shop rail (peer icons, including shop slots).
+        Themes,
+        ThemeShop,
+        ThemeIcons,
+        IconShop,
+        Sounds,
+        Interface,
+        LockScreen,
+    };
+
+    // When iconFont is set, draws a Material Icon codepoint; else line-art fallback.
+    static void drawTabGlyph(nxui::Renderer& ren,
+                             TabGlyph glyph,
+                             nxui::Vec2 center,
+                             const nxui::Color& color,
+                             float scale,
+                             nxui::Font* iconFont = nullptr);
+    static std::uint32_t tabGlyphCodepoint(TabGlyph glyph);
 
     virtual void show();
     void hide();
     bool isActive() const { return m_active || m_animating; }
+    /// Content-column band for the in-window legend (~chip height + air).
+    virtual float overlayFooterHeight() const { return 36.f; }
+    /// Animated panel footer band (legend lives here).
+    nxui::Rect footerRect() const;
+    float overlayInnerPad() const { return kInnerPad; }
     bool isFullyVisible() const { return m_active && !m_animating; }
 
     void rebuildCurrentTab();
@@ -139,7 +183,17 @@ public:
     void refreshTranslations();
     ScreenMode screenMode() const { return m_mode; }
 
-    enum class ItemType { Info, Toggle, Slider, Progress, Selector, Action, Section };
+    enum class ItemType {
+        Info, InfoDeck, Loading, Toggle, Slider, Progress, Selector, Action, Section
+    };
+
+    struct InfoDeckEntry {
+        std::string label;
+        std::string value;
+        // Full-width section title inside the deck (optional thin progress bar).
+        bool  header = false;
+        float progress = -1.f; // 0..1 when >= 0 and header
+    };
 
     struct SettingItem {
         std::string label;
@@ -148,10 +202,17 @@ public:
         std::string secondaryButtonLabel;
         ItemType    type = ItemType::Info;
         std::string description;
+        // Compact status grid (System / Storage / Internet). Non-focusable.
+        std::vector<InfoDeckEntry> deckEntries;
+        int deckColumns = 2; // 2 or 3 value cells per row
+        // Storage-style: each header+cells block is a side-by-side column.
+        bool deckSideBySide = false;
 
         bool                     boolVal   = false;
         bool                     suppressToggleSfx = false;
         bool                     enabled   = true;
+        // When true, the row takes no height and is skipped for focus.
+        bool                     hidden    = false;
         int                      indentLevel = 0;
         float                    floatVal  = 0.f;
         int                      intVal    = 0;
@@ -160,6 +221,14 @@ public:
         std::string              infoText;
         float                    anim01 = 0.f;
         bool                     wrapLabel = false;
+        // Optional large sample under the row (Theme Shop lock clock fonts).
+        float                    extraHeight = 0.f;
+        nxui::Font*              previewFont = nullptr;
+        std::string              previewText;
+        // Destructive actions (delete/uninstall/wipe) — red link, no chevron.
+        bool                     destructive = false;
+        // When true, description draws in alert red (e.g. High hero quality cost).
+        bool                     descriptionAlert = false;
 
         std::function<void(SettingItem&)> onChange;
         std::function<void(SettingItem&)> onSecondary;
@@ -168,6 +237,9 @@ public:
         int actionButtonFocus = 0;
         // Set each frame by the overlay when this row owns content focus.
         bool contentFocused = false;
+        // Fade the rest of the panel so HOME (e.g. a hero) shows through
+        // while this row is focused. Used by the hero blur slider.
+        bool peekBackground = false;
 
         // Filled by ActionRowWidget for touch hit-testing.
         nxui::Rect primaryHit{};
@@ -178,7 +250,7 @@ public:
         }
 
         bool focusable() const {
-            if (!enabled)
+            if (hidden || !enabled)
                 return false;
             return type == ItemType::Toggle || type == ItemType::Slider
                 || type == ItemType::Selector || type == ItemType::Action;
@@ -191,6 +263,7 @@ public:
 
     struct Tab {
         std::string              name;
+        TabGlyph                 glyph = TabGlyph::None;
         std::vector<SettingItem> items;
         std::function<void(Tab&, TabbedOverlayScreen&)> onUpdate;
     };
@@ -215,21 +288,50 @@ protected:
 
     // Optional nested row under a tab (e.g. Theme Shop "Shop" under Themes/Icons).
     virtual float tabBranchExtraHeight(int tabIndex) const { (void)tabIndex; return 0.f; }
+    // Portrait top rail: extra strip under the parent row for inset shop children.
+    virtual float topTabRailBranchStripHeight() const { return 0.f; }
     virtual void drawTabBranch(nxui::Renderer&, int tabIndex, const nxui::Rect& branchRect, float opacity) {
         (void)tabIndex; (void)branchRect; (void)opacity;
     }
     virtual bool tabBranchConsumesFocus() const { return false; }
+    virtual bool tabBranchHitTest(float x, float y, int& outTabIndex) const {
+        (void)x; (void)y; (void)outTabIndex;
+        return false;
+    }
     virtual bool tabFocusCursorRect(nxui::Rect& outRect) const { (void)outRect; return false; }
     virtual void onTabRailParentActivated(int tabIndex) { (void)tabIndex; }
     virtual bool onTabRailBranchActivated(int parentTabIndex) {
         (void)parentTabIndex;
         return false;
     }
+    // When true, the tab rail builds peer slots via topRailSlot* (Theme Shop /
+    // Icon Shop sit beside Themes / Icons with identical chrome — no child rows).
+    virtual bool railUsesPeerSlots() const { return useTopTabRail(); }
+    // Portrait icon rails may expose more slots than m_tabs (Theme Shop + Icon Shop).
+    virtual int topRailSlotCount() const {
+        return std::max(1, (int)m_tabs.size());
+    }
+    virtual TabGlyph topRailSlotGlyph(int slot) const {
+        if (slot < 0 || slot >= (int)m_tabs.size())
+            return TabGlyph::None;
+        return m_tabs[(size_t)slot].glyph;
+    }
+    virtual std::string topRailSlotTitle(int slot) const {
+        if (slot < 0 || slot >= (int)m_tabs.size())
+            return {};
+        return m_tabs[(size_t)slot].name;
+    }
+    virtual int topRailFocusIndex() const { return m_tabIndex; }
+    virtual std::string selectedOverlayTabTitle() const {
+        return topRailSlotTitle(topRailFocusIndex());
+    }
+    virtual void activateTopRailSlot(int slot);
     float tabRailContentHeight() const;
 
     void onRender(nxui::Renderer& ren) override;
     void onContentRender(nxui::Renderer& ren) override;
     void onContentUpdate(float dt) override;
+    bool wantsFastNavRepeat() const override;
 
 protected:
     void setupActions();
@@ -279,6 +381,8 @@ protected:
     int rawIndexFromFocusable(int focIdx) const;
     int focusableCount() const;
     bool itemFocusable(const SettingItem& item) const;
+    bool focusedItemPeeksBackground() const;
+    float backgroundPeekAmount() const;
     bool tabIsTextOnly() const;
     void clampContentIdx();
     float visibilityProgress() const;
@@ -288,9 +392,19 @@ protected:
     static constexpr float kPanelMargin   = 32.f;
     static constexpr float kTabWidth      = 260.f;
     float itemHeight(const SettingItem& item, float contentWidth) const;
+    static float infoDeckHeight(const SettingItem& item);
     static constexpr float kRowHeight     = 68.f;
     static constexpr float kSectionHeight = 48.f;
+    // Room for the shared tumble cube + caption (Theme Shop catalog loader).
+    static constexpr float kLoadingHeight = 280.f;
+    static constexpr float kInfoDeckPadY  = 16.f;
+    static constexpr float kInfoDeckCellH = 44.f;
+    static constexpr float kInfoDeckHeaderH = 30.f;
+    static constexpr float kInfoDeckGapY  = 8.f;
+    // Stacked Cap/Used/Available rows inside a side-by-side storage column.
+    static constexpr float kInfoDeckSideRowH = 30.f;
     static constexpr float kTabRowHeight  = 58.f;
+    static constexpr float kTabRailInset  = 14.f;
     static constexpr float kPanelRadius   = 26.f;
     static constexpr float kInnerPad      = 30.f;
 
@@ -306,6 +420,37 @@ protected:
     nxui::Rect contentRect() const;
     nxui::Rect contentRect(const nxui::Rect& panel) const;
     float      contentTotalHeight() const;
+    bool isPortraitCanvas() const {
+        return m_canvasH > m_canvasW + 0.5f;
+    }
+    // Portrait Settings / Game / Folder / Theme Shop: horizontal tabs under the header.
+    bool useTopTabRail() const {
+        return isPortraitCanvas()
+            && (m_mode == ScreenMode::Settings
+                || m_mode == ScreenMode::ThemeShop
+                || m_mode == ScreenMode::GameOptions
+                || m_mode == ScreenMode::FolderOptions);
+    }
+    // Portrait Settings / Theme Shop: icon glyphs + title pill under the rail.
+    bool useIconOnlyTopTabs() const {
+        return useTopTabRail()
+            && (m_mode == ScreenMode::Settings || m_mode == ScreenMode::ThemeShop);
+    }
+    // L/R cycle tabs in portrait and landscape. Theme Shop keeps ZL/ZR for pages.
+    bool shoulderCyclesTopTabs() const {
+        return m_mode == ScreenMode::Settings
+            || m_mode == ScreenMode::ThemeShop
+            || m_mode == ScreenMode::GameOptions
+            || m_mode == ScreenMode::FolderOptions;
+    }
+    float selectedTabTitleHeight() const {
+        // Glass title chip + padding above the settings page.
+        return useIconOnlyTopTabs() ? 62.f : 0.f;
+    }
+    void layoutTabChildren(const nxui::Rect& tr);
+    void applyCanvasChrome();
+    float m_canvasW = 1280.f;
+    float m_canvasH = 720.f;
 
     void drawBackground(nxui::Renderer& ren, const nxui::Rect& panel, float opacity);
     void drawTabs(nxui::Renderer& ren, const nxui::Rect& panel, float opacity);
@@ -316,16 +461,35 @@ protected:
     void openDropdown(int rawIdx);
     void closeDropdown(bool animated);
 
+    struct DropdownGeom {
+        float ctrlX = 0.f;
+        float ctrlW = 0.f;
+        float dy = 0.f;
+        float listH = 0.f;
+        int visible = 0;
+        float optH = 46.f;
+        bool valid = false;
+    };
+    DropdownGeom layoutDropdown(const nxui::Rect& cr) const;
+    int dropdownVisibleCount(int optionCount) const;
+
+    // Language refresh rebuilds tabs asynchronously; restore focus/scroll after load.
+    void stashFocusForLanguageRestore();
+    bool applyStashedFocusRestore();
+    virtual bool canApplyStashedFocusRestore() const { return true; }
+
     std::vector<Tab> m_tabs;
     ScreenMode m_mode = ScreenMode::Settings;
     nxui::Font*       m_font      = nullptr;
     nxui::Font*       m_smallFont = nullptr;
+    nxui::Font*       m_iconFont  = nullptr;
     const nxui::Theme* m_theme    = nullptr;
 
     SelectionCursor m_focusCursor;
     nxui::AnimatedFloat m_tabReveal;
     nxui::AnimatedFloat m_dropdownAnim;
     nxui::AnimatedFloat m_trackToastAnim;
+    nxui::AnimatedFloat m_backgroundPeek;
     float m_trackToastHold = 0.f;
     bool  m_trackToastFading = false;
     std::string m_toastText;
@@ -344,6 +508,13 @@ protected:
     int  m_dropdownHover = 0;
     float m_dropdownVisualStart = 0.f;
     float m_touchStartDropdownVisualStart = 0.f;
+    int  m_dropdownVisible = 6;
+
+    bool m_stashFocusRestore = false;
+    int  m_stashTabIndex = 0;
+    int  m_stashContentIdx = 0;
+    float m_stashScrollY = 0.f;
+    FocusArea m_stashFocusArea = FocusArea::Content;
 
     VoidCb  m_navSfxCb;
     VoidCb  m_activateSfxCb;

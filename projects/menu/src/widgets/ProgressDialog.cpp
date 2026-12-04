@@ -31,6 +31,12 @@ std::string ellipsize(nxui::Font* font, const std::string& text, float maxWidth,
 }
 }
 
+void ProgressDialog::setCanvasSize(float width, float height) {
+    m_canvasW = width > 1.f ? width : 1280.f;
+    m_canvasH = height > 1.f ? height : 720.f;
+    setRect({0.f, 0.f, m_canvasW, m_canvasH});
+}
+
 ProgressDialog::ProgressDialog() {
     // The visual scrim and the touch target cover the whole screen. This makes
     // the dialog genuinely modal for both controller and touch input.
@@ -73,7 +79,8 @@ void ProgressDialog::requestCancel() {
 }
 
 nxui::Rect ProgressDialog::panelRect() const {
-    return {(1280.f - kPanelW) * 0.5f, (720.f - kPanelH) * 0.5f, kPanelW, kPanelH};
+    const float panelW = std::min(kPanelW, std::max(280.f, m_canvasW - 48.f));
+    return {(m_canvasW - panelW) * 0.5f, (m_canvasH - kPanelH) * 0.5f, panelW, kPanelH};
 }
 
 nxui::Rect ProgressDialog::cancelButtonRect(const nxui::Rect& panel) const {
@@ -153,7 +160,7 @@ void ProgressDialog::render(nxui::Renderer& ren) {
     if (alpha <= 0.01f)
         return;
 
-    ren.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 0.50f * alpha));
+    ren.drawRect({0.f, 0.f, m_canvasW, m_canvasH}, nxui::Color(0.f, 0.f, 0.f, 0.50f * alpha));
 
     nxui::Rect panel = scaledRect(panelRect(), m_panelScale.value());
     nxui::Color panelFill = m_theme->panelBase.withAlpha((m_theme->mode == nxui::ThemeMode::Dark ? 0.95f : 0.96f) * alpha);
@@ -167,13 +174,34 @@ void ProgressDialog::render(nxui::Renderer& ren) {
                      {panel.x + pad, panel.y + 34.f}, m_font,
                      m_theme->textPrimary.withAlpha(alpha), 1.f);
     }
-    if (m_smallFont) {
-        ren.drawText(ellipsize(m_smallFont, m_message, panel.width - pad * 2.f, 0.80f),
-                     {panel.x + pad, panel.y + 86.f}, m_smallFont,
-                     m_theme->textSecondary.withAlpha(0.94f * alpha), 0.80f);
+    float messageBottom = panel.y + 86.f;
+    if (m_smallFont && !m_message.empty()) {
+        // drawText is single-line — split so "Please wait…\nTitle" does not
+        // render the embedded newline as a garbled overlapping glyph.
+        constexpr float kMsgScale = 0.80f;
+        const float lineH = std::max(18.f, m_smallFont->measure("Ag").y * kMsgScale + 4.f);
+        float y = panel.y + 86.f;
+        std::size_t start = 0;
+        while (start <= m_message.size()) {
+            const std::size_t end = m_message.find('\n', start);
+            const std::string line = (end == std::string::npos)
+                ? m_message.substr(start)
+                : m_message.substr(start, end - start);
+            if (!line.empty()) {
+                ren.drawText(ellipsize(m_smallFont, line, panel.width - pad * 2.f, kMsgScale),
+                             {panel.x + pad, y}, m_smallFont,
+                             m_theme->textSecondary.withAlpha(0.94f * alpha), kMsgScale);
+            }
+            y += lineH;
+            if (end == std::string::npos)
+                break;
+            start = end + 1;
+        }
+        messageBottom = y;
     }
 
-    nxui::Rect track = {panel.x + pad, panel.y + 140.f, panel.width - pad * 2.f, 18.f};
+    const float trackY = std::max(panel.y + 140.f, messageBottom + 10.f);
+    nxui::Rect track = {panel.x + pad, trackY, panel.width - pad * 2.f, 18.f};
     ren.drawRoundedRect(track, m_theme->panelBorder.withAlpha(0.22f * alpha), 9.f);
 
     if (m_progress01 >= 0.f) {

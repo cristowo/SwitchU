@@ -49,7 +49,8 @@ public:
     };
 
     enum class PowerAction {
-        Sleep = 0,
+        Lock = 0,
+        Sleep,
         Reboot,
         Shutdown,
         Count
@@ -84,6 +85,7 @@ public:
         std::function<void(bool)>  onWifiToggled;
         std::function<void(bool)>  onBatterySaverToggled;
         std::function<void()>      onSleepRequested;
+        std::function<void()>      onLockRequested;
         std::function<void()>      onRebootRequested;
         std::function<void()>      onShutdownRequested;
         std::function<void()>      onClose;
@@ -118,6 +120,9 @@ public:
     void setSmallFont(nxui::Font* f) { m_smallFont = f; }
     void setIconFont(nxui::Font* f)  { m_iconFont = f; }
     void setTheme(const nxui::Theme* t);
+    // Logical canvas (1280×720 landscape, 720×1280 portrait). Panel slide
+    // and cover-fs chrome key off these instead of FB dimensions.
+    void setCanvasSize(float width, float height);
     void setInstantCursorMotion(bool instant) { m_cursor.setInstantMotion(instant); }
     void setInput(nxui::Input* input) { m_input = input; }
     void setThreadPool(nxui::ThreadPool* pool) { m_threadPool = pool; }
@@ -139,12 +144,18 @@ public:
     bool hasAlbumFolders() const { return m_music.hasAlbumFolders; }
 
     void setBatteryStatus(int percent, bool charging);
+    void onBatterySampled(std::function<void(int, bool)> cb) {
+        m_batterySampledCb = std::move(cb);
+    }
     void setBatterySaver(bool enabled);
     bool batterySaver() const { return m_batterySaver; }
     // When Frame Tap's viewer holds lite, lock the Battery Saver row ON and
     // relabel it — preference underneath is unchanged.
     void setFrameTapLiteEngaged(bool engaged);
     bool frameTapLiteEngaged() const { return m_frameTapLiteEngaged; }
+    void setLockScreenEnabled(bool enabled);
+    bool lockScreenEnabled() const { return m_lockScreenEnabled; }
+    void hideCursorInstant();
     void setInitialValues(float brightness, float bgmVolume, float sfxVolume,
                           bool airplaneMode, bool wifiEnabled);
     void refreshMusicState();
@@ -152,6 +163,7 @@ public:
     void handleTouch(nxui::Input& input);
     void update(float dt) override;
     void render(nxui::Renderer& ren) override;
+    bool wantsFastNavRepeat() const override;
 
 private:
     void setupNavigationActions();
@@ -214,6 +226,9 @@ private:
     nxui::Rect computePlaylistRect() const;
     nxui::Rect computeItemRect(ItemIndex item) const;
     nxui::Rect computePowerButtonRect(PowerAction action) const;
+    int powerButtonSlotCount() const;
+    int powerButtonSlotIndex(PowerAction action) const;
+    PowerAction powerButtonAtSlot(int slot) const;
     nxui::Rect computeSliderTrackRect(ItemIndex item) const;
     nxui::Rect computeMusicControlRect(MusicControl control) const;
     nxui::Rect computeMusicCardRect() const;
@@ -243,6 +258,8 @@ private:
     bool  m_active = false;
     bool  m_animating = false;
     float m_animProgress = 0.f;
+    float m_canvasW = 1280.f;
+    float m_canvasH = 720.f;
 
     ItemIndex   m_selectedItem = ItemIndex::MusicTransport;
     MusicControl m_selectedMusicControl = MusicControl::PlayPause;
@@ -260,6 +277,7 @@ private:
     bool  m_wifiEnabled = true;
     bool  m_batterySaver = false;
     bool  m_frameTapLiteEngaged = false;
+    bool  m_lockScreenEnabled = false;
 
     MusicUiState m_music;
 
@@ -342,6 +360,7 @@ private:
 
     int   m_batteryPercent = -1;
     bool  m_batteryCharging = false;
+    std::function<void(int, bool)> m_batterySampledCb;
     float m_socTemp = -1.f;
     float m_pcbTemp = -1.f;
     bool  m_hasSocTemp = false;
@@ -350,4 +369,6 @@ private:
 
     bool      m_draggingSlider = false;
     ItemIndex m_draggedSlider = ItemIndex::Brightness;
+    // After we write brightness, ignore hardware polls briefly so we don't fight ourselves.
+    float     m_brightnessEditCooldown = 0.f;
 };

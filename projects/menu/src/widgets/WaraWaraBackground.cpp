@@ -279,11 +279,23 @@ void WaraWaraBackground::regenerate(int count) {
                                                : (int)(((long long)index * requestedGridCells) / shapeCount));
             int col = cellIndex % m_config.gridColumns;
             int row = cellIndex / m_config.gridColumns;
-            float gridW = (m_config.gridColumns - 1) * m_config.spacingX;
-            float gridH = (m_config.gridRows - 1) * m_config.spacingY;
-            float startX = areaX + (areaW - gridW) * 0.5f;
-            float startY = areaY + (areaH - gridH) * 0.5f;
-            s.pos = {startX + col * m_config.spacingX, startY + row * m_config.spacingY};
+            // Landscape themes use ~14×8 × 88px spacing (~1144×616). On a
+            // 720×1280 portrait canvas that overshoots width and only a
+            // vertical slice of the lattice shows — a bright center band.
+            // Fit spacing to the active canvas so the field fills evenly.
+            float spacingX = m_config.spacingX;
+            float spacingY = m_config.spacingY;
+            const float rawW = std::max(1.f, (m_config.gridColumns - 1) * spacingX);
+            const float rawH = std::max(1.f, (m_config.gridRows - 1) * spacingY);
+            const float fit = std::min(1.f, std::min((areaW * 0.92f) / rawW,
+                                                     (areaH * 0.92f) / rawH));
+            spacingX *= fit;
+            spacingY *= fit;
+            const float gridW = (m_config.gridColumns - 1) * spacingX;
+            const float gridH = (m_config.gridRows - 1) * spacingY;
+            const float startX = areaX + (areaW - gridW) * 0.5f;
+            const float startY = areaY + (areaH - gridH) * 0.5f;
+            s.pos = {startX + col * spacingX, startY + row * spacingY};
         } else {
             s.pos = {areaX + random01() * areaW, areaY + random01() * areaH};
         }
@@ -449,7 +461,11 @@ nxui::Rect WaraWaraBackground::backgroundImageRect() const {
     float scale = m_config.imageCover ? std::max(sx, sy) : std::min(sx, sy);
     float drawW = texW * scale;
     float drawH = texH * scale;
-    return {areaX + (areaW - drawW) * 0.5f, areaY + (areaH - drawH) * 0.5f, drawW, drawH};
+    const float focusX = m_config.imageCover
+        ? std::clamp(m_config.imageFocusX, 0.f, 1.f) : 0.5f;
+    const float focusY = m_config.imageCover
+        ? std::clamp(m_config.imageFocusY, 0.f, 1.f) : 0.5f;
+    return {areaX + (areaW - drawW) * focusX, areaY + (areaH - drawH) * focusY, drawW, drawH};
 }
 
 void WaraWaraBackground::onRender(nxui::Renderer& ren) {
@@ -560,6 +576,56 @@ void WaraWaraBackground::renderShapes(nxui::Renderer& ren, float opacityMul) {
     m_opacity = prev * std::clamp(opacityMul, 0.f, 1.f);
     drawEffects(ren);
     m_opacity = prev;
+}
+
+void WaraWaraBackground::renderShifted(nxui::Renderer& ren, float dy, float opacityMul,
+                                       float scale) {
+    const nxui::Rect savedRect = m_rect;
+    const float prev = m_opacity;
+    const float s = std::max(0.01f, scale);
+    const float cx = savedRect.x + savedRect.width * 0.5f;
+    const float cy = savedRect.y + savedRect.height * 0.5f;
+
+    m_opacity = prev * std::clamp(opacityMul, 0.f, 1.f);
+    // Scale around screen center, then apply curtain dy.
+    m_rect.x = cx + (savedRect.x - cx) * s;
+    m_rect.y = cy + (savedRect.y - cy) * s + dy;
+    m_rect.width = savedRect.width * s;
+    m_rect.height = savedRect.height * s;
+
+    std::vector<nxui::Vec2> savedPos;
+    std::vector<float> savedSize;
+    savedPos.reserve(m_shapes.size());
+    savedSize.reserve(m_shapes.size());
+    for (auto& sh : m_shapes) {
+        savedPos.push_back(sh.pos);
+        savedSize.push_back(sh.size);
+        sh.pos.x = cx + (sh.pos.x - cx) * s;
+        sh.pos.y = cy + (sh.pos.y - cy) * s + dy;
+        sh.size *= s;
+    }
+
+    // Gradient must honor opacity — an opaque wash over HOME looked muddy green-grey.
+    ren.drawGradientRect(m_rect,
+                         m_secondary.withAlpha(m_secondary.a * m_opacity),
+                         m_accent.withAlpha(m_accent.a * m_opacity));
+    if (m_backgroundImage.valid() && m_config.imageOpacity > 0.f) {
+        ren.drawTexture(&m_backgroundImage,
+                        backgroundImageRect(),
+                        nxui::Color::white().withAlpha(m_config.imageOpacity * m_opacity));
+    }
+    if (!m_liteSuppressed) {
+        for (const auto& sh : m_shapes)
+            drawShapeWithSymmetry(ren, sh);
+    }
+    ren.flush();
+
+    for (size_t i = 0; i < m_shapes.size(); ++i) {
+        m_shapes[i].pos = savedPos[i];
+        m_shapes[i].size = savedSize[i];
+    }
+    m_opacity = prev;
+    m_rect = savedRect;
 }
 
 void WaraWaraBackground::drawShapeWithSymmetry(nxui::Renderer& ren, const Shape& s) const {

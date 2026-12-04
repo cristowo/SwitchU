@@ -133,117 +133,185 @@ El detalle está en `SWITCHU-CHANGES.md` de Switify. En resumen:
 <!-- Fin del bloque compartido. Abajo sigue el README original del proyecto. -->
 
 <div align="center">
-    <h1>SwitchU</h1>
-    <p>A Wii U-style custom home menu replacement for Nintendo Switch</p>
+<img alt="SwitchU" width="125px" src="https://github.com/user-attachments/assets/5d237f16-684b-46ee-a2e8-9a1c71455c5b" />
+
+# SwitchU
+### Wii U/3DS style custom home menu for Nintendo Switch
+
 </div>
 
 <p align="center">
-  <a rel="LICENSE" href="https://github.com/PoloNX/SwitchU/blob/master/LICENSE">
-    <img src="https://img.shields.io/static/v1?label=license&message=GPLV3&labelColor=111111&color=0057da&style=for-the-badge" alt="License">
-  </a>
-  <a rel="VERSION" href="https://github.com/PoloNX/SwitchU/releases">
-    <img src="https://img.shields.io/static/v1?label=version&message=1.3.0&labelColor=111111&color=06f&style=for-the-badge" alt="Version">
-  </a>
-  <a rel="BUILD" href="https://github.com/PoloNX/SwitchU/actions">
-      <img src="https://img.shields.io/github/actions/workflow/status/PoloNX/SwitchU/switch.yml?branch=master&labelColor=111111&color=06f&style=for-the-badge" alt=Build>
-  </a>
+  <a href="https://github.com/PoloNX/SwitchU/releases/latest"><img src="https://img.shields.io/github/v/release/PoloNX/SwitchU" alt="Latest release"></a>
+  <a href="https://github.com/PoloNX/SwitchU/releases"><img src="https://img.shields.io/github/downloads/PoloNX/SwitchU/total" alt="Downloads"></a>
+  <a href="https://github.com/PoloNX/SwitchU/blob/master/LICENSE"><img src="https://img.shields.io/github/license/PoloNX/SwitchU" alt="License"></a>
+  <a href="https://github.com/PoloNX/SwitchU/actions"><img src="https://img.shields.io/github/actions/workflow/status/PoloNX/SwitchU/switch.yml?branch=master" alt="Build"></a><br>
+  <a href="https://polonx.github.io/SwitchU-Themes/"><img src="https://img.shields.io/badge/Theme%20Studio-polonx.github.io-6364EE" alt="Theme Studio"></a>
 </p>
 
 ---
 
-- [Screenshots](#screenshots)
-  [Installation](#installation)
-- [How to build](#how-to-build)
-- [SwitchU Manager](#switchu-manager)
-- [Help me](#help-me)
-- [Credits](#credits)
-- [License](#license)
+SwitchU brings a fully customisable HOME experience to Nintendo Switch, with folders, widgets, artwork, portrait support, a customisable lock screen, built-in music and a community-driven Theme Shop. It runs on Atmosphère and can be turned on or off at any time with the on-console SwitchU Manager.
 
+<p align="center">
+  <a href="#screenshots">Screenshots</a> &nbsp;&middot;&nbsp;
+  <a href="#-features">Features</a> &nbsp;&middot;&nbsp;
+  <a href="#-before-you-install">Before you install</a> &nbsp;&middot;&nbsp;
+  <a href="#-installation">Installation</a> &nbsp;&middot;&nbsp;
+  <a href="#-themes--icon-workshop">Themes</a> &nbsp;&middot;&nbsp;
+  <a href="#-frame-tap-optional">Frame Tap</a> &nbsp;&middot;&nbsp;
+  <a href="#-known-issues">Known issues</a> &nbsp;&middot;&nbsp;
+  <a href="#-how-to-build">Build</a> &nbsp;&middot;&nbsp;
+  <a href="#-credits">Credits</a>
+</p>
 
 ## Screenshots
 
-![](./screenshots/1.jpg)
+<img width="1280" height="720" alt="2026110414441100-010000000000100D" src="https://github.com/user-attachments/assets/3d080713-d8f0-467d-bf0e-ba076060d512" />
+<img width="1280" height="720" alt="2026110414433200-010000000000100D" src="https://github.com/user-attachments/assets/454a3adb-2b70-4cf2-82cf-af4f1969bfa8" />
+<img width="1280" height="720" alt="2026110414440300-010000000000100D" src="https://github.com/user-attachments/assets/6b031e63-5299-429c-bdd2-4d129abb31d3" />
 
 <details>
   <summary><b>More screenshots</b></summary>
 
-![](./screenshots/2.jpg)
-![](./screenshots/3.jpg)
-![](./screenshots/4.jpg)
-![](./screenshots/5.jpg)
+Folders in grid and single-row views
+<img width="1280" height="720" alt="2026110414432400-010000000000100D" src="https://github.com/user-attachments/assets/2c0dbdd5-5379-42a8-87f1-6a92efc7323b" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/d8011e29-11de-429b-95d0-daf7e945262d" />
+
+Heroes and posters for titles
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/4292389f-a3a1-4bba-93b3-4aaf6aff0218" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/a3f6c8b6-a1a5-48cb-871c-38fb93acb14d" />
+
+Quick Settings sidebar with built-in music player
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/1873f45f-06b9-4f15-863a-e0b300df9d51" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/b0050d53-158c-456a-82f3-b8ef5abb732b" />
+
+Alternate tile sizes in grid view
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/1b830aca-5f70-4d21-a2fb-e64345537773" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/60530c41-a439-4c15-9f17-d8cbd9de6a0c" />
+
+Theme Shop with community themes and icon packs
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/9368fb6e-748c-4ad8-8638-0647841f8718" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/66293182-4cf0-4189-be6c-eae0e2d348fe" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/befe9bd1-ed5b-411a-a434-dc2704a60da3" />
+
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/5051b15b-5f5a-4b52-ab5d-eb4858253308" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/d5e3c14e-2b59-49a0-8adb-679cafef4dd6" />
+<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/5c4c67b9-f898-40d4-96dc-504cb0500415" />
 
 </details>
 
-## Installation
+## ✨ Features
 
-Download ``SwitchU.zip`` [here](https://github.com/PoloNX/SwitchU/releases/latest) and extract ``atmosphere`` and ``switch`` folders at the root of your sdcard
+| Area | What you get |
+|------|----------------|
+| **Home menu** | Grid or single-row shelf, folders, 1×1 to 4×2 tiles, instant return to where you left off, touch + trigger navigation |
+| **Widgets** | Clock, batteries (console + controllers), recently played, playtime, random screenshot, image / GIF pins |
+| **Flip-Grip / Portrait** | Upright HOME for Flip-Grip (rotate either way) with its own grid; mirror landscape or keep a separate layout |
+| **Theme Shop** | Browse, preview and install community themes, icon packs (with tint modes), sounds and music |
+| **Theme Studio** | Build and submit themes / icon packs from the web <br> [![Open Theme Studio](https://img.shields.io/badge/Open_Theme_Studio-6364EE?style=for-the-badge)](https://polonx.github.io/SwitchU-Themes/) |
+| **SteamGridDB** | Covers, posters, heroes and logos; hero quality + blur; per-title Customize Hero (crop / pan / zoom) |
+| **Lock Screen** | Clock fonts, transitions, your own picture; optional Sign-in (PIN / password / pattern / combo) |
+| **PlayGuard Support** | Stock parental play timer honoured; blocked launches ask for the parental PIN |
+| **Quick Settings** | Brightness (synced with stock / Tesla), volume, Wi-Fi, Bluetooth audio, sleep and power |
+| **Music** | Player with playlists, shuffle / repeat, fullscreen view, resume on return - put tracks in `sdmc:/switch/SwitchU/music/` |
+| **Controllers** | Joy-Con (incl. single sideways), Pro, GameCube; Wired Communication and Change Grip/Order like stock; controller-layout button legend (R3) |
+| **Display** | Live dock / undock fit; TV Resolution and Screen Size like stock |
+| **Languages** | 13: English, French, German, Spanish, Italian, Dutch, Portuguese (BR), Russian, Hungarian, Japanese, Chinese (Simplified / Traditional), Korean |
+| **Accessibility** | Voice Guidance (text-to-speech) with its own language; toggle with **+** and **−** together |
+| **Clock sync** | Public HTTPS time when Nintendo's servers are blocked |
+| **Performance** | Battery Saver and Performance Boost to trade visuals for power or smoothness |
+| **Frame Tap** | Optional USB HOME capture with [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) (see below) |
+| **Manager** | Enable / disable SwitchU and update it on the console |
 
-## How to build
+> [!NOTE]
+> **Forgot your Lock Sign-in?** Delete `sdmc:/config/SwitchU/lock_auth.bin` on the SD card, then reopen HOME. Sign-in is a privacy lock for shared consoles, not strong security.
 
-### Requirements
+## ⚠️ Before you install
 
-- [devkitPro](https://devkitpro.org/wiki/Getting_Started)
-- [Xmake](https://xmake.io/#/)
+> [!WARNING]
+> **Use emuMMC.** SwitchU is a custom HOME menu running on CFW. Like any CFW homebrew, running it on a sysNAND that connects to Nintendo's online services carries a ban risk (see [#114](https://github.com/PoloNX/SwitchU/issues/114)). Keep your sysNAND clean and use emuMMC instead.
 
-### Clone
+- You need a Switch running **[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere)**.
+- Set the console's **date and time** correctly (or use clock sync in Settings). SteamGridDB and the Theme Shop rely on HTTPS.
+
+## 💿 Installation
+
+1. Download **`SwitchU.zip`** from the [latest release](https://github.com/PoloNX/SwitchU/releases/latest).
+2. Extract it to the **root of your SD card**, merging the `atmosphere/` and `switch/` folders.
+3. Eject the SD card safely, then **reboot** into Atmosphère.
+
+```text
+sdmc:/
+├── atmosphere/
+│   └── contents/0100000000001000/   ← SwitchU (replaces the HOME menu)
+└── switch/
+    ├── SwitchU/                      ← menu files, music/, themes/, icons/
+    └── SwitchU-Manager/
+        └── SwitchU-Manager.nro       ← enable / disable, updates
+```
+
+**Updating:** open **SwitchU Manager → Update**, or extract the new ZIP over the old one. Settings, themes, layouts and Sign-in are kept.
+
+**Turning it off:** use SwitchU Manager, or rename `atmosphere/contents/0100000000001000` on the SD card and reboot to get the stock HOME menu back.
+
+## 🎨 Themes & Icon Workshop
+
+[![Open Theme Studio](https://img.shields.io/badge/Open_Theme_Studio-6364EE?style=for-the-badge)](https://polonx.github.io/SwitchU-Themes/)
+
+Browse the live catalogue, edit themes with a live preview (colours, backgrounds, fonts, audio) and submit themes or icon packs with GitHub sign-in. On the Switch, open **Theme Shop** to install and apply them.
+
+**Manual install:** unzip a theme so you have a folder with `theme.json` inside, copy it to `sdmc:/switch/SwitchU/themes/<theme-id>/`, then apply it from **Theme Shop → Installed**.
+
+> [!NOTE]
+> Theme Shop installs go to `sdmc:/config/SwitchU/themes/` (that copy wins if the same id is in both places). Icon packs install under `sdmc:/switch/SwitchU/icons/`. Catalogue repo: [PoloNX/SwitchU-Themes](https://github.com/PoloNX/SwitchU-Themes).
+
+## 📹 Frame Tap (optional)
+
+Stream the SwitchU HOME menu to a PC over USB with **[Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap)** (v0.7.24 or later for HOME audio and screen-off while streaming).
+
+1. Install Frame Tap per its release notes.
+2. In **Frame Tap Manager → Beta**, turn **Stream the HOME menu** on.
+3. Reboot, then connect the Viewer.
+
+SwitchU turns on **Battery Saver** automatically while the Viewer needs memory, so both fit.
+
+<img width="1027" height="730" alt="Frame Tap viewer showing SwitchU" src="https://github.com/user-attachments/assets/701c8f9f-2143-4e2d-9d62-7f6bccde0f66" />
+
+## 🩹 Known issues
+
+- Some settings are not implemented yet.
+- Heavy sysmodule stacks can run HOME short of memory, causing failed boots, black screens or a stopped clock. Trim your stack, or try [Born to Honk's Atmosphère fork](https://github.com/borntohonk/Atmosphere/releases/tag/1.12.1+), which can reclaim more memory on firmware 20+ and doesn't need sys-patch.
+- Screenshots may lag the newest UI; see the [release notes](https://github.com/PoloNX/SwitchU/releases) for the latest visuals.
+
+## 🤝 Contributing
+
+Bug reports and pull requests are welcome: open an [issue](https://github.com/PoloNX/SwitchU/issues) when something breaks, or a PR with a fix or improvement. Theme and icon creators can submit through [Theme Studio](https://polonx.github.io/SwitchU-Themes/).
+
+## 🔨 How to build
+
+Requires [devkitPro](https://devkitpro.org/wiki/Getting_Started) and [Xmake](https://xmake.io/#/).
 
 ```bash
 git clone --recursive https://github.com/PoloNX/SwitchU
 cd SwitchU
-```
 
-### Build (production daemon + external menu mode)
-
-```bash
+# HOME menu replacement (use --homebrew=y for a test .nro instead)
 xmake f -p cross --toolchain=devkita64 --homebrew=n --backend=deko3d
 xmake
 ```
 
-### Build (homebrew .nro mode)
+Outputs go to `build/cross/aarch64/<mode>/`. Clean with `xmake clean`.
 
-```bash
-xmake f -p cross --toolchain=devkita64 --homebrew=y --backend=deko3d
-xmake
-```
+## 👾 Credits
 
-### Clean
-
-```bash
-xmake clean
-```
-
-Build outputs are generated under `build/cross/aarch64/<mode>/`.
-
-## SwitchU Manager
-
-`SwitchU-Manager.nro` enables or disables SwitchU
-
-## Know issues
-- Some settings are not implemented yet
-- Current icons are very ugly, feel free to replace them with better ones
-- You may experience some crash when using a lot of sysmodules. I tried to reduce the ram usage but I still get some instability when launching a game.
-
-## Unsorted roadmap
-- [x] Add a pannel when pressing + on a game to show more information about it    
-- [x] Add controller/screen test window
-- [x] Add Wii U-style folders
-- [ ] Improve theme shop UI and metadata
-- [ ] Add eshop and news applet  
-- [x] Add a setting to switch the theme based on the time of day  
-- [x] Add a steamgriddb integration to get game banners and backgrounds  
-- [ ] Replace temporary icons with polished assets
-- [x] Add more animations inspired by Wii U
-- [x] Improve localization coverage
-
-## Help me
-
-If you want to help, open an issue when you find a bug and open a pull request if you have a fix.
-
-## Credits
-
-- Thanks to [Xortroll](https://github.com/Xortroll) for the help and for [uLaunch](https://github.com/Xortroll/uLaunch) which inspired this project a lot
+- [PoloNX](https://github.com/PoloNX) and everyone who ships SwitchU
+- [bshurikan](https://github.com/bshurikan) and [TomasUribe](https://github.com/TomasUribe) for features, fixes and Frame Tap
+- [Xortroll](https://github.com/Xortroll) / [uLaunch](https://github.com/Xortroll/uLaunch) for inspiration and early help
+- Translators, including [@Kobuhor](https://github.com/Kobuhor) (Hungarian)
+- Theme and icon creators via [SwitchU-Themes](https://github.com/PoloNX/SwitchU-Themes)
+- Community testers and PR authors across the release history
 - Lock screen look and password, the zoom out of a game, non-blocking texture uploads, custom game names, the glass effects switch and the chip temperature reading come from [HomeNX](https://github.com/ad3333m/homenx) by ad3333m (GPL-3.0); its lock screen is by PowerCmptr
 
-## License
+## 📄 License
 
-This project is licensed under the GNU General Public License v3.0. See the [LICENSE](https://github.com/PoloNX/SwitchU/blob/master/LICENSE) file for details.
+GNU General Public License v3.0. See [LICENSE](https://github.com/PoloNX/SwitchU/blob/master/LICENSE).

@@ -60,6 +60,7 @@ bool AppConfig::load() {
     readJsonOpt(j, "musicTrackIndex", musicTrackIndex);
     readJsonOpt(j, "musicTrackKey", musicTrackKey);
     readJsonOpt(j, "musicPositionSeconds", musicPositionSeconds);
+    readJsonOpt(j, "musicResumePosition", musicResumePosition);
     readJsonOpt(j, "musicShuffle", musicShuffle);
     readJsonOpt(j, "musicRepeatMode", musicRepeatMode);
     musicPlaylistOrder.clear();
@@ -79,6 +80,22 @@ bool AppConfig::load() {
         else if (modeStr == "grid")
             appLayoutMode = AppLayoutMode::Grid;
     }
+    {
+        std::string orientStr;
+        readJsonOpt(j, "homeOrientation", orientStr);
+        if (!orientStr.empty())
+            homeOrientation = homeOrientationFromString(orientStr);
+    }
+    readJsonOpt(j, "homeOrientationButton", homeOrientationButton);
+    {
+        int cycle = static_cast<int>(kHomeOrientationCycleAll);
+        readJsonOpt(j, "homeOrientationCycle", cycle);
+        homeOrientationCycle = sanitizeHomeOrientationCycle(
+            static_cast<std::uint8_t>(std::clamp(cycle, 0, 15)),
+            homeOrientation,
+            homeOrientationButton);
+    }
+    readJsonOpt(j, "separatePortraitLayout", separatePortraitLayout);
     readJsonOpt(j, "actionHintStyle", actionHintStyle);
     readJsonOpt(j, "cursorMotionMode", cursorMotionMode);
     readJsonOpt(j, "pageTransitionMode", pageTransitionMode);
@@ -114,6 +131,9 @@ bool AppConfig::load() {
     musicChipSources = std::clamp(musicChipSources, 0, kMusicSourceSongs | kMusicSourceSpotify);
     readJsonOpt(j, "glassEffects", glassEffects);
     readJsonOpt(j, "lockPicturePath", lockPicturePath);
+    readJsonOpt(j, "actionHintsVisible", actionHintsVisible);
+    readJsonOpt(j, "showPageArrows", showPageArrows);
+    readJsonOpt(j, "giftWrapNewInstalls", giftWrapNewInstalls);
     readJsonOpt(j, "webClockSyncEnabled", webClockSyncEnabled);
     readJsonOpt(j, "accessibilityEnabled", accessibilityEnabled);
     readJsonOpt(j, "accessibilitySpeakHints", accessibilitySpeakHints);
@@ -126,11 +146,58 @@ bool AppConfig::load() {
     readJsonOpt(j, "steamGridDbShowInFolders", steamGridDbShowInFolders);
     readJsonOpt(j, "steamGridDbShowPosterInDynamicLine", steamGridDbShowPosterInDynamicLine);
     readJsonOpt(j, "steamGridDbShowLogoInDynamicLine", steamGridDbShowLogoInDynamicLine);
+    readJsonOpt(j, "steamGridDbHeroQuality", steamGridDbHeroQuality);
+    {
+        int qualityScale = 0;
+        readJsonOpt(j, "steamGridDbHeroQualityScale", qualityScale);
+        if (qualityScale < 4) {
+            // v1: 0 Standard, 1 Sharp → Medium / High.
+            steamGridDbHeroQuality = (steamGridDbHeroQuality == 1) ? 3 : 2;
+        }
+        steamGridDbHeroQuality = std::clamp(steamGridDbHeroQuality, 0, 3);
+    }
+    if (auto it = j.find("steamGridDbHeroBlur"); it != j.end() && !it->is_null()) {
+        try {
+            if (it->is_boolean())
+                steamGridDbHeroBlur = it->get<bool>() ? 6 : 0;
+            else
+                steamGridDbHeroBlur = it->get<int>();
+        } catch (...) {
+        }
+    }
+    {
+        int blurSteps = 0;
+        readJsonOpt(j, "steamGridDbHeroBlurSteps", blurSteps);
+        if (blurSteps != 10) {
+            static constexpr int kMap[] = {0, 3, 6, 10};
+            steamGridDbHeroBlur = kMap[std::clamp(steamGridDbHeroBlur, 0, 3)];
+        }
+        steamGridDbHeroBlur = std::clamp(steamGridDbHeroBlur, 0, 10);
+    }
+    readJsonOpt(j, "steamGridDbScanHeroes", steamGridDbScanHeroes);
+    readJsonOpt(j, "steamGridDbScanLogos", steamGridDbScanLogos);
+    readJsonOpt(j, "steamGridDbScanPosters", steamGridDbScanPosters);
+    readJsonOpt(j, "steamGridDbScanGridWide", steamGridDbScanGridWide);
     readJsonOpt(j, "steamGridDbApiKey", steamGridDbApiKey);
     readJsonOpt(j, "sortMode", sortMode);
     readJsonOpt(j, "sortLargeTiles", sortLargeTiles);
     readJsonOpt(j, "iconContrastAdapt", iconContrastAdapt);
     readJsonOpt(j, "batterySaver", batterySaver);
+    readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
+    readJsonOpt(j, "powerButtonAction", powerButtonAction);
+    powerButtonAction = std::clamp(powerButtonAction, 0, 2);
+    readJsonOpt(j, "lockAuthMode", lockAuthMode);
+    lockAuthMode = std::clamp(lockAuthMode, 0, 4);
+    readJsonOpt(j, "lockAuthGuardSettings", lockAuthGuardSettings);
+    readJsonOpt(j, "lockScreenClockFont", lockScreenClockFont);
+    readJsonOpt(j, "lockScreenTransition", lockScreenTransition);
+    lockScreenTransition = std::clamp(lockScreenTransition, 0, 3);
+    readJsonOpt(j, "lockScreenZoomDir", lockScreenZoomDir);
+    lockScreenZoomDir = std::clamp(lockScreenZoomDir, 0, 1);
+    readJsonOpt(j, "lockScreenWipeDir", lockScreenWipeDir);
+    lockScreenWipeDir = std::clamp(lockScreenWipeDir, 0, 3);
+    readJsonOpt(j, "themeLockClockFontOverride", themeLockClockFontOverride);
+    readJsonOpt(j, "themeIconPackOverride", themeIconPackOverride);
     readJsonOpt(j, "themeMusicOverride", themeMusicOverride);
     readJsonOpt(j, "themeMusicAddToPlaylist", themeMusicAddToPlaylist);
     readJsonOpt(j, "themeMusicPlayOnApply", themeMusicPlayOnApply);
@@ -289,12 +356,18 @@ bool AppConfig::save() const {
     j["musicTrackIndex"] = musicTrackIndex;
     j["musicTrackKey"] = musicTrackKey;
     j["musicPositionSeconds"] = musicPositionSeconds;
+    j["musicResumePosition"] = musicResumePosition;
     j["musicShuffle"] = musicShuffle;
     j["musicRepeatMode"] = std::clamp(musicRepeatMode, 0, 2);
     j["musicPlaylistOrder"] = musicPlaylistOrder;
     j["gridColumns"] = std::clamp(gridColumns, 1, 8);
     j["gridRows"] = std::clamp(gridRows, 1, 5);
     j["appLayoutMode"] = (appLayoutMode == AppLayoutMode::DynamicLine) ? "dynamic_line" : "grid";
+    j["homeOrientation"] = homeOrientationToString(homeOrientation);
+    j["homeOrientationButton"] = homeOrientationButton;
+    j["homeOrientationCycle"] = static_cast<int>(sanitizeHomeOrientationCycle(
+        homeOrientationCycle, homeOrientation, homeOrientationButton));
+    j["separatePortraitLayout"] = separatePortraitLayout;
     j["actionHintStyle"] = actionHintStyle == "panel" ? "panel" : "capsules";
     j["cursorMotionMode"] = std::clamp(cursorMotionMode, 0, 1);
     j["pageTransitionMode"] = std::clamp(pageTransitionMode, 0, 1);
@@ -315,6 +388,9 @@ bool AppConfig::save() const {
     j["musicChipSources"] = musicChipSources;
     j["glassEffects"] = glassEffects;
     j["lockPicturePath"] = lockPicturePath;
+    j["actionHintsVisible"] = actionHintsVisible;
+    j["showPageArrows"] = showPageArrows;
+    j["giftWrapNewInstalls"] = giftWrapNewInstalls;
     j["webClockSyncEnabled"] = webClockSyncEnabled;
     j["accessibilityEnabled"] = accessibilityEnabled;
     j["accessibilitySpeakHints"] = accessibilitySpeakHints;
@@ -327,11 +403,29 @@ bool AppConfig::save() const {
     j["steamGridDbShowInFolders"] = steamGridDbShowInFolders;
     j["steamGridDbShowPosterInDynamicLine"] = steamGridDbShowPosterInDynamicLine;
     j["steamGridDbShowLogoInDynamicLine"] = steamGridDbShowLogoInDynamicLine;
+    j["steamGridDbHeroQuality"] = std::clamp(steamGridDbHeroQuality, 0, 3);
+    j["steamGridDbHeroQualityScale"] = 4;
+    j["steamGridDbHeroBlur"] = std::clamp(steamGridDbHeroBlur, 0, 10);
+    j["steamGridDbHeroBlurSteps"] = 10;
+    j["steamGridDbScanHeroes"] = steamGridDbScanHeroes;
+    j["steamGridDbScanLogos"] = steamGridDbScanLogos;
+    j["steamGridDbScanPosters"] = steamGridDbScanPosters;
+    j["steamGridDbScanGridWide"] = steamGridDbScanGridWide;
     j["steamGridDbApiKey"] = steamGridDbApiKey;
     j["sortMode"] = std::clamp(sortMode, 0, 2);
     j["sortLargeTiles"] = sortLargeTiles;
     j["iconContrastAdapt"] = iconContrastAdapt;
     j["batterySaver"] = batterySaver;
+    j["lockScreenEnabled"] = lockScreenEnabled;
+    j["powerButtonAction"] = std::clamp(powerButtonAction, 0, 2);
+    j["lockAuthMode"] = std::clamp(lockAuthMode, 0, 4);
+    j["lockAuthGuardSettings"] = lockAuthGuardSettings;
+    j["lockScreenClockFont"] = lockScreenClockFont;
+    j["lockScreenTransition"] = std::clamp(lockScreenTransition, 0, 3);
+    j["lockScreenZoomDir"] = std::clamp(lockScreenZoomDir, 0, 1);
+    j["lockScreenWipeDir"] = std::clamp(lockScreenWipeDir, 0, 3);
+    j["themeLockClockFontOverride"] = themeLockClockFontOverride;
+    j["themeIconPackOverride"] = themeIconPackOverride;
     j["themeMusicOverride"] = themeMusicOverride;
     j["themeMusicAddToPlaylist"] = themeMusicAddToPlaylist;
     j["themeMusicPlayOnApply"] = themeMusicPlayOnApply;

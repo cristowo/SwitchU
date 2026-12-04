@@ -1,5 +1,6 @@
 #pragma once
 #include "core/AppLayoutMode.hpp"
+#include "core/HomeOrientation.hpp"
 #include <cstdint>
 #include <cmath>
 #include <unordered_map>
@@ -22,12 +23,24 @@ struct AppConfig {
     // when users add/remove/reorder files between boots.
     std::string musicTrackKey;
     float musicPositionSeconds = 0.f;
+    // Theme Shop → Sounds: resume mid-track after HOME / reboot when safe.
+    // Off always restarts from 0 (OGG/etc still cheap; MP3 hard-seeks skip).
+    bool  musicResumePosition = true;
     bool  musicShuffle = false;
     int   musicRepeatMode = 1; // MusicRepeatMode::All
     std::vector<std::string> musicPlaylistOrder;
     int   gridColumns  = 5;
     int   gridRows     = 3;
     AppLayoutMode appLayoutMode = AppLayoutMode::Grid;
+    // Flip-Grip / TATE: NWindow transform for HOME (UI stays 1280x720).
+    HomeOrientation homeOrientation = HomeOrientation::Landscape0;
+    // Show a Change-View sibling that cycles homeOrientationCycle.
+    bool homeOrientationButton = false;
+    // Bitmask of HomeOrientation values the HOME button may visit (default all).
+    std::uint8_t homeOrientationCycle = kHomeOrientationCycleAll;
+    // When false, portrait HOME is a dense projection of the landscape layout
+    // (landscape slots stay untouched). When true, portrait keeps its own slots.
+    bool separatePortraitLayout = false;
     std::string actionHintStyle = "capsules";
     // 0 = animated translation, 1 = immediate jump.
     int cursorMotionMode = 0;
@@ -60,6 +73,14 @@ struct AppConfig {
     bool  glassEffects = true;
     // Lock screen picture; empty means what is on screen, frosted.
     std::string lockPicturePath;
+    // R3 "Info" toggle: show/hide the controller-button legend (Info stays).
+    bool  actionHintsVisible = true;
+    // HOME page chevrons beside the grid. ZL/ZR and swipe still page when off;
+    // the add-page (+) and delete-page affordances stay visible.
+    bool  showPageArrows = true;
+    // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.
+    // On by default; only titles seen after the first catalog seed are wrapped.
+    bool  giftWrapNewInstalls = true;
     // Alternate to Nintendo auto clock correction: HTTPS Date sync on boot.
     bool  webClockSyncEnabled = false;
     bool  accessibilityEnabled = true;
@@ -78,6 +99,18 @@ struct AppConfig {
     bool  steamGridDbShowPosterInDynamicLine = true;
     // Logo overlay above / beside the single-row carousel.
     bool  steamGridDbShowLogoInDynamicLine = true;
+    // Fullscreen hero GPU canvas. Tiles/posters are unchanged.
+    // 0 = Off (no backdrop; skip new hero downloads), 1 = Low 320×180,
+    // 2 = Medium 640×360, 3 = High 1280×720. Default Medium.
+    int   steamGridDbHeroQuality = 2;
+    // Decode-time blur on the fullscreen hero, 0–10. 0 = off; 10 matches
+    // the music-player / leave-splash frost. Default off.
+    int   steamGridDbHeroBlur = 0;
+    // Missing-art scan kind checklist (Settings → SteamGridDB).
+    bool  steamGridDbScanHeroes = true;
+    bool  steamGridDbScanLogos = true;
+    bool  steamGridDbScanPosters = true;
+    bool  steamGridDbScanGridWide = true;
     std::string steamGridDbApiKey;
 
     // 0 keeps the hand-made layout. The other modes are display-only
@@ -91,7 +124,30 @@ struct AppConfig {
     // Battery Saver = user-forced lite HOME path (same reclaim as Frame Tap
     // coexistence). Quick Settings + Theme Shop → Interface, synced.
     bool batterySaver = false;
-    // Theme Shop → Options: applying a theme with bundled music.
+    // (PoloNX's Lock view options below are unused: the fork keeps its own
+    // lock screen, whose switch is lockScreenEnabled above.)
+    // Hardware power short-press when Lock Screen is enabled:
+    // 0 = Sleep (stock; still presents Lock before sleep when enabled)
+    // 1 = Lock only (stay awake)
+    // 2 = Lock then Sleep (handoff then sleep)
+    int powerButtonAction = 0;
+    // Sign-in on Lock: 0 Off, 1 PIN, 2 Password, 3 Pattern, 4 Combo.
+    int lockAuthMode = 0;
+    // Require current Sign-in secret before changing Sign-in settings.
+    bool lockAuthGuardSettings = true;
+    // Lock clock face id (see LockClockFonts.hpp). Empty / "theme" = theme regular.
+    std::string lockScreenClockFont;
+    // Lock enter/exit motion: 0 = Curtain, 1 = Dissolve, 2 = Zoom, 3 = Wipe.
+    int lockScreenTransition = 0;
+    // Zoom: 0 = Out (grow away), 1 = In (shrink in).
+    int lockScreenZoomDir = 0;
+    // Wipe exit direction: 0 = Up, 1 = Right, 2 = Down, 3 = Left.
+    int lockScreenWipeDir = 1;
+    // Theme Shop → Lock Screen: applying a theme with fonts may set clock face.
+    bool themeLockClockFontOverride = true;
+    // Theme Shop → Interface: applying a theme with icons may switch icon pack.
+    bool themeIconPackOverride = true;
+    // Theme Shop → Sounds: applying a theme with bundled music.
     // Override on = replace the current playlist (legacy). Off = keep the
     // user's library; optionally append theme tracks and/or start them.
     bool themeMusicOverride = true;

@@ -12,6 +12,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
 
     Tab t;
     t.name = i18n.tr("themeshop.tabs.interface", "Interface");
+    t.glyph = ThemeShopScreen::TabGlyph::Interface;
 
     {
         SettingItem it;
@@ -119,7 +120,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.label = i18n.tr("themeshop.options.icon_contrast", "Adaptive icon contrast");
         it.description = i18n.tr(
             "themeshop.options.icon_contrast_desc",
-            "In single-row with a hero, colour HOME icons follow the interface light/dark chrome. Without a hero they keep authored colours (or your custom tint).");
+            "In single-row with a hero, HOME icons match the interface.");
         it.type = ItemType::Toggle;
         it.boolVal = screen.m_iconContrastAdapt;
         it.anim01 = it.boolVal ? 1.f : 0.f;
@@ -127,6 +128,24 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
             screen.m_iconContrastAdapt = self.boolVal;
             if (screen.m_iconContrastAdaptCb)
                 screen.m_iconContrastAdaptCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.theme_icon_override",
+                           "Allow themes to replace my icons");
+        it.description = i18n.tr(
+            "themeshop.options.theme_icon_override_desc",
+            "Themes with icons can switch your Icons pack.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_themeIconPackOverride;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_themeIconPackOverride = self.boolVal;
+            if (screen.m_themeIconPackOverrideCb)
+                screen.m_themeIconPackOverrideCb(self.boolVal);
         };
         t.items.push_back(std::move(it));
     }
@@ -161,6 +180,39 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.onChange = [&screen](SettingItem&) {
             if (screen.m_autoThemeOpenCb)
                 screen.m_autoThemeOpenCb();
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it;
+        it.label = i18n.tr("settings.display.page_arrows", "Page arrows");
+        it.description = i18n.tr("settings.display.page_arrows_desc",
+            "Show the arrows beside HOME pages. ZL/ZR still turn pages.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_showPageArrows;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_showPageArrows = self.boolVal;
+            if (screen.m_showPageArrowsCb)
+                screen.m_showPageArrowsCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.gift_wrap", "Gift wrap new installs");
+        it.description = i18n.tr(
+            "themeshop.options.gift_wrap_desc",
+            "New software appears as a gift on HOME.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_giftWrapNewInstalls;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_giftWrapNewInstalls = self.boolVal;
+            if (screen.m_giftWrapNewInstallsCb)
+                screen.m_giftWrapNewInstallsCb(self.boolVal);
         };
         t.items.push_back(std::move(it));
     }

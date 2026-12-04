@@ -13,37 +13,48 @@ namespace nxui {
 
 namespace {
 
-#ifndef NXUI_BACKEND_SDL2
-// The applet's "message waiting" event (the daemon talks to the menu through
-// interactive in-data): asleep, the loop waits on it instead of waking every
-// 50 ms, so the wake is read the moment it comes. Only a library applet has
-// one; elsewhere the loop keeps its 50 ms tick. (After HomeNX's nxui.)
-Event g_inDataEvent{};
-bool g_inDataEventTried = false;
-bool g_inDataEventOk = false;
-int g_inDataQuickWakes = 0; // waits in a row that returned at once
-#endif
+constexpr float kIdleHalfRateSec  = 2.f;   // no input for this long → 30 Hz
+constexpr float kIdleThirdRateSec = 30.f;  // → 20 Hz
 
-// One sleeping tick: until a message comes (the activity reads it in
-// onUpdate), at most 500 ms; 50 ms where there is nothing to wait on.
+constexpr uint64_t kAsleepTickNs     = 50'000'000ULL;
+constexpr uint64_t kAsleepMaxWaitNs  = 500'000'000ULL;
+constexpr uint64_t kAsleepInstantNs  = 1'000'000ULL;
+constexpr int      kAsleepInstantMax = 3;
+
+// Daemon messages (the wake notification among them) arrive as interactive
+// in-data; the system signals this event while one is waiting and clears it
+// once the activity has popped the last one.
+Event g_inDataEvent{};
+bool  g_inDataEventTried = false;
+bool  g_inDataEventOk = false;
+int   g_inDataInstantCount = 0;
+
+// Park the asleep loop until the next daemon message instead of waking 20
+// times a second. Falls back to the 50 ms tick when the event is unavailable
+// (not a library applet) or keeps returning at once with nothing popped.
 void waitWhileAsleep() {
-#ifndef NXUI_BACKEND_SDL2
     if (!g_inDataEventTried) {
         g_inDataEventTried = true;
-        g_inDataEventOk = R_SUCCEEDED(appletGetPopInteractiveInDataEvent(&g_inDataEvent));
+        g_inDataEventOk = appletGetAppletType() == AppletType_LibraryApplet
+            && R_SUCCEEDED(appletGetPopInteractiveInDataEvent(&g_inDataEvent));
     }
-    // The event stays signalled while a message waits; one that kept answering
-    // at once (nothing read) would spin, so then it is the 50 ms tick again.
-    if (g_inDataEventOk && g_inDataQuickWakes < 4) {
+    if (g_inDataEventOk && g_inDataInstantCount < kAsleepInstantMax) {
         const uint64_t start = armGetSystemTick();
-        const Result rc = eventWait(&g_inDataEvent, 500'000'000ULL);
-        const bool atOnce = armTicksToNs(armGetSystemTick() - start) < 1'000'000ULL;
-        g_inDataQuickWakes = R_SUCCEEDED(rc) && atOnce ? g_inDataQuickWakes + 1 : 0;
+        const Result rc = eventWait(&g_inDataEvent, kAsleepMaxWaitNs);
+        const bool instant = R_SUCCEEDED(rc)
+            && armTicksToNs(armGetSystemTick() - start) < kAsleepInstantNs;
+        g_inDataInstantCount = instant ? g_inDataInstantCount + 1 : 0;
         return;
     }
-    g_inDataQuickWakes = 0; // (try the event again next tick)
-#endif
-    svcSleepThread(50'000'000ULL);
+    g_inDataInstantCount = 0;
+    svcSleepThread(kAsleepTickNs);
+}
+
+void closeSleepWaitEvent() {
+    if (g_inDataEventOk)
+        eventClose(&g_inDataEvent);
+    g_inDataEventOk = false;
+    g_inDataEventTried = false;
 }
 
 } // namespace
@@ -187,7 +198,12 @@ void Application::dispatchInput() {
         // keeps a normal press precise and makes the start of a hold calmer.
         m_navHeldMask = heldMask;
         m_navHeldFrames = 0;
-        m_navRepeatCountdown = 28;
+        {
+            Widget* cur = fm.current();
+            const bool fast = cur && cur->wantsFastNavRepeat();
+            // Sliders: short pause then snappy ticks. Lists keep the calmer cadence.
+            m_navRepeatCountdown = fast ? 8 : 28;
+        }
         dispatchNavigation = true;
     } else {
         ++m_navHeldFrames;
@@ -195,13 +211,20 @@ void Application::dispatchInput() {
             --m_navRepeatCountdown;
         if (m_navRepeatCountdown == 0) {
             dispatchNavigation = true;
-            // Accelerate one step per second from ~5 moves/s to ~10 moves/s.
-            // The cap leaves enough time for artwork streaming to catch up.
-            // A held analog stick is much easier to overshoot with than the
-            // D-pad, so it repeats about 1.6x slower (~4 to ~7 moves/s).
-            m_navRepeatCountdown = (heldMask & ~kStickMask) == 0
-                ? std::clamp(19 - m_navHeldFrames / 60, 10, 19)
-                : std::clamp(12 - m_navHeldFrames / 60, 6, 12);
+            Widget* cur = fm.current();
+            const bool fast = cur && cur->wantsFastNavRepeat();
+            if (fast) {
+                // ~12→30 Hz (D-pad) / ~8→20 Hz (stick) while a slider owns focus.
+                m_navRepeatCountdown = (heldMask & ~kStickMask) == 0
+                    ? std::clamp(8 - m_navHeldFrames / 40, 3, 8)
+                    : std::clamp(5 - m_navHeldFrames / 40, 2, 5);
+            } else {
+                // Accelerate one step per second from ~5 moves/s to ~10 moves/s.
+                // A held analog stick repeats about 1.6x slower (~4 to ~7 moves/s).
+                m_navRepeatCountdown = (heldMask & ~kStickMask) == 0
+                    ? std::clamp(19 - m_navHeldFrames / 60, 10, 19)
+                    : std::clamp(12 - m_navHeldFrames / 60, 6, 12);
+            }
         }
     }
 
@@ -251,6 +274,11 @@ void Application::dispatchInput() {
                 if (leftStickDown && cur->fireAction(static_cast<uint64_t>(leftStick))) return;
                 if (rightStickDown && cur->fireAction(static_cast<uint64_t>(rightStick))) return;
             }
+            // Activity may swallow spatial D-pad steps during HOME overlay chords
+            // (Ultrahand L+R+Y+D-pad) without delaying solo stick browsing.
+            if (dpadDown && m_activity && !m_activity->allowDpadFocusNavigation(dpad))
+                dpadDown = false;
+            if (!dpadDown && !leftStickDown && !rightStickDown) return;
             fm.navigate(dir, root);
         };
 
@@ -293,6 +321,13 @@ void Application::run() {
     bool docked = false;
     int dockCheckIn = 0;
 
+    constexpr float kFrameStatsWindowSec = 10.f;
+    constexpr float kSlowFrameWorkMs = 25.f;   // update + render past this is a visible hitch
+    const float tickToMs = 1000.f / static_cast<float>(armGetSystemTickFreq());
+    FrameStats window{};
+    float windowIntervalSumMs = 0.f;
+    uint64_t lastSlowReport = 0;
+
     while (m_running) {
         uint64_t nowTick = armGetSystemTick();
         float dt = static_cast<float>(nowTick - prevTick)
@@ -307,11 +342,14 @@ void Application::run() {
             // daemon is read; anything else it does is skipped on its side.
             if (m_activity)
                 m_activity->onUpdate(dt);
-            // (The update may have just read the wake: draw at once then.)
-            if (m_sleeping)
+            // If onUpdate cleared sleeping (wake), fall through and present
+            // immediately, without another 50 ms before the first frame.
+            if (m_sleeping) {
                 waitWhileAsleep();
+                prevTick = armGetSystemTick();
+                continue;
+            }
             prevTick = armGetSystemTick();
-            continue;
         }
 
         m_input.update();
@@ -335,16 +373,18 @@ void Application::run() {
 
             if (m_renderEnabled) {
                 // Static menus do not need a full GPU submission at 60 Hz.
-                // Keep input/update responsive, but on battery present every
-                // other frame once the UI has been idle long enough for
-                // transitions to settle. Any new input immediately restores
-                // 60 Hz. Docked stays at 60 Hz, and 30 Hz is the floor: the
-                // background keeps animating and looks choppy below that.
+                // Once the UI has been idle long enough for transitions to
+                // settle, on battery present every second vblank (a steady
+                // 30 Hz), and every third (20 Hz) after a longer idle. Docked
+                // stays at 60 Hz. A moving tween or any new input restores
+                // 60 Hz on the next frame. A stride the activity asks for
+                // (a still lock screen) skips whole frames instead.
+                const bool moving = AnimationManager::instance().anyMoving();
                 unsigned stride = 1;
                 if (m_idlePresentStride > 1) {
                     if (idleSeconds >= 0.3f)
                         stride = m_idlePresentStride;
-                } else if (idleSeconds >= 2.f) {
+                } else if (!moving && idleSeconds >= kIdleHalfRateSec) {
                     // appletGetOperationMode() is not refreshed without
                     // appletMainLoop, so ask AM, about once a second.
                     if (--dockCheckIn <= 0) {
@@ -356,14 +396,13 @@ void Application::run() {
                             && mode == AppletOperationMode_Console;
                     }
                     if (!docked)
-                        stride = 2;
+                        stride = idleSeconds >= kIdleThirdRateSec ? 3 : 2;
                 }
-                // Half rate through the swapchain, every second vblank: the
-                // 16 ms sleep that skipped a frame drifted off vsync, and what
-                // still moved (the background, the bars) stuttered. Slower
-                // strides are for a still picture and keep the skipping.
-                m_gpu.setSwapInterval(stride == 2 ? 2 : 1);
-                if (stride > 2 && ++idleFrame % stride != 0) {
+                const bool idle = stride == 2 || stride == 3;
+                const bool longIdle = stride == 3;
+                const uint32_t interval = idle ? stride : 1u;
+                m_gpu.setSwapInterval(interval);
+                if (stride > 3 && ++idleFrame % stride != 0) {
                     svcSleepThread(16'000'000ULL);
                     continue;
                 }
@@ -378,18 +417,51 @@ void Application::run() {
                 m_gpu.endFrame();
                 const uint64_t presentDone = armGetSystemTick();
                 m_activity->onAfterPresent(*m_renderer);
+                const uint64_t frameDone = armGetSystemTick();
                 if (m_frameObserver) {
-                    const float toMs = 1000.f / static_cast<float>(armGetSystemTickFreq());
-                    const uint64_t frameDone = armGetSystemTick();
                     FrameTiming timing;
-                    timing.inputMs = static_cast<float>(inputDone - nowTick) * toMs;
-                    timing.updateMs = static_cast<float>(updateDone - inputDone) * toMs;
-                    timing.acquireMs = static_cast<float>(acquireDone - updateDone) * toMs;
-                    timing.renderMs = static_cast<float>(renderDone - acquireDone) * toMs;
-                    timing.presentMs = static_cast<float>(presentDone - renderDone) * toMs;
-                    timing.afterMs = static_cast<float>(frameDone - presentDone) * toMs;
-                    timing.totalMs = static_cast<float>(frameDone - nowTick) * toMs;
+                    timing.inputMs = static_cast<float>(inputDone - nowTick) * tickToMs;
+                    timing.updateMs = static_cast<float>(updateDone - inputDone) * tickToMs;
+                    timing.acquireMs = static_cast<float>(acquireDone - updateDone) * tickToMs;
+                    timing.renderMs = static_cast<float>(renderDone - acquireDone) * tickToMs;
+                    timing.presentMs = static_cast<float>(presentDone - renderDone) * tickToMs;
+                    timing.afterMs = static_cast<float>(frameDone - presentDone) * tickToMs;
+                    timing.totalMs = static_cast<float>(frameDone - nowTick) * tickToMs;
                     m_frameObserver(timing);
+                }
+
+                if (m_frameStatsSink) {
+                    const float updateMs = static_cast<float>(updateDone - nowTick) * tickToMs;
+                    const float renderMs = static_cast<float>(frameDone - acquireDone) * tickToMs;
+                    const float intervalMs = dt * 1000.f;
+                    ++window.frames;
+                    if (idle) ++window.idleFrames;
+                    if (longIdle) ++window.longIdleFrames;
+                    window.seconds += dt;
+                    windowIntervalSumMs += intervalMs;
+                    window.maxMs = std::max(window.maxMs, intervalMs);
+                    window.maxUpdateMs = std::max(window.maxUpdateMs, updateMs);
+                    window.maxRenderMs = std::max(window.maxRenderMs, renderMs);
+                    // Budget is one vblank per swap interval, plus half a vblank of slack.
+                    if (intervalMs > 16.7f * static_cast<float>(interval) + 8.3f) ++window.missed;
+
+                    if (updateMs + renderMs > kSlowFrameWorkMs
+                        && static_cast<float>(frameDone - lastSlowReport) * tickToMs > 1000.f) {
+                        lastSlowReport = frameDone;
+                        FrameStats slow{};
+                        slow.slowFrame = true;
+                        slow.frames = 1;
+                        slow.maxMs = intervalMs;
+                        slow.maxUpdateMs = updateMs;
+                        slow.maxRenderMs = renderMs;
+                        m_frameStatsSink(slow);
+                    }
+                    if (window.seconds >= kFrameStatsWindowSec) {
+                        window.avgMs = windowIntervalSumMs / static_cast<float>(window.frames);
+                        m_frameStatsSink(window);
+                        window = {};
+                        windowIntervalSumMs = 0.f;
+                    }
                 }
             } else {
                 // Yield CPU while another app owns the foreground.
@@ -419,6 +491,7 @@ void Application::shutdown() {
     m_pendingActivity.reset();
     m_renderer.reset();
     m_gpu.shutdown();
+    closeSleepWaitEvent();
 }
 
 } // namespace nxui

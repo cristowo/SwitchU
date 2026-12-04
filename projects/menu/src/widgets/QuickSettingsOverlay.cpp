@@ -1,5 +1,7 @@
 #include "QuickSettingsOverlay.hpp"
+#include "MaterialIcon.hpp"
 #include "core/DebugLog.hpp"
+#include "smi_commands.hpp"
 
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/I18n.hpp>
@@ -10,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -106,9 +109,9 @@ static constexpr float kToggleH = 44.f;
 static constexpr float kPowerBtnH = 52.f;
 static constexpr float kPowerBtnGap = 8.f;
 static constexpr float kPowerTextScale = 0.84f;
-static constexpr float kPowerIconScale = 0.96f;
+static constexpr float kPowerIconScale = 1.08f;
 static constexpr float kPowerMoonScale = 1.18f;
-static constexpr float kPowerIconGap = 7.f;
+static constexpr float kPowerIconGap = 8.f;
 
 static constexpr float kPlaylistRowH = 40.f;
 static constexpr float kPlaylistThumbSize = 28.f;
@@ -504,6 +507,16 @@ void QuickSettingsOverlay::ensureToggleIcons(nxui::Renderer& ren) {
 bool QuickSettingsOverlay::drawToggleGlyph(nxui::Renderer& ren, ItemIndex idx,
                                            nxui::Vec2 center, const nxui::Color& color,
                                            float edge) const {
+    std::uint32_t cp = 0;
+    if (idx == ItemIndex::BatterySaver)
+        cp = 0xEB3E; // eco (leafier battery-saver glyph)
+    else if (idx == ItemIndex::AirplaneMode)
+        cp = 0xE195; // airplanemode_active
+    else if (idx == ItemIndex::Wifi)
+        cp = 0xE63E; // wifi
+    if (cp != 0 && switchu::material::drawCentered(ren, m_iconFont, cp, center, color, edge))
+        return true;
+
     const nxui::Texture* tex = nullptr;
     if (idx == ItemIndex::BatterySaver)
         tex = m_iconLeaf.valid() ? &m_iconLeaf : nullptr;
@@ -538,20 +551,66 @@ void QuickSettingsOverlay::drawMusicControlIcon(nxui::Renderer& ren,
                                                 const MusicUiState& music,
                                                 const nxui::Rect& btn,
                                                 const nxui::Color& color) {
-    ensureMusicControlIcons(ren);
-    const nxui::Texture* tex = musicControlIcon(control, music.playing);
-    if (!tex) {
-        drawMusicControlIconFallback(ren, control, music, btn, color);
-        return;
+    // Prev/next/play larger; playlist mid; curved PNG repeat/shuffle at
+    // the original ~0.52 footprint so they don't overpower the row.
+    float edgeFrac = 0.68f;
+    switch (control) {
+    case MusicControl::Prev:
+    case MusicControl::Next:
+    case MusicControl::PlayPause:
+        edgeFrac = 0.80f;
+        break;
+    case MusicControl::Repeat:
+    case MusicControl::Shuffle:
+        edgeFrac = 0.52f;
+        break;
+    default:
+        break;
     }
-
-    // White+alpha masks tint cleanly: dark themes → light icons, light → dark.
-    const float edge = std::min(btn.width, btn.height) * 0.52f;
+    const float edge = std::min(btn.width, btn.height) * edgeFrac;
     const float cx = btn.x + btn.width * 0.5f;
     const float cy = btn.y + btn.height * 0.5f;
     // Play triangles read optically left-heavy; nudge a hair to the right.
     const float biasX = (control == MusicControl::PlayPause && !music.playing) ? edge * 0.04f : 0.f;
-    ren.drawTexture(tex, {cx - edge * 0.5f + biasX, cy - edge * 0.5f, edge, edge}, color);
+
+    // Repeat/Shuffle keep the curved PNG glyphs — Material's loop/shuffle
+    // read too angular next to them. Other transport stays on Material.
+    bool drew = false;
+    if (control == MusicControl::Repeat || control == MusicControl::Shuffle) {
+        ensureMusicControlIcons(ren);
+        if (const nxui::Texture* tex = musicControlIcon(control, music.playing)) {
+            ren.drawTexture(tex,
+                            {cx - edge * 0.5f + biasX, cy - edge * 0.5f, edge, edge},
+                            color);
+            drew = true;
+        }
+    }
+    if (!drew) {
+        std::uint32_t cp = 0;
+        switch (control) {
+        case MusicControl::Prev: cp = 0xE045; break; // skip_previous
+        case MusicControl::Next: cp = 0xE044; break; // skip_next
+        case MusicControl::PlayPause:
+            cp = music.playing ? 0xE034 : 0xE037; // pause / play_arrow
+            break;
+        case MusicControl::Repeat: cp = 0xE9D6; break; // PNG fallback only
+        case MusicControl::Shuffle: cp = 0xE9E1; break;
+        case MusicControl::Playlist: cp = 0xE03D; break; // queue_music
+        default: break;
+        }
+        if (!switchu::material::drawCentered(ren, m_iconFont, cp,
+                                             {cx + biasX, cy}, color, edge)) {
+            ensureMusicControlIcons(ren);
+            const nxui::Texture* tex = musicControlIcon(control, music.playing);
+            if (!tex) {
+                drawMusicControlIconFallback(ren, control, music, btn, color);
+                return;
+            }
+            ren.drawTexture(tex,
+                            {cx - edge * 0.5f + biasX, cy - edge * 0.5f, edge, edge},
+                            color);
+        }
+    }
 
     // Repeat-one: clean white "1" over the glyph (no badge/shadow).
     if (control == MusicControl::Repeat && music.repeat == MusicRepeatMode::One && m_smallFont) {
@@ -569,18 +628,27 @@ void QuickSettingsOverlay::drawMusicControlIcon(nxui::Renderer& ren,
 }
 
 QuickSettingsOverlay::QuickSettingsOverlay() {
-    setRect({0.f, 0.f, 1280.f, 720.f});
+    setRect({0.f, 0.f, m_canvasW, m_canvasH});
     setVisible(false);
     setFocusable(true);
     setFrameworkTouchEnabled(false);
 
     m_cursor.setBorderWidth(2.6f);
-    m_cursor.setColor(nxui::Color(0.12f, 0.76f, 0.98f, 1.f));
+    m_cursor.setColor(nxui::Color(0.38f, 0.62f, 1.f, 1.f));
 
     setupNavigationActions();
 }
 
 QuickSettingsOverlay::~QuickSettingsOverlay() = default;
+
+void QuickSettingsOverlay::setCanvasSize(float width, float height) {
+    m_canvasW = width > 1.f ? width : 1280.f;
+    m_canvasH = height > 1.f ? height : 720.f;
+    // Keep the widget's hit/clip rect covering the full logical canvas so the
+    // slide-in panel and scrim stay on-screen in portrait.
+    if (!m_active)
+        setRect({0.f, 0.f, m_canvasW, m_canvasH});
+}
 
 void QuickSettingsOverlay::setTheme(const nxui::Theme* t) {
     m_theme = t;
@@ -1413,6 +1481,14 @@ void QuickSettingsOverlay::activateMusicControl() {
     updateCursorTarget();
 }
 
+bool QuickSettingsOverlay::wantsFastNavRepeat() const {
+    if (!m_active)
+        return false;
+    return m_selectedItem == ItemIndex::Brightness
+        || m_selectedItem == ItemIndex::BgmVolume
+        || m_selectedItem == ItemIndex::SfxVolume;
+}
+
 void QuickSettingsOverlay::setupNavigationActions() {
     addDirectionAction(nxui::FocusDirection::UP, [this]() {
         if (!m_active) return;
@@ -1617,7 +1693,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 || m_selectedItem == ItemIndex::Wifi
                 || m_selectedItem == ItemIndex::BatterySaver;
             const bool hopFromSleep = m_selectedItem == ItemIndex::PowerActions
-                && m_selectedPower == PowerAction::Sleep;
+                && powerButtonSlotIndex(m_selectedPower) == 0;
             if (hopFromPrev || hopFromToggle || hopFromSleep) {
                 m_playlistFocusParked = false;
                 m_playlistEyeFocused = false;
@@ -1636,6 +1712,12 @@ void QuickSettingsOverlay::setupNavigationActions() {
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, -0.05f);
                 break;
+            case ItemIndex::BgmVolume:
+                adjustSlider(ItemIndex::BgmVolume, -0.05f);
+                break;
+            case ItemIndex::SfxVolume:
+                adjustSlider(ItemIndex::SfxVolume, -0.05f);
+                break;
             case ItemIndex::MusicTransport:
                 cycleMusicControl(-1);
                 break;
@@ -1647,12 +1729,6 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
             }
-            case ItemIndex::BgmVolume:
-                adjustSlider(ItemIndex::BgmVolume, -0.05f);
-                break;
-            case ItemIndex::SfxVolume:
-                adjustSlider(ItemIndex::SfxVolume, -0.05f);
-                break;
             case ItemIndex::Wifi:
                 m_selectedItem = ItemIndex::AirplaneMode;
                 updateCursorTarget();
@@ -1663,9 +1739,11 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 // A / tap toggles; Left stays (or hops to playlist above).
                 break;
             case ItemIndex::PowerActions: {
-                int p = static_cast<int>(m_selectedPower) - 1;
-                if (p < 0) p = static_cast<int>(PowerAction::Count) - 1;
-                m_selectedPower = static_cast<PowerAction>(p);
+                int slot = powerButtonSlotIndex(m_selectedPower);
+                const int count = powerButtonSlotCount();
+                if (slot < 0) slot = 0;
+                slot = (slot - 1 + count) % count;
+                m_selectedPower = powerButtonAtSlot(slot);
                 updateCursorTarget();
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
@@ -1715,6 +1793,12 @@ void QuickSettingsOverlay::setupNavigationActions() {
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, 0.05f);
                 break;
+            case ItemIndex::BgmVolume:
+                adjustSlider(ItemIndex::BgmVolume, 0.05f);
+                break;
+            case ItemIndex::SfxVolume:
+                adjustSlider(ItemIndex::SfxVolume, 0.05f);
+                break;
             case ItemIndex::MusicTransport:
                 cycleMusicControl(1);
                 break;
@@ -1728,12 +1812,6 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
             }
-            case ItemIndex::BgmVolume:
-                adjustSlider(ItemIndex::BgmVolume, 0.05f);
-                break;
-            case ItemIndex::SfxVolume:
-                adjustSlider(ItemIndex::SfxVolume, 0.05f);
-                break;
             case ItemIndex::AirplaneMode:
                 m_selectedItem = ItemIndex::Wifi;
                 updateCursorTarget();
@@ -1744,9 +1822,11 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 // A / tap toggles; Right stays on Wi-Fi / Battery Saver.
                 break;
             case ItemIndex::PowerActions: {
-                int p = static_cast<int>(m_selectedPower) + 1;
-                if (p >= static_cast<int>(PowerAction::Count)) p = 0;
-                m_selectedPower = static_cast<PowerAction>(p);
+                int slot = powerButtonSlotIndex(m_selectedPower);
+                const int count = powerButtonSlotCount();
+                if (slot < 0) slot = 0;
+                slot = (slot + 1) % count;
+                m_selectedPower = powerButtonAtSlot(slot);
                 updateCursorTarget();
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
@@ -1963,24 +2043,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
             if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
         }
     });
-
-    // L3 cycles repeat mode; R3 toggles shuffle.
-    addAction(static_cast<uint64_t>(nxui::Button::LStick), [this]() {
-        if (!m_active || m_playlistReorderMode) return;
-        if (m_callbacks.onMusicCycleRepeat) m_callbacks.onMusicCycleRepeat();
-        if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
-        syncMusicFromCallbacks();
-        if (!m_coverFullscreen)
-            updateCursorTarget();
-    });
-    addAction(static_cast<uint64_t>(nxui::Button::RStick), [this]() {
-        if (!m_active || m_playlistReorderMode) return;
-        if (m_callbacks.onMusicToggleShuffle) m_callbacks.onMusicToggleShuffle();
-        if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
-        syncMusicFromCallbacks();
-        if (!m_coverFullscreen)
-            updateCursorTarget();
-    });
+    // L3 / R3 are no longer bound here: R3 is the global legend (Info) toggle.
 }
 
 void QuickSettingsOverlay::setInitialValues(float brightness, float bgmVolume, float sfxVolume,
@@ -2029,6 +2092,7 @@ void QuickSettingsOverlay::show() {
 
 void QuickSettingsOverlay::hide() {
     if (!m_active) return;
+    m_cursor.setVisible(false);
     m_active = false;
     m_animating = true;
     m_playlistOpen = false;
@@ -2043,11 +2107,35 @@ void QuickSettingsOverlay::hide() {
     DebugLog::log("[quicksettings] hiding");
 }
 
+namespace {
+
+#ifdef __SWITCH__
+// Prefer the value applied to the panel so Tesla / stock overlays stay in sync.
+// CurrentBrightnessSetting alone can lag when another process changed backlight.
+bool readLiveBrightness(float& out) {
+    float b = 0.5f;
+    lblLoadCurrentSetting();
+    if (R_SUCCEEDED(lblGetBrightnessSettingAppliedToBacklight(&b))
+        || R_SUCCEEDED(lblGetCurrentBrightnessSetting(&b))) {
+        out = std::clamp(b, 0.05f, 1.0f);
+        return true;
+    }
+    return false;
+}
+#endif
+
+} // namespace
+
 void QuickSettingsOverlay::refreshHardwareStatus() {
 #ifdef __SWITCH__
-    float b = 0.5f;
-    if (R_SUCCEEDED(lblGetCurrentBrightnessSetting(&b))) {
-        m_brightness = std::clamp(b, 0.05f, 1.0f);
+    // Don't yank the knob while the user is editing it (touch or D-pad).
+    const bool editingBrightness =
+        (m_draggingSlider && m_draggedSlider == ItemIndex::Brightness)
+        || m_brightnessEditCooldown > 0.f;
+    float b = m_brightness;
+    if (!editingBrightness && readLiveBrightness(b)) {
+        if (std::fabs(b - m_brightness) > 0.008f)
+            m_brightness = b;
     }
 
     bool ap = false;
@@ -2060,15 +2148,14 @@ void QuickSettingsOverlay::refreshHardwareStatus() {
         m_wifiEnabled = wf;
     }
 
-    if (m_batteryPercent < 0) {
-        u32 pct = 0;
-        if (R_SUCCEEDED(psmGetBatteryChargePercentage(&pct))) {
-            m_batteryPercent = static_cast<int>(pct);
-            PsmChargerType ct = PsmChargerType_Unconnected;
-            if (R_SUCCEEDED(psmGetChargerType(&ct))) {
-                m_batteryCharging = (ct != PsmChargerType_Unconnected);
-            }
-        }
+    u32 pct = 0;
+    if (R_SUCCEEDED(psmGetBatteryChargePercentage(&pct))) {
+        m_batteryPercent = static_cast<int>(std::min(pct, 100u));
+        PsmChargerType ct = PsmChargerType_Unconnected;
+        if (R_SUCCEEDED(psmGetChargerType(&ct)))
+            m_batteryCharging = (ct != PsmChargerType_Unconnected);
+        if (m_batterySampledCb)
+            m_batterySampledCb(m_batteryPercent, m_batteryCharging);
     }
 
     s32 soc = 0;
@@ -2135,7 +2222,9 @@ void QuickSettingsOverlay::adjustSlider(ItemIndex item, float delta, bool playSf
 
 #ifdef __SWITCH__
     if (item == ItemIndex::Brightness) {
-        lblSetCurrentBrightnessSetting(*target);
+        // Daemon owns lbl — library-applet Apply does not move the panel.
+        switchu::menu::smi_cmd::setBrightness(*target);
+        m_brightnessEditCooldown = 0.40f;
     }
 #endif
 
@@ -2224,6 +2313,9 @@ void QuickSettingsOverlay::triggerPowerAction(PowerAction action) {
         case PowerAction::Sleep:
             if (m_callbacks.onSleepRequested) m_callbacks.onSleepRequested();
             break;
+        case PowerAction::Lock:
+            if (m_callbacks.onLockRequested) m_callbacks.onLockRequested();
+            break;
         case PowerAction::Reboot:
             if (m_callbacks.onRebootRequested) m_callbacks.onRebootRequested();
             break;
@@ -2236,11 +2328,21 @@ void QuickSettingsOverlay::triggerPowerAction(PowerAction action) {
 }
 
 nxui::Rect QuickSettingsOverlay::computePanelRect() const {
-    float openX = 1280.f - kPanelWidth - kPanelMarginRight;
-    float closedX = 1280.f;
-    float eased = nxui::Easing::outCubic(m_animProgress);
-    float curX = closedX + (openX - closedX) * eased;
-    return {curX, kPanelTop, kPanelWidth, kPanelHeight};
+    // Portrait: right-align like landscape, but leave a left gutter wide enough
+    // for the playlist flyout on the 720-wide canvas.
+    const bool portrait = m_canvasH > m_canvasW + 0.5f;
+    const float panelW = portrait
+        ? std::min(kPanelWidth,
+                   std::max(300.f, m_canvasW - kPlaylistWidth - kPanelMarginRight))
+        : kPanelWidth;
+    const float openX = m_canvasW - panelW - kPanelMarginRight;
+    const float closedX = m_canvasW;
+    const float eased = nxui::Easing::outCubic(m_animProgress);
+    const float curX = closedX + (openX - closedX) * eased;
+    const float top = portrait
+        ? std::max(12.f, (m_canvasH - kPanelHeight) * 0.5f)
+        : kPanelTop;
+    return {curX, top, panelW, kPanelHeight};
 }
 
 nxui::Rect QuickSettingsOverlay::computePlaylistRect() const {
@@ -2309,15 +2411,56 @@ nxui::Rect QuickSettingsOverlay::computeNowPlayingRect() const {
     };
 }
 
+int QuickSettingsOverlay::powerButtonSlotCount() const {
+    return m_lockScreenEnabled ? 4 : 3;
+}
+
+int QuickSettingsOverlay::powerButtonSlotIndex(PowerAction action) const {
+    if (!m_lockScreenEnabled) {
+        switch (action) {
+            case PowerAction::Sleep: return 0;
+            case PowerAction::Reboot: return 1;
+            case PowerAction::Shutdown: return 2;
+            default: return -1;
+        }
+    }
+    return static_cast<int>(action);
+}
+
+QuickSettingsOverlay::PowerAction QuickSettingsOverlay::powerButtonAtSlot(int slot) const {
+    if (!m_lockScreenEnabled) {
+        switch (slot) {
+            case 0: return PowerAction::Sleep;
+            case 1: return PowerAction::Reboot;
+            default: return PowerAction::Shutdown;
+        }
+    }
+    return static_cast<PowerAction>(std::clamp(slot, 0, static_cast<int>(PowerAction::Count) - 1));
+}
+
 nxui::Rect QuickSettingsOverlay::computePowerButtonRect(PowerAction action) const {
     // Match the outer width of every other QS card (cx - 4, cw + 8).
+    const int idx = powerButtonSlotIndex(action);
+    if (idx < 0)
+        return {};
     nxui::Rect panel = computePanelRect();
     float left = panel.x + 18.f;
     float rowW = panel.width - 36.f;
-    float btnW = (rowW - 2.f * kPowerBtnGap) / 3.f;
-    int idx = static_cast<int>(action);
+    const int count = powerButtonSlotCount();
+    float btnW = (rowW - (count - 1) * kPowerBtnGap) / static_cast<float>(count);
     float bx = left + idx * (btnW + kPowerBtnGap);
     return {bx, panel.y + kPowerBtnY, btnW, kPowerBtnH};
+}
+
+void QuickSettingsOverlay::setLockScreenEnabled(bool enabled) {
+    m_lockScreenEnabled = enabled;
+    if (!enabled && m_selectedPower == PowerAction::Lock)
+        m_selectedPower = PowerAction::Sleep;
+}
+
+void QuickSettingsOverlay::hideCursorInstant() {
+    m_cursor.setVisible(false);
+    m_cursor.setInstantMotion(true);
 }
 
 nxui::Rect QuickSettingsOverlay::computeSliderTrackRect(ItemIndex item) const {
@@ -2361,12 +2504,13 @@ nxui::Rect QuickSettingsOverlay::computeProgressTrackRect() const {
 
 nxui::Rect QuickSettingsOverlay::computeCoverFsCardRect() const {
     // Bottom-centered floating player over the fullscreen cover.
-    const float sw = 1280.f;
-    const float sh = 720.f;
+    const bool portrait = m_canvasH > m_canvasW + 0.5f;
+    const float cardW = std::min(kCoverFsCardW, m_canvasW - (portrait ? 24.f : 32.f));
+    const float bottomPad = portrait ? 48.f : kCoverFsCardBottomPad;
     return {
-        (sw - kCoverFsCardW) * 0.5f,
-        sh - kCoverFsCardBottomPad - kCoverFsCardH,
-        kCoverFsCardW,
+        (m_canvasW - cardW) * 0.5f,
+        m_canvasH - bottomPad - kCoverFsCardH,
+        cardW,
         kCoverFsCardH
     };
 }
@@ -2395,9 +2539,13 @@ nxui::Rect QuickSettingsOverlay::computeCoverFsProgressTrackRect() const {
 
 nxui::Rect QuickSettingsOverlay::computeCoverFsPlaylistRect() const {
     nxui::Rect card = computeCoverFsCardRect();
-    // Full-height sheet slides up from under the player card (like the QS side sheet).
+    // Sheet slides up from under the player card (like the QS side sheet).
     const float topPad = kCoverFsCardBottomPad;
-    const float maxH = std::max(80.f, card.y - topPad);
+    float maxH = std::max(80.f, card.y - topPad);
+    // Portrait has a very tall gap above the card — cap the sheet so we don't
+    // drive a ~1000px clip/list every frame (was a multi-hundred-ms render spike).
+    if (m_canvasH > m_canvasW + 0.5f)
+        maxH = std::min(maxH, m_canvasH * 0.55f);
     const float eased = nxui::Easing::outCubic(m_coverFsPlaylistAnim);
     const float overlap = 18.f; // tuck under card so bottom rounding is hidden
     const float y = card.y - maxH * eased;
@@ -2590,10 +2738,13 @@ void QuickSettingsOverlay::update(float dt) {
     }
 
     pollPlaylistThumbJob();
+    if (m_brightnessEditCooldown > 0.f)
+        m_brightnessEditCooldown = std::max(0.f, m_brightnessEditCooldown - dt);
 
     if (isFullyVisible()) {
         m_statusPollTimer += dt;
-        if (m_statusPollTimer >= 1.0f) {
+        // Brightness can change under us via Tesla / system overlay — poll often.
+        if (m_statusPollTimer >= 0.45f) {
             m_statusPollTimer = 0.f;
             refreshHardwareStatus();
         }
@@ -2820,7 +2971,8 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
             return;
         }
 
-        for (auto pa : {PowerAction::Sleep, PowerAction::Reboot, PowerAction::Shutdown}) {
+        for (int slot = 0; slot < powerButtonSlotCount(); ++slot) {
+            const PowerAction pa = powerButtonAtSlot(slot);
             nxui::Rect btnRect = computePowerButtonRect(pa);
             if (btnRect.contains(tx, ty)) {
                 m_selectedItem = ItemIndex::PowerActions;
@@ -2917,7 +3069,10 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
     auto& i18n = nxui::I18n::instance();
     float alpha = m_animProgress;
 
-    nxui::Rect screen = {0.f, 0.f, (float)ren.width(), (float)ren.height()};
+    // Prefer logical layout size so portrait scrim covers 720×1280, not FB.
+    const float scrimW = ren.layoutWidth() > 1.f ? ren.layoutWidth() : m_canvasW;
+    const float scrimH = ren.layoutHeight() > 1.f ? ren.layoutHeight() : m_canvasH;
+    nxui::Rect screen = {0.f, 0.f, scrimW, scrimH};
     nxui::Color scrim = m_theme
         ? nxui::Color::lerp(m_theme->background, nxui::Color::black(),
                             m_theme->mode == nxui::ThemeMode::Dark ? 0.65f : 0.20f)
@@ -2927,38 +3082,41 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
 
     nxui::Rect panel = computePanelRect();
     const bool lightMode = m_theme && m_theme->mode == nxui::ThemeMode::Light;
-    nxui::Color panelFill = lightMode
-        ? nxui::Color(0.96f, 0.97f, 0.99f, 0.97f * alpha)
-        : (m_theme
-            ? m_theme->panelBase.withAlpha(0.92f * alpha)
-            : nxui::Color(0.10f, 0.13f, 0.18f, 0.90f * alpha));
+    const float panelRadius = m_theme ? m_theme->panelCornerRadius : 18.f;
+    nxui::Color panelFill = m_theme
+        ? m_theme->panelBase.withAlpha((lightMode ? 0.97f : 0.94f) * alpha)
+        : nxui::Color(0.12f, 0.13f, 0.16f, 0.94f * alpha);
 
-    const nxui::Color primaryText = lightMode
-        ? nxui::Color(0.06f, 0.07f, 0.09f, alpha)
-        : nxui::Color(1.f, 1.f, 1.f, alpha);
-    const nxui::Color secondaryText = lightMode
-        ? nxui::Color(0.18f, 0.20f, 0.24f, 0.90f * alpha)
-        : nxui::Color(0.92f, 0.94f, 0.98f, 0.90f * alpha);
-    const nxui::Color mutedText = lightMode
-        ? nxui::Color(0.31f, 0.34f, 0.40f, alpha)
-        : nxui::Color(0.65f, 0.72f, 0.82f, alpha);
-    const nxui::Color neutralBorder = lightMode
-        ? nxui::Color(0.08f, 0.10f, 0.14f, 0.14f * alpha)
-        : nxui::Color(1.f, 1.f, 1.f, 0.14f * alpha);
+    const nxui::Color primaryText = m_theme
+        ? m_theme->textPrimary.withAlpha(alpha)
+        : (lightMode ? nxui::Color(0.08f, 0.09f, 0.12f, alpha)
+                     : nxui::Color(0.96f, 0.97f, 0.99f, alpha));
+    const nxui::Color secondaryText = m_theme
+        ? m_theme->textSecondary.withAlpha(0.92f * alpha)
+        : (lightMode ? nxui::Color(0.28f, 0.30f, 0.36f, 0.90f * alpha)
+                     : nxui::Color(0.70f, 0.73f, 0.80f, 0.90f * alpha));
+    const nxui::Color mutedText = m_theme
+        ? m_theme->textSecondary.withAlpha(0.72f * alpha)
+        : (lightMode ? nxui::Color(0.31f, 0.34f, 0.40f, alpha)
+                     : nxui::Color(0.65f, 0.72f, 0.82f, alpha));
+    const nxui::Color neutralBorder = m_theme
+        ? m_theme->panelBorder.withAlpha(m_theme->panelBorder.a * alpha)
+        : (lightMode ? nxui::Color(0.08f, 0.10f, 0.14f, 0.14f * alpha)
+                     : nxui::Color(1.f, 1.f, 1.f, 0.14f * alpha));
     nxui::Color cursorColor = m_theme
         ? m_theme->cursorNormal.withAlpha(alpha)
-        : nxui::Color(0.12f, 0.76f, 0.98f, alpha);
+        : nxui::Color(0.38f, 0.62f, 1.f, alpha);
 
-    nxui::Color cardFill = lightMode
-        ? nxui::Color(1.f, 1.f, 1.f, 0.86f * alpha)
-        : (m_theme
-            ? m_theme->panelHighlight.withAlpha(0.08f * alpha)
-            : nxui::Color(1.f, 1.f, 1.f, 0.07f * alpha));
+    nxui::Color cardFill = m_theme
+        ? (lightMode
+            ? nxui::Color::white().withAlpha(0.86f * alpha)
+            : m_theme->panelHighlight.withAlpha(0.10f * alpha))
+        : nxui::Color(1.f, 1.f, 1.f, 0.07f * alpha);
 
     if (m_playlistAnim > 0.001f) {
         nxui::Rect pl = computePlaylistRect();
-        ren.drawRoundedRect(pl, panelFill, 24.f);
-        ren.drawRoundedRectOutline(pl, neutralBorder, 24.f, 1.2f);
+        ren.drawRoundedRect(pl, panelFill, panelRadius);
+        ren.drawRoundedRectOutline(pl, neutralBorder, panelRadius, 1.2f);
 
         refreshCoverTexture(ren);
         if (m_coverFullscreenPending && m_coverTex.valid()) {
@@ -3134,17 +3292,18 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         }
     }
 
-    ren.drawRoundedRect(panel, panelFill, 24.f);
+    ren.drawRoundedRect(panel, panelFill, panelRadius);
 
     nxui::Color borderColor = m_theme
         ? m_theme->panelBorder.withAlpha((lightMode ? 0.48f : 0.28f) * alpha)
         : nxui::Color(1.f, 1.f, 1.f, 0.22f * alpha);
-    ren.drawRoundedRectOutline(panel, borderColor, 24.f, 1.2f);
+    ren.drawRoundedRectOutline(panel, borderColor, panelRadius, 1.2f);
 
     nxui::Color highlightColor = m_theme
         ? m_theme->panelHighlight.withAlpha((lightMode ? 0.32f : 0.08f) * alpha)
         : nxui::Color(1.f, 1.f, 1.f, 0.08f * alpha);
-    ren.drawRoundedRectOutline(panel.shrunk(1.f), highlightColor, 23.f, 1.0f);
+    ren.drawRoundedRectOutline(panel.shrunk(1.f), highlightColor,
+                               std::max(0.f, panelRadius - 1.f), 1.0f);
 
     float cx = panel.x + 22.f;
     // Match slider / toggle / music card outer width (cx - 4, cw + 8).
@@ -3216,11 +3375,21 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         std::string chgText = m_batteryCharging
             ? i18n.tr("quicksettings.charging", "Charging")
             : i18n.tr("quicksettings.discharging", "Discharging");
+        // Legacy "⚡ Charging" double-draws via emoji font fallback on Switch.
+        static constexpr const char* kBoltUtf8 = "\xE2\x9A\xA1";
+        if (chgText.rfind(kBoltUtf8, 0) == 0) {
+            chgText.erase(0, 3);
+            while (!chgText.empty() && chgText.front() == ' ')
+                chgText.erase(chgText.begin());
+        }
         nxui::Color chgCol = m_batteryCharging
             ? nxui::Color(0.25f, 0.90f, 0.45f, alpha)
             : mutedText;
-        ren.drawText(chgText, {statusCard.x + 12.f + pctSz.x * valueScale + 8.f, infoY},
-                     m_smallFont, chgCol, 0.72f);
+        const float chgScale = 0.72f;
+        const float chgX = statusCard.x + 12.f + pctSz.x * valueScale + 8.f;
+        const float chgMaxW = std::max(0.f, (statusCard.x + cardW * 0.5f - 10.f) - chgX);
+        chgText = ellipsize(m_smallFont, chgText, chgMaxW, chgScale);
+        ren.drawText(chgText, {chgX, infoY}, m_smallFont, chgCol, chgScale);
 
         float rx = statusCard.x + cardW * 0.5f + 12.f;
         ren.drawText(i18n.tr("quicksettings.hardware_temp", "THERMALS"),
@@ -3253,20 +3422,49 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
                      m_smallFont, badgeCol, 0.72f);
     }
 
+    auto stripLeadingQsGlyph = [](std::string s) {
+        static const char* kGlyphs[] = {
+            "\xE2\x99\xAB", // ♫
+            "\xE2\x99\xAA", // ♪
+            "\xE2\x98\x80", // ☀
+        };
+        for (const char* g : kGlyphs) {
+            const size_t n = std::strlen(g);
+            if (s.size() >= n && s.compare(0, n, g) == 0) {
+                s.erase(0, n);
+                while (!s.empty() && s.front() == ' ')
+                    s.erase(s.begin());
+                break;
+            }
+        }
+        return s;
+    };
+
     auto drawSlider = [&](ItemIndex idx, const std::string& label, float value,
-                          const nxui::Color& fillColor) {
+                          const nxui::Color& fillColor, std::uint32_t iconCp = 0) {
         nxui::Rect card = computeItemRect(idx);
         ren.drawRoundedRect(card, cardFill, 12.f);
         ren.drawRoundedRectOutline(card, neutralBorder, 12.f, 1.f);
 
         if (m_smallFont) {
-            ren.drawText(label, {card.x + 12.f, card.y + 8.f}, m_smallFont,
+            std::string shown = stripLeadingQsGlyph(label);
+            float textX = card.x + 12.f;
+            const float labelY = card.y + 8.f;
+            if (iconCp != 0) {
+                const float edge = 18.f;
+                const float iconX = card.x + 12.f + edge * 0.5f;
+                const float iconY = labelY + m_smallFont->measure("Ay").y * kSliderLabelScale * 0.5f;
+                if (switchu::material::drawCentered(ren, m_iconFont, iconCp,
+                                                    {iconX, iconY}, primaryText, edge))
+                    textX = iconX + edge * 0.5f + 6.f;
+            }
+            ren.drawText(shown, {textX, labelY}, m_smallFont,
                          primaryText, kSliderLabelScale);
 
             char pBuf[16];
             std::snprintf(pBuf, sizeof(pBuf), "%d%%", static_cast<int>(std::round(value * 100.f)));
             nxui::Vec2 psz = m_smallFont->measure(pBuf);
-            ren.drawText(pBuf, {card.x + card.width - 12.f - psz.x * kSliderLabelScale, card.y + 8.f},
+            ren.drawText(pBuf, {card.x + card.width - 12.f - psz.x * kSliderLabelScale, labelY},
                          m_smallFont, secondaryText, kSliderLabelScale);
         }
 
@@ -3460,14 +3658,18 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         }
     }
 
+    const nxui::Color accentFill = m_theme
+        ? m_theme->cursorNormal
+        : nxui::Color(0.38f, 0.62f, 1.f, 1.f);
+
     drawSlider(ItemIndex::BgmVolume, i18n.tr("quicksettings.bgm_volume", "Music (BGM)"),
-               m_bgmVolume, nxui::Color(0.68f, 0.45f, 0.95f, 1.f));
+               m_bgmVolume, accentFill, 0xE3A1); // music_note
 
     drawSlider(ItemIndex::SfxVolume, i18n.tr("quicksettings.sfx_volume", "Sound Effects"),
-               m_sfxVolume, nxui::Color(0.18f, 0.82f, 0.55f, 1.f));
+               m_sfxVolume, accentFill, 0xE050); // volume_up
 
     drawSlider(ItemIndex::Brightness, i18n.tr("quicksettings.brightness", "Brightness"),
-               m_brightness, nxui::Color(0.15f, 0.75f, 0.98f, 1.f));
+               m_brightness, accentFill, 0xE430); // wb_sunny
 
     auto drawToggle = [&](ItemIndex idx, const std::string& label, bool enabled,
                           bool compact = false, bool locked = false) {
@@ -3477,8 +3679,8 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         ren.drawRoundedRectOutline(card, neutralBorder.withAlpha(neutralBorder.a * cardAlpha),
                                    12.f, 1.f);
 
-        // Compact pills need room for "OFF" + knob (48 clipped the label).
-        const float pillW = compact ? 58.f : 56.f;
+        // Plain track + knob (no ON/OFF label inside the pill).
+        const float pillW = compact ? 48.f : 52.f;
         const float pillH = 28.f;
         const float pillPad = compact ? 6.f : 12.f;
         nxui::Rect pill = {card.x + card.width - pillW - pillPad,
@@ -3500,9 +3702,7 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
                 + (idx == ItemIndex::Wifi ? 3.f : 0.f);
             const nxui::Color iconCol = (idx == ItemIndex::BatterySaver)
                 ? labelCol : primaryText;
-            bool drew = false;
-            if (idx == ItemIndex::AirplaneMode || idx == ItemIndex::BatterySaver)
-                drew = drawToggleGlyph(ren, idx, {iconX, iconY}, iconCol, edge);
+            bool drew = drawToggleGlyph(ren, idx, {iconX, iconY}, iconCol, edge);
             if (!drew) {
                 if (idx == ItemIndex::Wifi) {
                     drawWifiIcon(ren, {iconX, iconY}, primaryText,
@@ -3527,7 +3727,7 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         }
 
         nxui::Color pillBg = enabled
-            ? nxui::Color(0.20f, 0.82f, 0.45f, (locked ? 0.70f : 0.90f) * alpha)
+            ? accentFill.withAlpha((locked ? 0.70f : 0.90f) * alpha)
             : nxui::Color(0.35f, 0.38f, 0.45f, 0.75f * alpha);
 
         ren.drawRoundedRect(pill, pillBg, pillH * 0.5f);
@@ -3535,30 +3735,18 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         float knobX = enabled ? (pill.x + pill.width - pillH * 0.5f) : (pill.x + pillH * 0.5f);
         ren.drawCircle({knobX, pill.y + pillH * 0.5f}, pillH * 0.40f,
                        nxui::Color(1.f, 1.f, 1.f, alpha));
-
-        if (m_smallFont) {
-            std::string stateStr = enabled
-                ? i18n.tr("quicksettings.on", "ON")
-                : i18n.tr("quicksettings.off", "OFF");
-            nxui::Vec2 ssz = m_smallFont->measure(stateStr);
-            float stx = enabled ? (pill.x + 6.f) : (pill.x + pill.width - ssz.x * 0.62f - 6.f);
-            ren.drawText(stateStr, {stx, pill.y + (pillH - ssz.y * 0.62f) * 0.5f}, m_smallFont,
-                         lightMode
-                            ? nxui::Color(0.04f, 0.05f, 0.07f, 0.95f * alpha)
-                            : nxui::Color(1.f, 1.f, 1.f, 0.95f * alpha),
-                         0.62f);
-        }
     };
 
     {
         const bool ftEngaged = m_frameTapLiteEngaged;
+        // Keep full contrast while FT owns lite; toggle is still denied in activate().
         drawToggle(ItemIndex::BatterySaver,
                    ftEngaged
                        ? i18n.tr("quicksettings.frame_tap_engaged", "Frame Tap Engaged")
                        : i18n.tr("quicksettings.battery_saver", "Battery Saver"),
                    m_batterySaver || ftEngaged,
                    false,
-                   ftEngaged);
+                   false);
     }
 
     drawToggle(ItemIndex::AirplaneMode,
@@ -3596,38 +3784,46 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
             const float textScale = kPowerTextScale;
             const float iconGap = kPowerIconGap;
 
-            if (pa == PowerAction::Sleep) {
-                const float iconSlot = 18.f;
-                float totalW = iconSlot + iconGap + lsz.x * textScale;
-                float curXBtn = btn.x + (btn.width - totalW) * 0.5f;
-                drawMoonIcon(ren, {curXBtn + iconSlot * 0.5f, btn.y + btn.height * 0.5f},
-                              textColor, kPowerMoonScale);
-                float ty = btn.y + (btn.height - lsz.y * textScale) * 0.5f;
-                ren.drawText(label, {curXBtn + iconSlot + iconGap, ty}, m_smallFont,
-                             textColor, textScale);
+            std::uint32_t cp = 0;
+            float iconSlot = 22.f;
+            if (pa == PowerAction::Lock) {
+                cp = 0xE897; // lock
+                iconSlot = 20.f;
+            } else if (pa == PowerAction::Sleep) {
+                cp = 0xE3A8; // brightness_3
+            } else if (pa == PowerAction::Reboot) {
+                cp = 0xF053; // restart_alt
             } else {
-                std::string iconGlyph = (pa == PowerAction::Reboot)
-                    ? utf8Codepoint(0xE08F) : utf8Codepoint(0xE0B8);
-                nxui::Font* fIcon = m_iconFont ? m_iconFont : m_smallFont;
-                nxui::Vec2 isz = fIcon ? fIcon->measure(iconGlyph) : nxui::Vec2{18.f, 18.f};
-                float actualIconW = isz.x * kPowerIconScale;
-                float totalW = actualIconW + iconGap + lsz.x * textScale;
-                float curXBtn = btn.x + (btn.width - totalW) * 0.5f;
-
-                if (fIcon) {
-                    float iy = btn.y + (btn.height - isz.y * kPowerIconScale) * 0.5f;
-                    ren.drawText(iconGlyph, {curXBtn, iy}, fIcon, textColor, kPowerIconScale);
-                }
-                float ty = btn.y + (btn.height - lsz.y * textScale) * 0.5f;
-                ren.drawText(label, {curXBtn + actualIconW + iconGap, ty}, m_smallFont,
-                             textColor, textScale);
+                cp = 0xE8AC; // power_settings_new
             }
+
+            float totalW = iconSlot + iconGap + lsz.x * textScale;
+            float curXBtn = btn.x + (btn.width - totalW) * 0.5f;
+            const float cy = btn.y + btn.height * 0.5f;
+            if (!switchu::material::drawCentered(
+                    ren, m_iconFont, cp,
+                    {curXBtn + iconSlot * 0.5f, cy},
+                    textColor, iconSlot * kPowerIconScale)) {
+                if (pa == PowerAction::Sleep) {
+                    drawMoonIcon(ren, {curXBtn + iconSlot * 0.5f, cy},
+                                 textColor, kPowerMoonScale);
+                } else if (pa == PowerAction::Lock) {
+                    const float cx = curXBtn + iconSlot * 0.5f;
+                    ren.drawRoundedRect({cx - 5.5f, cy - 1.5f, 11.f, 9.f}, textColor, 2.2f);
+                    ren.drawRoundedRectOutline({cx - 4.f, cy - 8.f, 8.f, 8.f}, textColor, 3.5f, 1.6f);
+                }
+            }
+            float ty = btn.y + (btn.height - lsz.y * textScale) * 0.5f;
+            ren.drawText(label, {curXBtn + iconSlot + iconGap, ty}, m_smallFont,
+                         textColor, textScale);
         }
     };
 
+    if (m_lockScreenEnabled)
+        drawPowerBtn(PowerAction::Lock, i18n.tr("quicksettings.lock", "Lock"));
     drawPowerBtn(PowerAction::Sleep, i18n.tr("quicksettings.sleep", "Sleep"));
-    drawPowerBtn(PowerAction::Reboot, i18n.tr("quicksettings.reboot", "Reboot"));
-    drawPowerBtn(PowerAction::Shutdown, i18n.tr("quicksettings.power_off", "Power Off"));
+    drawPowerBtn(PowerAction::Reboot, i18n.tr("quicksettings.reboot", "Reset"));
+    drawPowerBtn(PowerAction::Shutdown, i18n.tr("quicksettings.off", "Off"));
 
     // Clip playlist-row cursor to the list viewport so it cannot paint over
     // cover art or below the playlist panel during touch scroll/reorder.
@@ -3643,12 +3839,14 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         ren.popClipRect();
 
     if (m_coverFullscreen && m_coverTex.valid()) {
-        const float sw = static_cast<float>(ren.width());
-        const float sh = static_cast<float>(ren.height());
+        // Logical canvas (720×1280 portrait / 1280×720 landscape) — not FB size.
+        const float sw = ren.layoutWidth() > 1.f ? ren.layoutWidth() : m_canvasW;
+        const float sh = ren.layoutHeight() > 1.f ? ren.layoutHeight() : m_canvasH;
         const float tw = static_cast<float>(std::max(1, m_coverTex.width()));
         const float th = static_cast<float>(std::max(1, m_coverTex.height()));
         const bool canBlur = ren.gpu().offscreenReady();
         constexpr int kCoverFsBlurTarget = 2; // shared leave-frame slot; unused while cover FS is up
+        const bool portraitFs = sh > sw + 0.5f;
 
         // Bandcamp-style: blur cover once into offscreen cache, then reuse every frame.
         if (canBlur) {
@@ -3664,8 +3862,15 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
                 ren.copyOffscreen(0, kCoverFsBlurTarget);
                 m_coverFsBlurCached = true;
             }
-            ren.drawOffscreen(kCoverFsBlurTarget, {0.f, 0.f, sw, sh},
-                              nxui::Color(1.f, 1.f, 1.f, alpha));
+            // Portrait: map the FB-sized blur capture through the projection
+            // (same helper leave-splash / folder frost use). Landscape can
+            // stretch the half-res capture across the logical screen directly.
+            if (portraitFs)
+                ren.drawOffscreenFramebufferCover(
+                    kCoverFsBlurTarget, nxui::Color(1.f, 1.f, 1.f, alpha));
+            else
+                ren.drawOffscreen(kCoverFsBlurTarget, {0.f, 0.f, sw, sh},
+                                  nxui::Color(1.f, 1.f, 1.f, alpha));
             ren.drawRect({0.f, 0.f, sw, sh},
                          nxui::Color(0.f, 0.f, 0.f, 0.22f * alpha));
         } else {
@@ -3678,14 +3883,19 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         if (m_callbacks.onRenderMenuBackground)
             m_callbacks.onRenderMenuBackground(ren, alpha);
 
-        // Sharp cover: fit to screen (square/portrait = side letterbox).
+        // Sharp cover: landscape fits (letterbox); portrait covers the tall
+        // canvas so album art fills the Flip-Grip view.
         {
-            const float fitScale = std::min(sw / tw, sh / th);
+            const float fitScale = portraitFs
+                ? std::max(sw / tw, sh / th)
+                : std::min(sw / tw, sh / th);
             const float dw = tw * fitScale;
             const float dh = th * fitScale;
+            ren.pushClipRect({0.f, 0.f, sw, sh});
             ren.drawTexture(&m_coverTex,
                             {(sw - dw) * 0.5f, (sh - dh) * 0.5f, dw, dh},
                             nxui::Color(1.f, 1.f, 1.f, alpha));
+            ren.popClipRect();
         }
 
         // Fullscreen playlist sheet — solid slide (no per-frame blur; that was the hitch).

@@ -6,11 +6,13 @@
 #include <nxui/core/I18n.hpp>
 #include <nxui/Theme.hpp>
 #include "widgets/IconGrid.hpp"
+#include "widgets/GlossyIcon.hpp"
 #include "core/GridModel.hpp"
 #include "widgets/SelectionCursor.hpp"
 #include "widgets/WaraWaraBackground.hpp"
 #include "widgets/DateTimeWidget.hpp"
 #include "widgets/LayoutFlipButton.hpp"
+#include "widgets/OrientationButton.hpp"
 #include "widgets/BatteryWidget.hpp"
 #include "widgets/TitlePillWidget.hpp"
 #include "core/AudioManager.hpp"
@@ -21,6 +23,9 @@
 #include "widgets/QuickSettingsOverlay.hpp"
 #include "widgets/ContextMenu.hpp"
 #include "widgets/ProgressDialog.hpp"
+#include "widgets/LockScreen.hpp"
+#include "lockauth/LockAuthStore.hpp"
+#include "lockauth/LockAuthOverlay.hpp"
 #include "widgets/AppletButton.hpp"
 #include "widgets/PageIndicator.hpp"
 #include "widgets/ProfileCarouselScreen.hpp"
@@ -34,20 +39,25 @@
 #include "settings/SettingsScreen.hpp"
 #include "settings/GameOptionsScreen.hpp"
 #include "settings/SteamGridDbPickerScreen.hpp"
+#include "settings/HeroCustomizeScreen.hpp"
 #include "settings/FolderOptionsScreen.hpp"
 #include "settings/AutoThemeScreen.hpp"
 #include "settings/ControllerTestScreen.hpp"
 #include "settings/TextEntryScreen.hpp"
 #include "themeshop/ThemeShopScreen.hpp"
 #include "core/Config.hpp"
+#include "core/FrameHealth.hpp"
+#include "core/HomeLayoutMetrics.hpp"
 #include "core/FolderStore.hpp"
 #include "core/SwitifyClient.hpp"
 #include "core/LockPressCounter.hpp"
 #include "core/LockPasswordEntry.hpp"
 #include "core/ThumbnailAtlas.hpp"
+#include "core/GiftWrapStore.hpp"
 #include "core/FolderPeekComposite.hpp"
 #include "core/WidgetStore.hpp"
 #include "core/ThemePreset.hpp"
+#include "widgets/LockClockFonts.hpp"
 #include "core/LeaveFrameCache.hpp"
 #include "sidebar/SidebarManager.hpp"
 #include "launcher/AppletLauncher.hpp"
@@ -66,20 +76,22 @@
 #include <nxui/widgets/GlassPanel.hpp>
 #include <nxui/widgets/Label.hpp>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <vector>
 #include <mutex>
 #include <atomic>
+#include <cstdlib>
 #include <future>
 #include <utility>
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
 #include <switch.h>
-#ifdef SWITCHU_MENU
+/* Common SMI types (ParentalAuthMode, …). Needed for Lock/PlayGuard decls in
+ * homebrew builds too — those still compile requestParentalUnlock (stub body). */
 #include <switchu/smi_protocol.hpp>
-#endif
 
 
 #ifdef SWITCHU_HOMEBREW
@@ -110,6 +122,7 @@ public:
     void onAfterPresent(nxui::Renderer& ren) override;
 
     nxui::Widget* focusRoot() override;
+    bool allowDpadFocusNavigation(nxui::Button button) override;
 
 private:
     struct GridLayoutMetrics {
@@ -124,7 +137,27 @@ private:
     GridLayoutMetrics computeGridLayoutMetrics() const;
     GridLayoutMetrics computeGridLayoutMetrics(int columns, int rows) const;
     std::pair<int, int> folderGridDimensions(std::uint32_t folderId) const;
+    /// Portrait display dims for an open folder (storage dims stay landscape).
+    std::pair<int, int> folderViewDimensions(std::uint32_t folderId) const;
     void reflowHomeGrid();
+    void reflowHomeShell();
+    int activeGridColumns() const;
+    int activeGridRows() const;
+    int landscapeGridColumns() const;
+    int landscapeGridRows() const;
+    /// Portrait with separatePortraitLayout off — view-only dense projection.
+    bool portraitLayoutDerived() const;
+    const std::vector<std::uint64_t>& viewLayoutSlots() const;
+    /// Landscape slots, or portrait slots (auto-enables separate on first edit).
+    std::vector<std::uint64_t>& mutableLayoutSlots();
+    void refreshDerivedPortraitLayout();
+    void ensurePortraitLayoutEditable();
+    void setSeparatePortraitLayout(bool enabled);
+    std::vector<std::uint64_t> packDenseLayout(
+        const std::vector<std::uint64_t>& source,
+        int sourceCols, int sourceRows,
+        int destCols, int destRows) const;
+    nxui::Rect homeGridRect() const;
     void buildGrid();
     void loadProfiles(bool loadImmediately = true);
     void loadNextProfile();
@@ -169,6 +202,17 @@ private:
     // the root grid is rebuilt); otherwise the root grid is rebuilt right away.
     void closeFolder(bool preserveEditMode = false, bool animated = false);
     void finishCloseFolder(std::uint32_t oldId, bool preserveEditMode);
+    // 3DS-style gift wrap for newly installed titles (Theme Shop → Interface).
+    void syncGiftWrapFromCatalog(const std::vector<std::uint64_t>& titleIds);
+    void applyGiftPresentation(GlossyIcon& icon, std::uint64_t titleId,
+                               const std::string& realTitle);
+    void unwrapGift(std::uint64_t titleId, GlossyIcon* icon);
+    void finishUnwrapGift(std::uint64_t titleId, GlossyIcon* icon);
+    void unwrapAllGifts();
+    void showGiftOptionsDialog(GlossyIcon* icon);
+    // Soft-land streamer + paced hero preload after focus dumps back onto the
+    // poster shelf (folder / keyboard / SGDB / settings leave).
+    void paceShelfAfterOverlayClose();
     nxui::Rect folderPanelRect() const;
     // Re-anchor open-folder glass + title after leave-splash / layout settles.
     void refreshOpenFolderChrome();
@@ -363,6 +407,10 @@ private:
                               std::uint64_t previewSuspendedTitleId = 0);
     bool hasActiveLeaveCaptureOverlay() const;
     bool hasActiveMenuOverlay() const;
+    /// Settings / Theme Shop / Game·Folder Options and related tabbed windows.
+    bool settingsLikeWindowActive() const;
+    /// Active TabbedOverlayScreen window, else nullptr (non-tabbed keep screen legend).
+    const TabbedOverlayScreen* activeTabbedWindow() const;
     void pollDeferredLeaveCapture();
     /// Visual-only suspended outline for leave-frame capture (no focus move).
     void setSuspendedIconVisuals(std::uint64_t titleId);
@@ -370,6 +418,8 @@ private:
     /// title before the splash frame is captured (does not open folders).
     void previewLeaveCaptureTitle(std::uint64_t titleId);
     LeaveFrameSession captureLeaveSession() const;
+    /// Hash of on-screen tile order / sizes / sort — resume misses when HOME moved.
+    std::uint64_t leaveLayoutFingerprint() const;
     bool saveLeaveFrame(nxui::Renderer& ren);
     void restoreLeaveSession();
     void setLeaveMotionFrozen(bool frozen);
@@ -385,12 +435,17 @@ private:
     void editSteamGridDbApiKey();
     void startSteamGridDbScrape();
     void cancelSteamGridDbScrape();
+    void confirmSteamGridDbClearDecodeCaches();
+    void confirmSteamGridDbClearUnused();
+    void confirmSteamGridDbClearAll();
     void openSteamGridDbPicker(GameOptionsScreen::ArtworkKind kind,
                                const std::string& query = std::string());
     void openSteamGridDbPickerForTitle(std::uint64_t titleId,
                                        const std::string& title,
                                        GameOptionsScreen::ArtworkKind kind,
                                        const std::string& query = std::string());
+    void openHeroCustomize(std::uint64_t titleId = 0,
+                           const std::string& titleName = {});
     void clearSteamGridDbArtwork(std::uint64_t titleId,
                                  GameOptionsScreen::ArtworkKind kind);
     void editSteamGridDbPickerQuery();
@@ -399,6 +454,7 @@ private:
     void syncSteamGridDb();
     void showFocusedSteamGridDbArtwork(bool forceReload = false);
     bool steamGridDbArtworkAllowedHere() const;
+    void applySteamGridDbHeroPresentation();
     // Layout the user still sees (grid stays up during poster prefetch).
     AppLayoutMode presentationLayoutMode() const;
     void applyTheme();
@@ -419,12 +475,16 @@ private:
     void startSoftwareDeletion(uint64_t titleId, const std::string& title,
                                bool closeGameOptionsOnSuccess);
     void syncSoftwareDeletion();
+    // Drop a title from the local HOME model immediately after uninstall so the
+    // tile does not linger until the daemon catalog rebuild finishes.
+    void forgetUninstalledTitle(std::uint64_t titleId);
     void updateCursor();
     struct ActionHint {
         std::string icon;
         std::string label;
     };
     std::vector<ActionHint> buildActionHints();
+    std::vector<ActionHint> buildScreenActionHints();
 
     struct HintCapsule {
         std::string icon;
@@ -452,6 +512,7 @@ private:
     bool m_touchArrowLeft = false, m_touchArrowRight = false;
     bool m_touchBattery = false;
     bool m_touchLayoutFlip = false;
+    bool m_touchOrientationBtn = false;
 
     nxui::Rect pageArrowRect(bool left);
     nxui::Rect deletePageButtonRect() const;
@@ -521,7 +582,7 @@ private:
     std::uint64_t resolveFolderCoverTitleId(const switchu::folders::Folder& folder,
                                             bool preferPoster) const;
     bool preferSingleRowPosters() const;
-    /// Single-row posters, or 2x3 grid tiles that already have poster art.
+    /// Single-row streamer posters. Grid 2x3 uses dedicated game-artwork instead.
     bool preferPosterIconData(std::uint64_t titleId) const;
     // centerIndex < 0 or radius < 0 → all folders; otherwise only nearby slots
     // (used by slim layout morph so commit stays cheap).
@@ -542,6 +603,8 @@ private:
     /// Cap peeks/composites/covers; drip-destroy far-from-focus entries.
     void trimFolderArtCachesDrip();
     int nextFolderCoverFillIndex(int focus) const;
+    /// Start worker decodes for the nearest unfilled custom-poster folders.
+    void prefetchFolderCoverDecodes(int focus, int maxInFlight);
     /// Grid: on first/last page, ZL/ZR snaps to start/end of the current row.
     bool snapGridRowEdge(int dir);
     nxui::Texture* folderPeekCompositeTexture(std::uint32_t folderId,
@@ -556,6 +619,32 @@ private:
                                    nxui::Texture* composite);
     void wireFocusCallback();
     void wireGlobalActions();
+    // HOME button shortcuts arm on press. Shoulder/face actions fire only as
+    // clean taps (press+release under kHomeChordTapMaxSec) so holding L/R/A/…
+    // for Sphaira / Ultrahand / HOS overlays does not open Quick Settings etc.
+    // R+A is Atmosphere title override (hbmenu, full RAM) — Activate still
+    // launches while R is held. D-pad settles after a short grace while held.
+    enum class HomeChordShortcut : std::uint8_t {
+        QuickSettings = 0, // L
+        Sort,              // R
+        EditMove,          // Y
+        Activate,          // A
+        PagePrev,          // ZL
+        PageNext,          // ZR
+        Properties,        // Plus
+        ChangeView,        // Minus
+        Orientation,       // L3 — Flip-Grip cycle (chord-grace like shoulders)
+        NavLeft,           // D-pad Left
+        NavRight,          // D-pad Right
+        NavUp,             // D-pad Up
+        NavDown,           // D-pad Down
+        Count
+    };
+    void armHomeChordShortcut(HomeChordShortcut which);
+    void cancelHomeChordShortcuts();
+    void tickHomeChordShortcutGuards(float dt);
+    void tryActivateFocusedHomeIcon();
+    void openFocusedSelectionProperties();
     void toggleAccessibilitySpeech();
     bool handleAccessibilityToggleCombo();
     bool isCurrentFocusableWidget(nxui::Widget* w) const;
@@ -570,6 +659,13 @@ private:
     // music and doing its frame work for the whole sleep.
     void enterSystemSleep();
     void leaveSystemSleep();
+    /// Sleep-only Lock view (not AppLayoutMode). Curtain unlock restores HOME.
+    void enterLockView(bool instant = false);
+    void finishExitLockView(bool resumeSuspended);
+    bool lockViewActive() const { return m_lockViewActive; }
+    void applyLockScreenClockFont();
+    void refreshLockClockFontEntries();
+    void restoreFocusAfterLock();
     void pollSleepNotifications();
     void onUpdateAwake(float dt);
     void tickFrameTapLightPath(float dt);
@@ -581,6 +677,9 @@ private:
     void applyFrameTapLiteBackground(bool lite);
     // Persist + sync QS/Theme Shop; enter/leave lite when FT viewer is not holding it.
     void applyBatterySaver(bool enabled);
+    void applyConsoleBatteryStatus(int percent, bool charging);
+    void tickControllerBatteries(float dt);
+    void tickDisplayMode();
     void logFrameTapLightSoak(const char* tag);
     // Free GPU icon/poster memory before resume/launch so FT can remount.
     void reclaimForFrameTapLaunch(const char* reason);
@@ -625,7 +724,12 @@ private:
     void createControllerTest();
     void reloadThemePresets();
     // rebuildTab=false: update selection/tints without rebuildCurrentTab (Apply path).
-    void refreshThemeShopState(bool rebuildTab = true);
+    // forceEntries=false (Theme Shop open path) skips the SD-heavy theme / icon-pack
+    // entry scans when nothing they depend on has changed since the last build.
+    void refreshThemeShopState(bool rebuildTab = true, bool forceEntries = true);
+    void refreshThemeShopIconPackEntries();
+    void warmThemeShopScan();
+    std::string m_themeShopEntriesSig;
     std::vector<ThemeShopScreen::ThemeShopEntry> buildThemeShopEntries();
     std::vector<ThemeShopScreen::ThemeShopEntry> buildIconPackEntries();
     std::string resolvedIconPackId() const;
@@ -668,11 +772,15 @@ private:
     void stopEditGhost();
     void updateEditGhost(float dt);
     // Re-anchor move-mode placement after the grid model changes (folder
-    // open/close, rebuild). preferEmptySlot is used when dropping into a
-    // folder so the cursor starts on a free cell instead of a stale root index.
+    // open/close, rebuild). preferEmptySlot picks a free cell on the *current*
+    // page only — never yank the user onto a later blank page when page 0 is full.
     void syncEditPlacementAfterModelChange(bool preferEmptySlot);
     bool commitEditModePlacement();
     bool activateEditModeTarget();
+    // Multi-cell folders only store Folder at the top-left; other cells are
+    // WidgetContinuation. Resolve any cell inside the footprint to that anchor
+    // so drop / hover-open / cursor highlight work across the whole folder.
+    int resolveEditFolderDropAnchor(int cell) const;
     bool moveFocusedIcon(nxui::FocusDirection dir);
     void enterEditMode();
     void exitEditMode();
@@ -687,9 +795,25 @@ private:
     void setAppLayoutMode(AppLayoutMode mode);
     // Keeps the Change View button's three-way hint in sync with the view.
     void syncLayoutFlipState();
+    // Apply NWindow transform + Input remap + HOME shell reflow.
+    void applyHomeOrientationState(bool saveConfig = false);
+    void cycleHomeOrientation();
+    void syncOrientationButtonState();
+    void placeOrientationButton();
+    void placeTitlePill();
+    void wireOrientationButtonNavigation();
     // Tall Poster tiles + icon loader preference for single-row only.
     void syncSingleRowPosterPresentation(bool forceReloadIcons = false);
     bool preferPosterForMode(AppLayoutMode mode) const;
+    // Posters / heroes down: Battery Saver, or Frame Tap mapping its capture
+    // memory. A viewer merely watching HOME keeps the art.
+    bool frameTapArtSuppressed() const;
+    // NeedHeadroom that free memory already covers (logs when true).
+    bool frameTapHeadroomCoveredWithoutReclaim(std::uint32_t needMb) const;
+    // Present at start: a connected viewer always gets the hard reclaim again.
+    static constexpr const char* kFtViewerReclaimFlag =
+        "sdmc:/config/SwitchU/ft_viewer_reclaim";
+    bool m_ftViewerReclaimForced = false;
     void beginLayoutArtPrefetch();
     void beginVisibleArtWait();
     void commitPendingLayoutVisuals();
@@ -698,7 +822,7 @@ private:
     bool tryCommitInPlaceLayoutMorph(std::uint64_t focused);
     void updateLayoutTransition(float dt);
     void layoutPrefetchWindow(int& page, int& pageSize) const;
-    void configureDynamicLineNavigation();
+    void configureDynamicLineNavigation(bool animateSidebar = true);
     void cycleSortMode();
     std::string sortModeLabel() const;
     AppLayoutMode appLayoutMode() const { return m_appLayoutMode; }
@@ -717,6 +841,7 @@ private:
     std::string m_lockGameName;
     nxui::Font  m_fontIcons;
     nxui::Font  m_fontLock; // large clock, loaded on first lock screen
+    nxui::Font  m_fontMaterial;   // Material Icons (Settings / Theme Shop tabs)
 
     GridModel    m_model;
     nxui::Theme  m_theme;
@@ -729,13 +854,15 @@ private:
     switchu::services::AutoThemeService m_autoTheme;
     switchu::services::FrameTapStatus m_frameTapStatus;
     bool                     m_frameTapLightActive = false;
-    // Heroes suppressed in lite (~8 MiB) — spend a slice on ±3 posters
-    // (was ±2); still well under remount cushion.
-    // Focus ±3 icons (posters suppressed while lite).
-    static constexpr int     kFrameTapLightBrowseRadius = 3;
+    // Focus ±4 while a viewer is connected: every card the single row shows
+    // (pitch 158 px on 1280) has its art; ~8 posters of 600 KB extra.
+    static constexpr int     kFrameTapLightBrowseRadius = 4;
     // Delay leave-light on brief viewer drops so soft-land cannot refill
     // past FT remount needs (soak: LEAVE→img 34MB→free 8KB).
     float                    m_frameTapViewerGoneSec = 0.f;
+    // need_capture_remount poll (first tick checks at once).
+    float                    m_ftRemountFilePollSec = 1e9f;
+    bool                     m_ftAsksRemountFile = false;
     static constexpr float   kFrameTapViewerGoneLeaveSec = 4.f;
     // After NeedHeadroom reclaim+ACK, hold focus-only and skip re-reclaim so
     // restore→reload→hard-release does not flash icons (soak: 659 ACKs).
@@ -746,7 +873,16 @@ private:
     // Keep focus-only only long enough for FT donor map; full 30s hold stays
     // ACK-only (no re-reclaim). Soak: 30s at cap=0 → empty until visited then dump.
     static constexpr float   kFtRemountBrowseGraceSec = 2.5f;
+    // After Applet-heap shrink, wait longer before ±3 refill so the donor map
+    // isn't racing icon uploads (stuck-spinner soak).
+    static constexpr float   kFtDonorMapBrowseGraceSec = 6.f;
     bool                     m_ftRemountBrowseRestored = false;
+    // Boot only: window often opens before FT's vi mitm. Arm when FT is absent
+    // at first probe; skip on HOME return (process restart with mitm already up).
+    // See GpuDevice::remountDisplayForCaptureMitm.
+    bool                     m_ftCaptureRemountProbed = false;
+    bool                     m_ftCaptureRemountNeeded = false;
+    bool                     m_ftCaptureRemountDone = false;
     // Normal-path idle: drip-destroy unbound streamer MemBlocks.
     float                    m_streamerIdleSec = 0.f;
     int                      m_streamerIdleLastPage = -1;
@@ -783,6 +919,7 @@ private:
     std::shared_ptr<SelectionCursor>   m_cursor;
     std::shared_ptr<DateTimeWidget>    m_clock;
     std::shared_ptr<LayoutFlipButton>  m_layoutFlip;
+    std::shared_ptr<OrientationButton> m_orientationBtn;
     std::shared_ptr<BatteryWidget>     m_battery;
     std::shared_ptr<TitlePillWidget>   m_titlePill;
     std::shared_ptr<PageIndicator>     m_pageIndicator;
@@ -796,18 +933,56 @@ private:
     std::shared_ptr<ThemeShopScreen>   m_themeShop;
     std::shared_ptr<GameOptionsScreen> m_gameOptions;
     std::shared_ptr<SteamGridDbPickerScreen> m_steamGridDbPicker;
+    std::shared_ptr<HeroCustomizeScreen> m_heroCustomize;
     std::shared_ptr<FolderOptionsScreen> m_folderOptions;
     std::shared_ptr<AutoThemeScreen>   m_autoThemeScreen;
     std::shared_ptr<ControllerTestScreen> m_controllerTest;
     std::shared_ptr<ProfileCarouselScreen> m_profileCarousel;
+    std::shared_ptr<LockScreen> m_lockScreen;
+    switchu::lockauth::LockAuthStore m_lockAuthStore;
+    std::shared_ptr<switchu::lockauth::LockAuthOverlay> m_lockAuthOverlay;
+    int m_lockAuthPendingMode = 0; // enroll target while verifying guard
+    enum class LockAuthFlow : std::uint8_t {
+        None,
+        Unlock,
+        Enroll,
+        Disable,
+        ChangeGuard,
+    };
+    LockAuthFlow m_lockAuthFlow = LockAuthFlow::None;
+    std::function<void()> m_lockAuthPendingAfterVerify;
+    bool m_lockAuthResumeIntent = false;
+    bool m_lockAuthPasswordConfirm = false;
+    std::string m_lockAuthPasswordFirst;
+    int m_lockAuthPasswordFails = 0;
+    float m_lockAuthPasswordLockout = 0.f;
+    void syncLockAuthToThemeShop();
+    void beginLockAuthEnroll(int mode);
+    void beginLockAuthDisable();
+    bool gateLockAuthSettingsChange(std::function<void()> afterVerify);
+    void handleLockAuthDone(switchu::lockauth::LockAuthOverlay::PendingAction action);
+    void promptLockAuthPassword();
+    void handleLockAuthPasswordAccepted(const std::string& value);
+    void handleLockAuthPasswordCancelled();
+    bool beginLockAuthOverlayOrPassword(switchu::lockauth::Mode mode, bool resumeIntent);
+    std::vector<switchu::lockfonts::Entry> m_lockClockFontEntries;
+    nxui::Widget* m_lockReturnFocus = nullptr;
+    std::uint64_t m_lockReturnTitleId = 0;
+    int m_lockExitCursorHoldFrames = 0;
+    bool m_lockViewActive = false;
+    float m_sleepHoldSec = 0.f;
     std::shared_ptr<TextEntryScreen>      m_textEntry;
 
     nxui::Texture m_gameCardTex;
+    nxui::Texture m_giftTex;
     nxui::Texture m_arrowTexLeft;
     nxui::Texture m_arrowTexRight;
     nxui::Texture m_batteryConsoleTex;
     nxui::Texture m_batteryJoyconLeftTex;
     nxui::Texture m_batteryJoyconRightTex;
+    nxui::Texture m_batteryProTex;
+    nxui::Color m_batteryRailLeft{0.043f, 0.725f, 0.902f, 1.f};
+    nxui::Color m_batteryRailRight{0.902f, 0.f, 0.071f, 1.f};
     nxui::AnimatedFloat m_arrowCenterY;
     bool m_arrowCenterInit = false;
 
@@ -878,9 +1053,11 @@ private:
 
     nxui::ThreadPool m_threadPool{3};
     SidebarManager  m_sidebar;
+    HomeLayoutMetrics m_homeLayout;
     AppletLauncher  m_launcher;
     AppListLoader   m_appLoader;
     IconStreamer    m_iconStreamer;
+    FrameHealth     m_frameHealth;
     SystemMessages  m_sysMsg;
     switchu::navigation::MenuNavigator m_navigator;
 
@@ -976,7 +1153,13 @@ private:
     static constexpr std::uint64_t kLockPressTouch = 1ull << 63;
     std::string m_lockTimeStr;
     std::string m_lockDateStr;
+    // Mix_PlayMusic on the wake frame soft-locks the UI thread (Lock frozen).
+    // Count down after unlock (or after wake when Lock is off), then restore.
+    int  m_wakeMusicResumeFrames = 0;
     bool m_editMode          = false;
+    // Same-frame A after edit place: icon action exits edit, then bubbled root
+    // A would arm Activate and open/launch the tile — suppress that press.
+    bool m_editPlacementConsumedA = false;
     int  m_editSourceIndex   = -1;
     int  m_editTargetIndex   = -1;
     int  m_editOriginRootSlot = -1;
@@ -1002,16 +1185,31 @@ private:
     float m_editDragFolderHold = 0.f;
     // Countdown while the hover-opened folder swaps in.
     float m_editDragFolderOpenWait = 0.f;
-    std::vector<uint64_t> m_layoutSlots;
+    std::vector<uint64_t> m_layoutSlots;          // canonical landscape
+    std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
+    std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
     // The A-Z / Recent grid as shown (empty when the personal layout is shown).
     std::vector<uint64_t> m_lastProjectedSlots;
     std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize> m_gameSizes;
     bool m_layoutDirty = false;
+    bool m_applyingDisplayModel = false;
     struct FolderCoverCacheEntry {
         std::unique_ptr<nxui::Texture> texture;
         bool preferPoster = false;
     };
     std::unordered_map<std::uint64_t, FolderCoverCacheEntry> m_folderCoverCache;
+    // Custom folder posters decoded on a worker so the one-folder-per-frame
+    // fill only has the GPU upload left to do on the main thread.
+    struct FolderCoverPrefetch {
+        std::atomic<bool> done{false};
+        bool poster = false;  // poster-sized (512) vs square cover/icon (192)
+        std::uint8_t* pixels = nullptr;
+        int w = 0;
+        int h = 0;
+        ~FolderCoverPrefetch() { if (pixels) std::free(pixels); }
+    };
+    std::unordered_map<std::uint64_t, std::shared_ptr<FolderCoverPrefetch>>
+        m_folderCoverPrefetch;
     std::unordered_map<std::uint64_t, std::unique_ptr<nxui::Texture>> m_folderPeekCache;
     // Baked 2×3 folder mosaics (GPU), keyed by folderId.
     std::unordered_map<std::uint32_t, std::unique_ptr<nxui::Texture>> m_folderPeekCompositeCache;
@@ -1033,6 +1231,7 @@ private:
     // (not owned by m_folderPeekCache). Must be promoted before art swaps.
     std::unordered_set<std::uint64_t> m_folderPeekBorrowed;
     switchu::folders::FolderStore m_folderStore;
+    switchu::gifts::GiftWrapStore m_giftStore;
     switchu::widgets::WidgetStore m_widgetStore;
     std::uint64_t m_recentWidgetAssetTitleId = 0;
     std::uint64_t m_recentWidgetLoadedTitleId = 0;
@@ -1064,6 +1263,7 @@ private:
     struct GameArtworkTextures {
         std::unique_ptr<nxui::Texture> hero;
         std::unique_ptr<nxui::Texture> logo;
+        std::unique_ptr<nxui::Texture> poster;
     };
     std::unordered_map<std::uint64_t, GameArtworkTextures> m_gameArtwork;
     // Automatic themes change only in the dark: after the sleep's last (black)
@@ -1080,8 +1280,11 @@ private:
     std::unique_ptr<nxui::Texture> m_sizePreviewPoster;
     struct GameArtworkDecodeState {
         std::uint64_t titleId = 0;
+        bool wantWide = false;
+        bool wantTall = false;
         steamgriddb::artwork::DecodedImage hero;
         steamgriddb::artwork::DecodedImage logo;
+        steamgriddb::artwork::DecodedImage poster;
         std::atomic<bool> cancelled{false};
         std::int64_t elapsedMs = 0;
     };
@@ -1118,9 +1321,15 @@ private:
     std::future<void> m_chipTemperatureFuture;
     std::atomic<int> m_chipTemperature{-1};
     float m_chipTemperaturePollIn = 3.f;
+    std::vector<GlossyIcon::ControllerBattery> m_controllerBatteries;
+    float m_controllerBatteryAge = 8.f;
+    int m_lastOperationMode = -1;
     std::vector<AppEntry> m_allApps;
     std::uint32_t m_openFolderId = 0;
     std::uint32_t m_requestedFolderId = 0;
+    // Last page the user was on inside a given folder (restored on reopen).
+    std::uint32_t m_folderResumePageId = 0;
+    int m_folderResumePage = 0;
     std::uint64_t m_folderOpenFocusTitleId = 0;
     /// Leave-splash folder restore deferred until HUD/layers exist (frosted capture).
     std::uint32_t m_leaveRestoreFolderId = 0;
@@ -1233,6 +1442,13 @@ private:
     bool m_suppressNextNavigateSfx    = false;
     bool m_pendingNetConnect          = false;
     int  m_deferredInitialAssetFrames = 0;
+    bool m_posterPresenceWarmStarted  = false;
+    bool m_themeShopScanWarmStarted   = false;
+    int  m_themeShopScanWarmDelay     = 150;
+    // Orientation (1=portrait, 0=landscape) the theme wallpaper/resources were
+    // last applied for; -1 until the first applyThemeResources(). Lets
+    // reflowHomeShell() skip a redundant full re-apply when nothing flipped.
+    int  m_themeResourcesPortrait = -1;
     bool m_webClockBootSyncStarted = false;
     int  m_webClockBootSyncDelayFrames = 0;
     int  m_webClockBootSyncFailures = 0;
@@ -1325,20 +1541,28 @@ private:
     bool m_leaveMotionFrozen = false;
     bool m_leaveMotionFreezePending = false;
     static constexpr float kLeaveSplashHoldDur = 0.06f;
-    static constexpr float kLeaveSplashFadeDur = 0.15f;
+    // Frosted capture -> sharp HOME: at 0.15 s the swap read as a jump.
+    static constexpr float kLeaveSplashFadeDur = 0.28f;
     static constexpr float kGameFrameRevealDur = 0.32f;
 
     bool  m_audioInitPending = false;
     bool  m_audioHeldLogged  = false;
     bool m_fastReturnRequested = false;
+    bool m_startLocked = false; // MenuStartMode::LockScreen with suspended game
+    bool m_parentalLockActive = false; // PlayGuard / stock pctl play-timer lockout
+    void requestParentalUnlock(switchu::smi::ParentalAuthMode mode,
+                               std::uint64_t titleId = 0,
+                               AccountUid uid = {});
     std::future<void> m_themePackageTransferFuture;
     std::future<void> m_softwareDeleteFuture;
     Result m_softwareDeleteResult = 0;
     std::uint64_t m_softwareDeleteTitleId = 0;
     std::uint64_t m_softwareDeleteStartTick = 0;
-    void dropDeletedTitle(std::uint64_t titleId);
     std::string m_softwareDeleteTitle;
     bool m_softwareDeleteClosesGameOptions = false;
+    // Titles deleted locally while the daemon catalog may still list them.
+    // Filtered out of composeRootPending until a refresh no longer reports them.
+    std::unordered_set<std::uint64_t> m_pendingUninstalledIds;
     std::shared_ptr<ThemePackageTransferShared> m_themePackageTransfer;
     std::uint64_t m_themePackageTransferUiRevision = 0;
     std::uint64_t m_themePackageTransferHandledRevision = 0;
@@ -1356,6 +1580,17 @@ private:
     bool m_accessibilityToggleComboHeld = false;
     bool m_plusExitPending = false;
     float m_plusExitPendingTimer = 0.f;
+    // >=0 while an armed HOME shortcut is pending; <0 idle.
+    float m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::Count)] = {
+        -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f,
+        -1.f, -1.f, -1.f, -1.f, -1.f
+    };
+    // D-pad: fire after this grace while held, then Application repeats.
+    // ponytail: 0 = same frame; held L/R/ZL/ZR/face buttons still swallow the
+    // step, only a modifier pressed a few frames after the D-pad slips through.
+    static constexpr float kHomeChordGraceSec = 0.f;
+    // L/R/Y/A/ZL/ZR/Plus/Minus: release under this = tap; hold longer = modifier.
+    static constexpr float kHomeChordTapMaxSec = 0.35f;
     nxui::AnimatedFloat m_hintPanelW{0.f};
     nxui::AnimatedFloat m_hintPanelH{0.f};
     nxui::AnimatedFloat m_hintContentReveal{1.f};

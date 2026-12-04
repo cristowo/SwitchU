@@ -52,12 +52,16 @@ void GameOptionsScreen::setGame(const GameInfo& info) {
 }
 
 void GameOptionsScreen::refreshArtworkPresence(bool hasHero, bool hasLogo, bool hasIcon,
-                                               bool hasPoster, bool hasPosterWide) {
+                                               bool hasPoster, bool hasPosterWide,
+                                               bool hasHeroPresentation,
+                                               bool hasSquareCover) {
     m_game.hasHeroArt = hasHero;
     m_game.hasLogoArt = hasLogo;
     m_game.hasIconArt = hasIcon;
     m_game.hasPosterArt = hasPoster;
     m_game.hasPosterWideArt = hasPosterWide;
+    m_game.hasHeroPresentation = hasHeroPresentation;
+    m_game.hasSquareCoverArt = hasSquareCover;
     if (!m_active && !m_animating)
         return;
     const int tab = m_tabIndex;
@@ -82,6 +86,7 @@ void GameOptionsScreen::buildTabs() {
 
     Tab data;
     data.name = i18n.tr("game.data_management", "Data Management");
+    data.glyph = TabGlyph::Storage;
 
     {
         SettingItem rename;
@@ -97,7 +102,7 @@ void GameOptionsScreen::buildTabs() {
         SettingItem move;
         move.label = i18n.tr("game.move_title", "Move software");
         move.buttonLabel = i18n.tr("button.move", "Move");
-        move.description = i18n.tr("game.move_desc", "Move this software to another position on the HOME menu.");
+        move.description = i18n.tr("game.move_desc", "Move software grid position.");
         move.type = ItemType::Action;
         move.onChange = [this](SettingItem&) { if (m_moveCb) m_moveCb(); };
         data.items.push_back(std::move(move));
@@ -114,13 +119,20 @@ void GameOptionsScreen::buildTabs() {
         data.items.push_back(std::move(close));
     }
 
+    if (!data.items.empty()) {
+        SettingItem danger;
+        danger.type = ItemType::Section;
+        danger.label = i18n.tr("game.danger_zone", "Remove");
+        data.items.push_back(std::move(danger));
+    }
     SettingItem erase;
     erase.label = i18n.tr("game.delete_software", "Delete Software");
     erase.buttonLabel = i18n.tr("button.uninstall", "Uninstall");
     erase.description = m_game.gameCard
         ? i18n.tr("game.delete_gamecard_unavailable", "Game card software cannot be deleted from the console.")
-        : i18n.tr("game.delete_software_desc", "Deletes the software from the console. Save data is not deleted.");
+        : i18n.tr("game.delete_software_desc", "Delete software from the console.");
     erase.type = m_game.gameCard ? ItemType::Info : ItemType::Action;
+    erase.destructive = !m_game.gameCard;
     erase.onChange = [this](SettingItem&) { if (m_deleteSoftwareCb) m_deleteSoftwareCb(); };
     data.items.push_back(std::move(erase));
     m_tabs.push_back(std::move(data));
@@ -135,6 +147,7 @@ void GameOptionsScreen::buildTabs() {
 
     Tab info;
     info.name = i18n.tr("game.information", "Information");
+    info.glyph = TabGlyph::About;
     SettingItem version;
     version.label = i18n.tr("game.version", "Version");
     version.type = ItemType::Info;
@@ -152,6 +165,7 @@ void GameOptionsScreen::buildTabs() {
 
     Tab artwork;
     artwork.name = "SteamGridDB";
+    artwork.glyph = TabGlyph::SteamGridDb;
     auto addArtworkActions = [this, &artwork, &i18n](const char* labelKey,
                                                      const char* label,
                                                      const char* descriptionKey,
@@ -178,25 +192,48 @@ void GameOptionsScreen::buildTabs() {
                       "game.steamgriddb.hero_desc",
                       "Choose a hero image.",
                       ArtworkKind::Hero, m_game.hasHeroArt);
+    {
+        SettingItem customize;
+        customize.type = ItemType::Action;
+        customize.label = i18n.tr("game.steamgriddb.customize_hero", "Customize Hero");
+        customize.buttonLabel = i18n.tr("button.open", "Open");
+        if (m_game.hasHeroPresentation) {
+            customize.secondaryButtonLabel = i18n.tr("button.clear_x", "×");
+            customize.onSecondary = [this](SettingItem&) {
+                if (m_clearHeroPresentationCb) m_clearHeroPresentationCb();
+            };
+        }
+        customize.description = i18n.tr("game.steamgriddb.customize_hero_desc",
+            "Crop and pan this title's hero.");
+        customize.indentLevel = 1;
+        customize.enabled = m_game.hasHeroArt;
+        customize.onChange = [this](SettingItem&) {
+            if (m_customizeHeroCb) m_customizeHeroCb();
+        };
+        artwork.items.push_back(std::move(customize));
+    }
     addArtworkActions("game.steamgriddb.logo", "Logo",
                       "game.steamgriddb.logo_desc",
                       "Choose a logo.",
                       ArtworkKind::Logo, m_game.hasLogoArt);
     addArtworkActions("game.steamgriddb.poster", "Poster",
                       "game.steamgriddb.poster_desc",
-                      "Tall cover for single-row and 2x3 grid tiles.",
+                      "Tall art in single-row and 2x3.",
                       ArtworkKind::Poster, m_game.hasPosterArt);
-    // Wide tiles can use a landscape SGDB grid instead of Hero+Logo.
-    if (m_game.wideTile) {
-        addArtworkActions("game.steamgriddb.poster_wide", "Poster wide",
-                          "game.steamgriddb.poster_wide_desc",
-                          "Landscape grid art for this 2x1 / 4x2 tile.",
-                          ArtworkKind::PosterWide, m_game.hasPosterWideArt);
-    }
+    // Always list Poster wide so it can be set before/after resizing;
+    // art still applies on 2x1 / 4x2 faces.
+    addArtworkActions("game.steamgriddb.poster_wide", "Poster wide",
+                      "game.steamgriddb.poster_wide_desc",
+                      "Landscape grid art for 2x1 / 4x2 tiles.",
+                      ArtworkKind::PosterWide, m_game.hasPosterWideArt);
     addArtworkActions("game.steamgriddb.icon", "Replacement icon",
                       "game.steamgriddb.icon_desc",
-                      "Choose an icon.",
+                      "Applies to 1x1 and 2x2.",
                       ArtworkKind::Icon, m_game.hasIconArt);
+    addArtworkActions("game.steamgriddb.square_cover", "Square cover",
+                      "game.steamgriddb.square_cover_desc",
+                      "Applies to 1x1 and 2x2.",
+                      ArtworkKind::SquareCover, m_game.hasSquareCoverArt);
     m_tabs.push_back(std::move(artwork));
 
     m_cachedTabContentWidgets.clear();
@@ -240,6 +277,8 @@ bool GameOptionsScreen::jumpSizeGroup(int delta) {
 }
 
 bool GameOptionsScreen::handleCustomNavRight() {
+    if (!usesCustomContentLayout())
+        return false;
     if (m_focusArea == FocusArea::Tabs) {
         m_focusArea = FocusArea::Content;
         m_sizeHover = m_game.sizeIndex;
@@ -250,6 +289,8 @@ bool GameOptionsScreen::handleCustomNavRight() {
 }
 
 bool GameOptionsScreen::handleCustomPressA() {
+    if (!usesCustomContentLayout())
+        return false;
     if (m_focusArea == FocusArea::Tabs)
         return handleCustomNavRight();
     if (m_sizeHover == m_game.sizeIndex)
@@ -261,6 +302,8 @@ bool GameOptionsScreen::handleCustomPressA() {
 }
 
 bool GameOptionsScreen::handleCustomPressX() {
+    if (!usesCustomContentLayout())
+        return false;
     if (m_focusArea != FocusArea::Content || !m_selectArtworkCb)
         return false;
     static constexpr ArtworkKind kSearch[] = {

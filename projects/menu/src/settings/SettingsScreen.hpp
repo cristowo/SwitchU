@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TabbedOverlayScreen.hpp"
+#include "core/HomeOrientation.hpp"
 #include <cstdint>
 #include <future>
 
@@ -24,6 +25,27 @@ public:
     ~SettingsScreen() override = default;
 
     void onWireframeChange(BoolCb cb)   { m_wireframeCb = std::move(cb); }
+    void onHomeOrientationChange(std::function<void(HomeOrientation)> cb) {
+        m_homeOrientationCb = std::move(cb);
+    }
+    void onHomeOrientationButtonChange(BoolCb cb) {
+        m_homeOrientationButtonCb = std::move(cb);
+    }
+    void onHomeOrientationCycleChange(std::function<void(std::uint8_t)> cb) {
+        m_homeOrientationCycleCb = std::move(cb);
+    }
+    void onSeparatePortraitLayoutChange(BoolCb cb) {
+        m_separatePortraitLayoutCb = std::move(cb);
+    }
+    void setHomeOrientationState(HomeOrientation orientation, bool button,
+                                 std::uint8_t cycle,
+                                 bool separatePortraitLayout = false) {
+        m_homeOrientation = orientation;
+        m_homeOrientationButton = button;
+        m_homeOrientationCycle = sanitizeHomeOrientationCycle(
+            cycle, orientation, button);
+        m_separatePortraitLayout = separatePortraitLayout;
+    }
     void onGridColumnsChange(IntCb cb)  { m_gridColumnsCb = std::move(cb); }
     void onGridRowsChange(IntCb cb)     { m_gridRowsCb = std::move(cb); }
     void onUiLanguageChange(StringCb cb) { m_uiLanguageCb = std::move(cb); }
@@ -51,6 +73,7 @@ public:
 
     void startWebClockSync(bool toastFailureOnly = false);
     void pollClockSync();
+    void pollClockVerify();
     void openSettingDropdown(int rawIdx) { openDropdown(rawIdx); }
     void onAccessibilityEnabledChange(BoolCb cb) { m_accessibilityEnabledCb = std::move(cb); }
     void onAccessibilitySpeakHintsChange(BoolCb cb) { m_accessibilitySpeakHintsCb = std::move(cb); }
@@ -68,8 +91,22 @@ public:
     void onSteamGridDbLogoInLineChange(BoolCb cb) {
         m_steamGridDbLogoInLineCb = std::move(cb);
     }
+    void onSteamGridDbHeroQualityChange(IntCb cb) {
+        m_steamGridDbHeroQualityCb = std::move(cb);
+    }
+    void onSteamGridDbHeroBlurChange(IntCb cb) {
+        m_steamGridDbHeroBlurCb = std::move(cb);
+    }
     void onSteamGridDbApiKeyRequest(VoidCb cb) { m_steamGridDbApiKeyCb = std::move(cb); }
     void onSteamGridDbScrapeRequest(VoidCb cb) { m_steamGridDbScrapeCb = std::move(cb); }
+    void onSteamGridDbScanKindsChange(std::function<void(bool, bool, bool, bool)> cb) {
+        m_steamGridDbScanKindsCb = std::move(cb);
+    }
+    void onSteamGridDbClearDecodeCaches(VoidCb cb) {
+        m_steamGridDbClearDecodeCachesCb = std::move(cb);
+    }
+    void onSteamGridDbClearUnused(VoidCb cb) { m_steamGridDbClearUnusedCb = std::move(cb); }
+    void onSteamGridDbClearAll(VoidCb cb) { m_steamGridDbClearAllCb = std::move(cb); }
     void onControllerPairing(VoidCb cb) { m_controllerPairingCb = std::move(cb); }
     void onControllerRemapping(VoidCb cb) { m_controllerRemappingCb = std::move(cb); }
     void onControllerTest(VoidCb cb) { m_controllerTestCb = std::move(cb); }
@@ -126,7 +163,13 @@ public:
                              bool showInDynamicLine = true,
                              bool showInFolders = true,
                              bool showPosterInDynamicLine = true,
-                             bool showLogoInDynamicLine = true) {
+                             bool showLogoInDynamicLine = true,
+                             int heroQuality = 2,
+                             int heroBlur = 0,
+                             bool scanHeroes = true,
+                             bool scanLogos = true,
+                             bool scanPosters = true,
+                             bool scanGridWide = true) {
         m_steamGridDbEnabled = enabled;
         m_steamGridDbHasApiKey = hasApiKey;
         m_steamGridDbShowInGrid = showInGrid;
@@ -134,6 +177,12 @@ public:
         m_steamGridDbShowInFolders = showInFolders;
         m_steamGridDbShowPosterInDynamicLine = showPosterInDynamicLine;
         m_steamGridDbShowLogoInDynamicLine = showLogoInDynamicLine;
+        m_steamGridDbHeroQuality = std::clamp(heroQuality, 0, 3);
+        m_steamGridDbHeroBlur = std::clamp(heroBlur, 0, 10);
+        m_steamGridDbScanHeroes = scanHeroes;
+        m_steamGridDbScanLogos = scanLogos;
+        m_steamGridDbScanPosters = scanPosters;
+        m_steamGridDbScanGridWide = scanGridWide;
     }
     void setSteamGridDbProgress(bool running, bool finished, int completed, int total,
                                 int matched, int failed, const std::string& current,
@@ -152,6 +201,8 @@ protected:
     void buildTabs() override;
     void ensureTabLoaded(int tabIndex) override;
     void onContentUpdate(float dt) override;
+    bool canApplyStashedFocusRestore() const override;
+    void syncDisplayBrightnessFromSystem();
 
 private:
     friend class settings::tabs::SystemTab;
@@ -167,6 +218,10 @@ private:
     friend class settings::tabs::AboutTab;
 
     BoolCb m_wireframeCb;
+    std::function<void(HomeOrientation)> m_homeOrientationCb;
+    BoolCb m_homeOrientationButtonCb;
+    std::function<void(std::uint8_t)> m_homeOrientationCycleCb;
+    BoolCb m_separatePortraitLayoutCb;
     IntCb m_gridColumnsCb;
     IntCb m_gridRowsCb;
     StringCb m_uiLanguageCb;
@@ -197,8 +252,14 @@ private:
     std::function<void(bool, bool, bool)> m_steamGridDbViewFlagsCb;
     BoolCb m_steamGridDbPosterInLineCb;
     BoolCb m_steamGridDbLogoInLineCb;
+    IntCb m_steamGridDbHeroQualityCb;
+    IntCb m_steamGridDbHeroBlurCb;
     VoidCb m_steamGridDbApiKeyCb;
     VoidCb m_steamGridDbScrapeCb;
+    std::function<void(bool, bool, bool, bool)> m_steamGridDbScanKindsCb;
+    VoidCb m_steamGridDbClearDecodeCachesCb;
+    VoidCb m_steamGridDbClearUnusedCb;
+    VoidCb m_steamGridDbClearAllCb;
     VoidCb m_controllerPairingCb;
     VoidCb m_controllerRemappingCb;
     VoidCb m_controllerTestCb;
@@ -208,6 +269,10 @@ private:
     VoidCb m_rebootCb;
 
     bool m_wireframeEnabled = false;
+    HomeOrientation m_homeOrientation = HomeOrientation::Landscape0;
+    bool m_homeOrientationButton = false;
+    std::uint8_t m_homeOrientationCycle = kHomeOrientationCycleAll;
+    bool m_separatePortraitLayout = false;
     int m_gridColumns = 5;
     int m_gridRows = 3;
     std::string m_uiLanguageOverride = "auto";
@@ -237,6 +302,12 @@ private:
     bool m_steamGridDbShowInFolders = true;
     bool m_steamGridDbShowPosterInDynamicLine = true;
     bool m_steamGridDbShowLogoInDynamicLine = true;
+    int m_steamGridDbHeroQuality = 2;
+    int m_steamGridDbHeroBlur = 0;
+    bool m_steamGridDbScanHeroes = true;
+    bool m_steamGridDbScanLogos = true;
+    bool m_steamGridDbScanPosters = true;
+    bool m_steamGridDbScanGridWide = true;
     bool m_steamGridDbHasApiKey = false;
     bool m_steamGridDbRunning = false;
     bool m_steamGridDbFinished = false;
@@ -257,6 +328,11 @@ private:
         std::string error;
     };
     std::future<ClockSyncFetch> m_clockSyncFuture;
+    std::uint64_t m_clockVerifyPosix = 0;
+    int m_clockVerifyFrames = 0;
+    bool m_clockVerifyQuiet = false;
+    bool m_clockVerifyAnnounced = false;
+    float m_brightnessSyncTimer = 0.f;
 
     Tab buildTabNow(int tabIndex);
     Tab makeLoadingTab(int tabIndex) const;

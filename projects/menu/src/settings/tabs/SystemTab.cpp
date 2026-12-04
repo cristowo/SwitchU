@@ -1,6 +1,8 @@
 #include "TabBuilders.hpp"
 #include "core/DebugLog.hpp"
+#include "services/ClockService.hpp"
 #include "smi_commands.hpp"
+#include "services/SystemTime.hpp"
 #include <nxui/core/I18n.hpp>
 #include <switch.h>
 #include <algorithm>
@@ -104,10 +106,10 @@ bool SystemTab::anyClockSyncEnabled(const SettingsScreen& screen) {
 }
 
 bool currentDateTimeValue(TabbedOverlayScreen::DateTimeEditorValue& value) {
-    u64 timestamp = 0;
+    std::uint64_t timestamp = 0;
     TimeCalendarTime calendar{};
     TimeCalendarAdditionalInfo additional{};
-    if (R_FAILED(timeGetCurrentTime(TimeType_UserSystemClock, &timestamp)) ||
+    if (R_FAILED(switchu::services::system_time::currentPosixTime(&timestamp)) ||
         R_FAILED(timeToCalendarTimeWithMyRule(timestamp, &calendar, &additional)))
         return false;
     value.year = calendar.year;
@@ -122,25 +124,48 @@ bool setManualDateTime(
     SettingsScreen& screen,
     const TabbedOverlayScreen::DateTimeEditorValue& value) {
     auto& i18n = nxui::I18n::instance();
+    TimeCalendarTime calendar{};
+    calendar.year = static_cast<u16>(value.year);
+    calendar.month = static_cast<u8>(value.month);
+    calendar.day = static_cast<u8>(value.day);
+    calendar.hour = static_cast<u8>(value.hour);
+    calendar.minute = static_cast<u8>(value.minute);
+    calendar.second = 0;
+
+    u64 timestamps[2]{};
+    s32 timestampCount = 0;
+    Result rc = timeToPosixTimeWithMyRule(&calendar, timestamps, 2, &timestampCount);
+    DebugLog::log(
+        "[settings-time] menu manual convert %04u-%02u-%02u %02u:%02u rc=0x%X count=%d",
+        value.year, value.month, value.day, value.hour, value.minute,
+        rc, timestampCount);
+    if (R_SUCCEEDED(rc) && timestampCount > 0)
+        rc = switchu::services::ClockService::applyPosix(timestamps[0]);
+    else if (R_SUCCEEDED(rc))
+        rc = MAKERESULT(Module_Libnx, 902);
+
+    if (R_SUCCEEDED(rc)) {
+        screen.requestToast(i18n.tr(
+            "settings.system.manual_time_saved", "Date and time updated."));
+        return true;
+    }
+
     switchu::smi::ManualDateTimeArgs daemonArgs{};
     daemonArgs.year = static_cast<uint32_t>(value.year);
     daemonArgs.month = static_cast<uint32_t>(value.month);
     daemonArgs.day = static_cast<uint32_t>(value.day);
     daemonArgs.hour = static_cast<uint32_t>(value.hour);
     daemonArgs.minute = static_cast<uint32_t>(value.minute);
-    Result daemonRc = switchu::menu::smi_cmd::setManualDateTime(daemonArgs);
-    DebugLog::log("[settings-time] daemon SetManualDateTime rc=0x%X", daemonRc);
-    if (R_SUCCEEDED(daemonRc)) {
-        screen.requestToast(i18n.tr(
-            "settings.system.manual_time_saved", "Date and time updated."));
-        return true;
-    }
+    const Result daemonRc = switchu::menu::smi_cmd::setManualDateTime(daemonArgs);
+    DebugLog::log("[settings-time] daemon SetManualDateTime fallback rc=0x%X menu=0x%X",
+                  daemonRc, rc);
+
     const std::string failureText = i18n.tr(
         "settings.system.time_change_failed",
         "The date and time setting could not be changed.");
     char fallback[128];
     std::snprintf(fallback, sizeof(fallback),
-                  "%s (0x%X)", failureText.c_str(), daemonRc);
+                  "%s (0x%X)", failureText.c_str(), rc);
     screen.requestToast(fallback);
     return false;
 }
@@ -256,60 +281,95 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
     t.name = i18n.tr("settings.tabs.system", "System");
 
     {
-        SetSysFirmwareVersion fw{};
-        SettingItem it; it.label = i18n.tr("settings.system.firmware", "Firmware Version"); it.type = ItemType::Info;
-        if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw)))
-            it.infoText = fw.display_version;
-        else
-            it.infoText = i18n.tr("common.na", "N/A");
-        t.items.push_back(std::move(it));
-    }
+        // Non-interactive console facts — one quiet 2-up deck.
+        SettingItem deck;
+        deck.label = i18n.tr("settings.system.status_deck", "Console");
+        deck.type = ItemType::InfoDeck;
+        deck.deckEntries.reserve(7);
 
-    {
-        SettingItem it; it.label = i18n.tr("settings.system.custom_firmware", "Custom Firmware"); it.type = ItemType::Info;
-        u64 cfg = 0;
-        bool isAtmos = R_SUCCEEDED(splGetConfig((SplConfigItem)65000, &cfg));
-        if (isAtmos) {
-            unsigned major = (cfg >> 56) & 0xFF;
-            unsigned minor = (cfg >> 48) & 0xFF;
-            unsigned micro = (cfg >> 40) & 0xFF;
-            char buf[64];
-            std::snprintf(buf, sizeof(buf), "Atmosphere %u.%u.%u", major, minor, micro);
-            it.infoText = buf;
-        } else {
-            it.infoText = i18n.tr("settings.system.not_detected", "Not detected");
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.firmware", "Firmware Version");
+            SetSysFirmwareVersion fw{};
+            if (R_SUCCEEDED(setsysGetFirmwareVersion(&fw)))
+                e.value = fw.display_version;
+            else
+                e.value = i18n.tr("common.na", "N/A");
+            deck.deckEntries.push_back(std::move(e));
         }
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SettingItem it; it.label = i18n.tr("settings.system.emunand", "EmuNAND"); it.type = ItemType::Info;
-        u64 cfg = 0;
-        if (R_SUCCEEDED(splGetConfig((SplConfigItem)65007, &cfg)) && cfg != 0)
-            it.infoText = i18n.tr("common.active", "Active");
-        else
-            it.infoText = i18n.tr("settings.system.inactive_sysnand", "Inactive / SysNAND");
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SetSysDeviceNickName nick{};
-        SettingItem it; it.label = i18n.tr("settings.system.console_nickname", "Console Nickname"); it.type = ItemType::Info;
-        if (R_SUCCEEDED(setsysGetDeviceNickname(&nick)))
-            it.infoText = nick.nickname;
-        else
-            it.infoText = i18n.tr("common.na", "N/A");
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SetSysSerialNumber sn{};
-        SettingItem it; it.label = i18n.tr("settings.system.serial_number", "Serial Number"); it.type = ItemType::Info;
-        if (R_SUCCEEDED(setsysGetSerialNumber(&sn)))
-            it.infoText = sn.number;
-        else
-            it.infoText = i18n.tr("common.na", "N/A");
-        t.items.push_back(std::move(it));
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.custom_firmware", "Custom Firmware");
+            u64 cfg = 0;
+            bool isAtmos = R_SUCCEEDED(splGetConfig((SplConfigItem)65000, &cfg));
+            if (isAtmos) {
+                unsigned major = (cfg >> 56) & 0xFF;
+                unsigned minor = (cfg >> 48) & 0xFF;
+                unsigned micro = (cfg >> 40) & 0xFF;
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "Atmosphere %u.%u.%u", major, minor, micro);
+                e.value = buf;
+            } else {
+                e.value = i18n.tr("settings.system.not_detected", "Not detected");
+            }
+            deck.deckEntries.push_back(std::move(e));
+        }
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.emunand", "EmuNAND");
+            u64 cfg = 0;
+            if (R_SUCCEEDED(splGetConfig((SplConfigItem)65007, &cfg)) && cfg != 0)
+                e.value = i18n.tr("common.active", "Active");
+            else
+                e.value = i18n.tr("settings.system.inactive_sysnand", "Inactive / SysNAND");
+            deck.deckEntries.push_back(std::move(e));
+        }
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.console_nickname", "Console Nickname");
+            SetSysDeviceNickName nick{};
+            if (R_SUCCEEDED(setsysGetDeviceNickname(&nick)))
+                e.value = nick.nickname;
+            else
+                e.value = i18n.tr("common.na", "N/A");
+            deck.deckEntries.push_back(std::move(e));
+        }
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.serial_number", "Serial Number");
+            SetSysSerialNumber sn{};
+            if (R_SUCCEEDED(setsysGetSerialNumber(&sn)))
+                e.value = sn.number;
+            else
+                e.value = i18n.tr("common.na", "N/A");
+            deck.deckEntries.push_back(std::move(e));
+        }
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.battery_lot", "Battery Lot");
+            SetBatteryLot lot{};
+            if (R_SUCCEEDED(setsysGetBatteryLot(&lot)))
+                e.value = lot.lot;
+            else
+                e.value = i18n.tr("common.na", "N/A");
+            deck.deckEntries.push_back(std::move(e));
+        }
+        {
+            SettingsScreen::InfoDeckEntry e;
+            e.label = i18n.tr("settings.system.console_language", "Console Language");
+            u64 langCode = 0;
+            if (R_SUCCEEDED(setGetSystemLanguage(&langCode))) {
+                SetLanguage lang = SetLanguage_ENUS;
+                if (R_SUCCEEDED(setMakeLanguage(langCode, &lang))) {
+                    std::string tag = nxui::I18n::detectSystemLanguageTag();
+                    e.value = i18n.tr(std::string("languages.") + tag, tag);
+                }
+            }
+            if (e.value.empty())
+                e.value = i18n.tr("common.na", "N/A");
+            deck.deckEntries.push_back(std::move(e));
+        }
+        t.items.push_back(std::move(deck));
     }
 
     {
@@ -333,7 +393,7 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         const Result stateResult =
             setsysIsUserSystemClockAutomaticCorrectionEnabled(&automatic);
         if (screen.m_webClockSyncEnabled && R_SUCCEEDED(stateResult) && automatic) {
-            const Result rc = switchu::menu::smi_cmd::setInternetTimeSync(false);
+            const Result rc = setsysSetUserSystemClockAutomaticCorrectionEnabled(false);
             DebugLog::log(
                 "[settings-time] public preferred; disable nintendo on build rc=0x%X",
                 rc);
@@ -396,20 +456,12 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
             bool automatic = false;
             if (R_SUCCEEDED(setsysIsUserSystemClockAutomaticCorrectionEnabled(&automatic))
                 && automatic) {
-                const Result rc = switchu::menu::smi_cmd::setInternetTimeSync(false);
+                const Result rc =
+                    setsysSetUserSystemClockAutomaticCorrectionEnabled(false);
                 DebugLog::log(
                     "[settings-time] public sync disabled nintendo rc=0x%X", rc);
-                if (R_FAILED(rc)) {
-                    self.boolVal = false;
-                    screen.m_webClockSyncEnabled = false;
-                    if (screen.m_webClockSyncCb)
-                        screen.m_webClockSyncCb(false);
-                    screen.requestToast(nxui::I18n::instance().tr(
-                        "settings.system.time_change_failed",
-                        "The date and time setting could not be changed."));
-                    return;
-                }
-                SystemTab::setToggleByLabel(screen, nintendoSyncLabel(), false);
+                if (R_SUCCEEDED(rc))
+                    SystemTab::setToggleByLabel(screen, nintendoSyncLabel(), false);
             }
             screen.startWebClockSync(false);
         };
@@ -465,10 +517,7 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
 
     {
         SettingItem it; it.label = i18n.tr("settings.system.usb30", "USB 3.0"); it.type = ItemType::Toggle;
-        it.description = i18n.tr(
-            "settings.system.usb30_desc",
-            "Faster USB for optional SwitchU-MTP (SD mount while HOME is open). "
-            "Takes effect after a restart.");
+        it.description = i18n.tr("settings.system.usb30_desc", "Faster USB");
         bool val = false;
         setsysGetUsb30EnableFlag(&val);
         it.boolVal = val;
@@ -479,16 +528,6 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
                                         "USB 3.0 changes take effect after a restart."),
                                 3.0f);
         };
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SetBatteryLot lot{};
-        SettingItem it; it.label = i18n.tr("settings.system.battery_lot", "Battery Lot"); it.type = ItemType::Info;
-        if (R_SUCCEEDED(setsysGetBatteryLot(&lot)))
-            it.infoText = lot.lot;
-        else
-            it.infoText = i18n.tr("common.na", "N/A");
         t.items.push_back(std::move(it));
     }
 
@@ -512,20 +551,6 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
             if (screen.m_uiLanguageCb) screen.m_uiLanguageCb(selected);
         };
 
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SettingItem it; it.label = i18n.tr("settings.system.console_language", "Console Language"); it.type = ItemType::Info;
-        u64 langCode = 0;
-        if (R_SUCCEEDED(setGetSystemLanguage(&langCode))) {
-            SetLanguage lang = SetLanguage_ENUS;
-            if (R_SUCCEEDED(setMakeLanguage(langCode, &lang))) {
-                std::string tag = nxui::I18n::detectSystemLanguageTag();
-                it.infoText = i18n.tr(std::string("languages.") + tag, tag);
-            }
-        }
-        if (it.infoText.empty()) it.infoText = i18n.tr("common.na", "N/A");
         t.items.push_back(std::move(it));
     }
 

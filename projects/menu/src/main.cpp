@@ -6,6 +6,7 @@
 #include "tutorial/TutorialActivity.hpp"
 #include "screen_fit.hpp"
 #include "usb/Mtp.hpp"
+#include "services/SystemTime.hpp"
 #include <nxui/Application.hpp>
 #include <nxui/core/GpuDevice.hpp>
 #include <fmt/format.h>
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <iterator>
 #ifdef SWITCHU_MENU
 #include <cstring>
 #endif
@@ -57,51 +59,137 @@ namespace switchu::menu {
 
 #ifdef SWITCHU_HOMEBREW
 bool initScreenFitLayer(std::uint64_t) { return false; }
-bool applyScreenUnderscan() { return true; }
+bool applyScreenUnderscan(int) { return true; }
+bool applyHomeOrientation(HomeOrientation) { return true; }
 #else
 namespace {
 u64 g_managedLayerId = 0;
+HomeOrientation g_homeOrientation = HomeOrientation::Landscape0;
+// Daemon-forwarded Console/Handheld. Menu's appletGetOperationMode() cache is
+// often frozen (library applet) — prefer this when callers pass -1 (#214).
+int g_lastKnownOperationMode = -1;
+
+u32 nativeTransformFor(HomeOrientation orientation) {
+    switch (orientation) {
+        // Portrait 90/270: Renderer projects logical 720x1280 into the FB.
+        // Applying nwindow ROT_* as well double-transforms and cancels/squashes.
+        case HomeOrientation::Rot90:
+        case HomeOrientation::Rot270:
+            return 0;
+        case HomeOrientation::Rot180:
+            return NATIVE_WINDOW_TRANSFORM_ROT_180;
+        case HomeOrientation::Landscape0:
+        default:
+            return 0;
+    }
+}
+
+// Stock "Adjust Screen Size" also updates display magnification so games and
+// other layers shrink/grow — setsys alone is not enough (#214).
+void applyTvDisplayMagnification(s32 fullW, s32 fullH, s32 w, s32 h) {
+    ViDisplay display{};
+    if (R_FAILED(viOpenDefaultDisplay(&display)))
+        return;
+    const s32 x = (fullW - w) / 2;
+    const s32 y = (fullH - h) / 2;
+    const Result rc = viSetDisplayMagnification(&display, x, y, w, h);
+    DebugLog::log("[menu] display magnification %dx%d @ (%d,%d) rc=0x%X",
+                  w, h, x, y, rc);
+    viCloseDisplay(&display);
+}
 }
 
 bool initScreenFitLayer(std::uint64_t managedLayerId) {
     if (managedLayerId == 0)
         return false;
     g_managedLayerId = managedLayerId;
-    return applyScreenUnderscan();
+    const bool sized = applyScreenUnderscan(g_lastKnownOperationMode);
+    applyHomeOrientation(g_homeOrientation);
+    return sized;
 }
 
-bool applyScreenUnderscan() {
+bool applyHomeOrientation(HomeOrientation orientation) {
+    g_homeOrientation = orientation;
+    NWindow* win = nwindowGetDefault();
+    if (!win)
+        return false;
+    const u32 transform = nativeTransformFor(orientation);
+    const Result rc = nwindowSetTransform(win, transform);
+    DebugLog::log("[menu] home orientation=%s transform=0x%X rc=0x%X",
+                  homeOrientationToString(orientation), transform, rc);
+    return R_SUCCEEDED(rc);
+}
+
+bool applyScreenUnderscan(int operationMode) {
     if (g_managedLayerId == 0)
         return false;
 
-    // Underscan is a TV concern: in handheld the layer is already exactly
-    // 1280x720 and must stay untouched.
-    if (appletGetOperationMode() != AppletOperationMode_Console)
-        return true;
+    ViLayer layer{};
+    layer.initialized = true;
+    layer.layer_id = g_managedLayerId;
 
-    constexpr s32 kFullW = 1920;
-    constexpr s32 kFullH = 1080;
+    if (operationMode >= 0)
+        g_lastKnownOperationMode = operationMode;
+
+    int resolvedMode = operationMode;
+    if (resolvedMode < 0)
+        resolvedMode = g_lastKnownOperationMode;
+    if (resolvedMode < 0)
+        resolvedMode = static_cast<int>(appletGetOperationMode());
+    else
+        g_lastKnownOperationMode = resolvedMode;
+
+    const AppletOperationMode mode = static_cast<AppletOperationMode>(resolvedMode);
+
+    // Docked: size the managed layer toward 1920x1080 (underscan %). Handheld:
+    // always reset to 1280x720 — otherwise a prior dock pass leaves the LCD
+    // stuck on a TV-sized layer (soft/pixelated / wrong crop).
+    if (mode != AppletOperationMode_Console) {
+        constexpr s32 kHandW = 1280;
+        constexpr s32 kHandH = 720;
+        const Result rc = viSetLayerSize(&layer, kHandW, kHandH);
+        if (R_SUCCEEDED(rc))
+            viSetLayerPosition(&layer, 0.f, 0.f);
+        DebugLog::log("[menu] display mode=handheld layer %dx%d rc=0x%X",
+                      kHandW, kHandH, rc);
+        return R_SUCCEEDED(rc);
+    }
+
+    s32 fullW = 1920;
+    s32 fullH = 1080;
+    {
+        ViDisplay display{};
+        if (R_SUCCEEDED(viOpenDefaultDisplay(&display))) {
+            s32 lw = 0, lh = 0;
+            if (R_SUCCEEDED(viGetDisplayLogicalResolution(&display, &lw, &lh))
+                && lw > 0 && lh > 0) {
+                fullW = lw;
+                fullH = lh;
+            }
+            viCloseDisplay(&display);
+        }
+    }
 
     u32 underscan = 100;
     SetSysTvSettings tv{};
     if (R_SUCCEEDED(setsysGetTvSettings(&tv)) && tv.underscan >= 1 && tv.underscan <= 100)
         underscan = tv.underscan;
 
-    const s32 w = kFullW * static_cast<s32>(underscan) / 100;
-    const s32 h = kFullH * static_cast<s32>(underscan) / 100;
-
-    ViLayer layer{};
-    layer.initialized = true;
-    layer.layer_id = g_managedLayerId;
+    const s32 w = fullW * static_cast<s32>(underscan) / 100;
+    const s32 h = fullH * static_cast<s32>(underscan) / 100;
 
     const Result rc = viSetLayerSize(&layer, w, h);
     if (R_SUCCEEDED(rc)) {
-        viSetLayerPosition(&layer, static_cast<float>(kFullW - w) / 2.f,
-                           static_cast<float>(kFullH - h) / 2.f);
+        viSetLayerPosition(&layer, static_cast<float>(fullW - w) / 2.f,
+                           static_cast<float>(fullH - h) / 2.f);
     }
 
-    DebugLog::log("[menu] underscan=%u%% -> layer %dx%d centered rc=0x%X",
-                  underscan, w, h, rc);
+    // Match stock System Settings: underscan must also resize the display
+    // magnification, or games keep a black frame until you leave SwitchU (#214).
+    applyTvDisplayMagnification(fullW, fullH, w, h);
+
+    DebugLog::log("[menu] display mode=docked underscan=%u%% logical=%dx%d -> layer %dx%d rc=0x%X",
+                  underscan, fullW, fullH, w, h, rc);
     return R_SUCCEEDED(rc);
 }
 #endif
@@ -109,8 +197,13 @@ bool applyScreenUnderscan() {
 } // namespace switchu::menu
 
 #ifndef SWITCHU_HOMEBREW
+extern "C" size_t g_switchuHeapSize;
+extern "C" char* fake_heap_start;
+extern "C" char* fake_heap_end;
+
 namespace {
-constexpr size_t kHeapLadder[] = {
+// Full ladder — used only after SD is up when Frame Tap is NOT installed.
+constexpr size_t kHeapLadderFull[] = {
     416u * 1024u * 1024u,
     400u * 1024u * 1024u,
     384u * 1024u * 1024u,
@@ -128,33 +221,104 @@ constexpr size_t kHeapLadder[] = {
     128u * 1024u * 1024u,
     96u * 1024u * 1024u,
 };
+// Boot lean: __libnx_initheap cannot see SD (sm/fs not up yet). Starting lean
+// leaves ~42 MB Applet-pool free for FT's donor. Non-FT consoles grow via
+// expandHeapIfNoFrameTap() once sdmc is mounted. Soak showed runtime shrink
+// does not return pool pages (process total unchanged).
+constexpr size_t kHeapLadderBootLean[] = {
+    304u * 1024u * 1024u,
+    288u * 1024u * 1024u,
+    272u * 1024u * 1024u,
+    256u * 1024u * 1024u,
+    240u * 1024u * 1024u,
+    kMenuAppletHeapSize,
+    // With a title suspended the applet pool can be short: with no heap at all
+    // the menu can't even open its log. Peak use is ~50-80 MiB.
+    192u * 1024u * 1024u,
+    160u * 1024u * 1024u,
+    128u * 1024u * 1024u,
+    96u * 1024u * 1024u,
+};
+
+// 64 MiB of the applet pool stay free (cristowo/SwitchU / HomeNX): a title or
+// sysmodule using the pool leaves HOME enough to paint instead of a black screen.
+constexpr size_t kHeapHeadroom = 64u * 1024u * 1024u;
+
+size_t heapCeilingLeavingHeadroom() {
+    u64 total = 0, used = 0;
+    if (R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+        R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+        total > used) {
+        const size_t available = static_cast<size_t>(total - used);
+        return available > kHeapHeadroom ? available - kHeapHeadroom : 0;
+    }
+    return 0; // unknown → do not filter rungs
 }
 
-size_t g_switchuHeapSize = 0;
+bool frameTapConfigPresent() {
+    FILE* f = std::fopen("sdmc:/config/switch-frame-tap/config.ini", "rb");
+    if (!f)
+        return false;
+    std::fclose(f);
+    return true;
+}
+
 static size_t g_switchuHeapAvailable = 0;
 // Kernel time to map + clear the heap; paid on every HOME (menu cold start).
 static uint64_t g_switchuHeapInitNs = 0;
 
-extern "C" void __libnx_initheap(void) {
-    extern char* fake_heap_start;
-    extern char* fake_heap_end;
+void expandHeapIfNoFrameTap() {
+    if (frameTapConfigPresent()) {
+        DebugLog::log("[ft-heap] boot lean kept (%zuKB) — FT config present",
+                      g_switchuHeapSize / 1024u);
+        return;
+    }
 
     void* address = nullptr;
     size_t granted = 0;
+    const size_t ceiling = heapCeilingLeavingHeadroom();
+    const size_t lastRung = kHeapLadderFull[std::size(kHeapLadderFull) - 1];
+    for (size_t requested : kHeapLadderFull) {
+        if (requested <= g_switchuHeapSize)
+            continue;
+        if (ceiling != 0 && requested > ceiling && requested > lastRung)
+            continue;
+        if (R_SUCCEEDED(svcSetHeapSize(&address, requested)) && address) {
+            granted = requested;
+            break;
+        }
+    }
+    if (granted == 0) {
+        DebugLog::log("[ft-heap] no-FT grow skipped (already %zuKB or grant failed)",
+                      g_switchuHeapSize / 1024u);
+        return;
+    }
+    const size_t before = g_switchuHeapSize;
+    g_switchuHeapSize = granted;
+    fake_heap_start = static_cast<char*>(address);
+    fake_heap_end = static_cast<char*>(address) + granted;
+    DebugLog::log("[ft-heap] no-FT grow %zuKB -> %zuKB", before / 1024u, granted / 1024u);
+}
+}
+
+size_t g_switchuHeapSize = 0;
+
+extern "C" void __libnx_initheap(void) {
+    void* address = nullptr;
+    size_t granted = 0;
     const uint64_t startTick = armGetSystemTick();
-    u64 total = 0, used = 0;
-    if (R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
-        R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) &&
-        total > used)
-        g_switchuHeapAvailable = static_cast<size_t>(total - used);
-    // What the limit says is free is not all free: a sysmodule in the applet pool
-    // (Switify was) takes memory from it that this limit does not count. Taking
-    // nearly all of it left the system without memory for the menu's own
-    // sessions, and FS dropped them. The menu peaks at ~80 MiB.
-    constexpr size_t kHeadroom = 64u * 1024u * 1024u;
-    const size_t ceiling = g_switchuHeapAvailable > kHeadroom ? g_switchuHeapAvailable - kHeadroom : 0;
-    for (size_t requested : kHeapLadder) {
-        if (ceiling != 0 && requested > ceiling && requested > kHeapLadder[std::size(kHeapLadder) - 1])
+    {
+        u64 total = 0, used = 0;
+        if (R_SUCCEEDED(svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+            R_SUCCEEDED(svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0)) &&
+            total > used)
+            g_switchuHeapAvailable = static_cast<size_t>(total - used);
+    }
+    // Leave 64 MiB free for background apps / sysmodules in the applet pool.
+    const size_t ceiling = heapCeilingLeavingHeadroom();
+    const size_t lastRung = kHeapLadderBootLean[std::size(kHeapLadderBootLean) - 1];
+    for (size_t requested : kHeapLadderBootLean) {
+        if (ceiling != 0 && requested > ceiling && requested > lastRung)
             continue;
         if (R_SUCCEEDED(svcSetHeapSize(&address, requested))) {
             granted = requested;
@@ -172,9 +336,11 @@ extern "C" void __libnx_initheap(void) {
 #ifdef SWITCHU_HOMEBREW
 extern "C" void userAppInit(void) {
     timeInitialize();
-    plInitialize(PlServiceType_System);
+    // pl:u — shared fonts (JP/CN/KO) are unavailable through pl:s on [16.0.0+].
+    plInitialize(PlServiceType_User);
     setInitialize();
     setsysInitialize();
+    hidsysInitialize();
     accountInitialize(AccountServiceType_Application);
     psmInitialize();
     lblInitialize();
@@ -185,6 +351,7 @@ extern "C" void userAppExit(void) {
     lblExit();
     psmExit();
     accountExit();
+    hidsysExit();
     setsysExit();
     setExit();
     plExit();
@@ -243,11 +410,23 @@ extern "C" void __appInit(void) {
     rc = hidInitialize();
     if (R_FAILED(rc)) svcOutputDebugString("[SwitchU-menu] hidInitialize FAIL", 33);
 
-    timeInitialize();
+    // On a HOME return / wake→Lock this can fail or answer before the clocks
+    // are set; services/SystemTime recovers both later (and the daemon may
+    // push a POSIX seed via applet InData).
+    Result timeRc = timeInitialize();
+    if (R_FAILED(timeRc)) {
+        for (int attempt = 0; attempt < 3 && R_FAILED(timeRc); ++attempt) {
+            svcSleepThread(50'000'000ULL);
+            timeExit();
+            timeRc = timeInitialize();
+        }
+    }
     __libnx_init_time();
     setsysInitialize();
     setInitialize();
-    plInitialize(PlServiceType_System);
+    hidsysInitialize();
+    // pl:u — shared fonts (JP/CN/KO) are unavailable through pl:s on [16.0.0+].
+    plInitialize(PlServiceType_User);
     psmInitialize();
     lblInitialize();
     splInitialize();
@@ -292,6 +471,12 @@ extern "C" void __appInit(void) {
     DebugLog::log("[menu] __appInit complete (sd mount: 0x%X)", rc);
     DebugLog::log("[fs] early probe tries=%d rc=0x%X 0x%X 0x%X 0x%X", probeTries + 1,
                   probeRc[0], probeRc[1], probeRc[2], probeRc[3]);
+    DebugLog::log("[time] timeInitialize rc=0x%X", timeRc);
+    switchu::services::system_time::logBootState();
+    if (R_FAILED(timeRc))
+        switchu::services::system_time::tryRecoverNow("appInit-retry");
+    // Grow off the boot-lean heap when Frame Tap is not installed.
+    expandHeapIfNoFrameTap();
 
     rc = nsInitialize();
     if (R_FAILED(rc))
@@ -397,6 +582,7 @@ extern "C" void __appExit(void) {
     appletExit();
 
     setExit();
+    hidsysExit();
     setsysExit();
     timeExit();
 
@@ -432,6 +618,31 @@ static switchu::smi::SystemStatus readSystemStatus() {
     }
     return status;
 }
+
+// Optional third InData from the daemon: POSIX UTC (+ TZ) for wall-clock
+// seeding when time:s failed at __appInit (wake→Lock path).
+static void readAndApplyDaemonPosixSeed() {
+    AppletStorage stor{};
+    if (R_FAILED(appletPopInData(&stor)))
+        return;
+    s64 sz = 0;
+    appletStorageGetSize(&stor, &sz);
+    switchu::smi::MenuTimeSeed seed{};
+    if (sz >= (s64)sizeof(seed))
+        appletStorageRead(&stor, 0, &seed, sizeof(seed));
+    else if (sz >= (s64)sizeof(seed.posix_utc))
+        appletStorageRead(&stor, 0, &seed.posix_utc, sizeof(seed.posix_utc));
+    appletStorageClose(&stor);
+    if (seed.posix_utc == 0)
+        return;
+    if (switchu::services::system_time::wallClockAvailable()) {
+        DebugLog::log("[time] daemon time seed ignored (wall already ok) posix=%llu",
+                      static_cast<unsigned long long>(seed.posix_utc));
+        return;
+    }
+    switchu::services::system_time::seedFromDaemonPosix(
+        seed.posix_utc, seed.tz_offset_sec, "applet-indata");
+}
 #endif
 
 int main(int argc, char* argv[]) {
@@ -444,16 +655,20 @@ int main(int argc, char* argv[]) {
     DebugLog::log("[hb] main() entry");
     DebugLog::log("[main] applet config...");
 #else
-    DebugLog::log("[menu] main() entry");
+    DebugLog::log("[menu] main() entry tick_ms=%lu",
+                  static_cast<unsigned long>(armTicksToNs(armGetSystemTick()) / 1'000'000ULL));
     DebugLog::log("[mem] heap granted=%zuMiB available=%zuMiB init=%lums",
                   g_switchuHeapSize >> 20, g_switchuHeapAvailable >> 20,
                   static_cast<unsigned long>(g_switchuHeapInitNs / 1000000ULL));
 
     auto startMode = readStartMode();
     auto sysStatus = readSystemStatus();
+    readAndApplyDaemonPosixSeed();
 
-    DebugLog::log("[menu] start mode=%d  suspended=0x%016lX running=%d",
-                  (int)startMode, sysStatus.suspended_app_id, sysStatus.app_running);
+    DebugLog::log("[menu] start mode=%d lock_wake=%u parental=%u suspended=0x%016lX running=%d",
+                  (int)startMode, static_cast<unsigned>(sysStatus.lock_wake),
+                  static_cast<unsigned>(sysStatus.parental_lock),
+                  sysStatus.suspended_app_id, sysStatus.app_running);
 
     {
         std::string sdPath = fmt::format("{}/shaders/", SD_ASSETS);
@@ -521,10 +736,13 @@ int main(int argc, char* argv[]) {
 #else
         auto makeMenuActivity = [sysStatus, startMode](bool fromTutorial = false) -> std::unique_ptr<nxui::Activity> {
             auto activity = std::make_unique<WiiUMenuApp>();
+            const bool startLocked =
+                startMode == switchu::smi::MenuStartMode::LockScreen
+                || sysStatus.lock_wake != 0
+                || sysStatus.parental_lock != 0;
             activity->setStartupStatus(sysStatus,
                 startMode == switchu::smi::MenuStartMode::AppletReturn,
-                startMode == switchu::smi::MenuStartMode::LockScreen
-                    || startMode == switchu::smi::MenuStartMode::LockSleep,
+                startLocked || startMode == switchu::smi::MenuStartMode::LockSleep,
                 startMode == switchu::smi::MenuStartMode::StartupBoot && !fromTutorial);
             activity->setTutorialStartupFade(fromTutorial);
             activity->setSleepPrepare(startMode == switchu::smi::MenuStartMode::LockSleep);

@@ -3,10 +3,14 @@
 #include "core/DebugLog.hpp"
 #include "bluetooth/BluetoothManager.hpp"
 #include "smi_commands.hpp"
+#include "services/ClockService.hpp"
 #include "themeshop/ThemeHttp.hpp"
+#include "services/SystemTime.hpp"
 #include <nxui/core/I18n.hpp>
 #include <switch.h>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -22,17 +26,17 @@ bool isRetriableClockSyncError(const std::string& error) {
 void SettingsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
     m_tabs = {
-        {.name = i18n.tr("settings.tabs.system", "System")},
-        {.name = i18n.tr("settings.tabs.accessibility", "Accessibility")},
-        {.name = i18n.tr("settings.tabs.storage", "Storage")},
-        {.name = i18n.tr("settings.tabs.audio", "Audio")},
-        {.name = i18n.tr("settings.tabs.display", "Display")},
-        {.name = i18n.tr("settings.tabs.internet", "Internet")},
-        {.name = i18n.tr("settings.tabs.steamgriddb", "SteamGridDB")},
-        {.name = i18n.tr("settings.tabs.controllers", "Controllers")},
-        {.name = i18n.tr("settings.tabs.bluetooth", "Bluetooth")},
-        {.name = i18n.tr("settings.tabs.sleep", "Sleep")},
-        {.name = i18n.tr("settings.tabs.about", "About")},
+        {.name = i18n.tr("settings.tabs.system", "System"), .glyph = TabGlyph::System},
+        {.name = i18n.tr("settings.tabs.accessibility", "Accessibility"), .glyph = TabGlyph::Accessibility},
+        {.name = i18n.tr("settings.tabs.storage", "Storage"), .glyph = TabGlyph::Storage},
+        {.name = i18n.tr("settings.tabs.audio", "Audio"), .glyph = TabGlyph::Audio},
+        {.name = i18n.tr("settings.tabs.display", "Display"), .glyph = TabGlyph::Display},
+        {.name = i18n.tr("settings.tabs.internet", "Internet"), .glyph = TabGlyph::Internet},
+        {.name = i18n.tr("settings.tabs.steamgriddb", "SteamGridDB"), .glyph = TabGlyph::SteamGridDb},
+        {.name = i18n.tr("settings.tabs.controllers", "Controllers"), .glyph = TabGlyph::Controllers},
+        {.name = i18n.tr("settings.tabs.bluetooth", "Bluetooth"), .glyph = TabGlyph::Bluetooth},
+        {.name = i18n.tr("settings.tabs.sleep", "Sleep"), .glyph = TabGlyph::Sleep},
+        {.name = i18n.tr("settings.tabs.about", "About"), .glyph = TabGlyph::About},
     };
     m_loadedTabs.assign(m_tabs.size(), false);
     m_loadingTabs.assign(m_tabs.size(), false);
@@ -88,17 +92,37 @@ SettingsScreen::Tab SettingsScreen::buildTabNow(int tabIndex) {
     return makeLoadingTab(tabIndex);
 }
 
+namespace {
+TabbedOverlayScreen::TabGlyph settingsGlyphForIndex(int tabIndex) {
+    using G = TabbedOverlayScreen::TabGlyph;
+    static constexpr G kGlyphs[] = {
+        G::System, G::Accessibility, G::Storage, G::Audio, G::Display, G::Internet,
+        G::SteamGridDb, G::Controllers, G::Bluetooth, G::Sleep, G::About,
+    };
+    if (tabIndex < 0 || tabIndex >= (int)(sizeof(kGlyphs) / sizeof(kGlyphs[0])))
+        return G::None;
+    return kGlyphs[tabIndex];
+}
+} // namespace
+
 SettingsScreen::Tab SettingsScreen::makeLoadingTab(int tabIndex) const {
     Tab tab;
-    if (tabIndex >= 0 && tabIndex < static_cast<int>(m_tabs.size()))
+    auto& i18n = nxui::I18n::instance();
+    if (tabIndex >= 0 && tabIndex < static_cast<int>(m_tabs.size())) {
         tab.name = m_tabs[static_cast<std::size_t>(tabIndex)].name;
-    else
-        tab.name = nxui::I18n::instance().tr("common.loading", "Loading");
+        tab.glyph = m_tabs[static_cast<std::size_t>(tabIndex)].glyph;
+    } else {
+        tab.name = i18n.tr("common.loading", "Loading");
+        tab.glyph = settingsGlyphForIndex(tabIndex);
+    }
 
     SettingItem item;
-    item.label = nxui::I18n::instance().tr("common.loading", "Loading...");
-    item.type = ItemType::Info;
-    item.infoText = nxui::I18n::instance().tr("settings.loading_tab", "Loading this section in the background.");
+    item.type = ItemType::Loading;
+    item.label = i18n.tr("common.loading", "Loading...");
+    // Storage scans every title — give it a clearer caption than the generic tab text.
+    item.infoText = (tabIndex == 2)
+        ? i18n.tr("settings.storage.loading", "Scanning installed software...")
+        : i18n.tr("settings.loading_tab", "Loading this section...");
     tab.items.push_back(std::move(item));
     return tab;
 }
@@ -115,6 +139,12 @@ void SettingsScreen::startAsyncTabLoad(int tabIndex) {
     });
 }
 
+bool SettingsScreen::canApplyStashedFocusRestore() const {
+    if (m_tabIndex < 0 || m_tabIndex >= static_cast<int>(m_loadedTabs.size()))
+        return false;
+    return m_loadedTabs[static_cast<std::size_t>(m_tabIndex)];
+}
+
 void SettingsScreen::pollTabLoaders() {
     bool rebuiltCurrent = false;
     for (std::size_t i = 0; i < m_tabTasks.size(); ++i) {
@@ -125,6 +155,10 @@ void SettingsScreen::pollTabLoaders() {
             continue;
 
         Tab loaded = m_tabTasks[i].get();
+        // Async builders don't set glyphs — keep the chrome from the shell tab.
+        loaded.glyph = (i < m_tabs.size() && m_tabs[i].glyph != TabGlyph::None)
+            ? m_tabs[i].glyph
+            : settingsGlyphForIndex(static_cast<int>(i));
         m_tabs[i] = std::move(loaded);
         if (i < m_loadedTabs.size())
             m_loadedTabs[i] = true;
@@ -136,11 +170,13 @@ void SettingsScreen::pollTabLoaders() {
                       (int)i, (int)m_tabs[i].items.size());
 
         if ((int)i == m_tabIndex && !rebuiltCurrent) {
-            clampContentIdx();
-            m_contentIdx = 0;
-            m_scrollY = 0.f;
-            m_scrollTarget = 0.f;
             rebuildContentItems();
+            if (!applyStashedFocusRestore()) {
+                clampContentIdx();
+                m_contentIdx = 0;
+                m_scrollY = 0.f;
+                m_scrollTarget = 0.f;
+            }
             rebuiltCurrent = true;
         }
     }
@@ -171,14 +207,66 @@ void SettingsScreen::prefetchOneTab() {
     }
 }
 
+void SettingsScreen::syncDisplayBrightnessFromSystem() {
+#ifdef __SWITCH__
+    // Display tab is index 4 (see buildTabs). Brightness is its first slider.
+    constexpr int kDisplayTab = 4;
+    if (m_tabIndex != kDisplayTab || m_tabIndex < 0 || m_tabIndex >= (int)m_tabs.size())
+        return;
+    if (!m_loadedTabs.empty() && m_tabIndex < (int)m_loadedTabs.size()
+        && !m_loadedTabs[(size_t)m_tabIndex])
+        return;
+
+    auto& items = m_tabs[(size_t)m_tabIndex].items;
+    int brightnessRaw = -1;
+    for (int i = 0; i < (int)items.size(); ++i) {
+        if (items[i].type == ItemType::Slider) {
+            brightnessRaw = i;
+            break;
+        }
+    }
+    if (brightnessRaw < 0)
+        return;
+
+    // Skip while the user is adjusting that row.
+    if (m_focusArea == FocusArea::Content && focusableCount() > 0) {
+        const int raw = rawIndexFromFocusable(m_contentIdx);
+        if (raw == brightnessRaw)
+            return;
+    }
+
+    float b = 0.5f;
+    lblLoadCurrentSetting();
+    if (R_FAILED(lblGetBrightnessSettingAppliedToBacklight(&b))) {
+        if (R_FAILED(lblGetCurrentBrightnessSetting(&b)))
+            return;
+    }
+    b = std::clamp(b, 0.05f, 1.0f);
+
+    auto& item = items[brightnessRaw];
+    if (std::fabs(item.floatVal - b) > 0.008f) {
+        item.floatVal = b;
+        item.anim01 = b;
+    }
+#endif
+}
+
 void SettingsScreen::onContentUpdate(float dt) {
     pollTabLoaders();
     pollClockSync();
-    if (isActive())
+    pollClockVerify();
+    if (isActive()) {
         prefetchOneTab();
+        m_brightnessSyncTimer += dt;
+        if (m_brightnessSyncTimer >= 0.45f) {
+            m_brightnessSyncTimer = 0.f;
+            syncDisplayBrightnessFromSystem();
+        }
+    }
     TabbedOverlayScreen::onContentUpdate(dt);
     pollTabLoaders();
     pollClockSync();
+    pollClockVerify();
 }
 
 void SettingsScreen::emitClockSyncToast(const std::string& msg, float holdSeconds) {
@@ -225,6 +313,9 @@ void SettingsScreen::startWebClockSync(bool toastFailureOnly) {
             out.ok = false;
             out.error = "Unknown clock sync error";
         }
+        // Don't keep nifm/sockets pinned after a one-shot clock fetch — other
+        // sysmodules (Discord Activity, etc.) also need those services.
+        themeshop::http::shutdown();
         return out;
     });
 }
@@ -257,12 +348,12 @@ void SettingsScreen::pollClockSync() {
         return;
     }
 
-    // Nintendo auto-sync needs Nintendo servers; turn it off so DNS-blocked
-    // setups keep the web-synced time.
+    // Prefer setsys over time:a — Discord can own the admin time session.
     bool automatic = false;
     if (R_SUCCEEDED(setsysIsUserSystemClockAutomaticCorrectionEnabled(&automatic))
         && automatic) {
-        const Result disableRc = switchu::menu::smi_cmd::setInternetTimeSync(false);
+        const Result disableRc =
+            setsysSetUserSystemClockAutomaticCorrectionEnabled(false);
         DebugLog::log("[settings-time] web sync disabled nintendo auto rc=0x%X",
                       disableRc);
     }
@@ -287,58 +378,98 @@ void SettingsScreen::pollClockSync() {
         }
     }
 
-    TimeCalendarTime calendar{};
-    TimeCalendarAdditionalInfo additional{};
-    const Result calRc = timeToCalendarTimeWithMyRule(
-        fetched.posixUtc, &calendar, &additional);
-    if (R_FAILED(calRc)) {
-        DebugLog::log("[settings-time] web sync calendar convert rc=0x%X", calRc);
-        emitClockSyncToast(i18n.tr(
-            "settings.system.time_change_failed",
-            "The date and time setting could not be changed."));
+    const Result applyRc =
+        switchu::services::ClockService::applyPosix(fetched.posixUtc);
+    DebugLog::log(
+        "[settings-time] web sync menu apply posix=%llu rc=0x%X quiet=%d",
+        static_cast<unsigned long long>(fetched.posixUtc), applyRc,
+        failureOnly ? 1 : 0);
+
+    if (R_SUCCEEDED(applyRc)) {
+        switchu::services::system_time::reseedWallClock("web clock sync");
+        m_clockVerifyPosix = fetched.posixUtc;
+        m_clockVerifyFrames = 60 * 3;
+        m_clockVerifyQuiet = failureOnly;
+        m_clockVerifyAnnounced = false;
         return;
     }
 
-    TabbedOverlayScreen::DateTimeEditorValue value;
-    value.year = calendar.year;
-    value.month = calendar.month;
-    value.day = calendar.day;
-    value.hour = calendar.hour;
-    value.minute = calendar.minute;
-
-    switchu::smi::ManualDateTimeArgs daemonArgs{};
-    daemonArgs.year = static_cast<uint32_t>(value.year);
-    daemonArgs.month = static_cast<uint32_t>(value.month);
-    daemonArgs.day = static_cast<uint32_t>(value.day);
-    daemonArgs.hour = static_cast<uint32_t>(value.hour);
-    daemonArgs.minute = static_cast<uint32_t>(value.minute);
-    const Result daemonRc = switchu::menu::smi_cmd::setManualDateTime(daemonArgs);
+    // Last resort: daemon time:s cannot write, but keep the queue for logs.
+    const Result daemonRc = switchu::menu::smi_cmd::setPosixNetworkTime(
+        fetched.posixUtc, false);
     DebugLog::log(
-        "[settings-time] web sync apply %04u-%02u-%02u %02u:%02u rc=0x%X posix=%llu",
-        daemonArgs.year, daemonArgs.month, daemonArgs.day,
-        daemonArgs.hour, daemonArgs.minute, daemonRc,
-        static_cast<unsigned long long>(fetched.posixUtc));
+        "[settings-time] web sync daemon fallback posix=%llu rc=0x%X",
+        static_cast<unsigned long long>(fetched.posixUtc), daemonRc);
+    if (failureOnly)
+        return;
 
-    if (R_SUCCEEDED(daemonRc)) {
-        if (!failureOnly) {
-            char buf[96];
-            std::snprintf(buf, sizeof(buf),
-                          "%s (%04u-%02u-%02u %02u:%02u)",
-                          i18n.tr("settings.system.web_time_saved",
-                                  "Clock synced from the web.").c_str(),
-                          daemonArgs.year, daemonArgs.month, daemonArgs.day,
-                          daemonArgs.hour, daemonArgs.minute);
-            emitClockSyncToast(buf, 3.2f);
-        } else {
-            DebugLog::log("[settings-time] boot web sync ok (quiet)");
+    char buf[128];
+    std::snprintf(
+        buf, sizeof(buf), "%s (0x%X)",
+        i18n.tr("settings.system.time_change_failed",
+                "The date and time setting could not be changed.").c_str(),
+        applyRc);
+    emitClockSyncToast(buf);
+}
+
+void SettingsScreen::pollClockVerify() {
+    if (m_clockVerifyPosix == 0)
+        return;
+
+    u64 now = 0;
+    Result rc = timeGetCurrentTime(TimeType_UserSystemClock, &now);
+    if (R_FAILED(rc))
+        rc = timeGetCurrentTime(TimeType_LocalSystemClock, &now);
+    if (R_SUCCEEDED(rc)) {
+        const u64 delta = now > m_clockVerifyPosix ? now - m_clockVerifyPosix
+                                                   : m_clockVerifyPosix - now;
+        if (delta <= 15) {
+            DebugLog::log(
+                "[settings-time] web sync verified posix=%llu delta=%llu quiet=%d",
+                static_cast<unsigned long long>(m_clockVerifyPosix),
+                static_cast<unsigned long long>(delta),
+                m_clockVerifyQuiet ? 1 : 0);
+            if (!m_clockVerifyQuiet) {
+                auto& i18n = nxui::I18n::instance();
+                TimeCalendarTime calendar{};
+                TimeCalendarAdditionalInfo additional{};
+                char buf[96];
+                if (R_SUCCEEDED(timeToCalendarTimeWithMyRule(
+                        now, &calendar, &additional))) {
+                    std::snprintf(buf, sizeof(buf),
+                                  "%s (%04u-%02u-%02u %02u:%02u)",
+                                  i18n.tr("settings.system.web_time_saved",
+                                          "Clock synced from the web.").c_str(),
+                                  static_cast<unsigned>(calendar.year),
+                                  static_cast<unsigned>(calendar.month),
+                                  static_cast<unsigned>(calendar.day),
+                                  static_cast<unsigned>(calendar.hour),
+                                  static_cast<unsigned>(calendar.minute));
+                } else {
+                    std::snprintf(buf, sizeof(buf), "%s",
+                                  i18n.tr("settings.system.web_time_saved",
+                                          "Clock synced from the web.").c_str());
+                }
+                emitClockSyncToast(buf, 3.2f);
+            }
+            m_clockVerifyPosix = 0;
+            m_clockVerifyFrames = 0;
+            return;
         }
-    } else {
-        char buf[128];
-        std::snprintf(
-            buf, sizeof(buf), "%s (0x%X)",
-            i18n.tr("settings.system.time_change_failed",
-                    "The date and time setting could not be changed.").c_str(),
-            daemonRc);
-        emitClockSyncToast(buf);
+    }
+
+    if (m_clockVerifyFrames <= 0)
+        return;
+    --m_clockVerifyFrames;
+    if (m_clockVerifyFrames > 0)
+        return;
+
+    DebugLog::log("[settings-time] web sync still pending posix=%llu",
+                  static_cast<unsigned long long>(m_clockVerifyPosix));
+    if (!m_clockVerifyQuiet && !m_clockVerifyAnnounced) {
+        m_clockVerifyAnnounced = true;
+        emitClockSyncToast(nxui::I18n::instance().tr(
+            "settings.system.web_time_waiting",
+            "Waiting for time services to free, then applying."));
     }
 }

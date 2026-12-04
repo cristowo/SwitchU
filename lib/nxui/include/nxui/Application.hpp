@@ -9,6 +9,20 @@ namespace nxui {
 
 class Activity;
 
+/// Main-loop timing, reported every kFrameStatsWindowSec and for single slow frames.
+struct FrameStats {
+    bool     slowFrame   = false; // one frame over budget, not a window summary
+    uint32_t frames      = 0;     // presented frames in the window
+    float    seconds     = 0.f;   // window length
+    float    avgMs       = 0.f;   // average frame interval
+    float    maxMs       = 0.f;   // worst frame interval
+    uint32_t missed      = 0;     // intervals that missed their vblank
+    float    maxUpdateMs = 0.f;   // input + activity/widget update
+    float    maxRenderMs = 0.f;   // record + submit + present (vblank wait excluded)
+    uint32_t idleFrames  = 0;     // frames presented at an idle rate (30 or 20 Hz)
+    uint32_t longIdleFrames = 0;  // of those, frames at the long-idle 20 Hz
+};
+
 /// Top-level application object.
 /// Owns the GPU device, Renderer, and Input, runs the main loop,
 /// and delegates lifecycle events to the attached Activity.
@@ -66,8 +80,9 @@ public:
     bool renderEnabled() const    { return m_renderEnabled; }
 
     /// Low-power console sleep.  No frame is presented, no input is dispatched
-    /// and the loop parks on a 50 ms tick; the activity is still updated slowly
-    /// so it can read the wake notification and resume.
+    /// and the loop parks until the next daemon message (or a 50 ms tick where
+    /// that wait is unavailable); the activity is still updated so it can read
+    /// the wake notification and resume.
     void setSleeping(bool s) { m_sleeping = s; }
     bool sleeping() const    { return m_sleeping; }
     // Present the next frames at full rate even without input (idle throttle off).
@@ -78,7 +93,13 @@ public:
         m_frameObserver = std::move(observer);
     }
 
+    /// Receives frame timing (called on the main thread).
+    void setFrameStatsSink(std::function<void(const FrameStats&)> sink) {
+        m_frameStatsSink = std::move(sink);
+    }
+
 private:
+    std::function<void(const FrameStats&)> m_frameStatsSink;
     void dispatchInput();
     bool applyPendingActivity();
 
