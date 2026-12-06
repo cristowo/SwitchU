@@ -5,6 +5,7 @@
 #include <nxui/core/GpuDevice.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/ThreadPool.hpp>
+#include <unordered_map>
 #include <vector>
 #include <memory>
 #include <cstdint>
@@ -202,7 +203,12 @@ private:
     struct TexSlot {
         nxui::Texture texture;
         int appIndex = -1;   // which app currently occupies this slot (-1 = free)
+        // Art of a title that left the model (folder open/close); reattached
+        // by reconcileTitleIds instead of reloading from the SD.
+        uint64_t parkedTitle = 0;
     };
+    // Compressed icon bytes of titles that left the model, same reason.
+    std::unordered_map<uint64_t, std::vector<uint8_t>> m_parkedCompressed;
     std::vector<std::unique_ptr<TexSlot>> m_pool;
 
     // Maps app index → pool slot index (-1 = not loaded).

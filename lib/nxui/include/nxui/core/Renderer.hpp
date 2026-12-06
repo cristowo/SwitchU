@@ -105,6 +105,8 @@ public:
     void drawTriangle(const Vec2& p1, const Vec2& p2, const Vec2& p3, const Color& c);
     void drawLine(const Vec2& from, const Vec2& to, const Color& c, float thickness = 1.f);
     void drawGradientRect(const Rect& r, const Color& top, const Color& bottom);
+    // Rounded rect with a vertical gradient (same smooth edge as drawRoundedRect).
+    void drawRoundedGradient(const Rect& r, const Color& top, const Color& bottom, float radius);
     void drawTexture(const Texture* tex, const Rect& dest, const Color& tint = Color::white());
     void drawTextureSub(const Texture* tex, const Rect& src, const Rect& dest, const Color& tint = Color::white());
     /// Draw a FB-space capture so it covers the physical screen under the

@@ -1728,7 +1728,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                             info.name = folder->name;
                             info.itemCount = static_cast<int>(folder->titleCount());
                             info.colorIndex = folder->colorIndex;
-                            info.sizeIndex = folder->sizeIndex;
+                            info.gridLabel = folderGridLabel(*folder);
                             info.styleIndex = m_config.folderStyle;
                             info.defaultViewIndex =
                                 std::clamp(m_config.folderDefaultView, 0, 2);
@@ -1781,7 +1781,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                         info.name = folder->name;
                         info.itemCount = static_cast<int>(folder->titleCount());
                         info.colorIndex = folder->colorIndex;
-                        info.sizeIndex = folder->sizeIndex;
+                        info.gridLabel = folderGridLabel(*folder);
                         info.styleIndex = m_config.folderStyle;
                         info.defaultViewIndex =
                             std::clamp(m_config.folderDefaultView, 0, 2);

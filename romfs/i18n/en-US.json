@@ -1,5 +1,5 @@
 {
-  "page_tools": {"grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
+  "page_tools": {"grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -171,6 +171,7 @@
     "repeat": "Repeat",
     "voice": "Voice",
     "options": "Options",
+    "hold_view": "Hold: view",
     "switch_layout": "Switch view",
     "switch_orientation": "Switch orientation",
     "search": "Search",
@@ -724,11 +725,10 @@
     "color_pink": "Pink",
     "color_purple": "Purple",
     "color_gray": "Gray",
-    "size": "Folder size",
-    "size_desc": "Changes the size and number of icons.",
-    "size_small": "Small",
-    "size_medium": "Medium",
-    "size_large": "Large",
+    "size": "Folder grid",
+    "size_desc": "Columns and rows inside this folder. − goes back to HOME's.",
+    "grid_home": "Same as HOME",
+    "hint_hold": "Hold: folder",
     "style": "Folder style",
     "style_desc": "Change look and feel (of all folders)",
     "style_classic": "Classic",
@@ -1112,6 +1112,7 @@
     }
   },
   "page": {
+    "minus_hint_sort": "Order · hold delete",
     "minus_hint": "View · hold delete"
   },
   "gift": {

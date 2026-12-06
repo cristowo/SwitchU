@@ -105,12 +105,23 @@ bool FolderStore::load() {
         try {
             folder.colorIndex = std::clamp(
                 item.value("color", static_cast<int>(folder.id % 8u)), 0, 7);
-            folder.sizeIndex = std::clamp(item.value("size", 1), 0, 2);
+            if (item.contains("columns")) {
+                folder.columns = std::clamp(item.value("columns", 0), 0, 8);
+                folder.rows = std::clamp(item.value("rows", 0), 0, 5);
+                if (folder.columns == 0 || folder.rows == 0)
+                    folder.columns = folder.rows = 0;
+            } else {
+                // Old Small / Medium / Large. Medium was everyone's default:
+                // let it follow HOME.
+                const int size = item.value("size", 1);
+                if (size == 0) { folder.columns = 4; folder.rows = 2; }
+                else if (size == 2) { folder.columns = 6; folder.rows = 4; }
+            }
             folder.pageCount = std::clamp(item.value("pages", 1), 1, kMaxFolderPages);
             folder.overrideTitleHeroes = item.value("overrideTitleHeroes", false);
         } catch (...) {
             folder.colorIndex = static_cast<int>(folder.id % 8u);
-            folder.sizeIndex = 1;
+            folder.columns = folder.rows = 0;
             folder.pageCount = 1;
             folder.overrideTitleHeroes = false;
         }
@@ -147,7 +158,10 @@ bool FolderStore::save() const {
         item["id"] = folder.id;
         item["name"] = folder.name;
         item["color"] = folder.colorIndex;
-        item["size"] = folder.sizeIndex;
+        if (folder.columns > 0) {
+            item["columns"] = folder.columns;
+            item["rows"] = folder.rows;
+        }
         item["pages"] = folder.pageCount;
         if (folder.overrideTitleHeroes)
             item["overrideTitleHeroes"] = true;
@@ -239,7 +253,6 @@ std::uint32_t FolderStore::create(std::string name) {
     folder.id = id;
     folder.name = std::move(name);
     folder.colorIndex = static_cast<int>(id % 8u);
-    folder.sizeIndex = 1;
     m_folders.push_back(std::move(folder));
     return id;
 }
@@ -286,7 +299,7 @@ bool FolderStore::addTitle(std::uint32_t folderId, std::uint64_t titleId) {
         return true;
     const auto hole = std::find(folder->titleIds.begin(), folder->titleIds.end(), 0ULL);
     if (hole == folder->titleIds.end() &&
-        folder->titleIds.size() >= maxFolderSlots(folder->sizeIndex))
+        folder->titleIds.size() >= capacity(*folder))
         return false;
     if (previous != 0)
         removeTitle(previous, titleId);
@@ -312,7 +325,7 @@ bool FolderStore::placeTitle(std::uint32_t folderId, std::uint64_t titleId,
         return false;
 
     const std::uint32_t previous = folderForTitle(titleId);
-    const std::size_t maximum = maxFolderSlots(target->sizeIndex);
+    const std::size_t maximum = capacity(*target);
     if (index >= maximum)
         return false;
 
@@ -403,14 +416,52 @@ bool FolderStore::setColorIndex(std::uint32_t folderId, int colorIndex) {
     return true;
 }
 
-bool FolderStore::setSizeIndex(std::uint32_t folderId, int sizeIndex) {
+namespace {
+std::size_t usedSlots(const Folder& folder) {
+    std::size_t used = folder.titleIds.size();
+    while (used > 0 && folder.titleIds[used - 1] == 0)
+        --used;
+    return used;
+}
+}
+
+std::pair<int, int> FolderStore::gridFor(const Folder& folder) const {
+    int columns = std::clamp(folder.columns > 0 ? folder.columns : m_homeColumns, 1, 8);
+    int rows = std::clamp(folder.rows > 0 ? folder.rows : m_homeRows, 1, 5);
+    const std::size_t used = usedSlots(folder);
+    while (static_cast<std::size_t>(columns * rows * kMaxFolderPages) < used) {
+        if (rows < 5) ++rows;
+        else if (columns < 8) ++columns;
+        else break;
+    }
+    return {columns, rows};
+}
+
+std::size_t FolderStore::capacity(const Folder& folder) const {
+    const auto [columns, rows] = gridFor(folder);
+    return static_cast<std::size_t>(columns * rows * kMaxFolderPages);
+}
+
+bool FolderStore::fitsGrid(const Folder& folder, int columns, int rows) const {
+    if (columns <= 0 || rows <= 0)
+        return true;
+    return static_cast<std::size_t>(columns * rows * kMaxFolderPages) >= usedSlots(folder);
+}
+
+bool FolderStore::setGrid(std::uint32_t folderId, int columns, int rows) {
     Folder* folder = find(folderId);
     if (!folder)
         return false;
-    const int clamped = std::clamp(sizeIndex, 0, 2);
-    if (folder->titleIds.size() > maxFolderSlots(clamped))
+    if (columns <= 0 || rows <= 0) {
+        columns = rows = 0;
+    } else {
+        columns = std::clamp(columns, 1, 8);
+        rows = std::clamp(rows, 1, 5);
+    }
+    if (!fitsGrid(*folder, columns, rows))
         return false;
-    folder->sizeIndex = clamped;
+    folder->columns = columns;
+    folder->rows = rows;
     return true;
 }
 

@@ -42,7 +42,15 @@ public:
     void showGridPicker(const nxui::Rect& anchor, std::string title,
                         int columns, int rows,
                         std::function<void(int, int)> onChange);
+    // After showGridPicker. Follow: − jumps back to the given grid and
+    // reports 0×0 ("follow it"); `label` names that state on the picker.
+    void setGridPickerFollow(int columns, int rows, bool following, std::string label);
+    // After showGridPicker: sizes it rejects cannot be stepped to.
+    void setGridPickerLimit(std::function<bool(int, int)> allowed) {
+        m_pickAllowed = std::move(allowed);
+    }
     bool isGridPicker() const { return m_active && m_gridPicker; }
+    bool gridPickerCanFollow() const { return isGridPicker() && m_pickFollowColumns > 0; }
     void hide(bool notify = true);
     bool isActive() const { return m_active; }
     int selectedIndex() const { return m_selected; }
@@ -85,6 +93,13 @@ private:
     int m_pickStartColumns = 1;
     int m_pickStartRows = 1;
     std::function<void(int, int)> m_onGridChange;
+    std::function<bool(int, int)> m_pickAllowed;
+    int m_pickFollowColumns = 0;  // 0: no follow mode
+    int m_pickFollowRows = 0;
+    bool m_pickFollowing = false;
+    bool m_pickStartFollowing = false;
+    std::string m_pickFollowLabel;
+    void followGrid();
     float m_canvasW = 1280.f;
     float m_canvasH = 720.f;
 

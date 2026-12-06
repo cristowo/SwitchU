@@ -1,5 +1,5 @@
 {
-  "page_tools": {"grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
+  "page_tools": {"grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -599,6 +599,7 @@
     "sort_alpha": "A-Z",
     "sort_recent": "Recientes",
     "options": "Opciones",
+    "hold_view": "Mantén: vista",
     "switch_layout": "Cambiar vista",
     "search": "Buscar",
     "cancel_b": "B Cancelar",
@@ -876,11 +877,10 @@
     "color_pink": "Rosado",
     "color_purple": "Morado",
     "color_gray": "Gris",
-    "size": "Tamaño de la carpeta",
-    "size_desc": "Cambia el tamaño y la cantidad de iconos que se muestran dentro de esta carpeta.",
-    "size_small": "Pequeña",
-    "size_medium": "Mediana",
-    "size_large": "Grande",
+    "size": "Cuadrícula de la carpeta",
+    "size_desc": "Columnas y filas dentro de esta carpeta. Con − vuelve a la de HOME.",
+    "grid_home": "Igual que HOME",
+    "hint_hold": "Mantén: carpeta",
     "style": "Estilo de carpeta",
     "style_desc": "Se aplica a todas las carpetas, incluidas las nuevas.",
     "style_classic": "Clásico",
@@ -986,6 +986,7 @@
     "right": "Derecha"
   },
   "page": {
+    "minus_hint_sort": "Orden · mantén para eliminar",
     "minus_hint": "Vista · mantener para eliminar",
     "delete": "Eliminar página",
     "delete_message": "Esta página está vacía. ¿Qué desea eliminar?",

@@ -30,7 +30,6 @@ FolderOptionsScreen::FolderOptionsScreen()
 void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     m_folder = info;
     m_folder.colorIndex = std::clamp(m_folder.colorIndex, 0, 7);
-    m_folder.sizeIndex = std::clamp(m_folder.sizeIndex, 0, 2);
     m_folder.tileSizeIndex = std::clamp(m_folder.tileSizeIndex, 0, 4);
     m_folder.styleIndex = std::clamp(m_folder.styleIndex, 0,
                                      switchu::folders::kFolderStyleCount - 1);
@@ -38,6 +37,15 @@ void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     m_tabs.clear();
     m_cachedTabContentWidgets.clear();
     warmup();
+}
+
+void FolderOptionsScreen::setGridLabel(const std::string& label) {
+    m_folder.gridLabel = label;
+    const std::string name = nxui::I18n::instance().tr("folder.size", "Folder grid");
+    for (auto& tab : m_tabs)
+        for (auto& item : tab.items)
+            if (item.label == name)
+                item.buttonLabel = label;
 }
 
 void FolderOptionsScreen::buildTabs() {
@@ -91,16 +99,11 @@ void FolderOptionsScreen::buildTabs() {
     size.label = i18n.tr("folder.size", "Folder size");
     size.description = i18n.tr(
         "folder.size_desc", "Changes the size and number of icons.");
-    size.type = ItemType::Selector;
-    size.options = {
-        i18n.tr("folder.size_small", "Small"),
-        i18n.tr("folder.size_medium", "Medium"),
-        i18n.tr("folder.size_large", "Large"),
-    };
-    size.intVal = m_folder.sizeIndex;
-    size.onChange = [this](SettingItem& self) {
-        m_folder.sizeIndex = std::clamp(self.intVal, 0, 2);
-        if (m_sizeCb) m_sizeCb(m_folder.sizeIndex);
+    // Same picker as HOME's grid; setGridLabel keeps the button current.
+    size.type = ItemType::Action;
+    size.buttonLabel = m_folder.gridLabel;
+    size.onChange = [this](SettingItem&) {
+        if (m_gridPickCb) m_gridPickCb();
     };
     appearance.items.push_back(std::move(size));
 

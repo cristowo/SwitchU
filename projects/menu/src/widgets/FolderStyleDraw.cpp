@@ -5,6 +5,7 @@
 #include <nxui/core/Texture.hpp>
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace switchu::folders {
 namespace {
@@ -62,38 +63,6 @@ FittedTitle measureTitle(nxui::Font* font, const std::string& title, float room,
     out.width = measured.x * out.scale;
     out.height = measured.y * out.scale;
     return out;
-}
-
-void drawNineGrid(nxui::Renderer& ren, const nxui::Rect& shell, const nxui::Color& accent,
-                  float scale, float opacity) {
-    const float cell = std::min(shell.width, shell.height) * 0.185f;
-    const float gap = cell * 0.18f;
-    const float gridSize = cell * 3.f + gap * 2.f;
-    const float gridX = shell.x + (shell.width - gridSize) * 0.5f;
-    const float gridY = shell.y + (shell.height - gridSize) * 0.5f;
-    for (int i = 0; i < 9; ++i) {
-        const int col = i % 3;
-        const int row = i / 3;
-        const nxui::Rect cellRect{gridX + col * (cell + gap),
-                                  gridY + row * (cell + gap), cell, cell};
-        ren.drawRoundedRect({cellRect.x, cellRect.y + 1.8f * scale,
-                             cellRect.width, cellRect.height},
-                            nxui::Color(0.05f, 0.08f, 0.10f, 0.16f * opacity),
-                            cell * 0.20f);
-        const float variation = 0.92f + 0.035f * static_cast<float>((i + row) % 3);
-        nxui::Color cellColor(
-            std::min(1.f, accent.r * variation),
-            std::min(1.f, accent.g * variation),
-            std::min(1.f, accent.b * variation),
-            0.94f * opacity);
-        ren.drawRoundedRect(cellRect, cellColor, cell * 0.20f);
-        ren.drawRoundedRect({cellRect.x + cell * 0.10f,
-                             cellRect.y + cell * 0.08f,
-                             cellRect.width * 0.80f,
-                             std::max(1.f, cellRect.height * 0.13f)},
-                            nxui::Color::white().withAlpha(0.18f * opacity),
-                            cell * 0.08f);
-    }
 }
 
 void drawEmptyGlyph(nxui::Renderer& ren, const nxui::Rect& shell, const nxui::Color& accent,
@@ -305,7 +274,6 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
     // scale (still width-clamped) so empty single-row folders read clearly.
     const float namePref = poster ? 1.48f : 0.92f;
     const float nameMin = poster ? 0.55f : 0.40f;
-    const float classicPref = poster ? 1.55f : 1.05f;
 
     auto drawCenteredName = [&](bool halo, float preferred, float minScale, float yBias) {
         if (!named)
@@ -437,32 +405,111 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
     };
 
     if (style == kFolderStyleClassic) {
-        const nxui::Color plateWash =
-            accent.withAlpha((theme.light ? 0.10f : 0.14f) * opacity);
-        ren.drawRoundedRect(shell, theme.fill, shellRadius);
-        ren.drawRoundedRect(shell, plateWash, shellRadius);
-        ren.drawRoundedRectOutline(shell.shrunk(1.f * s), theme.outline,
-                                   std::max(8.f, shellRadius - 1.f * s), 1.5f * s);
-        if (livePeekGrid || peekComposite || (args.coverIsFolderPoster && cover)) {
-            const nxui::Rect host = inner.shrunk(8.f * s);
-            const float bottomPad = namedGutter;
-            const float visualBottom = drawArtInHost(host, 0.f, bottomPad);
-            if (named) {
-                const float nameBottom =
-                    host.y + std::max(18.f, host.height - bottomPad) + namedGutter;
-                drawCoverName(visualBottom, nameBottom, shell.x, shell.width, true);
-            }
+        // A real folder: the back panel with its tab, a couple of sheets of
+        // paper peeking out, and the front panel holding the covers and name.
+        // Shades come from the folder colour, so every colour stays coherent.
+        const float W = shell.width;
+        const float H = shell.height;
+        const float R = std::max(8.f * s, shellRadius);
+        auto shade = [&](float k, float alpha) {
+            // k > 0 lightens towards white, k < 0 darkens.
+            auto ch = [k](float c) { return k >= 0.f ? c + (1.f - c) * k : c * (1.f + k); };
+            return nxui::Color(ch(accent.r), ch(accent.g), ch(accent.b), alpha * opacity);
+        };
+        const float tabH = std::max(6.f * s, H * 0.08f);
+        const float tabW = W * 0.40f;
+        const float tabR = std::max(4.f * s, tabH * 0.85f);
+        const float backY = shell.y + tabH;
+        const float frontY = backY + H * 0.075f;
+        const nxui::Rect back{shell.x, backY, W, shell.bottom() - backY};
+        const nxui::Rect front{shell.x, frontY, W, shell.bottom() - frontY};
+        const nxui::Color backTop = shade(-0.20f, 1.f);
+        const nxui::Color backBottom = shade(-0.34f, 1.f);
+
+        // Soft contact shadow, so the folder sits on the wallpaper.
+        ren.drawRoundedRect({back.x - 1.f * s, back.y + 2.f * s, back.width + 2.f * s,
+                             back.height + 2.f * s},
+                            nxui::Color(0.f, 0.f, 0.f, 0.08f * opacity), R + 1.f * s);
+        ren.drawRoundedRect({back.x + 1.f * s, back.y + 3.5f * s, back.width - 2.f * s,
+                             back.height - 1.f * s},
+                            nxui::Color(0.f, 0.f, 0.f, 0.16f * opacity), R);
+
+        // Back panel: tab with a rounded shoulder easing into the body.
+        ren.drawRoundedRect({shell.x, shell.y, tabW, tabH + R}, backTop, tabR);
+        ren.drawRoundedRect({shell.x, shell.y + tabH * 0.45f, tabW + tabH * 1.2f,
+                             tabH * 0.55f + R},
+                            backTop, tabH * 0.55f);
+        ren.drawRoundedGradient(back, backTop, backBottom, R);
+        ren.drawRoundedRect({shell.x + tabR, shell.y + 1.2f * s, tabW - tabR * 2.f,
+                             std::max(1.2f, 1.3f * s)},
+                            nxui::Color::white().withAlpha(0.22f * opacity), 1.f * s);
+
+        // Paper: two sheets, the back one a little greyer and higher.
+        const float paperBottom = frontY + R;
+        const nxui::Rect sheetBack{shell.x + W * 0.10f, backY + H * 0.022f,
+                                   W * 0.74f, paperBottom - (backY + H * 0.022f)};
+        const nxui::Rect sheetFront{shell.x + W * 0.16f, backY + H * 0.045f,
+                                    W * 0.76f, paperBottom - (backY + H * 0.045f)};
+        const float paperR = std::max(2.f, 3.f * s);
+        ren.drawRoundedGradient(sheetBack, nxui::Color(0.88f, 0.90f, 0.91f, 0.96f * opacity),
+                                nxui::Color(0.78f, 0.80f, 0.82f, 0.96f * opacity), paperR);
+        ren.drawRoundedGradient(sheetFront, nxui::Color(0.99f, 0.99f, 0.98f, 0.98f * opacity),
+                                nxui::Color(0.90f, 0.91f, 0.92f, 0.98f * opacity), paperR);
+
+        // Front panel, lit from above, with a shadow cast on the paper.
+        ren.drawRoundedRect({front.x + R * 0.5f, front.y - 2.5f * s, front.width - R,
+                             6.f * s},
+                            nxui::Color(0.f, 0.f, 0.f, 0.18f * opacity), 3.f * s);
+        ren.drawRoundedGradient(front, shade(0.12f, 1.f), shade(-0.08f, 1.f), R);
+        ren.drawRoundedRect({front.x + R * 0.6f, front.y + 1.2f * s, front.width - R * 1.2f,
+                             std::max(1.5f, 1.6f * s)},
+                            nxui::Color::white().withAlpha(0.42f * opacity), 1.f * s);
+        ren.drawRoundedRectOutline(front, nxui::Color::white().withAlpha(0.10f * opacity),
+                                   R, std::max(1.f, 1.f * s));
+
+        // Content: the covers (or the folder's own art) above the name.
+        const float margin = std::max(5.f * s, std::min(W, front.height) * 0.06f);
+        const nxui::Rect host = front.shrunk(margin);
+        const float bottomPad = named ? namedGutter : 0.f;
+        const nxui::Rect art{host.x, host.y, host.width,
+                             std::max(8.f, host.height - bottomPad)};
+        float visualBottom = art.bottom();
+        const bool singleFace = cover && (args.coverIsFolderPoster || peekComposite ||
+                                          !livePeekGrid);
+        if (singleFace) {
+            visualBottom = drawArtInHost(host, 0.f, bottomPad);
         } else {
-            drawNineGrid(ren, shell, accent, s, opacity);
-            if (named) {
-                const FittedTitle fit = measureTitle(args.font, *args.title,
-                                                     std::max(8.f, shell.width - 6.f * s),
-                                                     classicPref * s, nameMin * s);
-                const nxui::Vec2 pos{shell.x + (shell.width - fit.width) * 0.5f,
-                                     shell.y + (shell.height - fit.height) * 0.5f};
-                drawHaloTitle(ren, args.font, *args.title, pos, fit.scale, s, opacity);
+            const float gap = std::max(2.5f * s, std::min(art.width, art.height) * 0.045f);
+            const float cell = std::max(4.f, std::min(
+                (art.width - gap * static_cast<float>(peekCols - 1)) / static_cast<float>(peekCols),
+                (art.height - gap * static_cast<float>(peekRows - 1)) / static_cast<float>(peekRows)));
+            const float gridW = cell * peekCols + gap * (peekCols - 1);
+            const float gridH = cell * peekRows + gap * (peekRows - 1);
+            const float x0 = art.x + (art.width - gridW) * 0.5f;
+            const float y0 = art.y + (art.height - gridH) * 0.5f;
+            const float cr = std::max(3.f, cell * 0.16f);
+            for (int i = 0; i < std::min(peekCols * peekRows, kFolderPeekMax); ++i) {
+                const nxui::Rect c{x0 + (i % peekCols) * (cell + gap),
+                                   y0 + (i / peekCols) * (cell + gap), cell, cell};
+                const nxui::Texture* tex = i < peekCount
+                    ? args.peekCovers[static_cast<std::size_t>(i)] : nullptr;
+                if (tex && tex->valid()) {
+                    ren.drawRoundedRect({c.x, c.y + 1.5f * s, c.width, c.height},
+                                        nxui::Color(0.f, 0.f, 0.f, 0.26f * opacity), cr);
+                    ren.drawTextureRounded(tex, c, cr, nxui::Color::white().withAlpha(opacity));
+                    ren.drawRoundedRectOutline(c, nxui::Color::white().withAlpha(0.18f * opacity),
+                                               cr, std::max(1.f, 1.f * s));
+                } else {
+                    // An empty slot reads as a shallow well in the panel.
+                    ren.drawRoundedGradient(c, shade(-0.30f, 0.55f), shade(-0.16f, 0.40f), cr);
+                    ren.drawRoundedRectOutline(c, nxui::Color::white().withAlpha(0.10f * opacity),
+                                               cr, std::max(1.f, 1.f * s));
+                }
             }
+            visualBottom = y0 + gridH;
         }
+        if (named)
+            drawCoverName(visualBottom, host.bottom(), shell.x, W, true);
         if (args.focused)
             drawFocus(ren, shell, shellRadius, accent, s, opacity);
         return;

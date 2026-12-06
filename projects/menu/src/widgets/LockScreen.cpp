@@ -1,6 +1,7 @@
 #include "LockScreen.hpp"
 #include "BatteryDrawing.hpp"
 #include "services/ClockService.hpp"
+#include <nxui/core/SharedFonts.hpp>
 #include <nxui/core/GpuDevice.hpp>
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
@@ -141,7 +142,13 @@ void LockScreen::warmTimeFont() {
     if (m_timeFont && m_timeFont->ptSize() == kTimeFontPt)
         return;
     auto font = std::make_unique<nxui::Font>();
-    if (font->load(*m_gpu, *m_ren, m_timeFontPath, kTimeFontPt))
+    // "pl:shared" is the system font, held in memory rather than a file:
+    // opening it as a path failed and the clock fell back to the 24 pt UI
+    // font drawn 2.35x, which read blurry.
+    const bool loaded = m_timeFontPath == "pl:shared"
+        ? nxui::shared_fonts::loadUiFont(*font, *m_gpu, *m_ren, kTimeFontPt)
+        : font->load(*m_gpu, *m_ren, m_timeFontPath, kTimeFontPt);
+    if (loaded)
         m_timeFont = std::move(font);
 }
 

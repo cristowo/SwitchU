@@ -2,6 +2,9 @@
 #include <nxui/widgets/GlassWidget.hpp>
 #include <nxui/Theme.hpp>
 
+#include <cstdint>
+#include <vector>
+
 class PageIndicator : public nxui::GlassWidget {
 public:
     PageIndicator();
@@ -17,8 +20,16 @@ public:
     // Folder view tints the active dot with the folder colour.
     void setActiveColor(const nxui::Color& c) { m_activeColor = c; m_hasActiveColor = true; }
     void clearActiveColor() { m_hasActiveColor = false; }
-    // A page being moved: the dots breathe and the current one wears arrows.
-    void setEditing(bool editing) { m_editing = editing; }
+    // A tile on a page map, in cells of the HOME grid.
+    struct MiniTile {
+        std::uint8_t column = 0, row = 0, columns = 1, rows = 1;
+        bool folder = false, widget = false;
+    };
+    // A page being moved: the dots become a strip of page maps (tile shapes
+    // only: far pages have no covers loaded), the moved one lit and breathing
+    // with an arrow either side. The pill grows upward; its bottom stays.
+    void setEditing(bool editing);
+    void setPageMaps(int columns, int rows, std::vector<std::vector<MiniTile>> pages);
     // 0..1 while + is held toward the page menu.
     void setHoldProgress(float progress) { m_hold = progress; }
 
@@ -29,6 +40,9 @@ protected:
 
 private:
     void updateGeometryFromContent();
+    bool showingMaps() const { return m_editing && !m_maps.empty(); }
+    float miniWidth() const;
+    void renderMaps(nxui::Renderer& ren);
 
     // Soft pop on the newly active dot when the page changes, so the pill
     // echoes the sliding page instead of silently re-colouring.
@@ -46,4 +60,12 @@ private:
     float m_layoutWidth = 1280.f;
     bool m_geometryReady = false;
     const nxui::Theme* m_theme = nullptr;
+    std::vector<std::vector<MiniTile>> m_maps;
+    int m_mapColumns = 1;
+    int m_mapRows = 1;
+
+    static constexpr float kMiniMaxW = 64.f;   // 16:9 like HOME
+    static constexpr float kMiniMinW = 26.f;
+    static constexpr float kMiniGap = 8.f;
+    static constexpr float kStripMaxW = 900.f;
 };

@@ -1256,6 +1256,7 @@ void WiiUMenuApp::loadStartupData() {
     m_config.load();
     m_appLayoutMode = m_config.appLayoutMode;
     loadMenuLayout();
+    m_folderStore.setHomeGrid(m_config.gridColumns, m_config.gridRows);
     if (!m_folderStore.load())
         DebugLog::log("[folders] store unavailable; continuing with an empty folder list");
     if (!m_giftStore.load())
@@ -2875,12 +2876,15 @@ WiiUMenuApp::GridLayoutMetrics WiiUMenuApp::computeGridLayoutMetrics(int cols,
 
 std::pair<int, int> WiiUMenuApp::folderGridDimensions(std::uint32_t folderId) const {
     const auto* folder = m_folderStore.find(folderId);
-    const int size = folder ? std::clamp(folder->sizeIndex, 0, 2) : 1;
-    switch (size) {
-        case 0: return {4, 2};
-        case 2: return {6, 4};
-        default: return {5, 3};
-    }
+    return folder ? m_folderStore.gridFor(*folder) : std::pair<int, int>{5, 3};
+}
+
+std::string WiiUMenuApp::folderGridLabel(const switchu::folders::Folder& folder) const {
+    const auto [columns, rows] = m_folderStore.gridFor(folder);
+    const std::string size = std::to_string(columns) + " × " + std::to_string(rows);
+    if (folder.columns > 0)
+        return size;
+    return nxui::I18n::instance().tr("folder.grid_home", "Same as HOME") + " (" + size + ")";
 }
 
 std::pair<int, int> WiiUMenuApp::folderViewDimensions(std::uint32_t folderId) const {
@@ -4051,7 +4055,10 @@ void WiiUMenuApp::prepareRetainedImagePins(const GridModel& newModel) {
     }
     // Retention only bridges a reflow/move of the current model. Keeping pins
     // from a closed folder or another page tree would keep every GIF frame
-    // alive indefinitely.
+    // alive indefinitely. While a folder is open the root's pins wait for the
+    // close instead of being decoded again.
+    if (m_openFolderId != 0)
+        return;
     for (auto it = m_retainedImagePins.begin(); it != m_retainedImagePins.end();) {
         bool stillPresent = false;
         for (int i = 0; i < newModel.count(); ++i) {
@@ -5211,9 +5218,14 @@ void WiiUMenuApp::syncWidgetPageAssets() {
         m_gameArtworkUploadStage = 0;
     }
 
+    // Inside a folder the root's wide/tall art waits for the way back:
+    // dropping it made every 2x1 / 2x3 tile show its square icon and then
+    // swap to the reloaded art on close. Memory pressure still wins.
+    const bool parkRootArt = m_openFolderId != 0 &&
+        artMemoryAvailable >= kDropNeighbourArtBelow;
     std::vector<std::uint64_t> releaseGameArtwork;
     for (const auto& entry : m_gameArtwork) {
-        if (!retainedGameArtwork.count(entry.first))
+        if (!parkRootArt && !retainedGameArtwork.count(entry.first))
             releaseGameArtwork.push_back(entry.first);
     }
     if (!releaseGameArtwork.empty()) {
@@ -7185,6 +7197,8 @@ void WiiUMenuApp::finishCloseFolder(std::uint32_t oldId, bool preserveEditMode) 
         m_pageIndicator->clearActiveColor();
     m_grid->setRect(homeGridRect());
     applyDisplayModel(buildRootFolderModel(), folderTitleId(oldId), false, {}, true);
+    // Bind the kept wide/tall art now, not a frame later.
+    syncWidgetPageAssets();
     configureDynamicLineNavigation();
     syncPageIndicator();
     // Leaving Grid-default folders back to single-row HOME can clear poster
@@ -8290,7 +8304,9 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
 
         // Grid multi-cell folders: live peeks matching the tile span, unless a
         // custom SGDB folder hero/poster owns the face.
-        if (m_appLayoutMode == AppLayoutMode::Grid && spanCells > 1
+        // Classic shows its member covers as a mosaic, 1×1 included.
+        const bool classicFolder = m_config.folderStyle == switchu::folders::kFolderStyleClassic;
+        if (m_appLayoutMode == AppLayoutMode::Grid && (spanCells > 1 || classicFolder)
             && !customFolderFace) {
             icon->setFolderPeekComposite(false);
             icon->setFolderCoverIsPoster(false);
@@ -8301,6 +8317,8 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
             int peekCols = spanCols;
             int peekRows = spanRows;
             switchu::folders::folderPeekGridForSpan(spanCols, spanRows, peekCols, peekRows);
+            if (classicFolder && spanCells == 1)
+                peekCols = peekRows = 2;  // 1×1 folder: a 2×2 mosaic
             const int want = std::min(peekCols * peekRows, switchu::folders::kFolderPeekMax);
             std::array<nxui::Texture*, switchu::folders::kFolderPeekMax> peeks{};
             int peekCount = 0;
@@ -9432,7 +9450,7 @@ void WiiUMenuApp::buildGrid() {
                 info.name = folder->name;
                 info.itemCount = static_cast<int>(folder->titleCount());
                 info.colorIndex = folder->colorIndex;
-                info.sizeIndex = folder->sizeIndex;
+                info.gridLabel = folderGridLabel(*folder);
                 info.styleIndex = m_config.folderStyle;
                 info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
                 info.showCover = m_config.folderShowCover;
@@ -12635,8 +12653,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
             } else {
                 if (m_deletePageMinusArmed && app().input().isUp(nxui::Button::Minus)
                     && m_deletePageHold < 0.35f) {
-                    // Short tap: same as normal Minus — switch grid view.
-                    toggleAppLayoutMode();
+                    // Short tap: same as normal Minus — cycle the order.
+                    cycleSortMode();
                 }
                 m_deletePageHold = std::max(0.f,
                     m_deletePageHold - dt / (kAddPageHoldDur * 0.4f));
@@ -13536,6 +13554,8 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
 
     if (m_contextMenu && m_contextMenu->isGridPicker()) {
         add(dpadGlyph(), i18n.tr("page_tools.grid_change", "Columns and rows"));
+        if (m_contextMenu->gridPickerCanFollow())
+            add(buttonGlyph(nxui::Button::Minus), i18n.tr("folder.grid_home", "Same as HOME"));
         add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
         return hints;
@@ -13733,7 +13753,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
 #endif
                 if (m_openFolderId == 0 &&
                     m_appLayoutMode != AppLayoutMode::DynamicLine)
-                    add(buttonGlyph(nxui::Button::R), sortModeLabel());
+                    add(buttonGlyph(nxui::Button::Minus), sortModeLabel());
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
                 else
@@ -13780,14 +13800,16 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
     }
 
     if (pageMenuAvailable())
-        add(buttonGlyph(nxui::Button::Plus), i18n.tr("page_tools.hint_hold", "Hold: page"));
+        add(buttonGlyph(nxui::Button::Plus), m_openFolderId != 0
+            ? i18n.tr("folder.hint_hold", "Hold: folder")
+            : i18n.tr("page_tools.hint_hold", "Hold: page"));
     if (m_navigator.route() == switchu::navigation::Route::Home && !m_editMode) {
         if (deletePageAvailable())
             add(buttonGlyph(nxui::Button::Minus),
-                i18n.tr("page.minus_hint", "View · hold delete"));
+                i18n.tr("page.minus_hint_sort", "Order · hold delete"));
         else
             add(buttonGlyph(nxui::Button::Minus),
-                i18n.tr("hint.switch_layout", "Switch view"));
+                i18n.tr("hint.hold_view", "Hold: view"));
         if (m_config.homeOrientationButton)
             add(buttonGlyph(nxui::Button::LStick),
                 i18n.tr("hint.switch_orientation", "Switch orientation"));
@@ -14505,7 +14527,8 @@ void WiiUMenuApp::openPlusOptions() {
 }
 
 bool WiiUMenuApp::pageMenuAvailable() const {
-    return m_grid && m_openFolderId == 0 && !m_editMode && !m_pageMoveMode &&
+    // Inside a folder the same hold opens the folder's menu instead.
+    return m_grid && !m_editMode && !m_pageMoveMode &&
            m_appLayoutMode == AppLayoutMode::Grid &&
            m_navigator.route() == switchu::navigation::Route::Home &&
            !(m_contextMenu && m_contextMenu->isActive()) &&
@@ -14524,6 +14547,26 @@ std::vector<switchu::widgets::WidgetSize> WiiUMenuApp::gameTileSizesForGrid() co
 
 void WiiUMenuApp::showPageMenu() {
     auto& i18n = nxui::I18n::instance();
+    if (const auto* folder = m_folderStore.find(m_openFolderId)) {
+        const std::uint32_t folderId = folder->id;
+        m_contextMenuReturnFocus = focusManager().current();
+        const nxui::Rect content = m_grid->contentRect();
+        const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+        std::vector<ContextMenu::Item> items;
+        items.push_back({i18n.tr("folder.size", "Folder grid") + ": " + folderGridLabel(*folder),
+            [this, folderId]() { openFolderGridPicker(folderId); }});
+        items.push_back({i18n.tr("folder.options", "Folder options"),
+            [this, folderId]() {
+                // Options can delete the folder: leave it first, like + on its tile.
+                if (m_contextMenu) m_contextMenu->hide();
+                closeFolder();
+                showFolderContextMenu(folderId);
+            }});
+        m_contextMenu->show(anchor, folder->name, std::move(items));
+        m_audio.playSfx(Sfx::ModalShow);
+        focusManager().setFocus(m_contextMenu.get());
+        return;
+    }
     const int page = m_grid->currentPage();
     const int pages = m_grid->totalPages();
     m_contextMenuReturnFocus = focusManager().current();
@@ -14544,7 +14587,8 @@ void WiiUMenuApp::showPageMenu() {
             [this]() { undoPageFill(); }});
     if (!personal)
         items.push_back({i18n.tr("page_tools.needs_personal",
-                                 "Only with your own order (R)"), {}, false});
+                                 "Only with your own order") + " " +
+                             buttonGlyph(nxui::Button::Minus), {}, false});
     m_contextMenu->show(anchor,
         i18n.tr("page_tools.title", "Page") + " " + std::to_string(page + 1) + "/" +
             std::to_string(pages),
@@ -14591,6 +14635,61 @@ void WiiUMenuApp::openGridPicker() {
     focusManager().setFocus(m_contextMenu.get());
 }
 
+// Same picker as HOME's grid, for one folder. − goes back to following
+// HOME; sizes too small for the folder's titles are skipped.
+void WiiUMenuApp::openFolderGridPicker(std::uint32_t folderId) {
+    const auto* folder = m_folderStore.find(folderId);
+    if (!folder || !m_contextMenu || !m_grid) return;
+    auto& i18n = nxui::I18n::instance();
+    const bool overOptions = m_folderOptions && m_folderOptions->isActive();
+    nxui::Rect anchor;
+    if (overOptions) {
+        if (m_overlayLayer) {
+            m_overlayLayer->removeChild(m_contextMenu.get());
+            m_overlayLayer->addChild(m_contextMenu);
+        }
+        m_contextMenuReturnFocus = m_folderOptions.get();
+        anchor = {m_homeLayout.logicalW() * 0.5f - 156.f - 16.f,
+                  m_homeLayout.logicalH() * 0.5f, 0.f, 0.f};
+    } else {
+        m_contextMenuReturnFocus = focusManager().current();
+        const nxui::Rect content = m_grid->contentRect();
+        anchor = {content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+    }
+    const auto [columns, rows] = m_folderStore.gridFor(*folder);
+    m_contextMenu->showGridPicker(anchor, i18n.tr("folder.size", "Folder grid"),
+        columns, rows,
+        [this, folderId, overOptions](int newColumns, int newRows) {
+            if (!m_folderStore.setGrid(folderId, newColumns, newRows) ||
+                !saveFoldersOrReport("folder_grid"))
+                return;
+            const auto* changed = m_folderStore.find(folderId);
+            if (changed && overOptions && m_folderOptions)
+                m_folderOptions->setGridLabel(folderGridLabel(*changed));
+            if (m_openFolderId == folderId && m_grid) {
+                std::uint64_t focused = 0;
+                if (auto* cur = m_grid->focusManager().current();
+                    cur && cur->tag() == "glossy_icon")
+                    focused = static_cast<GlossyIcon*>(cur)->titleId();
+                applyDisplayModel(buildOpenFolderModel(folderId), focused, false, {}, true);
+                syncPageIndicator();
+                if (!overOptions)
+                    m_contextMenuReturnFocus = m_grid->focusManager().current();
+            }
+            if (m_contextMenu && m_contextMenu->isActive())
+                focusManager().setFocus(m_contextMenu.get());
+        });
+    m_contextMenu->setGridPickerFollow(
+        std::clamp(m_config.gridColumns, 1, 8), std::clamp(m_config.gridRows, 1, 5),
+        folder->columns == 0, i18n.tr("folder.grid_home", "Same as HOME"));
+    m_contextMenu->setGridPickerLimit([this, folderId](int c, int r) {
+        const auto* f = m_folderStore.find(folderId);
+        return f && m_folderStore.fitsGrid(*f, c, r);
+    });
+    m_audio.playSfx(Sfx::ModalShow);
+    focusManager().setFocus(m_contextMenu.get());
+}
+
 static std::string gridViewKey(int columns, int rows) {
     return std::to_string(columns) + "x" + std::to_string(rows);
 }
@@ -14612,6 +14711,7 @@ void WiiUMenuApp::setGridSize(int columns, int rows) {
         m_gridViews[gridViewKey(oldColumns, oldRows)] = {m_layoutSlots, m_gameSizes};
     m_config.gridColumns = columns;
     m_config.gridRows = rows;
+    m_folderStore.setHomeGrid(columns, rows);
     const auto saved = m_gridViews.find(gridViewKey(columns, rows));
     const bool restored = root && saved != m_gridViews.end();
     if (restored) {
@@ -14648,6 +14748,8 @@ void WiiUMenuApp::enterPageMoveMode() {
     }
     focusManager().setFocus(m_pageMoveKeys.get());
     if (m_cursor) m_cursor->setVisible(false);
+    if (m_titlePill) m_titlePill->hideAnimated();
+    refreshPageMoveMaps();
     if (m_pageIndicator) m_pageIndicator->setEditing(true);
     syncEditJiggle();
     m_audio.playSfx(Sfx::Activate);
@@ -14682,6 +14784,35 @@ bool WiiUMenuApp::swapHomePages(int a, int b) {
     return true;
 }
 
+// The strip under the page being moved: every page as a map of its tiles,
+// read from the model as it is drawn (spans, folders, widgets).
+void WiiUMenuApp::refreshPageMoveMaps() {
+    if (!m_pageIndicator || !m_grid)
+        return;
+    const int columns = std::max(1, activeGridColumns());
+    const int perPage = std::max(1, m_grid->iconsPerPage());
+    const int rows = std::max(1, perPage / columns);
+    const int pages = std::max(1, m_grid->totalPages());
+    std::vector<std::vector<PageIndicator::MiniTile>> maps(static_cast<std::size_t>(pages));
+    for (int index = 0; index < m_model.count() && index < pages * perPage; ++index) {
+        const auto& entry = m_model.at(index);
+        if (!entry.isApplication() && !entry.isFolder() && !entry.isWidget())
+            continue;
+        const int local = index % perPage;
+        PageIndicator::MiniTile tile;
+        tile.column = static_cast<std::uint8_t>(local % columns);
+        tile.row = static_cast<std::uint8_t>(local / columns);
+        tile.columns = static_cast<std::uint8_t>(
+            std::clamp(entry.widgetColumns, 1, columns - local % columns));
+        tile.rows = static_cast<std::uint8_t>(
+            std::clamp(entry.widgetRows, 1, rows - local / columns));
+        tile.folder = entry.isFolder();
+        tile.widget = entry.isWidget();
+        maps[static_cast<std::size_t>(index / perPage)].push_back(tile);
+    }
+    m_pageIndicator->setPageMaps(columns, rows, std::move(maps));
+}
+
 void WiiUMenuApp::movePage(int delta) {
     if (!m_pageMoveMode || !m_grid)
         return;
@@ -14712,6 +14843,7 @@ void WiiUMenuApp::movePage(int delta) {
     if (m_pageFillUndo.page == page || m_pageFillUndo.page == target)
         m_pageFillUndo = {};
     m_layoutDirty = true; // written when the move ends
+    refreshPageMoveMaps();
     syncPageIndicator();
     syncEditJiggle();
     if (m_cursor) m_cursor->setVisible(false);

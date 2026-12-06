@@ -34,6 +34,8 @@ ContextMenu::ContextMenu() {
               [this]() { activateSelected(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::B),
               [this]() { cancel(); });
+    addAction(static_cast<std::uint64_t>(nxui::Button::Minus),
+              [this]() { followGrid(); });
 }
 
 int ContextMenu::firstEnabled(int preferred) const {
@@ -90,6 +92,10 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
     m_pickColumns = m_pickStartColumns = std::clamp(columns, 1, kPickMaxColumns);
     m_pickRows = m_pickStartRows = std::clamp(rows, 1, kPickMaxRows);
     m_onGridChange = std::move(onChange);
+    m_pickAllowed = {};
+    m_pickFollowColumns = m_pickFollowRows = 0;
+    m_pickFollowing = m_pickStartFollowing = false;
+    m_pickFollowLabel.clear();
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
     place(anchor, kPanelPadding * 2.f + titleBand + kPickLabelHeight
         + kPickArrow * 2.f + kPickScreenH);
@@ -131,6 +137,8 @@ void ContextMenu::hide(bool notify) {
     m_onCancel = {};
     m_gridPicker = false;
     m_onGridChange = {};
+    m_pickAllowed = {};
+    m_pickFollowColumns = 0;
     if (notify && m_onClose) m_onClose();
 }
 
@@ -149,11 +157,32 @@ void ContextMenu::moveSelection(int direction) {
     }
 }
 
+void ContextMenu::setGridPickerFollow(int columns, int rows, bool following,
+                                      std::string label) {
+    if (!m_gridPicker) return;
+    m_pickFollowColumns = std::clamp(columns, 1, kPickMaxColumns);
+    m_pickFollowRows = std::clamp(rows, 1, kPickMaxRows);
+    m_pickFollowing = m_pickStartFollowing = following;
+    m_pickFollowLabel = std::move(label);
+}
+
+void ContextMenu::followGrid() {
+    if (!m_active || !m_gridPicker || m_pickFollowColumns <= 0 || m_pickFollowing) return;
+    m_pickFollowing = true;
+    m_pickColumns = m_pickFollowColumns;
+    m_pickRows = m_pickFollowRows;
+    if (m_onNavigate) m_onNavigate();
+    // Copy: the callback may hide this menu, which clears the member.
+    if (auto onChange = m_onGridChange) onChange(0, 0);
+}
+
 void ContextMenu::stepGrid(int columns, int rows) {
     if (!m_active || !m_gridPicker) return;
     const int nextColumns = std::clamp(m_pickColumns + columns, 1, kPickMaxColumns);
     const int nextRows = std::clamp(m_pickRows + rows, 1, kPickMaxRows);
     if (nextColumns == m_pickColumns && nextRows == m_pickRows) return;
+    if (m_pickAllowed && !m_pickAllowed(nextColumns, nextRows)) return;
+    m_pickFollowing = false;
     m_pickColumns = nextColumns;
     m_pickRows = nextRows;
     if (m_onNavigate) m_onNavigate();
@@ -178,11 +207,16 @@ void ContextMenu::activateSelected() {
 void ContextMenu::cancel() {
     if (!m_active) return;
     if (m_gridPicker && (m_pickColumns != m_pickStartColumns ||
-                         m_pickRows != m_pickStartRows)) {
+                         m_pickRows != m_pickStartRows ||
+                         m_pickFollowing != m_pickStartFollowing)) {
         auto onChange = m_onGridChange;
         m_pickColumns = m_pickStartColumns;
         m_pickRows = m_pickStartRows;
-        if (onChange) onChange(m_pickColumns, m_pickRows);
+        m_pickFollowing = m_pickStartFollowing;
+        if (onChange) {
+            if (m_pickStartFollowing) onChange(0, 0);
+            else onChange(m_pickColumns, m_pickRows);
+        }
     }
     auto callback = std::move(m_onCancel);
     hide();
@@ -347,10 +381,13 @@ void ContextMenu::renderGridPicker(nxui::Renderer& renderer, float reveal) {
     const nxui::Rect screen = gridScreenRect();
 
     if (m_font) {
-        const std::string label = std::to_string(m_pickColumns) + " \u00D7 "
+        std::string label = std::to_string(m_pickColumns) + " × "
             + std::to_string(m_pickRows);
-        constexpr float kScale = 1.1f;
+        if (m_pickFollowing && !m_pickFollowLabel.empty())
+            label += " · " + m_pickFollowLabel;
         const nxui::Vec2 size = m_font->measure(label);
+        const float kScale = size.x > 0.f
+            ? std::min(1.1f, (m_rect.width - kPanelPadding * 2.f) / size.x) : 1.1f;
         renderer.drawText(label,
             {m_rect.x + (m_rect.width - size.x * kScale) * 0.5f,
              screen.y - kPickArrow - kPickLabelHeight
@@ -378,6 +415,12 @@ void ContextMenu::renderGridPicker(nxui::Renderer& renderer, float reveal) {
                 accent.withAlpha(0.85f * reveal), radius);
 
     // Arrows on the four sides; one that cannot step any further is faint.
+    auto canStep = [&](int dc, int dr) {
+        const int c = m_pickColumns + dc;
+        const int r = m_pickRows + dr;
+        return c >= 1 && c <= kPickMaxColumns && r >= 1 && r <= kPickMaxRows &&
+               (!m_pickAllowed || m_pickAllowed(c, r));
+    };
     auto arrowColor = [&](bool can) {
         return (can ? primary : secondary).withAlpha((can ? 0.9f : 0.22f) * reveal);
     };
@@ -389,11 +432,11 @@ void ContextMenu::renderGridPicker(nxui::Renderer& renderer, float reveal) {
     const float leftX = screen.x - kPickArrow * 0.5f - 4.f;
     const float rightX = screen.x + screen.width + kPickArrow * 0.5f + 4.f;
     renderer.drawTriangle({midX - kHalf, upY + kHalf * 0.6f}, {midX + kHalf, upY + kHalf * 0.6f},
-                          {midX, upY - kHalf * 0.6f}, arrowColor(m_pickRows > 1));
+                          {midX, upY - kHalf * 0.6f}, arrowColor(canStep(0, -1)));
     renderer.drawTriangle({midX - kHalf, downY - kHalf * 0.6f}, {midX, downY + kHalf * 0.6f},
-                          {midX + kHalf, downY - kHalf * 0.6f}, arrowColor(m_pickRows < kPickMaxRows));
+                          {midX + kHalf, downY - kHalf * 0.6f}, arrowColor(canStep(0, 1)));
     renderer.drawTriangle({leftX + kHalf * 0.6f, midY - kHalf}, {leftX + kHalf * 0.6f, midY + kHalf},
-                          {leftX - kHalf * 0.6f, midY}, arrowColor(m_pickColumns > 1));
+                          {leftX - kHalf * 0.6f, midY}, arrowColor(canStep(-1, 0)));
     renderer.drawTriangle({rightX - kHalf * 0.6f, midY - kHalf}, {rightX + kHalf * 0.6f, midY},
-                          {rightX - kHalf * 0.6f, midY + kHalf}, arrowColor(m_pickColumns < kPickMaxColumns));
+                          {rightX - kHalf * 0.6f, midY + kHalf}, arrowColor(canStep(1, 0)));
 }
