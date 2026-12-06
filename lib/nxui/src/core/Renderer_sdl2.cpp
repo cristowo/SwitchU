@@ -210,6 +210,13 @@ void Renderer::drawGradientRect(const Rect& r, const Color& top, const Color& bo
     addQuadGrad(r.x, r.y, r.right(), r.bottom(), 0, 0, 1, 1, top, bottom);
 }
 
+// ponytail: SDL2 preview build draws the gradient's middle colour.
+void Renderer::drawRoundedGradient(const Rect& r, const Color& top, const Color& bottom,
+                                   float radius) {
+    drawRoundedRect(r, Color((top.r + bottom.r) * 0.5f, (top.g + bottom.g) * 0.5f,
+                             (top.b + bottom.b) * 0.5f, (top.a + bottom.a) * 0.5f), radius);
+}
+
 void Renderer::drawRoundedRect(const Rect& r, const Color& c, float radius) {
     if (radius <= 0.f) { drawRect(r, c); return; }
     float rad = std::min(radius, std::min(r.width, r.height) * 0.5f);

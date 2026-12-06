@@ -139,6 +139,7 @@ void IconStreamer::clear() {
     cancelPending();
     m_pool.clear();
     m_compressed.clear();
+    m_parkedCompressed.clear();
     m_titleIds.clear();
     m_appToSlot.clear();
     m_artStale.clear();
@@ -227,20 +228,59 @@ void IconStreamer::reconcileTitleIds(const std::vector<uint64_t>& titleIds) {
         auto next = newIndexByTitle.find(titleId);
         if (titleId == 0 || next == newIndexByTitle.end() ||
             newAppToSlot[(size_t)next->second] >= 0) {
+            if (titleId != 0 && next == newIndexByTitle.end() && slot->texture.valid())
+                slot->parkedTitle = titleId;
             slot->appIndex = -1;
             m_freeSlots.push_back(slotIndex);
             continue;
         }
 
         slot->appIndex = next->second;
+        slot->parkedTitle = 0;
         newAppToSlot[(size_t)next->second] = slotIndex;
     }
 
+    // Titles coming back (folder close) take their parked art straight back,
+    // so the root grid does not visibly reload every cover.
+    std::vector<int> stillFree;
+    stillFree.reserve(m_freeSlots.size());
+    for (int slotIndex : m_freeSlots) {
+        auto& slot = m_pool[(size_t)slotIndex];
+        if (slot && slot->parkedTitle != 0 && slot->texture.valid()) {
+            auto next = newIndexByTitle.find(slot->parkedTitle);
+            if (next != newIndexByTitle.end() && newAppToSlot[(size_t)next->second] < 0) {
+                slot->appIndex = next->second;
+                slot->parkedTitle = 0;
+                newAppToSlot[(size_t)next->second] = slotIndex;
+                continue;
+            }
+        }
+        stillFree.push_back(slotIndex);
+    }
+    // Parked slots first: uploads pop_back, so plain free slots recycle first.
+    std::stable_partition(stillFree.begin(), stillFree.end(), [this](int slotIndex) {
+        return m_pool[(size_t)slotIndex] && m_pool[(size_t)slotIndex]->parkedTitle != 0;
+    });
+    m_freeSlots = std::move(stillFree);
+
     std::vector<std::vector<uint8_t>> newCompressed(titleIds.size());
-    for (int oldIndex = 0; oldIndex < (int)oldTitleIds.size(); ++oldIndex) {
-        auto next = newIndexByTitle.find(oldTitleIds[(size_t)oldIndex]);
-        if (next != newIndexByTitle.end() && oldIndex < (int)m_compressed.size())
+    for (int oldIndex = 0; oldIndex < (int)oldTitleIds.size() &&
+                           oldIndex < (int)m_compressed.size(); ++oldIndex) {
+        const uint64_t titleId = oldTitleIds[(size_t)oldIndex];
+        auto next = newIndexByTitle.find(titleId);
+        if (next != newIndexByTitle.end())
             newCompressed[(size_t)next->second] = std::move(m_compressed[(size_t)oldIndex]);
+        else if (titleId != 0 && !m_compressed[(size_t)oldIndex].empty())
+            m_parkedCompressed[titleId] = std::move(m_compressed[(size_t)oldIndex]);
+    }
+    for (int i = 0; i < (int)titleIds.size(); ++i) {
+        if (!newCompressed[(size_t)i].empty())
+            continue;
+        auto parked = m_parkedCompressed.find(titleIds[(size_t)i]);
+        if (parked != m_parkedCompressed.end()) {
+            newCompressed[(size_t)i] = std::move(parked->second);
+            m_parkedCompressed.erase(parked);
+        }
     }
 
     m_titleIds = titleIds;
@@ -451,6 +491,10 @@ IconStreamer::PoolInventory IconStreamer::poolInventory() const {
 }
 
 void IconStreamer::releaseUnusedGpuMemory() {
+    for (auto& slot : m_pool) {
+        if (slot)
+            slot->parkedTitle = 0;  // FT headroom beats keeping folder-swap art
+    }
     const int released = releaseUnusedGpuMemoryDrip(std::numeric_limits<int>::max());
     if (released > 0)
         DebugLog::log("[streamer] released %d unused GPU textures for FT headroom", released);
@@ -463,7 +507,8 @@ int IconStreamer::releaseUnusedGpuMemoryDrip(int maxCount) {
     for (auto& slot : m_pool) {
         if (released >= maxCount)
             break;
-        if (!slot || slot->appIndex >= 0 || !slot->texture.valid())
+        // Parked art is what the other side of a folder needs back instantly.
+        if (!slot || slot->appIndex >= 0 || !slot->texture.valid() || slot->parkedTitle != 0)
             continue;
         // Move-assign empty Texture → retireGpuResources() (waitIdle + free).
         slot->texture = nxui::Texture{};
@@ -669,7 +714,13 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
 
         int poolIdx = m_appToSlot[(size_t)appIndex];
         if (poolIdx < 0 || poolIdx >= (int)m_pool.size() || !m_pool[(size_t)poolIdx]) {
-            if (!m_freeSlots.empty()) {
+            // Only parked art left to recycle: grow instead while memory is ample.
+            const bool onlyParked = !m_freeSlots.empty() &&
+                m_pool[(size_t)m_freeSlots.back()] &&
+                m_pool[(size_t)m_freeSlots.back()]->parkedTitle != 0;
+            if (!m_freeSlots.empty() &&
+                !(onlyParked && gpu.imageMemoryAvailable() >
+                                    kNeighbourWarmMargin + kGpuImageReserve)) {
                 poolIdx = m_freeSlots.back();
                 m_freeSlots.pop_back();
             } else {
@@ -688,6 +739,7 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
                     icon->setTexture(nullptr);
             }
         }
+        slot.parkedTitle = 0;
         if (slot.texture.loadFromPixels(gpu, ren, decoded.rgba.data(), decoded.w, decoded.h)) {
             slot.appIndex = appIndex;
             m_appToSlot[(size_t)appIndex] = poolIdx;

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace switchu::folders {
@@ -18,18 +19,6 @@ inline constexpr int kFolderStyleCount = 7;
 inline constexpr int kDefaultFolderStyle = kFolderStyleClassic;
 inline constexpr int kMaxFolderPages = 8;
 
-inline constexpr std::size_t folderSlotsPerPage(int sizeIndex) {
-    switch (sizeIndex) {
-        case 0: return 4u * 2u;
-        case 2: return 6u * 4u;
-        default: return 5u * 3u;
-    }
-}
-
-inline constexpr std::size_t maxFolderSlots(int sizeIndex) {
-    return folderSlotsPerPage(sizeIndex) * static_cast<std::size_t>(kMaxFolderPages);
-}
-
 inline bool folderStyleSupportsCover(int styleIndex) {
     return styleIndex != kFolderStyleClassic;
 }
@@ -43,7 +32,9 @@ struct Folder {
     std::string name;
     std::vector<std::uint64_t> titleIds;
     int colorIndex = 0;
-    int sizeIndex = 1;
+    // Grid inside the folder; 0×0 follows HOME's grid.
+    int columns = 0;
+    int rows = 0;
     int pageCount = 1;
     // When true and the folder has a custom hero, always use that hero while
     // the folder is open (titles keep icons/posters/logos).
@@ -79,7 +70,15 @@ public:
     bool placeTitle(std::uint32_t folderId, std::uint64_t titleId, std::size_t index);
     bool removeTitle(std::uint32_t folderId, std::uint64_t titleId);
     bool setColorIndex(std::uint32_t folderId, int colorIndex);
-    bool setSizeIndex(std::uint32_t folderId, int sizeIndex);
+    // HOME's grid, for folders that follow it.
+    void setHomeGrid(int columns, int rows) { m_homeColumns = columns; m_homeRows = rows; }
+    // Columns × rows a folder shows: its own or HOME's, grown when its
+    // titles would not fit in kMaxFolderPages pages.
+    std::pair<int, int> gridFor(const Folder& folder) const;
+    std::size_t capacity(const Folder& folder) const;
+    // 0×0 (follow HOME) always fits; a fixed grid must hold every title.
+    bool fitsGrid(const Folder& folder, int columns, int rows) const;
+    bool setGrid(std::uint32_t folderId, int columns, int rows);
     bool setPageCount(std::uint32_t folderId, int pages);
     bool setOverrideTitleHeroes(std::uint32_t folderId, bool overrideTitleHeroes);
     std::uint32_t folderForTitle(std::uint64_t titleId) const;
@@ -88,6 +87,8 @@ private:
     static std::string normalizedName(std::string name);
     std::vector<Folder> m_folders;
     std::uint32_t m_nextId = 1;
+    int m_homeColumns = 5;
+    int m_homeRows = 3;
 };
 
 } // namespace switchu::folders

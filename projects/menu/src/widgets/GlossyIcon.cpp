@@ -1781,7 +1781,8 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         const bool tallFolderPoster = tallPosterTile && m_folderCoverIsPoster
             && m_folderCover && m_folderCover->valid();
         const bool posterChrome = m_posterFrame || tallFolderPoster;
-        const float inset = (posterChrome ? 6.f : (mosaic ? 10.f : 8.f)) * s;
+        // The classic folder draws its own silhouette and shadow: near full size.
+        const float inset = (posterChrome ? 6.f : (mosaic ? 4.f : 8.f)) * s;
         switchu::folders::FolderStyleDrawArgs args;
         args.renderer = &ren;
         args.bounds = r.shrunk(inset);

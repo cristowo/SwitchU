@@ -1540,6 +1540,13 @@ void WiiUMenuApp::wireFocusCallback() {
             return;
         announceFocusedWidget(cur);
 
+        // Moving a page: the page strip sits where the title would, and the
+        // title is the focused game's, not the page's.
+        if (m_pageMoveMode) {
+            m_titlePill->hideAnimated();
+            return;
+        }
+
         if ((m_contextMenu && m_contextMenu->isActive()) ||
             (m_dialog && m_dialog->isActive()) ||
             (m_themeShop && m_themeShop->isActive()) ||
@@ -2112,13 +2119,6 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
             return;
         openQuickSettings();
     });
-    settleTapOnly(HomeChordShortcut::Sort, nxui::Button::R, [this]() {
-        if (m_navigator.route() != switchu::navigation::Route::Home ||
-            focusRoot() != &rootBox() || m_openFolderId != 0 || m_editMode ||
-            m_appLayoutMode == AppLayoutMode::DynamicLine)
-            return;
-        cycleSortMode();
-    });
     settleTapOnly(HomeChordShortcut::EditMove, nxui::Button::Y, [this]() {
         if ((m_contextMenu && m_contextMenu->isActive()) ||
             (m_dialog && m_dialog->isActive()) ||
@@ -2168,27 +2168,48 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
 #endif
         openFocusedSelectionProperties();
     });
-    settleTapOnly(HomeChordShortcut::ChangeView, nxui::Button::Minus, [this]() {
-        if (handleAccessibilityToggleCombo())
-            return;
-        // Empty-page Minus hold opens delete; that path owns the button.
-        if (deletePageAvailable())
-            return;
-        if (m_navigator.route() != switchu::navigation::Route::Home ||
-            m_editMode ||
-            (m_contextMenu && m_contextMenu->isActive()) ||
-            (m_dialog && m_dialog->isActive()) ||
-            (m_quickSettings && m_quickSettings->isActive()) ||
-            (m_settings && m_settings->isActive()) ||
-            (m_themeShop && m_themeShop->isActive()) ||
-            (m_gameOptions && m_gameOptions->isActive()) ||
-            (m_folderOptions && m_folderOptions->isActive()) ||
-            (m_controllerTest && m_controllerTest->isActive()) ||
-            (m_profileCarousel && m_profileCarousel->isActive()) ||
-            (m_userSelect && m_userSelect->isActive()))
-            return;
-        toggleAppLayoutMode();
-    });
+    {
+        // Minus: a tap cycles the order (My order / A-Z / Recent), a hold
+        // switches the view. Companions (Ultrahand / Sphaira chords) cancel.
+        auto minusAllowed = [this]() {
+            if (handleAccessibilityToggleCombo())
+                return false;
+            // Empty-page Minus hold opens delete; that path owns the button.
+            if (deletePageAvailable())
+                return false;
+            return m_navigator.route() == switchu::navigation::Route::Home &&
+                !m_editMode &&
+                !(m_contextMenu && m_contextMenu->isActive()) &&
+                !(m_dialog && m_dialog->isActive()) &&
+                !(m_quickSettings && m_quickSettings->isActive()) &&
+                !(m_settings && m_settings->isActive()) &&
+                !(m_themeShop && m_themeShop->isActive()) &&
+                !(m_gameOptions && m_gameOptions->isActive()) &&
+                !(m_folderOptions && m_folderOptions->isActive()) &&
+                !(m_controllerTest && m_controllerTest->isActive()) &&
+                !(m_profileCarousel && m_profileCarousel->isActive()) &&
+                !(m_userSelect && m_userSelect->isActive());
+        };
+        float& pendingSec =
+            m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::ChangeView)];
+        if (pendingSec >= 0.f) {
+            if (homeChordHasCompanions(input, nxui::Button::Minus)) {
+                pendingSec = -1.f;
+            } else if (!input.isHeld(nxui::Button::Minus)) {
+                const float heldFor = pendingSec;
+                pendingSec = -1.f;
+                if (heldFor < kHomeChordTapMaxSec && minusAllowed())
+                    cycleSortMode();
+            } else {
+                pendingSec += dt;
+                if (pendingSec >= kMinusViewHoldSec) {
+                    pendingSec = -1.f; // the release after a hold does nothing
+                    if (minusAllowed())
+                        toggleAppLayoutMode();
+                }
+            }
+        }
+    }
     settleTapOnly(HomeChordShortcut::Orientation, nxui::Button::LStick, [this]() {
         if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
             return;
@@ -2278,14 +2299,6 @@ void WiiUMenuApp::wireGlobalActions() {
             return;
         }
         m_accessibility.repeatLastAnnouncement();
-    });
-
-    root.addAction(static_cast<uint64_t>(nxui::Button::R), [this]() {
-        if (m_navigator.route() != switchu::navigation::Route::Home ||
-            focusRoot() != &rootBox() || m_openFolderId != 0 || m_editMode ||
-            m_appLayoutMode == AppLayoutMode::DynamicLine)
-            return;
-        armHomeChordShortcut(HomeChordShortcut::Sort);
     });
 
     // The grid holds the open folder's model, so paging works inside a folder too.
@@ -2592,7 +2605,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         info.name = folder.name;
         info.itemCount = static_cast<int>(folder.titleCount());
         info.colorIndex = folder.colorIndex;
-        info.sizeIndex = folder.sizeIndex;
+        info.gridLabel = folderGridLabel(folder);
         info.styleIndex = m_config.folderStyle;
         info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
         info.showCover = m_config.folderShowCover;
@@ -2649,11 +2662,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
             m_pageIndicator->setActiveColor(switchu::folders::colorForIndex(colorIndex));
         refreshFolderPeekComposite(folderId);
     });
-    m_folderOptions->onSizeChange([this, folderId](int sizeIndex) {
-        if (!m_folderStore.setSizeIndex(folderId, sizeIndex))
-            return;
-        saveFoldersOrReport("folder_size");
-    });
+    m_folderOptions->onGridPick([this, folderId]() { openFolderGridPicker(folderId); });
     m_folderOptions->onTileSizeChange([this, folderId](int sizeIndex) {
         const std::uint64_t pseudo = folderTitleId(folderId);
         switchu::widgets::WidgetSize requested{1, 1};

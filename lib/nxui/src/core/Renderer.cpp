@@ -871,6 +871,15 @@ void Renderer::drawGradientRect(const Rect& r, const Color& top, const Color& bo
     addQuadGrad(r.x, r.y, r.right(), r.bottom(), 0, 0, 1, 1, top, bottom);
 }
 
+void Renderer::drawRoundedGradient(const Rect& r, const Color& top, const Color& bottom,
+                                   float radius) {
+    if (radius <= 0.f) { drawGradientRect(r, top, bottom); return; }
+    bindTexture(-1);
+    beginShape(r, std::min(radius, std::min(r.width, r.height) * 0.5f));
+    addQuadGrad(r.x, r.y, r.right(), r.bottom(), 0.f, 0.f, 1.f, 1.f, top, bottom);
+    endShape();
+}
+
 void Renderer::drawRoundedRect(const Rect& r, const Color& c, float radius) {
     if (radius <= 0.f) { drawRect(r, c); return; }
     bindTexture(-1);

@@ -11,8 +11,8 @@ public:
         std::string name;
         int itemCount = 0;
         int colorIndex = 0;
-        // Internal capacity: Small / Medium / Large.
-        int sizeIndex = 1;
+        // Grid inside the folder, as shown on its button ("6 × 4").
+        std::string gridLabel;
         // HOME grid span: 0=1x1, 1=2x1, 2=4x2, 3=2x2, 4=2x3 (same as games).
         int tileSizeIndex = 0;
         int styleIndex = 0;
@@ -37,7 +37,8 @@ public:
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onDelete(VoidCb cb) { m_deleteCb = std::move(cb); }
     void onColorChange(IntCb cb) { m_colorCb = std::move(cb); }
-    void onSizeChange(IntCb cb) { m_sizeCb = std::move(cb); }
+    void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
+    void setGridLabel(const std::string& label);
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
     void onStyleChange(IntCb cb) { m_styleCb = std::move(cb); }
     void onDefaultViewChange(IntCb cb) { m_defaultViewCb = std::move(cb); }
@@ -73,7 +74,7 @@ private:
     VoidCb m_renameCb;
     VoidCb m_deleteCb;
     IntCb m_colorCb;
-    IntCb m_sizeCb;
+    VoidCb m_gridPickCb;
     IntCb m_tileSizeCb;
     IntCb m_styleCb;
     IntCb m_defaultViewCb;
