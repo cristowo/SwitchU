@@ -2597,12 +2597,7 @@ void WiiUMenuApp::createThemeShop() {
         m_audio.setSfxVolume(v);
         m_config.sfxVolume = v;
     });
-    m_themeShop->onGridColumnsChange([this](int cols) {
-        setGridSize(cols, m_config.gridRows);
-    });
-    m_themeShop->onGridRowsChange([this](int rows) {
-        setGridSize(m_config.gridColumns, rows);
-    });
+    m_themeShop->onGridPickerOpen([this]() { openGridPicker(); });
     m_themeShop->onActionHintStyleChange([this](int style) {
         m_config.actionHintStyle = style == 0 ? "panel" : "capsules";
     });

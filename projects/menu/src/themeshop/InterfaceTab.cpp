@@ -42,6 +42,9 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
     t.onUpdate = [&screen](Tab& tab, TabbedOverlayScreen&) {
         if (tab.items.empty())
             return;
+        if (tab.items.size() > 1)
+            tab.items[1].buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
+                + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
         auto& it = tab.items[0];
         auto& i18n = nxui::I18n::instance();
         const bool ft = screen.m_frameTapLiteEngaged;
@@ -60,42 +63,19 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
                       "Lighten HOME memory and GPU use. Also available in Quick Settings.");
     };
 
+    // HOME grid size: the same picker as the page menu (hold +), so both
+    // places look and behave alike. Item 1: onUpdate refreshes its label.
     {
         SettingItem it;
-        it.label = i18n.tr("settings.display.grid_columns", "Home Grid Columns");
-        it.type = ItemType::Slider;
-        it.sliderSteps = 7;
-        int cols = std::clamp(screen.m_gridColumns, 1, 8);
-        it.floatVal = (float)(cols - 1) / 7.f;
-        it.anim01 = it.floatVal;
-        it.infoText = std::to_string(cols);
-        it.onChange = [&screen](SettingItem& self) {
-            int cols = std::clamp(1 + (int)std::round(std::clamp(self.floatVal, 0.f, 1.f) * 7.f), 1, 8);
-            self.floatVal = (float)(cols - 1) / 7.f;
-            self.anim01 = self.floatVal;
-            self.infoText = std::to_string(cols);
-            screen.m_gridColumns = cols;
-            if (screen.m_gridColumnsCb) screen.m_gridColumnsCb(cols);
-        };
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SettingItem it;
-        it.label = i18n.tr("settings.display.grid_rows", "Home Grid Rows");
-        it.type = ItemType::Slider;
-        it.sliderSteps = 4;
-        int rows = std::clamp(screen.m_gridRows, 1, 5);
-        it.floatVal = (float)(rows - 1) / 4.f;
-        it.anim01 = it.floatVal;
-        it.infoText = std::to_string(rows);
-        it.onChange = [&screen](SettingItem& self) {
-            int rows = std::clamp(1 + (int)std::round(std::clamp(self.floatVal, 0.f, 1.f) * 4.f), 1, 5);
-            self.floatVal = (float)(rows - 1) / 4.f;
-            self.anim01 = self.floatVal;
-            self.infoText = std::to_string(rows);
-            screen.m_gridRows = rows;
-            if (screen.m_gridRowsCb) screen.m_gridRowsCb(rows);
+        it.label = i18n.tr("page_tools.grid", "Grid size");
+        it.description = i18n.tr("themeshop.options.grid_desc",
+            "Columns and rows of HOME. Each size keeps its own order.");
+        it.type = ItemType::Action;
+        it.buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
+            + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
+        it.onChange = [&screen](SettingItem&) {
+            if (screen.m_gridPickerOpenCb)
+                screen.m_gridPickerOpenCb();
         };
         t.items.push_back(std::move(it));
     }

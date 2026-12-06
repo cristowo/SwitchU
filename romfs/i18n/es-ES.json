@@ -1,5 +1,5 @@
 {
-  "page_tools": {"restore_order": "Restaurar mi orden anterior", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
+  "page_tools": {"grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden (R)", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -580,6 +580,7 @@
       "action_hints": "Indicaciones de acción",
       "action_hints_desc": "Elija cómo se muestran los controles contextuales en la esquina inferior derecha.",
       "sort_large_tiles": "Ordenar también los mosaicos grandes",
+      "grid_desc": "Columnas y filas de HOME. Cada tamaño guarda su propio orden.",
       "sort_large_tiles_desc": "A-Z y Recientes también mueven las aplicaciones que usan un mosaico más grande.",
       "hint_panel": "Panel",
       "hint_capsules": "Cápsulas",

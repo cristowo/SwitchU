@@ -36,6 +36,13 @@ public:
     void show(const nxui::Rect& anchor, std::string title,
               std::vector<Item> items, int selected = 0,
               VoidCallback onCancel = {});
+    // Grid size picker: the D-pad grows or shrinks a mini grid (left/right
+    // columns, up/down rows); every step calls onChange. A keeps the size,
+    // B puts back the one it opened with.
+    void showGridPicker(const nxui::Rect& anchor, std::string title,
+                        int columns, int rows,
+                        std::function<void(int, int)> onChange);
+    bool isGridPicker() const { return m_active && m_gridPicker; }
     void hide(bool notify = true);
     bool isActive() const { return m_active; }
     int selectedIndex() const { return m_selected; }
@@ -51,6 +58,10 @@ private:
     void cancel();
     void keepSelectedVisible();
     int firstEnabled(int preferred) const;
+    void place(const nxui::Rect& anchor, float panelHeight);
+    void stepGrid(int columns, int rows);
+    nxui::Rect gridScreenRect() const;
+    void renderGridPicker(nxui::Renderer& renderer, float reveal);
 
     nxui::Font* m_font = nullptr;
     nxui::Font* m_smallFont = nullptr;
@@ -68,6 +79,12 @@ private:
     VoidCallback m_onActivate;
     VoidCallback m_onClose;
     nxui::AnimatedFloat m_reveal{0.f};
+    bool m_gridPicker = false;
+    int m_pickColumns = 1;
+    int m_pickRows = 1;
+    int m_pickStartColumns = 1;
+    int m_pickStartRows = 1;
+    std::function<void(int, int)> m_onGridChange;
     float m_canvasW = 1280.f;
     float m_canvasH = 720.f;
 
@@ -77,4 +94,11 @@ private:
     static constexpr float kItemHeight = 48.f;
     static constexpr float kItemGap = 6.f;
     static constexpr int kMaximumVisibleItems = 7;
+    static constexpr int kPickMaxColumns = 8;
+    static constexpr int kPickMaxRows = 5;
+    static constexpr float kPickScreenW = 224.f;  // 16:9, like HOME
+    static constexpr float kPickScreenH = 126.f;
+    static constexpr float kPickGap = 5.f;
+    static constexpr float kPickArrow = 20.f;   // band for each arrow
+    static constexpr float kPickLabelHeight = 44.f;
 };
