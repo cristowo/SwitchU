@@ -1,5 +1,5 @@
 {
-  "page_tools": {"hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
+  "page_tools": {"restore_order": "Restore my previous order", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
   "common": {
     "auto": "Auto",
     "na": "N/A",

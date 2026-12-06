@@ -374,6 +374,7 @@ private:
     void setSpotifyVolume(float volume);
     void ensureGameArtwork(std::uint64_t titleId);
     void startNextGameArtworkDecode();
+    void startGameArtworkDecodeJob();
     void pollGameArtworkAssets();
     void syncGameArtworkTextures(std::uint64_t titleId);
     switchu::widgets::WidgetSize gameGridSize(std::uint64_t titleId,
@@ -546,6 +547,7 @@ private:
     void showGridSizeMenu(int selected);
     void changeGridSize(int columns, int rows, int selected);
     void setGridSize(int columns, int rows);
+    void restoreOrderBeforeSort();
     void finishPageMove(bool keep);
     struct PageFillUndo {
         int page = -1;
@@ -575,7 +577,10 @@ private:
     /// Small square icon for folder peek stacks (never loads posters).
     /// When allowBorrow is true, may return a live IconStreamer/grid texture
     /// (tracked in m_folderPeekBorrowed) to avoid sync decode on morph commit.
-    nxui::Texture* folderPeekTexture(std::uint64_t titleId, bool allowBorrow = true);
+    // Async by default: a miss queues a worker decode and returns nullptr with
+    // *pending set; sync is only for promoting borrowed GPU slots.
+    nxui::Texture* folderPeekTexture(std::uint64_t titleId, bool allowBorrow = true,
+                                     bool sync = false, bool* pending = nullptr);
     /// GPU texture already resident on an Application tile, if any.
     nxui::Texture* findResidentAppTexture(std::uint64_t titleId) const;
     /// Decode borrowed peeks into m_folderPeekCache (budgeted) so streamer
@@ -735,6 +740,7 @@ private:
     std::vector<ThemeShopScreen::ThemeShopEntry> buildThemeShopEntries();
     std::vector<ThemeShopScreen::ThemeShopEntry> buildIconPackEntries();
     std::string resolvedIconPackId() const;
+    std::string m_contrastPackKey, m_contrastPackId; // syncColourIconContrast cache
     std::string iconsDirectoryForPack(const std::string& packId) const;
     void applyIconPack(const std::string& packId);
     void syncColourIconContrast();
@@ -1173,6 +1179,17 @@ private:
     GlossyIcon* m_editSourceIcon = nullptr;
     std::shared_ptr<GlossyIcon> m_editGhostIcon;
     std::unique_ptr<nxui::Texture> m_editGhostTexture;
+    // The ghost's owned art decodes on a worker; until it lands the ghost
+    // borrows the source tile's texture (the paths that already handle
+    // !m_editGhostTexture keep that borrow valid).
+    struct EditGhostDecode {
+        std::atomic<bool> done{false};
+        std::vector<std::uint8_t> rgba;
+        int w = 0;
+        int h = 0;
+    };
+    std::shared_ptr<EditGhostDecode> m_editGhostDecode;
+    void pollEditGhostDecode();
     nxui::Rect m_editGhostTargetRect {0.f, 0.f, 0.f, 0.f};
     nxui::AnimatedRect m_editGhostRect;
     bool m_editGhostRectInit = false;
@@ -1190,6 +1207,9 @@ private:
     std::vector<uint64_t> m_layoutSlots;          // canonical landscape
     // Landscape slots stashed per "CxR" grid size, restored on return.
     std::unordered_map<std::string, std::vector<uint64_t>> m_gridViews;
+    // "My order" as it was before a sorted view (A-Z / Recent) replaced it on
+    // entering edit; the page menu swaps it back (and forth).
+    std::vector<uint64_t> m_layoutSlotsBeforeSort;
     std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
     std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
     // The A-Z / Recent grid as shown (empty when the personal layout is shown).
@@ -1215,6 +1235,11 @@ private:
     std::unordered_map<std::uint64_t, std::shared_ptr<FolderCoverPrefetch>>
         m_folderCoverPrefetch;
     std::unordered_map<std::uint64_t, std::unique_ptr<nxui::Texture>> m_folderPeekCache;
+    // Worker decodes for folder peek icons (128 px), keyed by game titleId. A
+    // finished entry without pixels is a failed read and is not retried until
+    // the peek caches are cleared.
+    std::unordered_map<std::uint64_t, std::shared_ptr<FolderCoverPrefetch>>
+        m_folderPeekPrefetch;
     // Baked 2×3 folder mosaics (GPU), keyed by folderId.
     std::unordered_map<std::uint32_t, std::unique_ptr<nxui::Texture>> m_folderPeekCompositeCache;
     struct FolderPeekCompositeBakeState {
@@ -1282,6 +1307,8 @@ private:
     std::uint64_t m_sizePreviewTitleId = 0;
     std::unique_ptr<nxui::Texture> m_sizePreviewIcon;
     std::unique_ptr<nxui::Texture> m_sizePreviewPoster;
+    std::shared_ptr<FolderCoverPrefetch> m_sizePreviewIconDecode;
+    std::shared_ptr<FolderCoverPrefetch> m_sizePreviewPosterDecode;
     struct GameArtworkDecodeState {
         std::uint64_t titleId = 0;
         bool wantWide = false;
@@ -1293,9 +1320,15 @@ private:
         std::int64_t elapsedMs = 0;
     };
     std::vector<std::uint64_t> m_gameArtworkDecodeQueue;
-    std::shared_ptr<GameArtworkDecodeState> m_gameArtworkDecode;
+    // Decodes run ahead of the one-texture-per-frame upload: one at a time left
+    // a HOME return page half-empty for ~1 s (9 serial pool round-trips).
+    struct GameArtworkJob {
+        std::shared_ptr<GameArtworkDecodeState> state;
+        std::future<void> future;
+    };
+    static constexpr std::size_t kGameArtworkParallelDecodes = 2; // pool has 3
+    std::vector<GameArtworkJob> m_gameArtworkJobs;
     std::shared_ptr<GameArtworkDecodeState> m_gameArtworkReady;
-    std::future<void> m_gameArtworkFuture;
     GameArtworkTextures m_gameArtworkUploadTextures;
     bool m_gameArtworkKeepNeighbours = true;
     // 64 px squares (256 titles, 4 MiB) and 2:1 wide cards (64 titles, 2 MiB).
@@ -1490,6 +1523,9 @@ private:
     std::string m_sidebarMemoText;
     bool loadStaticTexture(nxui::Texture& texture, const std::string& path);
     float m_leaveSplashFillWait = 0.f;
+    // Diagnostic: when the splash gave up on icons, how much later they all landed.
+    std::chrono::steady_clock::time_point m_leaveIconsLateSince{};
+    bool m_leaveIconsLateWatch = false;
     // Settings, layout, widgets and language: files and parsing only, so they
     // are read on a worker while the title's frame shrinks away.
     void loadStartupData();

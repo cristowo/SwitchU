@@ -98,8 +98,9 @@ void SteamGridDbBackdrop::setPortraitBackdrop(bool portrait) {
     m_uploadStage = 0;
 
     if (titleId != 0
-        && presentationEqual(SteamGridDbManager::heroPresentation(titleId, prevPortrait),
-                             SteamGridDbManager::heroPresentation(titleId, portrait))) {
+        && (!SteamGridDbManager::hasHeroPresentation(titleId)
+            || presentationEqual(SteamGridDbManager::heroPresentation(titleId, prevPortrait),
+                                 SteamGridDbManager::heroPresentation(titleId, portrait)))) {
         // Same crop in both Customize Hero slots — retag and keep drawing.
         for (auto& set : m_sets) {
             if (set.titleId == titleId)
@@ -987,11 +988,14 @@ void SteamGridDbBackdrop::onUpdate(float dt) {
             && !(m_oppositeWarmCheckedGen == m_requestGeneration
                  && m_oppositeWarmCheckedPortrait == m_portraitBackdrop)) {
             const bool opposite = !m_portraitBackdrop;
-            const auto cur = SteamGridDbManager::heroPresentation(
-                m_requestedTitleId, m_portraitBackdrop);
-            const auto other = SteamGridDbManager::heroPresentation(
-                m_requestedTitleId, opposite);
-            if (!presentationEqual(cur, other)
+            // Most titles have no Customize Hero entry (cached check): skip
+            // the two metadata.json reads on every focus move.
+            const bool differs = SteamGridDbManager::hasHeroPresentation(m_requestedTitleId)
+                && !presentationEqual(
+                       SteamGridDbManager::heroPresentation(m_requestedTitleId,
+                                                            m_portraitBackdrop),
+                       SteamGridDbManager::heroPresentation(m_requestedTitleId, opposite));
+            if (differs
                 && !hasGpuArtwork(m_requestedTitleId, opposite)
                 && !hasDecodedArtwork(m_requestedTitleId, opposite)) {
                 DebugLog::log("[steamgriddb-ui] orientation warm title=%016llX portrait=%d",
