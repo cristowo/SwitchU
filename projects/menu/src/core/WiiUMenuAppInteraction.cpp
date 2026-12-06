@@ -3,6 +3,7 @@
 #include "widgets/FolderPalette.hpp"
 #include "DebugLog.hpp"
 #include "screen_fit.hpp"
+#include "steamgriddb/ArtworkCache.hpp"
 #ifdef SWITCHU_MENU
 #include <switchu/control_cache.hpp>
 #endif
@@ -17,6 +18,7 @@
 #include <utility>
 #include <vector>
 #include <nxui/core/I18n.hpp>
+#include <nxui/core/ImageDecode.hpp>
 
 namespace {
 constexpr float kEditGhostMoveDuration = 0.20f;
@@ -240,6 +242,7 @@ void WiiUMenuApp::announceFocusedWidget(nxui::Widget* w) {
 
 nxui::Texture* WiiUMenuApp::adoptEditGhostTexture(GlossyIcon* sourceIcon) {
     m_editGhostTexture.reset();
+    m_editGhostDecode.reset();
     if (!sourceIcon)
         return nullptr;
 
@@ -249,60 +252,69 @@ nxui::Texture* WiiUMenuApp::adoptEditGhostTexture(GlossyIcon* sourceIcon) {
     // worse, another game's icon). Give the ghost one stable texture for the
     // complete edit operation. The source bytes include custom SGDB icons.
     // Match on-tile art: grid 2x3 / 4x2 dedicated faces, else streamer poster.
+    // Decoding a hero or poster here froze the pick-up frame for 100-320 ms,
+    // so it decodes on a worker and pollEditGhostDecode installs it.
+    const std::uint64_t titleId = sourceIcon->titleId();
+    std::string path;
+    int artW = 0, artH = 0;
     if (sourceIcon->entryKind() == GridEntryKind::Application) {
         const int cols = sourceIcon->gridSpanColumns();
         const int rows = sourceIcon->gridSpanRows();
-        auto owned = std::make_unique<nxui::Texture>();
         if (switchu::widgets::isTallPosterGameTile(cols, rows)
-            && SteamGridDbManager::hasPoster(sourceIcon->titleId())) {
-            auto decoded = steamgriddb::artwork::decode(
-                SteamGridDbManager::posterPath(sourceIcon->titleId()),
-                400, 600, true);
-            if (!decoded.rgba.empty()
-                && owned->loadFromPixels(app().gpu(), app().renderer(),
-                                         decoded.rgba.data(),
-                                         decoded.width, decoded.height)) {
-                m_editGhostTexture = std::move(owned);
-                return m_editGhostTexture.get();
-            }
+            && SteamGridDbManager::hasPoster(titleId)) {
+            path = SteamGridDbManager::posterPath(titleId);
+            artW = 400; artH = 600;
         } else if (switchu::widgets::isLandscapeWideGameTile(cols, rows)) {
-            if (SteamGridDbManager::hasGridWide(sourceIcon->titleId())) {
-                auto decoded = steamgriddb::artwork::decode(
-                    SteamGridDbManager::gridWidePath(sourceIcon->titleId()),
-                    460, 215, true);
-                if (!decoded.rgba.empty()
-                    && owned->loadFromPixels(app().gpu(), app().renderer(),
-                                             decoded.rgba.data(),
-                                             decoded.width, decoded.height)) {
-                    m_editGhostTexture = std::move(owned);
-                    return m_editGhostTexture.get();
-                }
-            } else if (SteamGridDbManager::hasArtwork(sourceIcon->titleId())) {
-                auto decoded = steamgriddb::artwork::decode(
-                    SteamGridDbManager::heroPath(sourceIcon->titleId()),
-                    640, 360, true);
-                if (!decoded.rgba.empty()
-                    && owned->loadFromPixels(app().gpu(), app().renderer(),
-                                             decoded.rgba.data(),
-                                             decoded.width, decoded.height)) {
-                    m_editGhostTexture = std::move(owned);
-                    return m_editGhostTexture.get();
-                }
+            if (SteamGridDbManager::hasGridWide(titleId)) {
+                path = SteamGridDbManager::gridWidePath(titleId);
+                artW = 460; artH = 215;
+            } else if (SteamGridDbManager::hasArtwork(titleId)) {
+                path = SteamGridDbManager::heroPath(titleId);
+                artW = 640; artH = 360;
             }
         }
     }
     const bool preferPoster = sourceIcon->entryKind() == GridEntryKind::Application
-        && preferPosterIconData(sourceIcon->titleId());
-    const auto bytes = AppListLoader::loadIconData(sourceIcon->titleId(), preferPoster);
-    if (!bytes.empty()) {
-        auto owned = std::make_unique<nxui::Texture>();
-        if (owned->loadFromMemory(app().gpu(), app().renderer(),
-                                  bytes.data(), bytes.size(), 192)) {
-            m_editGhostTexture = std::move(owned);
-            return m_editGhostTexture.get();
+        && preferPosterIconData(titleId);
+    auto state = std::make_shared<EditGhostDecode>();
+    m_editGhostDecode = state;
+    m_threadPool.submit([state, path, artW, artH, titleId, preferPoster]() {
+        if (!path.empty()) {
+            auto decoded = steamgriddb::artwork::decode(path, artW, artH, true);
+            state->rgba = std::move(decoded.rgba);
+            state->w = decoded.width;
+            state->h = decoded.height;
         }
-    }
+        if (state->rgba.empty()) {
+            const auto bytes = AppListLoader::loadIconData(titleId, preferPoster);
+            int w = 0, h = 0;
+            if (std::uint8_t* pixels = bytes.empty() ? nullptr
+                    : nxui::image::decodeMemory(bytes.data(), bytes.size(), 192, w, h)) {
+                state->rgba.assign(pixels, pixels + static_cast<std::size_t>(w) * h * 4);
+                state->w = w;
+                state->h = h;
+                std::free(pixels);
+            }
+        }
+        state->done.store(true, std::memory_order_release);
+    });
     return sourceIcon->texture();
+}
+
+void WiiUMenuApp::pollEditGhostDecode() {
+    const auto state = m_editGhostDecode;
+    if (!state || !state->done.load(std::memory_order_acquire))
+        return;
+    m_editGhostDecode.reset();
+    if (!m_editGhostIcon || state->rgba.empty())
+        return;
+    auto owned = std::make_unique<nxui::Texture>();
+    if (!owned->loadFromPixels(app().gpu(), app().renderer(), state->rgba.data(),
+                               state->w, state->h))
+        return;
+    m_editGhostTexture = std::move(owned);
+    if (!m_editGhostIcon->isGifted())
+        m_editGhostIcon->setTexture(m_editGhostTexture.get());
 }
 
 void WiiUMenuApp::startEditGhost(GlossyIcon* sourceIcon) {
@@ -375,6 +387,7 @@ void WiiUMenuApp::stopEditGhost() {
 
     m_editGhostIcon.reset();
     m_editGhostTexture.reset();
+    m_editGhostDecode.reset();
     m_editGhostRectInit = false;
     m_editGhostPulse = 0.f;
     m_editGhostTouchFollow = false;
@@ -516,6 +529,7 @@ void WiiUMenuApp::syncEditPlacementAfterModelChange(bool preferEmptySlot) {
 void WiiUMenuApp::updateEditGhost(float dt) {
     if (!m_editMode || !m_editGhostIcon)
         return;
+    pollEditGhostDecode();
 
     if (m_editGhostTouchFollow) {
         // Free touch drag: keep the tile under the finger instead of snapping it
@@ -711,8 +725,12 @@ void WiiUMenuApp::enterEditMode() {
     // Adopt the order on screen as "My order" first; nothing visibly moves.
     if (m_openFolderId == 0 && m_appLayoutMode == AppLayoutMode::Grid
         && m_config.sortMode != 0) {
-        if (!m_lastProjectedSlots.empty())
+        if (!m_lastProjectedSlots.empty()) {
+            // Keep the order being replaced: the page menu can bring it back.
+            if (!m_homeLayout.isPortrait())
+                m_layoutSlotsBeforeSort = m_layoutSlots;
             mutableLayoutSlots() = m_lastProjectedSlots;
+        }
         DebugLog::log("[edit] sort %d -> My order (adopted the on-screen order, %zu slots)",
                       m_config.sortMode, mutableLayoutSlots().size());
         m_config.sortMode = 0;

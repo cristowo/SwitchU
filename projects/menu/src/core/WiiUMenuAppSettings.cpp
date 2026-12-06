@@ -1471,6 +1471,7 @@ void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
          || managerKind == SteamGridDbManager::ArtworkKind::Poster) && m_grid) {
         m_folderCoverCache.erase(titleId);
         m_folderPeekCache.erase(titleId);
+        m_folderPeekPrefetch.erase(titleId);
         m_folderPeekBorrowed.erase(titleId);
         if (titleId >= kFolderTitleIdPrefix)
             invalidateFolderPeekComposite(static_cast<std::uint32_t>(
@@ -1676,6 +1677,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                  || result.kind == SteamGridDbManager::ArtworkKind::Poster) && m_grid) {
                 m_folderCoverCache.erase(result.titleId);
                 m_folderPeekCache.erase(result.titleId);
+                m_folderPeekPrefetch.erase(result.titleId);
                 m_folderPeekBorrowed.erase(result.titleId);
                 const bool preferPoster = preferSingleRowPosters();
                 const bool isFolderArt = result.titleId >= kFolderTitleIdPrefix;
@@ -5316,7 +5318,16 @@ void WiiUMenuApp::syncColourIconContrast() {
         && m_steamGridDbBackdrop->hasDisplayedHero();
     const bool adaptColour = m_config.iconContrastAdapt && fullHero;
 
-    const std::string activePackId = resolvedIconPackId();
+    // Runs every frame: resolvedIconPackId() stats the SD, and a stat queued
+    // behind a worker's artwork read froze whole frames (60-380 ms). Re-resolve
+    // only when the configured pack changes.
+    // ponytail: misses a pack folder deleted outside SwitchU while selected;
+    // every in-app removal path also rewrites m_config.iconPack.
+    if (m_contrastPackKey != m_config.iconPack || m_contrastPackId.empty()) {
+        m_contrastPackKey = m_config.iconPack;
+        m_contrastPackId = resolvedIconPackId();
+    }
+    const std::string& activePackId = m_contrastPackId;
     const AppConfig::IconPackTint packTint = m_config.iconPackTintFor(activePackId);
     switchu::icons::HslAdjust hsl;
     hsl.enabled = packTint.enabled;

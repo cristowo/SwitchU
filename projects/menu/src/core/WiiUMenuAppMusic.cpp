@@ -1029,14 +1029,11 @@ void WiiUMenuApp::refreshNowPlayingWidgets(const NowPlayingView& view) {
                 cover.reset();
         }
         if (m_nowPlayingCover) {
-            // The previous frame may still sample the old cover.
-            app().gpu().waitIdle();
+            // The previous frame may still sample the old cover: Texture retires
+            // it after the frames in flight, no GPU wait needed.
             forEachWidget([](GlossyIcon& icon) { icon.setWidgetCover(nullptr); });
             if (m_musicChip) m_musicChip->setCover(nullptr);
             m_nowPlayingCover.reset();
-#ifdef NXUI_BACKEND_DEKO3D
-            app().renderer().reclaimReleasedTextureSlotsAfterIdle();
-#endif
         }
         m_nowPlayingCover = std::move(cover);
         m_nowPlayingCoverKey = view.coverKey;

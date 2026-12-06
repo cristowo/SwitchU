@@ -142,7 +142,7 @@ public:
 
     int  iconCount()         const { return (int)m_appToSlot.size(); }
     bool hasData(int index)  const;
-    bool needsVisibleLoads(int currentPage, int iconsPerPage) const;
+    bool needsVisibleLoads(int currentPage, int iconsPerPage, bool logMissing = false) const;
 
     // Soak inventory: bound slots vs free-with-MemBlock vs empty free.
     struct PoolInventory {

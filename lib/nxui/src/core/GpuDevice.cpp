@@ -305,7 +305,11 @@ void GpuDevice::recreateSwapchain() {
     // likes, not the last one shown, so this flashed an older frame on wake.
     // Force the next beginFrame() to re-acquire a slot from the fresh swapchain.
     m_slot = -1;
-    // A new swapchain presents every vblank; the next setSwapInterval re-applies.
+    // The interval lives on the NWindow, which outlives the swapchain: a menu
+    // left idle at 30 Hz before sleep woke still at 30 Hz, and setSwapInterval(1)
+    // was skipped because the cache already said 1. Set it for real.
+    if (m_swapchain)
+        m_swapchain.setSwapInterval(1);
     m_swapInterval = 1;
     logGpu("[GpuDevice] swapchain re-created after sleep (valid=%d)", (bool)m_swapchain);
 #endif

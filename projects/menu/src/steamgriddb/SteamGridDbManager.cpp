@@ -384,6 +384,9 @@ enum PresenceBit : std::uint8_t {
     // focused title (every focus move inside a folder) used to spend 6+ SD
     // stats and a metadata.json parse on these.
     kPresHero = 16, kPresLogo = 32, kPresArtwork = 64,
+    // metadata.json "heroPresentation": asked per folder tile in the cover fill
+    // loops, each time an SD open + JSON parse. writeMetadata invalidates.
+    kPresHeroPresentation = 128,
 };
 struct PresenceBits { std::uint8_t known = 0; std::uint8_t value = 0; };
 std::mutex g_posterPresenceMutex;
@@ -911,10 +914,11 @@ void SteamGridDbManager::saveHeroPresentation(std::uint64_t titleId, bool portra
 }
 
 bool SteamGridDbManager::hasHeroPresentation(std::uint64_t titleId) {
-    if (titleId == 0) return false;
-    const nlohmann::json metadata = readMetadata(titleId);
-    const auto rootIt = metadata.find("heroPresentation");
-    return rootIt != metadata.end() && rootIt->is_object() && !rootIt->empty();
+    return cachedPresence(titleId, kPresHeroPresentation, [](std::uint64_t id) {
+        const nlohmann::json metadata = readMetadata(id);
+        const auto rootIt = metadata.find("heroPresentation");
+        return rootIt != metadata.end() && rootIt->is_object() && !rootIt->empty();
+    });
 }
 
 void SteamGridDbManager::clearHeroPresentation(std::uint64_t titleId) {

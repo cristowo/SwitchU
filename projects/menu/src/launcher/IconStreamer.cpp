@@ -33,12 +33,20 @@ IconStreamer::DecodedIcon decodePosterFromCache(std::uint64_t titleId) {
 // SteamGridDB icons are PNGs up to 1024 px: decoding one takes far longer than
 // a stock icon's small JPEG, every time its page comes back. Same fit box as
 // decodeIconData, so the first load bakes a cache and the rest just read it.
+// Square grids first, as AppListLoader::loadIconData orders them: a 1.3 MB
+// gridsquare.img went through the loader and was decoded in full on every
+// HOME return (~1 s), holding the page's other icons behind it.
 IconStreamer::DecodedIcon decodeCustomIconFromCache(std::uint64_t titleId) {
     IconStreamer::DecodedIcon out{};
-    if (titleId == 0 || !SteamGridDbManager::hasIcon(titleId))
+    if (titleId == 0)
+        return out;
+    const bool square = SteamGridDbManager::hasGridSquare(titleId);
+    if (!square && !SteamGridDbManager::hasIcon(titleId))
         return out;
     auto decoded = steamgriddb::artwork::decodeFit(
-        SteamGridDbManager::iconPath(titleId), kPosterFitMaxW, kPosterFitMaxH);
+        square ? SteamGridDbManager::gridSquarePath(titleId)
+               : SteamGridDbManager::iconPath(titleId),
+        kPosterFitMaxW, kPosterFitMaxH);
     if (decoded.rgba.empty())
         return out;
     out.rgba = std::move(decoded.rgba);
@@ -268,7 +276,7 @@ bool IconStreamer::hasData(int index) const {
     return index < (int)m_titleIds.size() && m_titleIds[index] != 0 && (bool)m_iconLoader;
 }
 
-bool IconStreamer::needsVisibleLoads(int currentPage, int iconsPerPage) const {
+bool IconStreamer::needsVisibleLoads(int currentPage, int iconsPerPage, bool logMissing) const {
     if (iconsPerPage <= 0 || m_appToSlot.empty())
         return false;
     const int totalApps = static_cast<int>(m_appToSlot.size());
@@ -283,6 +291,7 @@ bool IconStreamer::needsVisibleLoads(int currentPage, int iconsPerPage) const {
         begin = std::max(0, currentPage - radius);
         end = std::min(totalApps, currentPage + radius + 1);
     }
+    bool missing = false;
     for (int i = begin; i < end; ++i) {
         const uint64_t titleId = i < (int)m_titleIds.size() ? m_titleIds[(size_t)i] : 0;
         const bool failed = std::find(m_failedTitleIds.begin(), m_failedTitleIds.end(), titleId)
@@ -291,10 +300,18 @@ bool IconStreamer::needsVisibleLoads(int currentPage, int iconsPerPage) const {
             m_pendingDecodes.begin(), m_pendingDecodes.end(),
             [titleId](const PendingDecode& decode) { return decode.titleId == titleId; });
         const bool needsSlot = m_appToSlot[i] < 0 || isArtStale(i);
-        if (needsSlot && !failed && (pending || hasData(i)))
-            return true;
+        if (needsSlot && !failed && (pending || hasData(i))) {
+            if (!logMissing)
+                return true;
+            missing = true;
+            DebugLog::log("[streamer] visible icon missing app=%d title=0x%016lX slot=%d "
+                          "stale=%d pending=%d bytes=%zu",
+                          i, static_cast<unsigned long>(titleId), m_appToSlot[i],
+                          isArtStale(i) ? 1 : 0, pending ? 1 : 0,
+                          i < (int)m_compressed.size() ? m_compressed[(size_t)i].size() : 0u);
+        }
     }
-    return false;
+    return missing;
 }
 
 bool IconStreamer::canWarmGridNeighbours(int iconsPerPage, const nxui::GpuDevice& gpu) const {
