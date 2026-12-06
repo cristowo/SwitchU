@@ -544,10 +544,8 @@ private:
     void openPlusOptions();          // the focused tile's options (+)
     bool m_plusHoldArmed = false;    // + down on HOME's grid: options, or held, the page menu
     float m_plusHoldSeconds = 0.f;
-    void showGridSizeMenu(int selected);
-    void changeGridSize(int columns, int rows, int selected);
+    void openGridPicker();
     void setGridSize(int columns, int rows);
-    void restoreOrderBeforeSort();
     void finishPageMove(bool keep);
     struct PageFillUndo {
         int page = -1;
@@ -1205,11 +1203,13 @@ private:
     // Countdown while the hover-opened folder swaps in.
     float m_editDragFolderOpenWait = 0.f;
     std::vector<uint64_t> m_layoutSlots;          // canonical landscape
-    // Landscape slots stashed per "CxR" grid size, restored on return.
-    std::unordered_map<std::string, std::vector<uint64_t>> m_gridViews;
-    // "My order" as it was before a sorted view (A-Z / Recent) replaced it on
-    // entering edit; the page menu swaps it back (and forth).
-    std::vector<uint64_t> m_layoutSlotsBeforeSort;
+    // "My order" of each other "CxR" grid size: its landscape slots and its
+    // own tile sizes. m_layoutSlots / m_gameSizes are the current size's.
+    struct GridView {
+        std::vector<uint64_t> slots;
+        std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize> sizes;
+    };
+    std::unordered_map<std::string, GridView> m_gridViews;
     std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
     std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
     // The A-Z / Recent grid as shown (empty when the personal layout is shown).

@@ -73,8 +73,7 @@ public:
     void onMusicEnabledChange(BoolCb cb) { m_musicEnabledCb = std::move(cb); }
     void onMusicVolumeChange(FloatCb cb) { m_musicVolumeCb = std::move(cb); }
     void onSfxVolumeChange(FloatCb cb)   { m_sfxVolumeCb = std::move(cb); }
-    void onGridColumnsChange(IntCb cb)   { m_gridColumnsCb = std::move(cb); }
-    void onGridRowsChange(IntCb cb)      { m_gridRowsCb = std::move(cb); }
+    void onGridPickerOpen(VoidCb cb)     { m_gridPickerOpenCb = std::move(cb); }
     void onActionHintStyleChange(IntCb cb) { m_actionHintStyleCb = std::move(cb); }
     void onSortLargeTilesChange(BoolCb cb) { m_sortLargeTilesCb = std::move(cb); }
     void onBatterySaverChange(BoolCb cb) { m_batterySaverCb = std::move(cb); }
@@ -494,8 +493,7 @@ private:
     BoolCb m_musicEnabledCb;
     FloatCb m_musicVolumeCb;
     FloatCb m_sfxVolumeCb;
-    IntCb m_gridColumnsCb;
-    IntCb m_gridRowsCb;
+    VoidCb m_gridPickerOpenCb;
     IntCb m_actionHintStyleCb;
     BoolCb m_sortLargeTilesCb;
     BoolCb m_batterySaverCb;

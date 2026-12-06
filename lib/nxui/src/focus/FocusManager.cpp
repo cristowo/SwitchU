@@ -324,8 +324,18 @@ uint64_t FocusManager::dispatchActions(const Input& input, uint64_t excludeMask)
             }
         }
     }
-    for (auto& action : pending)
+    // A handler that moved focus (closed a menu or dialog, rebuilt the grid)
+    // answered the press: handlers further up belonged to the old chain and
+    // would act on the new focus (A on a menu item also launched the game
+    // under it, B also closed the folder). Pointers are compared, not read.
+    Widget* const focusAtPress = current();
+    uint64_t answered = 0;
+    for (auto& action : pending) {
+        if ((answered & action.button) && current() != focusAtPress)
+            continue;
         if (action.callback) action.callback();
+        answered |= action.button;
+    }
     return consumed;
 }
 

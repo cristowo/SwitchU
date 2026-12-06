@@ -17,8 +17,19 @@ ContextMenu::ContextMenu() {
     setBlurEnabled(false);
     setPanelOpacity(0.96f);
 
-    addDirectionAction(nxui::FocusDirection::UP, [this]() { moveSelection(-1); });
-    addDirectionAction(nxui::FocusDirection::DOWN, [this]() { moveSelection(1); });
+    addDirectionAction(nxui::FocusDirection::UP, [this]() {
+        if (m_gridPicker) stepGrid(0, -1); else moveSelection(-1);
+    });
+    addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
+        if (m_gridPicker) stepGrid(0, 1); else moveSelection(1);
+    });
+    // A list has nothing sideways; the picker steps columns.
+    addDirectionAction(nxui::FocusDirection::LEFT, [this]() {
+        if (m_gridPicker) stepGrid(-1, 0);
+    });
+    addDirectionAction(nxui::FocusDirection::RIGHT, [this]() {
+        if (m_gridPicker) stepGrid(1, 0);
+    });
     addAction(static_cast<std::uint64_t>(nxui::Button::A),
               [this]() { activateSelected(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::B),
@@ -53,11 +64,40 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     m_onCancel = std::move(onCancel);
     m_touchItem = -1;
     m_touchWasSelected = false;
+    m_gridPicker = false;
+    m_onGridChange = {};
 
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
-    const float panelHeight = kPanelPadding * 2.f + titleBand
+    place(anchor, kPanelPadding * 2.f + titleBand
         + m_visibleItems * kItemHeight
-        + std::max(0, m_visibleItems - 1) * kItemGap;
+        + std::max(0, m_visibleItems - 1) * kItemGap);
+    setAccessibilityHint("Up and down to choose. A to confirm. B to close.");
+    keepSelectedVisible();
+}
+
+void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
+                                 int columns, int rows,
+                                 std::function<void(int, int)> onChange) {
+    m_title = std::move(title);
+    m_items.clear();
+    m_selected = -1;
+    m_scroll = 0;
+    m_visibleItems = 0;
+    m_onCancel = {};
+    m_touchItem = -1;
+    m_touchWasSelected = false;
+    m_gridPicker = true;
+    m_pickColumns = m_pickStartColumns = std::clamp(columns, 1, kPickMaxColumns);
+    m_pickRows = m_pickStartRows = std::clamp(rows, 1, kPickMaxRows);
+    m_onGridChange = std::move(onChange);
+    const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
+    place(anchor, kPanelPadding * 2.f + titleBand + kPickLabelHeight
+        + kPickArrow * 2.f + kPickScreenH);
+    setAccessibilityHint("Left and right change columns, up and down rows. "
+                         "A to keep. B to cancel.");
+}
+
+void ContextMenu::place(const nxui::Rect& anchor, float panelHeight) {
     constexpr float kScreenPadding = 18.f;
     constexpr float kAnchorGap = 16.f;
     const float rightX = anchor.x + anchor.width + kAnchorGap;
@@ -77,8 +117,6 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     }
     setAccessibilityLabel(m_title.empty() ? "Menu" : m_title);
     setAccessibilityRole("menu");
-    setAccessibilityHint("Up and down to choose. A to confirm. B to close.");
-    keepSelectedVisible();
     m_reveal.setImmediate(0.86f);
     m_reveal.set(1.f, 0.16f, nxui::Easing::outBack);
     m_active = true;
@@ -91,6 +129,8 @@ void ContextMenu::hide(bool notify) {
     setVisible(false);
     m_items.clear();
     m_onCancel = {};
+    m_gridPicker = false;
+    m_onGridChange = {};
     if (notify && m_onClose) m_onClose();
 }
 
@@ -109,7 +149,24 @@ void ContextMenu::moveSelection(int direction) {
     }
 }
 
+void ContextMenu::stepGrid(int columns, int rows) {
+    if (!m_active || !m_gridPicker) return;
+    const int nextColumns = std::clamp(m_pickColumns + columns, 1, kPickMaxColumns);
+    const int nextRows = std::clamp(m_pickRows + rows, 1, kPickMaxRows);
+    if (nextColumns == m_pickColumns && nextRows == m_pickRows) return;
+    m_pickColumns = nextColumns;
+    m_pickRows = nextRows;
+    if (m_onNavigate) m_onNavigate();
+    // Copy: the callback may hide this menu, which clears the member.
+    if (auto onChange = m_onGridChange) onChange(m_pickColumns, m_pickRows);
+}
+
 void ContextMenu::activateSelected() {
+    if (m_active && m_gridPicker) {
+        if (m_onActivate) m_onActivate();
+        hide();
+        return;
+    }
     if (!m_active || m_selected < 0 ||
         m_selected >= static_cast<int>(m_items.size())) return;
     Item item = m_items[static_cast<std::size_t>(m_selected)];
@@ -120,6 +177,13 @@ void ContextMenu::activateSelected() {
 
 void ContextMenu::cancel() {
     if (!m_active) return;
+    if (m_gridPicker && (m_pickColumns != m_pickStartColumns ||
+                         m_pickRows != m_pickStartRows)) {
+        auto onChange = m_onGridChange;
+        m_pickColumns = m_pickStartColumns;
+        m_pickRows = m_pickStartRows;
+        if (onChange) onChange(m_pickColumns, m_pickRows);
+    }
     auto callback = std::move(m_onCancel);
     hide();
     if (callback) callback();
@@ -145,6 +209,24 @@ nxui::Rect ContextMenu::itemRect(int visibleIndex) const {
 
 void ContextMenu::handleTouch(nxui::Input& input) {
     if (!m_active) return;
+    if (m_gridPicker) {
+        // Tap an arrow to step, the mini screen or outside the panel to keep.
+        if (!input.touchUp()) return;
+        const float dx = input.touchDeltaX();
+        const float dy = input.touchDeltaY();
+        if (dx * dx + dy * dy > 400.f) return;
+        const float x = input.touchX();
+        const float y = input.touchY();
+        const nxui::Rect screen = gridScreenRect();
+        if (!m_rect.contains(x, y) || screen.contains(x, y)) {
+            activateSelected();
+        } else if (y >= screen.y && y <= screen.y + screen.height) {
+            stepGrid(x < screen.x ? -1 : 1, 0);
+        } else if (x >= screen.x && x <= screen.x + screen.width) {
+            stepGrid(0, y < screen.y ? -1 : 1);
+        }
+        return;
+    }
     if (input.touchDown()) {
         m_touchItem = -1;
         m_touchWasSelected = false;
@@ -205,6 +287,10 @@ void ContextMenu::render(nxui::Renderer& renderer) {
             {saved.x + kPanelPadding + 6.f, saved.y + kPanelPadding + 2.f},
             m_font, primary.withAlpha(reveal), 0.72f);
     }
+    if (m_gridPicker) {
+        renderGridPicker(renderer, reveal);
+        return;
+    }
 
     nxui::Font* itemFont = m_smallFont ? m_smallFont : m_font;
     for (int visible = 0; visible < m_visibleItems; ++visible) {
@@ -241,4 +327,73 @@ void ContextMenu::render(nxui::Renderer& renderer) {
         renderer.drawText("▼", {saved.x + saved.width - 31.f,
                                   saved.y + saved.height - 25.f},
                           itemFont, secondary.withAlpha(reveal), 0.6f);
+}
+
+// The mini screen: HOME's grid shape at a glance. Cells are square and as big
+// as the shape allows, so more columns or rows visibly means smaller icons.
+nxui::Rect ContextMenu::gridScreenRect() const {
+    const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
+    return {m_rect.x + (m_rect.width - kPickScreenW) * 0.5f,
+            m_rect.y + kPanelPadding + titleBand + kPickLabelHeight + kPickArrow,
+            kPickScreenW, kPickScreenH};
+}
+
+void ContextMenu::renderGridPicker(nxui::Renderer& renderer, float reveal) {
+    const nxui::Color primary = m_theme ? m_theme->textPrimary : nxui::Color::white();
+    const nxui::Color secondary = m_theme ? m_theme->textSecondary
+        : nxui::Color(0.78f, 0.82f, 0.88f, 1.f);
+    const nxui::Color accent = m_theme ? m_theme->cursorNormal
+        : nxui::Color(0.35f, 0.75f, 1.f, 1.f);
+    const nxui::Rect screen = gridScreenRect();
+
+    if (m_font) {
+        const std::string label = std::to_string(m_pickColumns) + " \u00D7 "
+            + std::to_string(m_pickRows);
+        constexpr float kScale = 1.1f;
+        const nxui::Vec2 size = m_font->measure(label);
+        renderer.drawText(label,
+            {m_rect.x + (m_rect.width - size.x * kScale) * 0.5f,
+             screen.y - kPickArrow - kPickLabelHeight
+                 + (kPickLabelHeight - size.y * kScale) * 0.5f},
+            m_font, primary.withAlpha(reveal), kScale);
+    }
+
+    renderer.drawRoundedRect(screen, secondary.withAlpha(0.12f * reveal), 10.f);
+    renderer.drawRoundedRectOutline(screen, secondary.withAlpha(0.35f * reveal), 10.f, 1.5f);
+    const float gap = kPickGap;
+    const float cell = std::min(
+        (screen.width - gap * static_cast<float>(m_pickColumns + 1))
+            / static_cast<float>(m_pickColumns),
+        (screen.height - gap * static_cast<float>(m_pickRows + 1))
+            / static_cast<float>(m_pickRows));
+    const float blockW = cell * m_pickColumns + gap * (m_pickColumns - 1);
+    const float blockH = cell * m_pickRows + gap * (m_pickRows - 1);
+    const float left = screen.x + (screen.width - blockW) * 0.5f;
+    const float top = screen.y + (screen.height - blockH) * 0.5f;
+    const float radius = std::max(2.f, cell * 0.22f);
+    for (int row = 0; row < m_pickRows; ++row)
+        for (int column = 0; column < m_pickColumns; ++column)
+            renderer.drawRoundedRect(
+                {left + column * (cell + gap), top + row * (cell + gap), cell, cell},
+                accent.withAlpha(0.85f * reveal), radius);
+
+    // Arrows on the four sides; one that cannot step any further is faint.
+    auto arrowColor = [&](bool can) {
+        return (can ? primary : secondary).withAlpha((can ? 0.9f : 0.22f) * reveal);
+    };
+    constexpr float kHalf = 7.f;
+    const float midX = screen.x + screen.width * 0.5f;
+    const float midY = screen.y + screen.height * 0.5f;
+    const float upY = screen.y - kPickArrow * 0.5f;
+    const float downY = screen.y + screen.height + kPickArrow * 0.5f;
+    const float leftX = screen.x - kPickArrow * 0.5f - 4.f;
+    const float rightX = screen.x + screen.width + kPickArrow * 0.5f + 4.f;
+    renderer.drawTriangle({midX - kHalf, upY + kHalf * 0.6f}, {midX + kHalf, upY + kHalf * 0.6f},
+                          {midX, upY - kHalf * 0.6f}, arrowColor(m_pickRows > 1));
+    renderer.drawTriangle({midX - kHalf, downY - kHalf * 0.6f}, {midX, downY + kHalf * 0.6f},
+                          {midX + kHalf, downY - kHalf * 0.6f}, arrowColor(m_pickRows < kPickMaxRows));
+    renderer.drawTriangle({leftX + kHalf * 0.6f, midY - kHalf}, {leftX + kHalf * 0.6f, midY + kHalf},
+                          {leftX - kHalf * 0.6f, midY}, arrowColor(m_pickColumns > 1));
+    renderer.drawTriangle({rightX - kHalf * 0.6f, midY - kHalf}, {rightX + kHalf * 0.6f, midY},
+                          {rightX - kHalf * 0.6f, midY + kHalf}, arrowColor(m_pickColumns < kPickMaxColumns));
 }

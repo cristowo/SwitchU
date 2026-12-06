@@ -720,22 +720,23 @@ void WiiUMenuApp::enterEditMode() {
         return;
 
     auto* icon = static_cast<GlossyIcon*>(cur);
-    // A sorted grid (A-Z / Recent) only shows a projection of the personal
-    // layout: drops resolved against the wrong slots and were re-sorted away.
-    // Adopt the order on screen as "My order" first; nothing visibly moves.
+    // A sorted grid (A-Z / Recent) is only a view of "My order": moves resolve
+    // against the personal slots. Show "My order" and pick the same tile up
+    // there; the sorted view never overwrites it.
     if (m_openFolderId == 0 && m_appLayoutMode == AppLayoutMode::Grid
         && m_config.sortMode != 0) {
-        if (!m_lastProjectedSlots.empty()) {
-            // Keep the order being replaced: the page menu can bring it back.
-            if (!m_homeLayout.isPortrait())
-                m_layoutSlotsBeforeSort = m_layoutSlots;
-            mutableLayoutSlots() = m_lastProjectedSlots;
-        }
-        DebugLog::log("[edit] sort %d -> My order (adopted the on-screen order, %zu slots)",
-                      m_config.sortMode, mutableLayoutSlots().size());
+        const std::uint64_t held = icon->titleId();
+        DebugLog::log("[edit] sort %d -> My order to move 0x%016lX",
+                      m_config.sortMode, static_cast<unsigned long>(held));
         m_config.sortMode = 0;
         m_config.save();
-        m_layoutDirty = true;
+        reflowHomeGrid(); // icons are rebuilt: `icon` is stale from here
+        if (!focusTitle(held, true))
+            return;
+        cur = focusManager().current();
+        if (!isEditableIcon(cur))
+            return;
+        icon = static_cast<GlossyIcon*>(cur);
     }
     m_editMode = true;
     m_editSourceIndex = m_grid ? m_grid->focusedGlobalIndex() : -1;

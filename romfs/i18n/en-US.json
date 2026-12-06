@@ -1,5 +1,5 @@
 {
-  "page_tools": {"restore_order": "Restore my previous order", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
+  "page_tools": {"grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order (R)", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -925,6 +925,7 @@
       "action_hints": "Action Hints",
       "action_hints_desc": "How controls appear in the bottom-right.",
       "sort_large_tiles": "Sort Large Tiles Too",
+      "grid_desc": "Columns and rows of HOME. Each size keeps its own order.",
       "sort_large_tiles_desc": "Include large tiles in A-Z and Recent sorts.",
       "gift_wrap": "Gift wrap new installs",
       "gift_wrap_desc": "New software appears as a gift on HOME.",

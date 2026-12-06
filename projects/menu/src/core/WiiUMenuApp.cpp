@@ -3094,7 +3094,6 @@ void WiiUMenuApp::loadMenuLayout() {
     m_derivedPortraitSlots.clear();
     m_gameSizes.clear();
     m_gridViews.clear();
-    m_layoutSlotsBeforeSort.clear();
 
     std::ifstream f(kLayoutPath);
     if (!f.is_open())
@@ -3107,9 +3106,11 @@ void WiiUMenuApp::loadMenuLayout() {
         return;
     }
 
-    if (const auto sizes = j.find("gameSizes");
-        sizes != j.end() && sizes->is_array()) {
-        for (const auto& item : *sizes) {
+    auto readSizes = [&](const nlohmann::json& arr,
+                         std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize>& out) {
+        if (!arr.is_array())
+            return;
+        for (const auto& item : arr) {
             if (!item.is_object()) continue;
             std::uint64_t titleId = 0;
             const std::string encoded = item.value("titleId", std::string());
@@ -3118,13 +3119,15 @@ void WiiUMenuApp::loadMenuLayout() {
             const int rows = item.value("rows", 1);
             // 3x2 retired (wide SGDB grid cropped poorly) — fold into 2x2.
             if (columns == 3 && rows == 2) {
-                m_gameSizes[titleId] = {2, 2};
+                out[titleId] = {2, 2};
                 continue;
             }
             if (switchu::widgets::isGameTileSize(columns, rows))
-                m_gameSizes[titleId] = {columns, rows};
+                out[titleId] = {columns, rows};
         }
-    }
+    };
+    if (const auto sizes = j.find("gameSizes"); sizes != j.end())
+        readSizes(*sizes, m_gameSizes);
 
     auto readSlotArray = [&](const nlohmann::json& arr, std::vector<std::uint64_t>& out) {
         if (!arr.is_array())
@@ -3150,10 +3153,24 @@ void WiiUMenuApp::loadMenuLayout() {
     };
     readSlots("slots", m_layoutSlots);
     readSlots("portraitSlots", m_portraitLayoutSlots);
-    readSlots("slotsBeforeSort", m_layoutSlotsBeforeSort);
-    if (const auto views = j.find("gridViews"); views != j.end() && views->is_object())
-        for (const auto& [key, value] : views->items())
-            readSlotArray(value, m_gridViews[key]);
+    // Each grid size's view: {"slots": [...], "gameSizes": [...]}. Views saved
+    // as a bare slot array shared one set of sizes; they keep the current one.
+    if (const auto views = j.find("gridViews"); views != j.end() && views->is_object()) {
+        for (const auto& [key, value] : views->items()) {
+            auto& view = m_gridViews[key];
+            if (value.is_array()) {
+                readSlotArray(value, view.slots);
+                view.sizes = m_gameSizes;
+                continue;
+            }
+            if (!value.is_object())
+                continue;
+            if (const auto it = value.find("slots"); it != value.end())
+                readSlotArray(*it, view.slots);
+            if (const auto it = value.find("gameSizes"); it != value.end())
+                readSizes(*it, view.sizes);
+        }
+    }
 }
 
 void WiiUMenuApp::saveMenuLayout() {
@@ -3173,24 +3190,32 @@ void WiiUMenuApp::saveMenuLayout() {
         }
     };
 
+    auto writeSizes = [&](const std::unordered_map<std::uint64_t,
+                              switchu::widgets::WidgetSize>& sizes) {
+        auto out = nlohmann::json::array();
+        for (const auto& [titleId, size] : sizes) {
+            if (size == switchu::widgets::WidgetSize{1, 1}) continue;
+            out.push_back({
+                {"titleId", titleIdToHex(titleId)},
+                {"columns", size.columns},
+                {"rows", size.rows},
+            });
+        }
+        return out;
+    };
+
     nlohmann::json j;
     j["version"] = 1;
     writeSlots("slots", m_layoutSlots, j);
     writeSlots("portraitSlots", m_portraitLayoutSlots, j);
-    if (!m_layoutSlotsBeforeSort.empty())
-        writeSlots("slotsBeforeSort", m_layoutSlotsBeforeSort, j);
     j["gridViews"] = nlohmann::json::object();
-    for (const auto& [key, slots] : m_gridViews)
-        writeSlots(key.c_str(), slots, j["gridViews"]);
-    j["gameSizes"] = nlohmann::json::array();
-    for (const auto& [titleId, size] : m_gameSizes) {
-        if (size == switchu::widgets::WidgetSize{1, 1}) continue;
-        j["gameSizes"].push_back({
-            {"titleId", titleIdToHex(titleId)},
-            {"columns", size.columns},
-            {"rows", size.rows},
-        });
+    for (const auto& [key, view] : m_gridViews) {
+        auto& out = j["gridViews"][key];
+        out = nlohmann::json::object();
+        writeSlots("slots", view.slots, out);
+        out["gameSizes"] = writeSizes(view.sizes);
     }
+    j["gameSizes"] = writeSizes(m_gameSizes);
 
     std::ofstream f(kLayoutPath, std::ios::trunc);
     if (!f.is_open())
@@ -9977,6 +10002,10 @@ void startUiWatchdog() {
 
 void WiiUMenuApp::onUpdate(float dt) {
     g_uiHeartbeat.fetch_add(1, std::memory_order_relaxed);
+    // Input was dispatched just before: a placement A that root's A did not
+    // see (it moved focus, so the dispatch stopped there) must not swallow
+    // the next press.
+    m_editPlacementConsumedA = false;
     startUiWatchdog();
     if (m_systemAsleep) {
         // Console is asleep. Application stopped presenting frames, so the only
@@ -13505,6 +13534,12 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
     }
 
+    if (m_contextMenu && m_contextMenu->isGridPicker()) {
+        add(dpadGlyph(), i18n.tr("page_tools.grid_change", "Columns and rows"));
+        add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
+        return hints;
+    }
     if (m_contextMenu && m_contextMenu->isActive()) {
         add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
@@ -14503,13 +14538,10 @@ void WiiUMenuApp::showPageMenu() {
     items.push_back({i18n.tr("page_tools.grid", "Grid size") + ": " +
                          std::to_string(std::clamp(m_config.gridColumns, 1, 8)) + "x" +
                          std::to_string(std::clamp(m_config.gridRows, 1, 5)),
-        [this]() { showGridSizeMenu(0); }});
+        [this]() { openGridPicker(); }});
     if (m_pageFillUndo.page == page)
         items.push_back({i18n.tr("page_tools.undo_fill", "Undo the resize"),
             [this]() { undoPageFill(); }});
-    if (!m_layoutSlotsBeforeSort.empty() && !m_homeLayout.isPortrait())
-        items.push_back({i18n.tr("page_tools.restore_order", "Restore my previous order"),
-            [this]() { restoreOrderBeforeSort(); }});
     if (!personal)
         items.push_back({i18n.tr("page_tools.needs_personal",
                                  "Only with your own order (R)"), {}, false});
@@ -14521,35 +14553,41 @@ void WiiUMenuApp::showPageMenu() {
     focusManager().setFocus(m_contextMenu.get());
 }
 
-void WiiUMenuApp::showGridSizeMenu(int selected) {
+// One grid size picker for the page menu and Theme Shop > Interface. Each
+// D-pad step applies the size live (HOME reflows behind the picker on HOME).
+void WiiUMenuApp::openGridPicker() {
+    if (!m_contextMenu || !m_grid) return;
     auto& i18n = nxui::I18n::instance();
-    const int columns = std::clamp(m_config.gridColumns, 1, 8);
-    const int rows = std::clamp(m_config.gridRows, 1, 5);
-    const auto label = [](const std::string& text, int c, int r) {
-        return text + " (" + std::to_string(c) + "x" + std::to_string(r) + ")";
-    };
-    const nxui::Rect content = m_grid->contentRect();
-    const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
-    m_contextMenu->show(anchor,
-        i18n.tr("page_tools.grid", "Grid size") + " " + std::to_string(columns) + "x" +
-            std::to_string(rows),
-        {
-            {label(i18n.tr("page_tools.more_columns", "More columns"), columns + 1, rows),
-             [this, columns, rows]() { changeGridSize(columns + 1, rows, 0); }, columns < 8},
-            {label(i18n.tr("page_tools.fewer_columns", "Fewer columns"), columns - 1, rows),
-             [this, columns, rows]() { changeGridSize(columns - 1, rows, 1); }, columns > 1},
-            {label(i18n.tr("page_tools.more_rows", "More rows"), columns, rows + 1),
-             [this, columns, rows]() { changeGridSize(columns, rows + 1, 2); }, rows < 5},
-            {label(i18n.tr("page_tools.fewer_rows", "Fewer rows"), columns, rows - 1),
-             [this, columns, rows]() { changeGridSize(columns, rows - 1, 3); }, rows > 1},
-            {i18n.tr("page_tools.done", "Done"), [this]() {
-                m_contextMenu->hide();
-                if (auto* cur = m_grid->focusManager().current())
-                    focusManager().setFocus(cur);
-                updateCursor();
-            }},
-        },
-        selected);
+    const bool overThemeShop = m_themeShop && m_themeShop->isActive();
+    nxui::Rect anchor;
+    if (overThemeShop) {
+        // Theme Shop is drawn above the menu layer: lift the picker over it.
+        if (m_overlayLayer) {
+            m_overlayLayer->removeChild(m_contextMenu.get());
+            m_overlayLayer->addChild(m_contextMenu);
+        }
+        m_contextMenuReturnFocus = m_themeShop.get();
+        anchor = {m_homeLayout.logicalW() * 0.5f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f};
+        anchor.x -= 156.f + 16.f; // centre the 312-wide panel on screen
+    } else {
+        const nxui::Rect content = m_grid->contentRect();
+        anchor = {content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+    }
+    m_contextMenu->showGridPicker(anchor, i18n.tr("page_tools.grid", "Grid size"),
+        std::clamp(m_config.gridColumns, 1, 8), std::clamp(m_config.gridRows, 1, 5),
+        [this, overThemeShop](int columns, int rows) {
+            m_pageFillUndo = {};
+            setGridSize(columns, rows);
+            m_config.save();
+            if (m_themeShop) m_themeShop->setGridLayoutState(columns, rows);
+            // The reflow rebuilt the icons: return to the focused one, not
+            // a destroyed one, and keep input on the picker meanwhile.
+            if (!overThemeShop && m_grid)
+                m_contextMenuReturnFocus = m_grid->focusManager().current();
+            if (m_contextMenu && m_contextMenu->isActive())
+                focusManager().setFocus(m_contextMenu.get());
+        });
+    m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
 }
 
@@ -14557,54 +14595,35 @@ static std::string gridViewKey(int columns, int rows) {
     return std::to_string(columns) + "x" + std::to_string(rows);
 }
 
-// Every grid size keeps its own arrangement: leaving one stashes its slots,
-// coming back restores them. buildRootFolderModel already reconciles them
-// (removed titles dropped, new ones into the first free cell that fits).
+// Every grid size has its own "My order": slots and tile sizes. Leaving a
+// size stashes both, coming back restores them; buildRootFolderModel
+// reconciles titles added or removed since. A size never used before starts
+// from the current order, every tile 1x1, each page packed onto its own page.
 // ponytail: landscape slots only; a separate portrait layout is not stashed.
 void WiiUMenuApp::setGridSize(int columns, int rows) {
     columns = std::clamp(columns, 1, 8);
     rows = std::clamp(rows, 1, 5);
-    if (columns == m_config.gridColumns && rows == m_config.gridRows)
+    const int oldColumns = std::clamp(m_config.gridColumns, 1, 8);
+    const int oldRows = std::clamp(m_config.gridRows, 1, 5);
+    if (columns == oldColumns && rows == oldRows)
         return;
-    if (m_openFolderId == 0 && !m_layoutSlots.empty())
-        m_gridViews[gridViewKey(m_config.gridColumns, m_config.gridRows)] = m_layoutSlots;
+    const bool root = m_openFolderId == 0;
+    if (root && !m_layoutSlots.empty())
+        m_gridViews[gridViewKey(oldColumns, oldRows)] = {m_layoutSlots, m_gameSizes};
     m_config.gridColumns = columns;
     m_config.gridRows = rows;
     const auto saved = m_gridViews.find(gridViewKey(columns, rows));
-    const bool restored = m_openFolderId == 0 && saved != m_gridViews.end();
-    if (restored)
-        m_layoutSlots = saved->second;
+    const bool restored = root && saved != m_gridViews.end();
+    if (restored) {
+        m_layoutSlots = saved->second.slots;
+        m_gameSizes = saved->second.sizes;
+    } else if (root) {
+        m_gameSizes.clear();
+        m_layoutSlots = packDenseLayout(m_layoutSlots, oldColumns, oldRows, columns, rows);
+    }
     m_layoutDirty = true;
     DebugLog::log("[grid] size %dx%d view=%s", columns, rows, restored ? "restored" : "new");
     reflowHomeGrid();
-}
-
-// Swap, not copy: restoring again returns to the order that was replaced.
-// buildRootFolderModel reconciles titles added or removed since.
-void WiiUMenuApp::restoreOrderBeforeSort() {
-    m_contextMenu->hide();
-    std::swap(m_layoutSlots, m_layoutSlotsBeforeSort);
-    m_pageFillUndo = {};
-    if (m_config.sortMode != 0) {
-        m_config.sortMode = 0;
-        m_config.save();
-    }
-    m_layoutDirty = true;
-    DebugLog::log("[layout] restored order before sort (%zu slots)", m_layoutSlots.size());
-    reflowHomeGrid();
-    m_audio.playSfx(Sfx::Navigate);
-    if (auto* cur = m_grid->focusManager().current())
-        focusManager().setFocus(cur);
-    updateCursor();
-}
-
-void WiiUMenuApp::changeGridSize(int columns, int rows, int selected) {
-    // As Theme Shop > Interface does; the menu stays open over the new grid.
-    m_pageFillUndo = {};
-    setGridSize(columns, rows);
-    m_config.save();
-    m_audio.playSfx(Sfx::Navigate);
-    showGridSizeMenu(selected);
 }
 
 void WiiUMenuApp::enterPageMoveMode() {
