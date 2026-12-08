@@ -716,12 +716,12 @@ void WiiUMenuApp::createSettings() {
     m_settings->onControllerPairing([this]() {
         if (m_settings) m_settings->hide();
         m_navigator.resetToHome();
-        scheduleLeaveCapture([this]() { m_launcher.launchControllerPairing(); });
+        leaveToNative([this]() { m_launcher.launchControllerPairing(); });
     });
     m_settings->onControllerRemapping([this]() {
         if (m_settings) m_settings->hide();
         m_navigator.resetToHome();
-        scheduleLeaveCapture([this]() { m_launcher.launchControllerRemapping(); });
+        leaveToNative([this]() { m_launcher.launchControllerRemapping(); });
     });
     m_settings->onControllerTest([this]() {
         if (!m_controllerTest) return;
@@ -2390,7 +2390,7 @@ void WiiUMenuApp::createProfileCarousel() {
         m_profileCarousel->hide();
 #ifdef SWITCHU_MENU
         // The leave capture waits for the carousel to finish fading out.
-        scheduleLeaveCapture([this, uid]() { m_launcher.launchUserPage(uid); });
+        leaveToNative([this, uid]() { m_launcher.launchUserPage(uid); });
 #else
         (void)uid;
 #endif
@@ -2399,7 +2399,7 @@ void WiiUMenuApp::createProfileCarousel() {
         m_audio.playSfx(Sfx::Activate);
         m_profileCarousel->hide();
 #ifdef SWITCHU_MENU
-        scheduleLeaveCapture([this]() { m_launcher.launchUserCreator(); });
+        leaveToNative([this]() { m_launcher.launchUserCreator(); });
 #endif
     });
     m_profileCarousel->onClosed([this]() {

@@ -62,6 +62,7 @@ void pumpAudio(void*) {
         if (!count || !released) continue;
         std::memset(released->buffer, 0, released->data_size);
         native::pcm::mix(static_cast<int16_t*>(released->buffer), released->data_size / 4);
+        native::pcm::analyze(static_cast<int16_t*>(released->buffer), released->data_size / 4);
         if (R_FAILED(audoutAppendAudioOutBuffer(released))) break;
     }
     native::pcm::setOutputRate(0);

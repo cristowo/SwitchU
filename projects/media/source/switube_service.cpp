@@ -2,7 +2,9 @@
 
 #include "ipc_server.h"
 #include "switube/ipc_protocol.h"
+#include "pcm_output.hpp"
 
+#include <array>
 #include <cstring>
 
 namespace switube::phase2::switch_service {
@@ -74,6 +76,11 @@ Result handle(void*, const SwitubeIpcServerRequest* request, uint8_t* output,
     case SwitubeIpcCommand_GetBrowseHeader: {
       const SwitubeIpcBrowseHeader header = serviceCore->browseHeader();
       return writeOutput(output, outputSize, header);
+    }
+    case SwitubeIpcCommand_GetAudioLevels: {
+      std::array<uint8_t, 32> levels{};
+      switube::native::pcm::levels(levels.data(), levels.size());
+      return writeOutput(output, outputSize, levels);
     }
     case SwitubeIpcCommand_GetQueueItem:
     case SwitubeIpcCommand_GetBrowseItem: {

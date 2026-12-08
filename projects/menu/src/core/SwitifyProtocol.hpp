@@ -54,7 +54,8 @@ enum class IpcCommand : std::uint32_t {
     GetQueueItem = 22,
     YtPlayQueueItem = 38,
     YtListPlaylists = 41,
-    YtResume = 45, // its Play (11) does nothing
+    YtResume = 45,
+    YtGetAudioLevels = 50, // our module; GetAudioLevels' 38 is PlayQueueItem there // its Play (11) does nothing
 };
 
 // GetPinInfo's value, and the state it answers with (IpcBrowseText.kind).

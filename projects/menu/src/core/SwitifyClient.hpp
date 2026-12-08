@@ -118,7 +118,7 @@ public:
 
     // YouTube has no levels and no pins: both are off from the start.
     explicit Client(const Target& target = kSwitifyTarget)
-        : m_target(target), m_levelsAvailable(!target.youtube), m_pinCommands(!target.youtube) {}
+        : m_target(target), m_levelsAvailable(true), m_pinCommands(!target.youtube) {}
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
     ~Client() { stop(); }

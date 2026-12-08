@@ -63,6 +63,7 @@ typedef enum SwitubeIpcCommand {
     SwitubeIpcCommand_SetAutoAdvance = 43,
     SwitubeIpcCommand_RemoveQueueItem = 44,
     SwitubeIpcCommand_Resume = 45,
+    SwitubeIpcCommand_GetAudioLevels = 50, // SwitchU: 32 bytes, one level (0-255) per band
 } SwitubeIpcCommand;
 
 typedef struct SwitubeIpcOnlineTrack {

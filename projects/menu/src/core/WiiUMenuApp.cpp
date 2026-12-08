@@ -570,6 +570,7 @@ void WiiUMenuApp::setStartupStatus(const switchu::smi::SystemStatus& status, boo
     m_lockScreenOnStart = lockScreen;
     // HOME (or wake) straight out of a title, not a return from Album & co.
     m_startFromGame = !fastReturn && status.suspended_app_id != 0;
+    m_appletReturn = fastReturn;
     // Public HTTPS Date once per console boot (PoloNX). HOME restarts after
     // homebrew; the daemon keeps the session flag and the RTC keeps ticking.
     // A lock wake often has a dead time:s session: allow the sync then.
@@ -771,6 +772,23 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
             ren.beginFrame();
         }
         m_gameFrameTex = nxui::Texture{};
+    } else if (m_appletReturn && m_leaveSplashTex.valid()) {
+        // Back from a system applet: HOME comes up out of the black it left in
+        // (leaveToNative), the way back of the same fade.
+        const std::uint64_t start = armGetSystemTick();
+        for (;;) {
+            const float t = std::min(
+                1.f, armTicksToNs(armGetSystemTick() - start) / 1e9f / kNativeLeaveDur);
+            ren.drawRect({0.f, 0.f, 1280.f, 720.f}, nxui::Color(0.f, 0.f, 0.f, 1.f));
+            ren.drawTexture(&m_leaveSplashTex, {0.f, 0.f, 1280.f, 720.f},
+                            nxui::Color::white().withAlpha(nxui::Easing::inOutQuad(t)));
+            if (t >= 1.f)
+                break; // Application presents this last frame
+            ren.endFrame();
+            app().gpu().endFrame();
+            app().gpu().beginFrame();
+            ren.beginFrame();
+        }
     }
     return true;
 #else
@@ -828,6 +846,16 @@ void WiiUMenuApp::scheduleLeaveCapture(std::function<void()> afterCapture,
     }
     m_leaveCapturePending = true;
     m_leaveCaptureAfter = std::move(afterCapture);
+}
+
+void WiiUMenuApp::leaveToNative(std::function<void()> launch) {
+    if (m_nativeLeaveT >= 0.f) return;
+    m_audio.playSfx(Sfx::Activate);
+    // The capture first (HOME as it is, for the way back), then the fade.
+    scheduleLeaveCapture([this, launch = std::move(launch)]() mutable {
+        m_nativeLaunch = std::move(launch);
+        m_nativeLeaveT = 0.f;
+    });
 }
 
 bool WiiUMenuApp::hasActiveLeaveCaptureOverlay() const {
@@ -995,7 +1023,7 @@ bool WiiUMenuApp::saveLeaveFrame(nxui::Renderer& ren) {
     // clears it when HOME is interactive again.
     if (!leaveSplashActive())
         endForcedCursorTeleport();
-    m_threadPool.submit([session, width, height, rgba = std::move(rgba)]() {
+    m_leaveSaveJob = [session, width, height, rgba = std::move(rgba)]() {
         if (!LeaveFrameCache::save(session, rgba.data(), width, height)) {
             DebugLog::log("[leave] cache write failed");
             return;
@@ -1003,7 +1031,7 @@ bool WiiUMenuApp::saveLeaveFrame(nxui::Renderer& ren) {
         DebugLog::log("[leave] saved %dx%d page=%d folder=%u focus=%016lX",
                       width, height, session.page, session.openFolderId,
                       static_cast<unsigned long>(session.focusTitleId));
-    }, true);
+    };
     return true;
 }
 
@@ -1038,6 +1066,9 @@ void WiiUMenuApp::onAfterPresent(nxui::Renderer& ren) {
         m_leaveCaptureAfter = {};
         after();
     }
+    // A native leave writes it at the launch (the pool finishes it before exit).
+    if (m_leaveSaveJob && m_nativeLeaveT < 0.f)
+        m_threadPool.submit(std::exchange(m_leaveSaveJob, {}), true);
 }
 
 void WiiUMenuApp::restoreLeaveSession() {
@@ -9205,15 +9236,15 @@ void WiiUMenuApp::buildGrid() {
     SidebarManager::Actions sidebarActions;
 #ifdef SWITCHU_MENU
     sidebarActions.onAlbum = [this]() {
-        scheduleLeaveCapture([this]() { m_launcher.launchAlbum(); });
+        leaveToNative([this]() { m_launcher.launchAlbum(); });
     };
     sidebarActions.onMiiEditor = [this]() {
-        scheduleLeaveCapture([this]() { m_launcher.launchMiiEditor(); });
+        leaveToNative([this]() { m_launcher.launchMiiEditor(); });
     };
     // Sidebar Controllers = Change Grip/Order (stock shortcut). Wired Comm stays
     // under Settings → Controllers (#215).
     sidebarActions.onControllers = [this]() {
-        scheduleLeaveCapture([this]() { m_launcher.launchControllerPairing(); });
+        leaveToNative([this]() { m_launcher.launchControllerPairing(); });
     };
 #else
     sidebarActions.onAlbum       = [this]() { m_audio.playSfx(Sfx::Activate); };
@@ -10136,6 +10167,7 @@ void WiiUMenuApp::enterSystemSleep() {
         return;
     m_audio.setSpectrumEnabled(false);
     m_switify.setLevelsWanted(false);
+    m_youtube.setLevelsWanted(false);
     // The music stopped in the dark. The wake path takes it from here.
     m_screenOff = false;
     app().setRenderEnabled(true);
@@ -12847,7 +12879,22 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         m_tutorialStartupFadeDeadlineTick = 0;
     }
 
-    if (m_launchAnim && m_launchAnim->isPlaying()) { // fade out music while the launch animation is playing
+    if (m_nativeLeaveT >= 0.f) { // leaving for a system applet: music and picture fade out together
+        m_nativeLeaveT = std::min(1.f, m_nativeLeaveT + dt / kNativeLeaveDur);
+        m_audio.setMusicFade(1.f - m_nativeLeaveT);
+        m_musicFadeActive = true;
+        if (m_nativeLeaveT >= 1.f) {
+            auto launch = std::move(m_nativeLaunch);
+            m_nativeLaunch = {};
+            if (m_leaveSaveJob)
+                m_threadPool.submit(std::exchange(m_leaveSaveJob, {}), true);
+            if (launch) launch(); // on success HOME exits right here
+            if (app().isRunning()) { // it did not open: come back
+                m_nativeLeaveT = -1.f;
+                m_returnFadeTimer = kReturnFadeInDur;
+            }
+        }
+    } else if (m_launchAnim && m_launchAnim->isPlaying()) { // fade out music while the launch animation is playing
         const float t = m_launchAnim->musicFadeProgress();
         m_audio.setMusicFade(1.f - nxui::Easing::outQuad(t));
         m_musicFadeActive = true;
@@ -13190,7 +13237,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
 
     if (m_pendingNetConnect) {
         m_pendingNetConnect = false;
-        scheduleLeaveCapture([this]() { m_launcher.launchNetConnect(); });
+        leaveToNative([this]() { m_launcher.launchNetConnect(); });
         return;
     }
 
@@ -15983,6 +16030,9 @@ void WiiUMenuApp::onRender(nxui::Renderer& ren) {
         float alpha = m_returnFadeTimer / kReturnFadeInDur;
         ren.drawRect({0, 0, 1280, 720}, nxui::Color(0, 0, 0, alpha));
     }
+    if (m_nativeLeaveT >= 0.f)
+        ren.drawRect({0, 0, 1280, 720},
+                     nxui::Color(0, 0, 0, nxui::Easing::inOutQuad(m_nativeLeaveT)));
     if (m_tutorialStartupFadeTimer > 0.f &&
         (m_tutorialStartupFadeDeadlineTick == 0 ||
          armGetSystemTick() < m_tutorialStartupFadeDeadlineTick)) {

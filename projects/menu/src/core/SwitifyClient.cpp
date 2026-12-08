@@ -131,7 +131,8 @@ void Client::pollLevels() {
     static bool firstRequest = true;
     if (firstRequest) DebugLog::log("%s first audio levels request", m_target.tag);
     if (R_FAILED(serviceDispatchOut(sessionOf(m_target),
-            static_cast<std::uint32_t>(IpcCommand::GetAudioLevels), levels))) {
+            static_cast<std::uint32_t>(m_target.youtube ? IpcCommand::YtGetAudioLevels
+                                                         : IpcCommand::GetAudioLevels), levels))) {
         m_levelsAvailable.store(false);
         DebugLog::log("%s this build has no audio levels", m_target.tag);
         return;
@@ -236,7 +237,7 @@ bool Client::connect() {
     if (!serviceRegistered(m_target.serviceName)) return false;
     if (R_FAILED(smGetService(sessionOf(m_target), m_target.serviceName))) return false;
     m_connected = true;
-    m_levelsAvailable.store(!m_target.youtube);
+    m_levelsAvailable.store(true);
     m_coverQueueKey = ~0ull;
     DebugLog::log("%s connected", m_target.tag);
     return true;
@@ -522,8 +523,9 @@ std::string Client::youtubeCoverUrl() {
     if (key == m_coverQueueKey) return m_youtubeCoverUrl;
     IpcBrowseItem item{};
     if (R_FAILED(serviceDispatchInOut(sessionOf(m_target),
-            static_cast<std::uint32_t>(IpcCommand::GetQueueItem), m_queueIndex, item)))
-        return m_youtubeCoverUrl;
+            static_cast<std::uint32_t>(IpcCommand::GetQueueItem), m_queueIndex, item)) ||
+        item.generation != m_queueRevision)
+        return m_youtubeCoverUrl; // a new queue (a playlist started): read once the status has it
     m_coverQueueKey = key;
     const std::string id = boundedString(item.detail);
     m_youtubeCoverUrl = id.empty() || id.find(':') != std::string::npos
@@ -574,6 +576,12 @@ void Client::pollCover(bool hasTrack) {
     std::vector<std::uint8_t> bytes = readFile(switifyCoverPath(url));
     if (!isJpeg(bytes)) bytes = readFile(ownCoverPath(url));
     if (!isJpeg(bytes) && url.rfind("http", 0) == 0) {
+        // The song changed already: no cover beats the last song's while this one downloads.
+        if (!m_coverUrl.empty()) {
+            m_coverUrl.clear();
+            std::lock_guard lock(m_mutex);
+            m_cover.reset();
+        }
         try {
             // Abort as soon as a control command is waiting: covers are nice
             // to have, play/pause must stay responsive.
