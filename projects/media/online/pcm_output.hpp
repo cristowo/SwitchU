@@ -15,5 +15,8 @@ bool enqueue(const std::int16_t* samples, std::size_t frames, const std::atomic<
 bool drain(const std::atomic<bool>& cancelled);
 std::uint32_t positionMs(int rate);
 void mix(std::int16_t* samples, std::size_t frames);
+// The bars: analyze() runs on what was output, only while levels() was asked lately.
+void analyze(const std::int16_t* samples, std::size_t frames);
+void levels(std::uint8_t* out, std::size_t bands);
 
 }

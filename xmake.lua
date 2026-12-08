@@ -474,7 +474,7 @@ target("switchu-ytmusic")
     add_rules("switch")
     add_defines("HOMENX_STREAMING_MODULE")
     add_includedirs("lib/nxui/include", "projects/common/include", "projects/media/source",
-                    "projects/media/online", "projects/media/upstream")
+                    "projects/media/online", "projects/media/upstream", "projects/menu/src")
     add_ldflags("-Wl,--wrap=csrngInitialize,--wrap=csrngExit,--wrap=csrngGetRandomBytes", {force = true})
     add_files("projects/music/module/main.cpp", "projects/music/module/curl_entropy.c", "projects/media/source/ipc_server.c",
               "projects/media/source/service_core.cpp", "projects/media/source/switube_service.cpp",

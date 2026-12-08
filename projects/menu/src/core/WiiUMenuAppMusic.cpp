@@ -1218,6 +1218,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
     // Spotify's audio is in Switify's process, so it measures it there. The
     // console's output recorder is not an option: it froze the console.
     m_switify.setLevelsWanted(playing && spotifySource());
+    m_youtube.setLevelsWanted(playing && youtubeSource());
     if (!onScreen) {
         m_musicBars.fill(0.f);
         return;

@@ -419,6 +419,8 @@ private:
 #endif
     void scheduleLeaveCapture(std::function<void()> afterCapture,
                               std::uint64_t previewSuspendedTitleId = 0);
+    // A system applet (controllers, Wi-Fi, Album...): HOME fades to black, then it opens.
+    void leaveToNative(std::function<void()> launch);
     bool hasActiveLeaveCaptureOverlay() const;
     bool hasActiveMenuOverlay() const;
     /// Settings / Theme Shop / Game·Folder Options and related tabbed windows.
@@ -1106,6 +1108,7 @@ private:
     // Sleep requested on HOME: present the lock frame once, then stop.
     bool m_sleepAfterPresent = false;
     bool m_startFromGame = false;
+    bool m_appletReturn = false; // back from Album, controllers, Wi-Fi...
     bool m_consoleBoot = false;
     bool m_lockPasswordSet = false;
     LockTask m_lockTask = LockTask::Unlock;
@@ -1638,6 +1641,12 @@ private:
     int m_themeRenderDebugFrames = 0;
 
     float m_returnFadeTimer = 0.f;
+    float m_nativeLeaveT = -1.f; // <0: not leaving
+    std::function<void()> m_nativeLaunch;
+    // The leave frame's SD write: ~0.5 s that stalled the fade, so a native
+    // leave runs it once the screen is black.
+    std::function<void()> m_leaveSaveJob;
+    static constexpr float kNativeLeaveDur = 0.45f;
     float m_tutorialStartupFadeTimer = 0.f;
     std::uint64_t m_tutorialStartupFadeDeadlineTick = 0;
     bool  m_tutorialStartupFade = false;
