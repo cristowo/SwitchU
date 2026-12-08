@@ -1,4 +1,5 @@
 #include "FolderStore.hpp"
+#include "widgets/FolderPalette.hpp"
 
 #include "DebugLog.hpp"
 #include <switchu/sd_commit.hpp>
@@ -103,8 +104,8 @@ bool FolderStore::load() {
         if (folder.id == 0 || folder.name.empty() || usedIds.count(folder.id))
             continue;
         try {
-            folder.colorIndex = std::clamp(
-                item.value("color", static_cast<int>(folder.id % 8u)), 0, 7);
+            folder.colorIndex = switchu::folders::sanitizeColorIndex(
+                item.value("color", static_cast<int>(folder.id % 8u)));
             if (item.contains("columns")) {
                 folder.columns = std::clamp(item.value("columns", 0), 0, 8);
                 folder.rows = std::clamp(item.value("rows", 0), 0, 5);
@@ -119,11 +120,13 @@ bool FolderStore::load() {
             }
             folder.pageCount = std::clamp(item.value("pages", 1), 1, kMaxFolderPages);
             folder.overrideTitleHeroes = item.value("overrideTitleHeroes", false);
+            folder.logoFace = item.value("logoFace", false);
         } catch (...) {
             folder.colorIndex = static_cast<int>(folder.id % 8u);
             folder.columns = folder.rows = 0;
             folder.pageCount = 1;
             folder.overrideTitleHeroes = false;
+            folder.logoFace = false;
         }
         usedIds.insert(folder.id);
         m_nextId = std::max(m_nextId, folder.id + 1);
@@ -165,6 +168,8 @@ bool FolderStore::save() const {
         item["pages"] = folder.pageCount;
         if (folder.overrideTitleHeroes)
             item["overrideTitleHeroes"] = true;
+        if (folder.logoFace)
+            item["logoFace"] = true;
         item["titles"] = nlohmann::json::array();
         for (std::uint64_t titleId : folder.titleIds)
             item["titles"].push_back(titleIdString(titleId));
@@ -412,7 +417,7 @@ bool FolderStore::setColorIndex(std::uint32_t folderId, int colorIndex) {
     Folder* folder = find(folderId);
     if (!folder)
         return false;
-    folder->colorIndex = std::clamp(colorIndex, 0, 7);
+    folder->colorIndex = switchu::folders::sanitizeColorIndex(colorIndex);
     return true;
 }
 

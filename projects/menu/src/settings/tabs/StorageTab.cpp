@@ -1,4 +1,5 @@
 #include "TabBuilders.hpp"
+#include "core/DebugLog.hpp"
 #include <nxui/core/I18n.hpp>
 #include <switch.h>
 #ifdef SWITCHU_MENU
@@ -43,6 +44,9 @@ bool queryStorageSize(NcmStorageId storageId, uint64_t& total, uint64_t& freeSpa
         return false;
     total = static_cast<uint64_t>(totalSize);
     freeSpace = static_cast<uint64_t>(freeSize);
+    DebugLog::log("[storage] storage=%u total=%llu free=%llu", static_cast<unsigned>(storageId),
+                  static_cast<unsigned long long>(total),
+                  static_cast<unsigned long long>(freeSpace));
     return true;
 #endif
 }
@@ -59,16 +63,23 @@ uint64_t queryApplicationSize(uint64_t titleId) {
     if (R_FAILED(nsCalculateApplicationOccupiedSize(titleId, &occ)))
         return 0;
 
-    uint64_t bestSize = 0;
-    for (size_t offset = 0; offset + sizeof(uint64_t) <= sizeof(occ.unk_x0); offset += sizeof(uint64_t)) {
-        uint64_t candidate = 0;
-        std::memcpy(&candidate, &occ.unk_x0[offset], sizeof(candidate));
-        if (candidate > bestSize && candidate < (1ull << 40)) {
-            bestSize = candidate;
-        }
+    // Four entities of {u8 storageId, pad[7], u64 app, u64 patch, u64 aoc}
+    // (switchbrew). Sum them: base + update + DLC on every storage.
+    uint64_t total = 0;
+    for (size_t e = 0; e < 4; ++e) {
+        const u8* ent = occ.unk_x0 + e * 0x20;
+        uint64_t sizes[3] = {};
+        std::memcpy(sizes, ent + 8, sizeof(sizes));
+        if (sizes[0] + sizes[1] + sizes[2] == 0)
+            continue;
+        DebugLog::log("[storage] app %016llX storage=%u base=%llu update=%llu dlc=%llu",
+                      static_cast<unsigned long long>(titleId), ent[0],
+                      static_cast<unsigned long long>(sizes[0]),
+                      static_cast<unsigned long long>(sizes[1]),
+                      static_cast<unsigned long long>(sizes[2]));
+        total += sizes[0] + sizes[1] + sizes[2];
     }
-
-    return bestSize;
+    return total;
 #endif
 }
 

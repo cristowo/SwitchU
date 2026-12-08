@@ -2629,6 +2629,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         }
         info.hasHeroPresentation = SteamGridDbManager::hasHeroPresentation(pseudo);
         info.overrideTitleHeroes = folder.overrideTitleHeroes && info.hasCustomHero;
+        info.logoFace = folder.logoFace;
         const std::uint64_t coverTitleId = resolveFolderCoverTitleId(
             folder, preferSingleRowPosters());
         info.cover = folderCoverTexture(coverTitleId, preferSingleRowPosters());
@@ -2805,7 +2806,17 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
     m_folderOptions->onCustomLogoClear([this, folderId, refreshFolderOptionsAfterArt]() {
         clearSteamGridDbArtwork(folderTitleId(folderId),
                                 GameOptionsScreen::ArtworkKind::Logo);
+        refreshFolderLogo(folderId);
         refreshFolderOptionsAfterArt();
+    });
+    m_folderOptions->onLogoFaceChange([this, folderId](bool enabled) {
+        auto* folder = m_folderStore.find(folderId);
+        if (!folder || folder->logoFace == enabled)
+            return;
+        folder->logoFace = enabled;
+        if (!saveFoldersOrReport("folder_logo_face"))
+            return;
+        refreshFolderLogo(folderId);
     });
     m_folderOptions->onCustomHeroSelect([this, folderId, name]() {
         openSteamGridDbPickerForTitle(folderTitleId(folderId), name,

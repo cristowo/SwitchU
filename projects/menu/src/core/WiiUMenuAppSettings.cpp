@@ -1759,6 +1759,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                                 SteamGridDbManager::hasHeroPresentation(result.titleId);
                             info.overrideTitleHeroes =
                                 folder->overrideTitleHeroes && info.hasCustomHero;
+                            info.logoFace = folder->logoFace;
                             const auto coverId = resolveFolderCoverTitleId(
                                 *folder, preferPoster);
                             info.cover = folderCoverTexture(coverId, preferPoster);
@@ -1812,6 +1813,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                             SteamGridDbManager::hasHeroPresentation(result.titleId);
                         info.overrideTitleHeroes =
                             folder->overrideTitleHeroes && info.hasCustomHero;
+                        info.logoFace = folder->logoFace;
                         const auto coverId = resolveFolderCoverTitleId(
                             *folder, preferSingleRowPosters());
                         info.cover = folderCoverTexture(
@@ -1839,6 +1841,9 @@ void WiiUMenuApp::syncSteamGridDb() {
             // attach game-artwork when the decode finishes.
             if (m_grid && result.titleId >= kFolderTitleIdPrefix)
                 applyFolderCoversToIcons();
+            if (result.kind == SteamGridDbManager::ArtworkKind::Logo
+                && isFolderTitleId(result.titleId))
+                refreshFolderLogo(folderIdFromTitleId(result.titleId));
             if (m_gameOptions && m_gameOptions->isActive()
                 && m_gameOptionsTitleId == result.titleId) {
                 std::error_code ec;
