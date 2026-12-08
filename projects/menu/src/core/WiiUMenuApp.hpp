@@ -872,9 +872,6 @@ private:
     // Delay leave-light on brief viewer drops so soft-land cannot refill
     // past FT remount needs (soak: LEAVE→img 34MB→free 8KB).
     float                    m_frameTapViewerGoneSec = 0.f;
-    // need_capture_remount poll (first tick checks at once).
-    float                    m_ftRemountFilePollSec = 1e9f;
-    bool                     m_ftAsksRemountFile = false;
     static constexpr float   kFrameTapViewerGoneLeaveSec = 4.f;
     // After NeedHeadroom reclaim+ACK, hold focus-only and skip re-reclaim so
     // restore→reload→hard-release does not flash icons (soak: 659 ACKs).
@@ -1487,6 +1484,8 @@ private:
     bool m_suppressNextNavigateSfx    = false;
     bool m_pendingNetConnect          = false;
     int  m_deferredInitialAssetFrames = 0;
+    bool m_settingsPreloadStarted = false;
+    int  m_settingsPreloadDelayFrames = 0;
     bool m_posterPresenceWarmStarted  = false;
     bool m_themeShopScanWarmStarted   = false;
     int  m_themeShopScanWarmDelay     = 150;

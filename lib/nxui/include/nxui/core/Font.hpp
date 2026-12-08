@@ -63,6 +63,9 @@ public:
     static inline unsigned s_renderCount = 0;
     static inline std::uint64_t s_renderMicros = 0;
     static inline std::uint64_t s_ttfMicros = 0; // the SDL_ttf part of it
+    // New strings any font may still raster this frame; -1 = no limit. A
+    // string over budget is skipped (drawn on a later frame), not queued.
+    static inline int s_newTextBudget = -1;
     // New strings rendered while this is on are kept (to learn which letters
     // a start needs).
     void setRecordRendered(bool on) { m_record = on; }

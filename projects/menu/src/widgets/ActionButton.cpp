@@ -24,22 +24,28 @@ void ActionButton::setVisualState(float opacity, float emphasis, float accentMix
 }
 
 void ActionButton::onRender(nxui::Renderer& ren) {
-    const float opacity = m_opacity * m_panelOpacity * m_styleOpacity;
+    drawChrome(ren, m_rect, cornerRadius(), m_theme,
+               m_opacity * m_panelOpacity * m_styleOpacity, m_emphasis, m_accentMix, m_danger);
+}
+
+void ActionButton::drawChrome(nxui::Renderer& ren, const nxui::Rect& rect, float radius,
+                              const nxui::Theme* theme, float opacity, float emphasis,
+                              float accentMixIn, bool isDanger) {
     auto style = switchu::ui::resolveActionButtonStyle(
-        m_theme, opacity, m_emphasis, m_accentMix);
-    if (m_danger) {
+        theme, opacity, emphasis, accentMixIn);
+    if (isDanger) {
         // Same structure as a normal accent button, but a clean red tint —
         // avoid mixing with blue accent (that reads muddy/purple).
-        const bool light = m_theme && m_theme->mode == nxui::ThemeMode::Light;
-        const float accentMix = m_accentMix < 0.f
-            ? std::clamp(m_emphasis, 0.f, 1.f)
-            : std::clamp(m_accentMix, 0.f, 1.f);
+        const bool light = theme && theme->mode == nxui::ThemeMode::Light;
+        const float accentMix = accentMixIn < 0.f
+            ? std::clamp(emphasis, 0.f, 1.f)
+            : std::clamp(accentMixIn, 0.f, 1.f);
         const nxui::Color danger = light
             ? nxui::Color(0.86f, 0.22f, 0.24f, 1.f)
             : nxui::Color(0.92f, 0.30f, 0.32f, 1.f);
-        const nxui::Color panelBase = m_theme ? m_theme->panelBase
+        const nxui::Color panelBase = theme ? theme->panelBase
                                              : nxui::Color(0.24f, 0.28f, 0.34f, 0.42f);
-        const nxui::Color shine = m_theme ? m_theme->panelHighlight
+        const nxui::Color shine = theme ? theme->panelHighlight
                                           : nxui::Color::white();
         const nxui::Color ceramic = light
             ? nxui::Color(0.80f, 0.84f, 0.88f, 0.68f)
@@ -64,5 +70,5 @@ void ActionButton::onRender(nxui::Renderer& ren) {
         style.borderWidth = 2.35f + 0.65f * std::max(0.55f, accentMix);
         style.scale = 1.f + 0.018f * std::max(0.55f, accentMix);
     }
-    switchu::ui::drawActionButtonChrome(ren, m_rect, cornerRadius(), style);
+    switchu::ui::drawActionButtonChrome(ren, rect, radius, style);
 }

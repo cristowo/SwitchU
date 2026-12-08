@@ -37,7 +37,6 @@ void FolderOptionsScreen::setFolder(const FolderInfo& info) {
                                      switchu::folders::kFolderStyleCount - 1);
     m_folder.defaultViewIndex = std::clamp(m_folder.defaultViewIndex, 0, 2);
     m_tabs.clear();
-    m_cachedTabContentWidgets.clear();
     warmup();
 }
 
@@ -398,8 +397,6 @@ void FolderOptionsScreen::buildTabs() {
     management.items.push_back(std::move(erase));
     m_tabs.push_back(std::move(management));
 
-    m_cachedTabContentWidgets.clear();
-    m_cachedTabContentWidgets.resize(m_tabs.size());
     rebuildTabBar();
     rebuildContentItems();
 }

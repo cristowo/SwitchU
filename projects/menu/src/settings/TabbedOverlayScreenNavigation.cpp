@@ -1,5 +1,6 @@
 #include "TabbedOverlayScreen.hpp"
 
+#include "core/DebugLog.hpp"
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
 #include <cmath>
@@ -294,6 +295,7 @@ void TabbedOverlayScreen::onPressA() {
             auto& sel = items[m_dropdownRawIdx];
             int count = std::max(1, (int)sel.options.size());
             sel.intVal = std::clamp(m_dropdownHover, 0, count - 1);
+            ++m_contentEditGen; // a value may change: drop older refreshes
             if (sel.onChange) sel.onChange(sel);
             if (m_activateSfxCb) m_activateSfxCb();
             announceCurrentFocus();
@@ -307,6 +309,7 @@ void TabbedOverlayScreen::onPressA() {
 
     if (item.type == ItemType::Toggle) {
         item.boolVal = !item.boolVal;
+        ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
         if (m_toggleSfxCb && !item.suppressToggleSfx) m_toggleSfxCb(item.boolVal);
         announceCurrentFocus();
@@ -316,8 +319,10 @@ void TabbedOverlayScreen::onPressA() {
         announceCurrentFocus();
     } else if (item.type == ItemType::Action) {
         if (item.actionButtonFocus == 1 && item.hasSecondaryAction()) {
+            ++m_contentEditGen; // a value may change: drop older refreshes
             item.onSecondary(item);
         } else if (item.onChange) {
+            ++m_contentEditGen; // a value may change: drop older refreshes
             item.onChange(item);
         }
         if (m_activateSfxCb) m_activateSfxCb();
@@ -344,6 +349,7 @@ void TabbedOverlayScreen::onPressX() {
     if (item.type != ItemType::Action || !item.hasSecondaryAction())
         return;
     item.actionButtonFocus = 1;
+    ++m_contentEditGen; // a value may change: drop older refreshes
     item.onSecondary(item);
     if (m_activateSfxCb) m_activateSfxCb();
     announceCurrentFocus();
@@ -566,6 +572,7 @@ void TabbedOverlayScreen::onNavLeft() {
     if (item.type == ItemType::Slider) {
         item.floatVal = quantizeSliderValue(item, item.floatVal - sliderStepValue(item));
         item.anim01 = item.floatVal;
+        ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
         if (m_sliderSfxCb) m_sliderSfxCb(false);
         announceCurrentValue();
@@ -632,6 +639,7 @@ void TabbedOverlayScreen::onNavRight() {
     if (item.type == ItemType::Slider) {
         item.floatVal = quantizeSliderValue(item, item.floatVal + sliderStepValue(item));
         item.anim01 = item.floatVal;
+        ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
         if (m_sliderSfxCb) m_sliderSfxCb(true);
         announceCurrentValue();
@@ -831,6 +839,7 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
         bool increasing = newValue > item.floatVal;
         item.floatVal = newValue;
         item.anim01 = newValue;
+        ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
         if (m_sliderSfxCb) m_sliderSfxCb(increasing);
         return true;
@@ -1210,6 +1219,7 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                                 break;
                             item.boolVal = !item.boolVal;
                             item.anim01 = item.boolVal ? 1.f : 0.f;
+                            ++m_contentEditGen; // a value may change: drop older refreshes
                             if (item.onChange) item.onChange(item);
                             if (m_toggleSfxCb && !item.suppressToggleSfx) m_toggleSfxCb(item.boolVal);
                         } else if (item.type == ItemType::Selector) {
@@ -1218,6 +1228,7 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                             if (item.hasSecondaryAction()
                                 && item.secondaryHit.contains(input.touchX(), input.touchY())) {
                                 item.actionButtonFocus = 1;
+                                ++m_contentEditGen; // a value may change: drop older refreshes
                                 item.onSecondary(item);
                                 if (m_activateSfxCb) m_activateSfxCb();
                             } else {
@@ -1231,6 +1242,7 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                         if (item.type == ItemType::Action && item.hasSecondaryAction()
                             && item.secondaryHit.contains(input.touchX(), input.touchY())) {
                             item.actionButtonFocus = 1;
+                            ++m_contentEditGen; // a value may change: drop older refreshes
                             item.onSecondary(item);
                             if (m_activateSfxCb) m_activateSfxCb();
                         } else {
@@ -1260,6 +1272,7 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                             int picked = std::clamp(releasedIdx, 0, count - 1);
                             if (m_touchOnSelected && picked == m_dropdownHover) {
                                 sel.intVal = picked;
+                                ++m_contentEditGen; // a value may change: drop older refreshes
                                 if (sel.onChange) sel.onChange(sel);
                                 if (m_activateSfxCb) m_activateSfxCb();
                                 closeDropdown(true);
@@ -1302,6 +1315,15 @@ void TabbedOverlayScreen::onContentUpdate(float dt) {
         if (m_animT >= 1.f) {
             m_animT = 1.f;
             m_animating = false;
+            if (m_showing) {
+                DebugLog::log("[perf] overlay open '%s': %lld ms, %u new text rasters (%.1f ms)",
+                    (m_tabIndex >= 0 && m_tabIndex < (int)m_tabs.size())
+                        ? m_tabs[m_tabIndex].name.c_str() : "?",
+                    (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - m_openT0).count(),
+                    nxui::Font::s_renderCount - m_openRenders0,
+                    (double)(nxui::Font::s_renderMicros - m_openRenderUs0) / 1000.0);
+            }
             if (!m_showing) {
                 m_active = false;
                 syncPanelState(0.f);
@@ -1339,10 +1361,8 @@ void TabbedOverlayScreen::onContentUpdate(float dt) {
     }
     m_uiTime += dt;
 
-    // Drive item widgets (loading cube, progress spinners, …). Settings overlays
-    // are not in the activity root tree, so we tick them explicitly.
-    if (m_tabContent)
-        m_tabContent->update(dt);
+    // Tab rail widgets. Settings overlays are not in the activity root tree,
+    // so we tick them explicitly. Rows are immediate (m_uiTime drives them).
     if (m_tabBar)
         m_tabBar->update(dt);
 

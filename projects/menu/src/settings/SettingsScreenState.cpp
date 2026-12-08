@@ -42,10 +42,11 @@ void SettingsScreen::buildTabs() {
     m_loadingTabs.assign(m_tabs.size(), false);
     m_tabTasks.clear();
     m_tabTasks.resize(m_tabs.size());
+    m_staleTabs.assign(m_tabs.size(), false);
+    m_taskEditGen.assign(m_tabs.size(), 0);
+    m_taskStart.assign(m_tabs.size(), {});
     m_nextPrefetchTab = 0;
 
-    m_cachedTabContentWidgets.clear();
-    m_cachedTabContentWidgets.resize(m_tabs.size());
 
     DebugLog::log("[settings] registered %d lazy tabs", (int)m_tabs.size());
 }
@@ -59,10 +60,17 @@ void SettingsScreen::ensureTabLoaded(int tabIndex) {
         m_loadingTabs.assign(m_tabs.size(), false);
     if (m_tabTasks.size() != m_tabs.size())
         m_tabTasks.resize(m_tabs.size());
-    if (m_loadedTabs[static_cast<std::size_t>(tabIndex)])
-        return;
+    m_staleTabs.resize(m_tabs.size(), false);
+    m_taskEditGen.resize(m_tabs.size(), 0);
+    m_taskStart.resize(m_tabs.size());
     if (m_loadingTabs[static_cast<std::size_t>(tabIndex)])
         return;
+    if (m_loadedTabs[static_cast<std::size_t>(tabIndex)]) {
+        // Keep showing what we have; fresh values swap in when built.
+        if (m_staleTabs[static_cast<std::size_t>(tabIndex)])
+            startAsyncTabLoad(tabIndex);
+        return;
+    }
 
     if (tabIndex == 8 && !bluetooth::IsAvailable()) {
         bluetooth::Initialize();
@@ -132,8 +140,10 @@ void SettingsScreen::startAsyncTabLoad(int tabIndex) {
     if (idx >= m_tabs.size())
         return;
 
-    // DebugLog::log("[settings] starting async tab load %d", tabIndex);
     m_loadingTabs[idx] = true;
+    m_staleTabs[idx] = false;
+    m_taskEditGen[idx] = m_contentEditGen;
+    m_taskStart[idx] = std::chrono::steady_clock::now();
     m_tabTasks[idx] = std::async(std::launch::async, [this, tabIndex]() {
         return buildTabNow(tabIndex);
     });
@@ -154,7 +164,24 @@ void SettingsScreen::pollTabLoaders() {
         if (m_tabTasks[i].wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             continue;
 
+        const bool refresh = i < m_loadedTabs.size() && m_loadedTabs[i];
+        const bool current = (int)i == m_tabIndex;
+        // Never swap rows under an open dropdown; take it once it closes.
+        if (refresh && current && (m_dropdownOpen || m_dropdownClosing))
+            continue;
+
         Tab loaded = m_tabTasks[i].get();
+        m_loadingTabs[i] = false;
+        const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - m_taskStart[i]).count();
+        if (refresh && m_taskEditGen[i] != m_contentEditGen) {
+            // The user changed something while this was being built: their
+            // edit is already in the shown items and the build may predate it.
+            m_staleTabs[i] = true;
+            DebugLog::log("[perf] settings tab %d refresh dropped (edited meanwhile) %lld ms",
+                          (int)i, ms);
+            continue;
+        }
         // Async builders don't set glyphs — keep the chrome from the shell tab.
         loaded.glyph = (i < m_tabs.size() && m_tabs[i].glyph != TabGlyph::None)
             ? m_tabs[i].glyph
@@ -162,14 +189,21 @@ void SettingsScreen::pollTabLoaders() {
         m_tabs[i] = std::move(loaded);
         if (i < m_loadedTabs.size())
             m_loadedTabs[i] = true;
-        m_loadingTabs[i] = false;
-        if (i < m_cachedTabContentWidgets.size())
-            m_cachedTabContentWidgets[i].clear();
 
-        DebugLog::log("[settings] async tab loaded %d items=%d",
-                      (int)i, (int)m_tabs[i].items.size());
+        DebugLog::log("[perf] settings tab %d %s items=%d %lld ms",
+                      (int)i, refresh ? "refreshed" : "loaded",
+                      (int)m_tabs[i].items.size(), ms);
 
-        if ((int)i == m_tabIndex && !rebuiltCurrent) {
+        if (refresh) {
+            // Same tab, fresh values: keep the cursor and scroll where they are.
+            if (current) {
+                clampContentIdx();
+                m_contentIdx = std::clamp(m_contentIdx, 0, std::max(0, focusableCount() - 1));
+            }
+            continue;
+        }
+
+        if (current && !rebuiltCurrent) {
             rebuildContentItems();
             if (!applyStashedFocusRestore()) {
                 clampContentIdx();
@@ -185,6 +219,11 @@ void SettingsScreen::pollTabLoaders() {
 void SettingsScreen::prefetchOneTab() {
     if (m_tabs.empty())
         return;
+    // One build at a time: they all lean on the same system services, and a
+    // burst of threads only took CPU away from the UI thread.
+    for (bool loading : m_loadingTabs)
+        if (loading)
+            return;
 
     for (std::size_t n = 0; n < m_tabs.size(); ++n) {
         std::size_t idx = static_cast<std::size_t>(m_nextPrefetchTab);
@@ -199,12 +238,32 @@ void SettingsScreen::prefetchOneTab() {
         // handoff. Initialize it only when the user explicitly visits the tab.
         if (idx == 8 && idx != static_cast<std::size_t>(m_tabIndex))
             continue;
+        // ponytail: SteamGridDB reads progress strings the sync updates from
+        // the UI thread; build it only when shown rather than lock them.
+        if (idx == 6 && !isActive())
+            continue;
 
         if (idx != static_cast<std::size_t>(m_tabIndex))
             m_tabs[idx] = makeLoadingTab(static_cast<int>(idx));
         startAsyncTabLoad(static_cast<int>(idx));
         return;
     }
+}
+
+void SettingsScreen::markTabsStale() {
+    for (std::size_t i = 0; i < m_staleTabs.size() && i < m_loadedTabs.size(); ++i)
+        m_staleTabs[i] = m_loadedTabs[i];
+}
+
+void SettingsScreen::backgroundTick() {
+    if (isActive())
+        return; // onContentUpdate does this while shown
+    pollTabLoaders();
+    if (!m_preload)
+        return;
+    if (m_tabs.empty())
+        warmup();
+    prefetchOneTab();
 }
 
 void SettingsScreen::syncDisplayBrightnessFromSystem() {

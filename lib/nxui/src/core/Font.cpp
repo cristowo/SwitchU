@@ -294,6 +294,10 @@ Texture* Font::getOrRender(GpuDevice& gpu, Renderer& ren, const std::string& tex
         m_lruList.splice(m_lruList.begin(), m_lruList, it->second);
         return &it->second->tex;
     }
+    if (s_newTextBudget == 0)
+        return nullptr;
+    if (s_newTextBudget > 0)
+        --s_newTextBudget;
 
     if (m_record)
         m_recorded += text;

@@ -12,6 +12,11 @@ public:
     void setVisualState(float opacity, float emphasis, float accentMix = -1.f);
     void setDanger(bool danger) { m_danger = danger; }
 
+    // Same chrome without a widget (immediate-mode settings rows).
+    static void drawChrome(nxui::Renderer& ren, const nxui::Rect& rect, float radius,
+                           const nxui::Theme* theme, float opacity, float emphasis,
+                           float accentMix, bool danger);
+
 protected:
     void onRender(nxui::Renderer& ren) override;
 
