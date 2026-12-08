@@ -59,7 +59,12 @@ public:
     // sftap cmd 15 — tell FT the hard reclaim finished (free_kb from svcGetInfo).
     bool ackHeadroom(std::uint32_t freeKb);
 
-    // FT's need_capture_remount file (cold-boot fallback), from the SD watcher.
+    // One pass over FT's SD flag files. Run it on a worker every sdFlagPollMs()
+    // (100 ms while FT needs a fast answer, else 500 ms); never on the UI thread.
+    static void pollSdFlags();
+    static float sdFlagPollMs();
+
+    // FT's need_capture_remount file (cold-boot fallback), from pollSdFlags.
     static bool asksCaptureRemount();
     static void clearCaptureRemountAsk(); // deletes the file
 

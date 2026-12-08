@@ -872,6 +872,8 @@ private:
     // Delay leave-light on brief viewer drops so soft-land cannot refill
     // past FT remount needs (soak: LEAVE→img 34MB→free 8KB).
     float                    m_frameTapViewerGoneSec = 0.f;
+    std::future<void>        m_ftFlagPoll;      // FrameTapStatus::pollSdFlags on the pool
+    float                    m_ftFlagPollSec = 0.f;
     static constexpr float   kFrameTapViewerGoneLeaveSec = 4.f;
     // After NeedHeadroom reclaim+ACK, hold focus-only and skip re-reclaim so
     // restore→reload→hard-release does not flash icons (soak: 659 ACKs).
