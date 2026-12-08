@@ -4,6 +4,7 @@
 
 void FolderBackdrop::show(bool instant, const nxui::Rect& anchor, float dur) {
     setVisible(true);
+    m_onTop = false;
     m_anchor = anchor.width > 0.f
         ? anchor.center()
         : nxui::Vec2{m_canvasW * 0.5f, m_canvasH * 0.5f};
@@ -24,7 +25,7 @@ void FolderBackdrop::onUpdate(float) {
         setVisible(false);
 }
 
-void FolderBackdrop::onRender(nxui::Renderer& renderer) {
+void FolderBackdrop::draw(nxui::Renderer& renderer) {
     const float t = m_opacity.value();
     const float alpha = t * opacity();
     if (alpha <= 0.005f)

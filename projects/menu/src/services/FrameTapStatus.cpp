@@ -1,19 +1,18 @@
 #include "FrameTapStatus.hpp"
 
-#include <nxui/core/ThreadPool.hpp>
-
 #include <atomic>
 #include <cstdio>
 #include <cstring>
-#include <thread>
 
 namespace switchu::services {
 
 namespace {
 
-// FT's flag files are checked on a worker thread. fopen shares one SD session
-// with the icon/image workers, so on the UI thread even a miss could wait
-// behind a whole read of theirs: the recurring 15-25 ms HOME hitches.
+// FT's flag files are checked on a pool worker (WiiUMenuApp schedules
+// pollSdFlags). fopen shares one SD session with the icon/image workers, so on
+// the UI thread even a miss could wait behind a whole read of theirs: the
+// recurring 15-25 ms HOME hitches. No thread of our own: starting one at
+// onCreate killed the menu before its first frame.
 struct SdFlags {
     std::atomic<bool> fast{false};        // 100 ms instead of 500 ms
     std::atomic<bool> needHeadroom{false};
@@ -32,42 +31,6 @@ bool fileExists(const char* path) {
     return true;
 }
 
-void sdFlagLoop() {
-    nxui::moveToWorkerCores();
-    u64 forceCheckedAt = 0;
-    for (;;) {
-        const unsigned gen = g_flags.clearGen.load();
-        bool need = false;
-        unsigned mb = 0;
-        if (FILE* f = std::fopen(FrameTapStatus::kNeedHeadroomFile, "rb")) {
-            need = true;
-            if (std::fscanf(f, "%u", &mb) != 1)
-                mb = 0;
-            std::fclose(f);
-        }
-        const bool remount = fileExists(FrameTapStatus::kCaptureRemountFile);
-        // A UI delete in between means what we read may predate it.
-        if (g_flags.clearGen.load() == gen) {
-            g_flags.needHeadroomMb = mb;
-            g_flags.needHeadroom = need;
-            g_flags.captureRemount = remount;
-        }
-        // Debug flag: every 5 s is plenty.
-        const u64 now = armGetSystemTick();
-        if (forceCheckedAt == 0 || armTicksToNs(now - forceCheckedAt) >= 5'000'000'000ULL) {
-            forceCheckedAt = now;
-            g_flags.forceLight = fileExists(FrameTapStatus::kForceLightPath);
-        }
-        svcSleepThread(g_flags.fast ? 100'000'000LL : 500'000'000LL);
-    }
-}
-
-void startSdFlagWatcher() {
-    static std::atomic<bool> started{false};
-    if (!started.exchange(true))
-        std::thread(sdFlagLoop).detach(); // ponytail: lives as long as the process
-}
-
 // sm defers GetService for a name nobody has registered: the call blocks until
 // the service appears. Without Frame Tap installed that is forever, and the
 // first probe runs at the top of WiiUMenuApp::onCreate, so HOME hangs on a
@@ -83,6 +46,37 @@ bool sftapRegistered() {
 }
 
 } // namespace
+
+void FrameTapStatus::pollSdFlags() {
+    const unsigned gen = g_flags.clearGen.load();
+    bool need = false;
+    unsigned mb = 0;
+    if (FILE* f = std::fopen(kNeedHeadroomFile, "rb")) {
+        need = true;
+        if (std::fscanf(f, "%u", &mb) != 1)
+            mb = 0;
+        std::fclose(f);
+    }
+    const bool remount = fileExists(kCaptureRemountFile);
+    // A UI delete in between means what we read may predate it.
+    if (g_flags.clearGen.load() == gen) {
+        g_flags.needHeadroomMb = mb;
+        g_flags.needHeadroom = need;
+        g_flags.captureRemount = remount;
+    }
+    // Debug flag: every 5 s is plenty.
+    static std::atomic<u64> forceCheckedAt{0};
+    const u64 now = armGetSystemTick();
+    const u64 last = forceCheckedAt.load();
+    if (last == 0 || armTicksToNs(now - last) >= 5'000'000'000ULL) {
+        forceCheckedAt = now;
+        g_flags.forceLight = fileExists(kForceLightPath);
+    }
+}
+
+float FrameTapStatus::sdFlagPollMs() {
+    return g_flags.fast ? 100.f : 500.f;
+}
 
 bool FrameTapStatus::asksCaptureRemount() {
     return g_flags.captureRemount;
@@ -165,12 +159,15 @@ bool FrameTapStatus::refresh() {
 }
 
 bool FrameTapStatus::probe(float dtSeconds, float pollIntervalMs) {
-    startSdFlagWatcher();
+    // onCreate's first probe (dt 0) reads the files right here, as before:
+    // FT's NeedHeadroom window starts at boot, before any pool poll runs.
+    if (dtSeconds <= 0.f)
+        pollSdFlags();
     g_flags.fast = pollIntervalMs <= 150.f;
     m_pollAccumMs += dtSeconds * 1000.f;
     // File fallback must not wait on sftap open/backoff — FT often writes
     // need_headroom while detach-on-home briefly drops the service. Free now:
-    // the watcher thread does the SD reads.
+    // a pool worker does the SD reads.
     if (!m_needsHeadroom)
         pollNeedHeadroomFile();
     if (!m_serviceOpen) {

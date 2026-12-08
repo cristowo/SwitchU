@@ -7116,7 +7116,8 @@ void WiiUMenuApp::closeFolder(bool preserveEditMode, bool animated) {
     if (m_steamGridDbBackdrop)
         m_steamGridDbBackdrop->showTitle(0, true);
 
-    if (m_folderBackdrop) m_folderBackdrop->hide(FolderZoom::kCloseDur);
+    // The HOME snapshot stays up until finishCloseFolder puts the real icons
+    // back; fading it during the fly-away left only the wallpaper.
 
     // Mirror of the open: the folder's icons fly back into its tile while the
     // panel shrinks into it, and only then is the root grid rebuilt. Skip the
@@ -7198,6 +7199,9 @@ void WiiUMenuApp::finishCloseFolder(std::uint32_t oldId, bool preserveEditMode) 
         m_pageIndicator->clearActiveColor();
     m_grid->setRect(homeGridRect());
     applyDisplayModel(buildRootFolderModel(), folderTitleId(oldId), false, {}, true);
+    // Real HOME is back: fade the blurred snapshot out on top of it so the
+    // icons and the wallpaper sharpen together.
+    if (m_folderBackdrop) m_folderBackdrop->hideOnTop(0.22f);
     // Bind the kept wide/tall art now, not a frame later.
     syncWidgetPageAssets();
     configureDynamicLineNavigation();
@@ -11929,8 +11933,19 @@ void WiiUMenuApp::restoreFrameTapLightBrowse(const char* reason) {
 }
 
 void WiiUMenuApp::tickFrameTapLightPath(float dt) {
+    // FT's flag files (need_headroom, need_capture_remount): one read pass at
+    // a time on a pool worker, never on this thread.
+    m_ftFlagPollSec += dt;
+    if (m_ftFlagPollSec * 1000.f >= switchu::services::FrameTapStatus::sdFlagPollMs()
+        && (!m_ftFlagPoll.valid()
+            || m_ftFlagPoll.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        && m_threadPool.acceptingTasks()) {
+        m_ftFlagPollSec = 0.f;
+        m_ftFlagPoll = m_threadPool.submit([] {
+            switchu::services::FrameTapStatus::pollSdFlags();
+        });
+    }
     // FT asks via file while waiting for binders (cold-boot seed fallback).
-    // FrameTapStatus reads it on its SD watcher thread, never on this one.
     const bool ftAsksRemount = switchu::services::FrameTapStatus::asksCaptureRemount();
     // Poll faster while FT is asking for headroom, or while a cold-boot
     // capture remount is armed (must beat the viewer→seed race).
@@ -15940,6 +15955,8 @@ void WiiUMenuApp::onRender(nxui::Renderer& ren) {
         m_folderCaptureRequested = false;
         m_folderCaptureReady = true;
     }
+    // Same layer the snapshot was taken at (under arrows / hints).
+    if (m_folderBackdrop) m_folderBackdrop->renderOnTop(ren);
     if (m_fastReturnStartupTick != 0) {
         const auto elapsedMs = static_cast<unsigned long>(
             armTicksToNs(armGetSystemTick() - m_fastReturnStartupTick) / 1'000'000ULL);
