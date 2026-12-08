@@ -28,8 +28,9 @@ constexpr std::size_t kMaxCoverBytes = 512 * 1024;
 constexpr std::uint32_t kMaxBrowseItems = 64;
 constexpr auto kBrowseAcceptTimeout = std::chrono::seconds(5);
 
-// Only the worker thread touches the session.
-Service g_service{};
+// Only each client's worker thread touches its session.
+Service g_services[2]{};
+Service* sessionOf(const Target& target) { return &g_services[target.youtube ? 1 : 0]; }
 
 const char* stateName(ServiceState state) {
     switch (state) {
@@ -85,9 +86,9 @@ void writeFileAtomically(const std::string& path, const std::vector<std::uint8_t
 // Atmosphere defers GetService for an unregistered name, which would block
 // this thread until Switify starts. sm:AtmosphereHasService (65100) answers
 // immediately.
-bool serviceRegistered() {
+bool serviceRegistered(const char* service) {
     std::uint8_t present = 0;
-    const SmServiceName name = smEncodeName(kServiceName);
+    const SmServiceName name = smEncodeName(service);
     if (R_FAILED(tipcDispatchInOut(smGetServiceSessionTipc(), 65100, name, present)))
         return false;
     return (present & 1) != 0;
@@ -128,14 +129,14 @@ void Client::pollLevels() {
     if (!m_connected) return;
     std::array<std::uint8_t, kLevelBands> levels{};
     static bool firstRequest = true;
-    if (firstRequest) DebugLog::log("[switify] first audio levels request");
-    if (R_FAILED(serviceDispatchOut(&g_service,
+    if (firstRequest) DebugLog::log("%s first audio levels request", m_target.tag);
+    if (R_FAILED(serviceDispatchOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetAudioLevels), levels))) {
         m_levelsAvailable.store(false);
-        DebugLog::log("[switify] this build has no audio levels");
+        DebugLog::log("%s this build has no audio levels", m_target.tag);
         return;
     }
-    if (firstRequest) DebugLog::log("[switify] first audio levels received");
+    if (firstRequest) DebugLog::log("%s first audio levels received", m_target.tag);
     firstRequest = false;
     std::lock_guard lock(m_mutex);
     m_levels = levels;
@@ -232,34 +233,35 @@ void Client::launchService() {
 
 bool Client::connect() {
     if (m_connected) return true;
-    if (!serviceRegistered()) return false;
-    if (R_FAILED(smGetService(&g_service, kServiceName))) return false;
+    if (!serviceRegistered(m_target.serviceName)) return false;
+    if (R_FAILED(smGetService(sessionOf(m_target), m_target.serviceName))) return false;
     m_connected = true;
-    m_levelsAvailable.store(true);
-    DebugLog::log("[switify] connected");
+    m_levelsAvailable.store(!m_target.youtube);
+    m_coverQueueKey = ~0ull;
+    DebugLog::log("%s connected", m_target.tag);
     return true;
 }
 
 void Client::disconnect() {
     if (!m_connected) return;
-    serviceClose(&g_service);
+    serviceClose(sessionOf(m_target));
     m_connected = false;
-    DebugLog::log("[switify] disconnected");
+    DebugLog::log("%s disconnected", m_target.tag);
 }
 
 void Client::execute(const Request& request) {
     if (request.isLaunch) {
-        if (m_connected || serviceRegistered()) return;
+        if (m_connected || serviceRegistered(m_target.serviceName)) return;
         Result rc = pmshellInitialize();
         if (R_SUCCEEDED(rc)) {
             NcmProgramLocation location{};
-            location.program_id = kProgramId;
+            location.program_id = m_target.programId;
             location.storageID = NcmStorageId_None;
             u64 pid = 0;
             rc = pmshellLaunchProgram(0, &location, &pid);
             pmshellExit();
         }
-        DebugLog::log("[switify] launch rc=0x%X", static_cast<unsigned>(rc));
+        DebugLog::log("%s launch rc=0x%X", m_target.tag, static_cast<unsigned>(rc));
         // An already-running process (still registering) also fails here;
         // either way the next polls report Starting until it registers.
         m_launchPending = true;
@@ -279,24 +281,40 @@ void Client::execute(const Request& request) {
                     std::filesystem::path(request.path).parent_path(), error);
                 writeFileAtomically(request.path, bytes);
             } else {
-                DebugLog::log("[switify] picture refused (%zu bytes)", bytes.size());
+                DebugLog::log("%s picture refused (%zu bytes)", m_target.tag, bytes.size());
             }
         } catch (const std::exception& error) {
-            DebugLog::log("[switify] picture download failed: %s", error.what());
+            DebugLog::log("%s picture download failed: %s", m_target.tag, error.what());
         }
         return;
     }
 
     if (!connect()) return;
     Result rc = 0;
-    const auto id = static_cast<std::uint32_t>(request.command);
+    auto id = static_cast<std::uint32_t>(request.command);
+    if (m_target.youtube) {
+        // Its Play does nothing, and 39 is a different command there.
+        if (request.command == IpcCommand::Play || request.command == IpcCommand::ReloadCurrent)
+            id = static_cast<std::uint32_t>(IpcCommand::YtResume);
+        if (request.isBrowse) {
+            // The queue is a page of ours (pollQueuePage); playing from it
+            // goes by the queue's revision, which that page carries.
+            const bool playFromQueue = m_queuePage && request.command == IpcCommand::BrowsePlay;
+            if (request.command == IpcCommand::BrowseQueue) {
+                m_queuePage = true;
+                return;
+            }
+            if (playFromQueue) id = static_cast<std::uint32_t>(IpcCommand::YtPlayQueueItem);
+            else if (request.command != IpcCommand::BrowsePlay) m_queuePage = false;
+        }
+    }
     if (request.isBrowse) {
         if (request.command != IpcCommand::BrowsePlay &&
-            request.command != IpcCommand::PlayUri) {
+            request.command != IpcCommand::PlayUri && !m_queuePage) {
             // The page the service shows now is not the answer, whatever this
             // client last read (nothing, in a menu that has just started).
             IpcBrowseHeader header{};
-            if (R_SUCCEEDED(serviceDispatchOut(&g_service,
+            if (R_SUCCEEDED(serviceDispatchOut(sessionOf(m_target),
                     static_cast<std::uint32_t>(IpcCommand::GetBrowseHeader), header)) &&
                 header.structSize == sizeof(header)) {
                 std::lock_guard lock(m_mutex);
@@ -307,20 +325,20 @@ void Client::execute(const Request& request) {
         body.generation = request.generation;
         body.index = request.index;
         request.query.copy(body.query, sizeof(body.query) - 1);
-        rc = serviceDispatchIn(&g_service, id, body);
+        rc = serviceDispatchIn(sessionOf(m_target), id, body);
     } else if (request.command == IpcCommand::SetVolume ||
                request.command == IpcCommand::Seek ||
                request.command == IpcCommand::SetShuffle ||
                request.command == IpcCommand::SetRepeatMode) {
-        rc = serviceDispatchIn(&g_service, id, request.value);
+        rc = serviceDispatchIn(sessionOf(m_target), id, request.value);
     } else {
-        rc = serviceDispatch(&g_service, id);
+        rc = serviceDispatch(sessionOf(m_target), id);
     }
     // The official Switify does not know it: the best it can do is carry on.
     if (R_FAILED(rc) && request.command == IpcCommand::ReloadCurrent)
-        rc = serviceDispatch(&g_service, static_cast<std::uint32_t>(IpcCommand::Play));
+        rc = serviceDispatch(sessionOf(m_target), static_cast<std::uint32_t>(IpcCommand::Play));
     if (R_FAILED(rc)) {
-        DebugLog::log("[switify] command %u failed rc=0x%X", static_cast<unsigned>(id),
+        DebugLog::log("%s command %u failed rc=0x%X", m_target.tag, static_cast<unsigned>(id),
                       static_cast<unsigned>(rc));
         // A control rejection (module 0x1A0 range) keeps the session; a
         // transport error means the service went away.
@@ -333,13 +351,13 @@ void Client::pollStatus() {
     NowPlaying now;
     IpcStatus status{};
     const bool ok = connect() &&
-        R_SUCCEEDED(serviceDispatchOut(&g_service,
+        R_SUCCEEDED(serviceDispatchOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetStatus), status)) &&
         status.structSize == sizeof(status) && status.abiVersion == 1;
 
     if (!ok) {
         disconnect();
-        m_installed = fileExists(kExefsPath);
+        m_installed = fileExists(m_target.exefsPath);
         if (m_launchPending && Clock::now() - m_launchedAt < kStartupGrace)
             now.state = ServiceState::Starting;
         else
@@ -359,6 +377,14 @@ void Client::pollStatus() {
         now.shuffle = (status.flags & kStatusFlagShuffle) != 0;
         now.canSeek = (status.flags & kStatusFlagCanSeek) != 0;
         now.reloading = (status.flags & kStatusFlagReloading) != 0;
+        if (m_target.youtube) {
+            // It never leaves Booting, and bit 8 is its auto-next there.
+            now.state = ServiceState::Ready;
+            now.reloading = false;
+            m_queueIndex = status.queueIndex;
+            m_queueCount = status.queueCount;
+            m_queueRevision = status.reserved0;
+        }
         now.repeat = menuRepeatFromFlags(status.flags);
         now.positionMs = status.positionMs;
         now.durationMs = status.durationMs;
@@ -372,14 +398,18 @@ void Client::pollStatus() {
 
     std::lock_guard lock(m_mutex);
     if (now.state != m_now.state)
-        DebugLog::log("[switify] state %s -> %s", stateName(m_now.state), stateName(now.state));
+        DebugLog::log("%s state %s -> %s", m_target.tag, stateName(m_now.state), stateName(now.state));
     m_now = std::move(now);
 }
 
 void Client::pollBrowse() {
     if (!m_connected) return;
+    if (m_queuePage) {
+        pollQueuePage();
+        return;
+    }
     IpcBrowseHeader header{};
-    if (R_FAILED(serviceDispatchOut(&g_service,
+    if (R_FAILED(serviceDispatchOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetBrowseHeader), header)) ||
         header.structSize != sizeof(header) || header.abiVersion != 1)
         return;
@@ -411,7 +441,7 @@ void Client::pollBrowse() {
         page.items.reserve(count);
         for (std::uint32_t index = 0; index < count; ++index) {
             IpcBrowseItem item{};
-            if (R_FAILED(serviceDispatchInOut(&g_service,
+            if (R_FAILED(serviceDispatchInOut(sessionOf(m_target),
                     static_cast<std::uint32_t>(IpcCommand::GetBrowseItem), index, item)) ||
                 item.generation != header.generation)
                 return; // The page moved on; the next poll reads the new one.
@@ -427,14 +457,14 @@ void Client::pollBrowse() {
             if (m_pinCommands && !entry.track && item.kind != kBrowseKindSection) {
                 for (const bool image : {false, true}) {
                     IpcBrowseText text{};
-                    const Result rc = serviceDispatchInOut(&g_service,
+                    const Result rc = serviceDispatchInOut(sessionOf(m_target),
                         static_cast<std::uint32_t>(image ? IpcCommand::GetBrowseItemImage
                                                          : IpcCommand::GetBrowseItemUri),
                         index, text);
                     if (R_FAILED(rc)) {
                         if (R_MODULE(rc) == kControlResultModule) {
                             m_pinCommands = false;
-                            DebugLog::log("[switify] this build cannot pin playlists");
+                            DebugLog::log("%s this build cannot pin playlists", m_target.tag);
                         }
                         break;
                     }
@@ -450,10 +480,61 @@ void Client::pollBrowse() {
     m_browse = std::move(page);
 }
 
+void Client::pollQueuePage() {
+    {
+        std::lock_guard lock(m_mutex);
+        if (!m_awaitingBrowse && m_browse.state == kBrowseReady &&
+            m_browse.generation == m_queueRevision && m_browse.items.size() ==
+                std::min(m_queueCount, kMaxBrowseItems)) {
+            for (std::size_t i = 0; i < m_browse.items.size(); ++i)
+                m_browse.items[i].current = i == m_queueIndex;
+            return;
+        }
+    }
+    BrowsePage page;
+    page.generation = m_queueRevision;
+    page.state = kBrowseReady;
+    const std::uint32_t count = std::min(m_queueCount, kMaxBrowseItems);
+    for (std::uint32_t index = 0; index < count; ++index) {
+        IpcBrowseItem item{};
+        if (R_FAILED(serviceDispatchInOut(sessionOf(m_target),
+                static_cast<std::uint32_t>(IpcCommand::GetQueueItem), index, item)) ||
+            item.generation != m_queueRevision)
+            return; // it changed meanwhile: the next poll
+        BrowseItem entry;
+        entry.track = true;
+        entry.kind = kBrowseKindTrack;
+        entry.current = index == m_queueIndex;
+        entry.name = boundedString(item.name);
+        entry.subtitle = boundedString(item.subtitle);
+        entry.durationMs = item.durationMs;
+        page.items.push_back(std::move(entry));
+    }
+    std::lock_guard lock(m_mutex);
+    m_awaitingBrowse = false;
+    m_browse = std::move(page);
+}
+
+// The video's own picture: the queue item's detail is its id. Downloads
+// ("native:", "switube:") have none.
+std::string Client::youtubeCoverUrl() {
+    const std::uint64_t key = (static_cast<std::uint64_t>(m_queueRevision) << 32) | m_queueIndex;
+    if (key == m_coverQueueKey) return m_youtubeCoverUrl;
+    IpcBrowseItem item{};
+    if (R_FAILED(serviceDispatchInOut(sessionOf(m_target),
+            static_cast<std::uint32_t>(IpcCommand::GetQueueItem), m_queueIndex, item)))
+        return m_youtubeCoverUrl;
+    m_coverQueueKey = key;
+    const std::string id = boundedString(item.detail);
+    m_youtubeCoverUrl = id.empty() || id.find(':') != std::string::npos
+        ? std::string() : "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+    return m_youtubeCoverUrl;
+}
+
 void Client::pollPin() {
     if (!m_connected || !m_pinCommands) return;
     const auto ask = [this](std::uint32_t what, IpcBrowseText& text) {
-        const Result rc = serviceDispatchInOut(&g_service,
+        const Result rc = serviceDispatchInOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetPinInfo), what, text);
         if (R_FAILED(rc) && R_MODULE(rc) == kControlResultModule)
             m_pinCommands = false;
@@ -475,7 +556,9 @@ void Client::pollPin() {
 
 void Client::pollCover(bool hasTrack) {
     std::string url;
-    if (hasTrack) {
+    if (hasTrack && m_target.youtube) {
+        if (m_connected) url = youtubeCoverUrl();
+    } else if (hasTrack) {
         std::ifstream file(kArtworkUrlPath);
         if (file.is_open()) url.assign(std::istreambuf_iterator<char>(file), {});
     }
@@ -500,7 +583,7 @@ void Client::pollCover(bool hasTrack) {
             if (isJpeg(bytes) && bytes.size() <= kMaxCoverBytes)
                 writeFileAtomically(ownCoverPath(url), bytes);
         } catch (const std::exception& error) {
-            DebugLog::log("[switify] cover download failed: %s", error.what());
+            DebugLog::log("%s cover download failed: %s", m_target.tag, error.what());
             bytes.clear();
         }
     }
@@ -515,15 +598,23 @@ void Client::pollCover(bool hasTrack) {
     int width = 0, height = 0, channels = 0;
     if (stbi_uc* pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
                                                 &width, &height, &channels, 4)) {
+        // YouTube's 4:3 picture holds a 16:9 one between black bands, a song's
+        // square art in its middle: that middle square is the cover.
+        int cropX = 0, cropY = 0, cropW = width, cropH = height;
+        if (m_target.youtube) {
+            cropW = cropH = std::min(width, height * 3 / 4);
+            cropX = (width - cropW) / 2;
+            cropY = (height - cropH) / 2;
+        }
         const float scale = std::min(1.f, static_cast<float>(kCoverDecodeSide) /
-                                              static_cast<float>(std::max(width, height)));
-        cover->width = std::max(1, static_cast<int>(width * scale));
-        cover->height = std::max(1, static_cast<int>(height * scale));
+                                              static_cast<float>(std::max(cropW, cropH)));
+        cover->width = std::max(1, static_cast<int>(cropW * scale));
+        cover->height = std::max(1, static_cast<int>(cropH * scale));
         cover->rgba.resize(static_cast<std::size_t>(cover->width) * cover->height * 4);
         for (int y = 0; y < cover->height; ++y) {
-            const int sy = y * height / cover->height;
+            const int sy = cropY + y * cropH / cover->height;
             for (int x = 0; x < cover->width; ++x) {
-                const int sx = x * width / cover->width;
+                const int sx = cropX + x * cropW / cover->width;
                 std::copy_n(pixels + (static_cast<std::size_t>(sy) * width + sx) * 4, 4,
                             cover->rgba.data() +
                                 (static_cast<std::size_t>(y) * cover->width + x) * 4);
@@ -538,7 +629,7 @@ void Client::pollCover(bool hasTrack) {
 }
 
 void Client::run() {
-    DebugLog::log("[switify] worker started");
+    DebugLog::log("%s worker started", m_target.tag);
     auto nextFullPoll = Clock::now();
     while (!m_stop) {
         std::vector<Request> requests;
@@ -571,7 +662,7 @@ void Client::run() {
         });
     }
     disconnect();
-    DebugLog::log("[switify] worker stopped");
+    DebugLog::log("%s worker stopped", m_target.tag);
 }
 
 } // namespace switchu::switify

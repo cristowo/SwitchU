@@ -459,3 +459,44 @@ target("switchu-mtp")
                path.join(installdir, "optional/switchu-mtp"))
     end)
 target_end()
+
+-- YouTube Music in the background (the music modal's third source). The
+-- player is HomeNX's module (CardsNX, from Switube by dl3g0, GPL-3.0): HOME
+-- starts it on demand and talks to its "swuytm" service.
+target("switchu-ytmusic")
+    set_kind("binary")
+    if not is_plat("cross") or has_config("homebrew") then
+        set_enabled(false)
+        return
+    end
+    set_toolchains("devkita64")
+    set_languages("c++20")
+    add_rules("switch")
+    add_defines("HOMENX_STREAMING_MODULE")
+    add_includedirs("lib/nxui/include", "projects/common/include", "projects/media/source",
+                    "projects/media/online", "projects/media/upstream")
+    add_ldflags("-Wl,--wrap=csrngInitialize,--wrap=csrngExit,--wrap=csrngGetRandomBytes", {force = true})
+    add_files("projects/music/module/main.cpp", "projects/music/module/curl_entropy.c", "projects/media/source/ipc_server.c",
+              "projects/media/source/service_core.cpp", "projects/media/source/switube_service.cpp",
+              "projects/media/source/ffmpeg_custom_list.c", "projects/media/source/ffmpeg_stubs.c",
+              "projects/media/online/yt_music_client.cpp", "projects/media/online/yt_audio_player.cpp",
+              "projects/media/online/media_transfer.cpp", "projects/media/online/pcm_output.cpp",
+              "projects/media/upstream/NXConsoleLog.cpp")
+    add_packages("libcurl", "nlohmann_json")
+    add_linkgroups("avformat", "avcodec", "swresample",
+                   "avutil", "opus", "vorbis", "ogg", "curl", "bz2", "z", "nx", {group = true})
+    set_values("switch.name", "switchu-ytmusic")
+    set_values("switch.author", "HomeNX (Switube by dl3g0)")
+    set_values("switch.version", version)
+    set_values("switch.tid", "420000000059544D")
+    set_values("switch.json", "projects/music/module/music.json")
+    set_values("switch.format", "nsp")
+    after_install(function (target)
+        os.cp(path.join(os.projectdir(), "projects/media/LICENSE.switube"),
+              path.join(target:installdir(), "atmosphere", "contents", "420000000059544D", "LICENSE.switube"))
+        -- Root certificates YouTube's chains need (switchu/tls_roots.hpp).
+        local certs = path.join(target:installdir(), "switch", "SwitchU", "certs")
+        os.mkdir(certs)
+        os.cp(path.join(os.projectdir(), "projects/music/certs/*.pem"), certs)
+    end)
+target_end()

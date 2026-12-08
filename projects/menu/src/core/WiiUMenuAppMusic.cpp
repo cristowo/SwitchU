@@ -26,9 +26,18 @@ constexpr float kMusicLinkPeriod = 0.25f;
 constexpr auto kPendingVolumeHold = std::chrono::milliseconds(1500);
 
 enum SpotifyRootRow { RootQueue, RootPlaylist, RootLibrary, RootHome, RootSearch, RootCount };
+// YouTube Music has no library or current playlist: its queue, top hits, search.
+enum YouTubeRootRow { YtRootQueue, YtRootHome, YtRootSearch };
 
-std::string switifyStatusText(const sw::NowPlaying& now) {
+std::string switifyStatusText(const sw::NowPlaying& now, bool youtube = false) {
     auto& i18n = nxui::I18n::instance();
+    if (youtube && now.state != sw::ServiceState::Ready) {
+        if (now.state == sw::ServiceState::NotInstalled)
+            return i18n.tr("ytmusic.not_installed", "YouTube Music is not installed");
+        if (now.state == sw::ServiceState::NotRunning)
+            return i18n.tr("ytmusic.not_running", "YouTube Music is not running");
+        return i18n.tr("ytmusic.starting", "Starting YouTube Music...");
+    }
     switch (now.state) {
         case sw::ServiceState::NotInstalled:
             return i18n.tr("switify.not_installed", "Switify is not installed");
@@ -106,29 +115,42 @@ void WiiUMenuApp::pauseLocalForSpotify() {
 }
 
 void WiiUMenuApp::pauseSpotifyForLocal() {
-    if (m_switify.status().playing)
-        m_switify.send(sw::IpcCommand::Pause);
+    for (sw::Client* client : {&m_switify, &m_youtube})
+        if (client->status().playing)
+            client->send(sw::IpcCommand::Pause);
 }
 
-void WiiUMenuApp::setMusicSource(bool spotify) {
-    if (spotifySource() == spotify) return;
-    if (spotify)
+void WiiUMenuApp::setMusicSource(int source) {
+    source = std::clamp(source, 0, 2);
+    if (m_config.musicSource == source) return;
+    // One source at a time: the one that played stops.
+    if (remoteSource()) {
+        if (remote().status().playing) remote().send(sw::IpcCommand::Pause);
+    } else {
         pauseLocalForSpotify();
-    else
-        pauseSpotifyForLocal();
-    m_config.musicSource = spotify ? 1 : 0;
+    }
+    m_config.musicSource = source;
     m_config.save();
     m_spotifyBrowseRoot = true;
-    DebugLog::log("[music] source=%s", spotify ? "spotify" : "local");
-    auto& i18n = nxui::I18n::instance();
-    m_accessibility.announce(spotify
-        ? i18n.tr("quicksettings.source_spotify", "Spotify")
-        : i18n.tr("quicksettings.source_local", "Songs"));
+    static constexpr const char* kNames[] = {"local", "spotify", "youtube"};
+    DebugLog::log("[music] source=%s", kNames[source]);
+    m_accessibility.announce(musicSourceName(source));
+    // Our own module: no account to set up, so it starts as soon as chosen and
+    // its pages are there when the list opens.
+    if (youtubeSource() && m_youtube.status().state == sw::ServiceState::NotRunning)
+        m_youtube.launchService();
     m_musicLinkPollIn = 0.f;
 }
 
+std::string WiiUMenuApp::musicSourceName(int source) {
+    auto& i18n = nxui::I18n::instance();
+    if (source == 1) return i18n.tr("quicksettings.source_spotify", "Spotify");
+    if (source == 2) return i18n.tr("quicksettings.source_youtube_full", "YouTube Music");
+    return i18n.tr("quicksettings.source_local", "Songs");
+}
+
 void WiiUMenuApp::requestSwitifyPlayback() {
-    const auto now = m_switify.status();
+    const auto now = remote().status();
     auto& i18n = nxui::I18n::instance();
     auto showInfo = [this](const std::string& title, const std::string& text) {
         if (!m_dialog) return;
@@ -137,6 +159,25 @@ void WiiUMenuApp::requestSwitifyPlayback() {
             {{nxui::I18n::instance().tr("button.ok", "OK"), []() {}, true}});
         focusManager().setFocus(m_dialog.get());
     };
+    if (youtubeSource()) {
+        switch (now.state) {
+            case sw::ServiceState::NotInstalled:
+                showInfo(i18n.tr("ytmusic.not_installed", "YouTube Music is not installed"),
+                    i18n.tr("ytmusic.not_installed_desc",
+                        "Copy SwitchU's YouTube Music module (atmosphere/contents/420000000059544D) to the SD card and restart."));
+                return;
+            case sw::ServiceState::NotRunning:
+                m_youtube.launchService();
+                m_musicLinkPollIn = 0.f;
+                return;
+            case sw::ServiceState::Ready:
+                if (!now.playing) pauseLocalForSpotify();
+                m_youtube.send(sw::IpcCommand::PlayPause);
+                return;
+            default:
+                return;
+        }
+    }
     switch (now.state) {
         case sw::ServiceState::NotInstalled:
             showInfo(i18n.tr("switify.not_installed", "Switify is not installed"),
@@ -175,7 +216,7 @@ void WiiUMenuApp::requestSwitifyPlayback() {
 }
 
 void WiiUMenuApp::toggleActiveMusic() {
-    if (spotifySource()) {
+    if (remoteSource()) {
         requestSwitifyPlayback();
         return;
     }
@@ -187,9 +228,9 @@ void WiiUMenuApp::toggleActiveMusic() {
 }
 
 void WiiUMenuApp::stepActiveMusic(bool next) {
-    if (spotifySource()) {
-        if (m_switify.status().controllable())
-            m_switify.send(next ? sw::IpcCommand::Next : sw::IpcCommand::Previous);
+    if (remoteSource()) {
+        if (remote().status().controllable())
+            remote().send(next ? sw::IpcCommand::Next : sw::IpcCommand::Previous);
         return;
     }
     if (next) m_audio.nextTrack(); else m_audio.prevTrack();
@@ -203,23 +244,25 @@ void WiiUMenuApp::setSpotifyVolume(float volume) {
     volume = std::clamp(volume, 0.f, 1.f);
     m_spotifyPendingVolume = volume;
     m_spotifyPendingVolumeAt = std::chrono::steady_clock::now();
-    m_switify.send(sw::IpcCommand::SetVolume,
-                   static_cast<std::uint32_t>(volume * 1000.f + 0.5f));
+    remote().send(sw::IpcCommand::SetVolume,
+                  static_cast<std::uint32_t>(volume * 1000.f + 0.5f));
 }
 
 QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     auto& i18n = nxui::I18n::instance();
-    const auto now = m_switify.nowPlaying();
+    const bool youtube = youtubeSource();
+    const auto now = remote().nowPlaying();
     QuickSettingsOverlay::MusicUiState state;
     state.spotify = true;
+    state.source = m_config.musicSource;
     state.currentIndex = -1;
     if (now.controllable() && now.hasTrack)
         state.nowPlaying = now.artist.empty() ? now.title : now.artist + " - " + now.title;
     else if (now.state == sw::ServiceState::NotRunning)
-        state.nowPlaying = switifyStatusText(now) + " · "
+        state.nowPlaying = switifyStatusText(now, youtube) + " · "
             + i18n.tr("switify.press_play", "Press Play to start it");
     else
-        state.nowPlaying = switifyStatusText(now);
+        state.nowPlaying = switifyStatusText(now, youtube);
     state.playing = now.playing;
     state.shuffle = now.shuffle;
     state.repeat = static_cast<MusicRepeatMode>(now.repeat);
@@ -232,9 +275,9 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     else
         state.volume = now.controllable()
             ? static_cast<float>(now.volumePermille) / 1000.f : m_config.musicVolume;
-    if (const auto cover = m_switify.cover())
+    if (const auto cover = remote().cover())
         state.coverKey = cover->key;
-    state.playlistHeader = i18n.tr("quicksettings.source_spotify", "Spotify");
+    state.playlistHeader = musicSourceName(state.source);
     if (!now.controllable())
         return state;
 
@@ -242,6 +285,12 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
         state.playlistTitles.push_back(std::move(title));
         state.playlistOrderKeys.push_back(std::move(key));
     };
+    if (m_spotifyBrowseRoot && youtube) {
+        addRow(i18n.tr("switify.queue", "Queue"), "root:queue");
+        addRow(i18n.tr("ytmusic.top_hits", "Top hits"), "root:home");
+        addRow(i18n.tr("switify.search", "Search..."), "root:search");
+        return state;
+    }
     if (m_spotifyBrowseRoot) {
         addRow(i18n.tr("switify.queue", "Queue"), "root:queue");
         addRow(i18n.tr("switify.current_playlist", "Current playlist"), "root:playlist");
@@ -251,7 +300,7 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
         return state;
     }
 
-    const auto page = m_switify.browsePage();
+    const auto page = remote().browsePage();
     if (page.state == sw::kBrowseIdle) {
         // Nothing requested yet (or the service restarted): back to the menu.
         m_spotifyBrowseRoot = true;
@@ -269,6 +318,7 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     } else {
         for (std::size_t i = 0; i < page.items.size(); ++i) {
             const auto& item = page.items[i];
+            if (item.current) state.currentIndex = static_cast<int>(i);
             std::string title;
             if (item.track) {
                 title = item.subtitle.empty() ? item.name : item.name + " - " + item.subtitle;
@@ -284,52 +334,63 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
 }
 
 void WiiUMenuApp::activateSpotifyRow(int index) {
-    if (!m_switify.status().controllable()) {
+    if (!remote().status().controllable()) {
         requestSwitifyPlayback();
         return;
     }
     if (m_spotifyBrowseRoot) {
-        if (index == RootSearch) {
-            auto& i18n = nxui::I18n::instance();
-            requestTextEntry(i18n.tr("switify.search_title", "Search Spotify"),
-                i18n.tr("switify.search_title", "Search Spotify"), {}, 100, false,
-                [this](const std::string& query) {
-                    if (query.empty()) return;
-                    m_spotifyBrowseRoot = false;
-                    m_switify.browse(sw::IpcCommand::BrowseSearch, 0, 0, query);
-                });
+        const bool youtube = youtubeSource();
+        const int search = youtube ? YtRootSearch : RootSearch;
+        if (index == search) {
+            openMusicSearch();
             return;
         }
         static constexpr sw::IpcCommand kRootCommands[] = {
             sw::IpcCommand::BrowseQueue, sw::IpcCommand::BrowseCurrentPlaylist,
             sw::IpcCommand::BrowseLibrary, sw::IpcCommand::BrowseHome};
-        if (index < 0 || index >= RootSearch) return;
+        static constexpr sw::IpcCommand kYouTubeRootCommands[] = {
+            sw::IpcCommand::BrowseQueue, sw::IpcCommand::BrowseHome};
+        if (index < 0 || index >= search) return;
         m_spotifyBrowseRoot = false;
-        m_switify.browse(kRootCommands[index]);
+        remote().browse((youtube ? kYouTubeRootCommands : kRootCommands)[index]);
         return;
     }
 
-    const auto page = m_switify.browsePage();
+    const auto page = remote().browsePage();
     if (page.state != sw::kBrowseReady || index < 0 ||
         index >= static_cast<int>(page.items.size()))
         return;
     const auto position = static_cast<std::uint32_t>(index);
     if (page.items[static_cast<std::size_t>(index)].track) {
         pauseLocalForSpotify();
-        m_switify.browse(sw::IpcCommand::BrowsePlay, page.generation, position);
+        remote().browse(sw::IpcCommand::BrowsePlay, page.generation, position);
     } else {
-        m_switify.browse(sw::IpcCommand::BrowseOpen, page.generation, position);
+        remote().browse(sw::IpcCommand::BrowseOpen, page.generation, position);
     }
 }
 
+void WiiUMenuApp::openMusicSearch() {
+    if (!remoteSource()) return;
+    auto& i18n = nxui::I18n::instance();
+    const std::string title = youtubeSource()
+        ? i18n.tr("ytmusic.search_title", "Search YouTube Music")
+        : i18n.tr("switify.search_title", "Search Spotify");
+    requestTextEntry(title, title, {}, 100, false, [this](const std::string& query) {
+        if (query.empty() || !remoteSource()) return;
+        m_spotifyBrowseRoot = false;
+        remote().browse(sw::IpcCommand::BrowseSearch, 0, 0, query);
+    });
+}
+
 bool WiiUMenuApp::spotifyBrowseBack() {
-    if (!spotifySource() || m_spotifyBrowseRoot) return false;
-    const auto page = m_switify.browsePage();
+    if (!remoteSource() || m_spotifyBrowseRoot) return false;
+    const auto page = remote().browsePage();
+    // YouTube's pages are all depth 0: back is always its menu.
     if (page.state == sw::kBrowseLoading || page.depth == 0) {
         m_spotifyBrowseRoot = true;
         return true;
     }
-    m_switify.browse(sw::IpcCommand::BrowseBack, page.generation);
+    remote().browse(sw::IpcCommand::BrowseBack, page.generation);
     return true;
 }
 
@@ -338,9 +399,9 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
     NowPlayingView view;
     const std::string playingLabel = i18n.tr("widget.playing", "Playing");
     const std::string pausedLabel = i18n.tr("widget.paused", "Paused");
-    if (spotifySource()) {
-        const auto now = m_switify.nowPlaying();
-        view.header = i18n.tr("quicksettings.source_spotify", "Spotify");
+    if (remoteSource()) {
+        const auto now = remote().nowPlaying();
+        view.header = musicSourceName(m_config.musicSource);
         if (now.controllable() && now.hasTrack) {
             view.header += " · " + (now.playing ? playingLabel : pausedLabel);
             view.primary = now.title;
@@ -349,10 +410,10 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
             view.hasTrack = true;
             setProgress(view, static_cast<float>(now.positionMs) / 1000.f,
                         static_cast<float>(now.durationMs) / 1000.f);
-            if (const auto cover = m_switify.cover())
+            if (const auto cover = remote().cover())
                 view.coverKey = cover->key;
         } else {
-            view.primary = switifyStatusText(now);
+            view.primary = switifyStatusText(now, youtubeSource());
             if (now.state == sw::ServiceState::NotRunning)
                 view.secondary = i18n.tr("switify.press_a", "Press A to start it");
         }
@@ -666,7 +727,7 @@ void WiiUMenuApp::startSpotifyPin(std::uint32_t widgetId) {
         toggleActiveMusic();
         return;
     }
-    if (!spotifySource()) setMusicSource(true);
+    if (!spotifySource()) setMusicSource(1);
     pauseLocalForSpotify();
     // Shuffle and repeat are Switify's own state (Quick Settings sets them):
     // it starts on a random song when shuffle is on.
@@ -873,7 +934,7 @@ void WiiUMenuApp::playPlaylistShelf() {
         return;
     }
     if (shelf.step != PlaylistShelf::Step::Idle) return;
-    if (!spotifySource()) setMusicSource(true);
+    if (!spotifySource()) setMusicSource(1);
     const auto at = static_cast<std::size_t>(shelf.index);
     if (at < shelf.uris.size() && !shelf.uris[at].empty()) {
         pauseLocalForSpotify();
@@ -1020,7 +1081,7 @@ void WiiUMenuApp::refreshNowPlayingWidgets(const NowPlayingView& view) {
                                            bytes->size(), sw::Client::kCoverDecodeSide))
                     cover.reset();
             }
-        } else if (const auto decoded = m_switify.cover();
+        } else if (const auto decoded = remote().cover();
                    decoded && decoded->key == view.coverKey && !decoded->rgba.empty()) {
             // Decoded on the Switify worker; only the upload happens here.
             cover = std::make_unique<nxui::Texture>();
@@ -1052,7 +1113,7 @@ void WiiUMenuApp::refreshNowPlayingWidgets(const NowPlayingView& view) {
         };
         m_lockDiscColor = hueColour(static_cast<float>(m_lockDiscSeed % 360u));
         m_lockDiscColor2 = hueColour(static_cast<float>(m_lockDiscSeed % 360u) + 150.f);
-        if (const auto decoded = m_switify.cover();
+        if (const auto decoded = remote().cover();
             decoded && decoded->key == view.coverKey && !decoded->rgba.empty()) {
             coverColours(decoded->rgba.data(), decoded->rgba.size() / 4,
                          m_lockDiscColor, m_lockDiscColor2);
@@ -1076,11 +1137,7 @@ void WiiUMenuApp::refreshNowPlayingWidgets(const NowPlayingView& view) {
     }
     m_nowPlayingView = view;
     forEachWidget([this](GlossyIcon& icon) { applyNowPlayingWidget(icon); });
-    if (m_musicChip) {
-        m_musicChip->setCover(m_nowPlayingCover.get());
-        m_musicChip->setTrack(view.primary, view.secondary, view.playing);
-    }
-    placeMusicChip();
+    placeMusicChip(); // the chip's song too
 }
 
 void WiiUMenuApp::resumeSpotifyAfterSleep() {
@@ -1108,8 +1165,8 @@ void WiiUMenuApp::updateLockMusic() {
     if (lockMusicOn()) {
         // Only with a track: starting the service asks through a dialog the lock
         // would cover.
-        if (spotifySource()) {
-            const auto now = m_switify.status();
+        if (remoteSource()) {
+            const auto now = remote().status();
             // Waking, the song from before the sleep stays (the album look
             // dropped to the plain one for that second).
             hasTrack = (now.controllable() && now.hasTrack)
@@ -1140,7 +1197,9 @@ void WiiUMenuApp::updateMusicBars(float dt) {
                 && icons[static_cast<std::size_t>(i)]->widgetType()
                     == switchu::widgets::WidgetType::NowPlaying;
     }
-    if (!m_lockScreenActive && m_musicChip && m_musicChip->isVisible())
+    if (!m_lockScreenActive && m_musicChip && m_musicChip->isVisible() && m_musicChipSong)
+        onScreen = true;
+    if (m_quickSettings && m_quickSettings->isPlayerMode() && m_quickSettings->isActive())
         onScreen = true;
     if (m_screenOff)
         onScreen = false;
@@ -1153,12 +1212,12 @@ void WiiUMenuApp::updateMusicBars(float dt) {
     // Slowly, while it plays.
     if (m_lockScreenActive && m_lockMusicPlaying)
         m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
-    const bool local = !spotifySource();
-    const bool playing = onScreen && (local ? m_audio.isPlaying() : now.playing);
+    const bool local = !remoteSource();
+    const bool playing = onScreen && (local ? m_audio.isPlaying() : remote().status().playing);
     m_audio.setSpectrumEnabled(onScreen && local);
     // Spotify's audio is in Switify's process, so it measures it there. The
     // console's output recorder is not an option: it froze the console.
-    m_switify.setLevelsWanted(playing && !local);
+    m_switify.setLevelsWanted(playing && spotifySource());
     if (!onScreen) {
         m_musicBars.fill(0.f);
         return;
@@ -1166,10 +1225,21 @@ void WiiUMenuApp::updateMusicBars(float dt) {
 
     static_assert(sw::Client::kLevelBands == SpectrumAnalyzer::kBands);
     float levels[SpectrumAnalyzer::kBands]{};
-    if (local)
+    if (local) {
         m_audio.spectrum(levels);
-    else
-        m_switify.levels(levels);
+    } else if (remote().levelsAvailable()) {
+        remote().levels(levels);
+    } else {
+        // ponytail: no levels (YouTube, the official Switify): a calm made-up
+        // dance, so the bars still say it plays. Real ones need the module to
+        // measure its PCM like our Switify does.
+        m_fakeBarsClock += dt;
+        for (int i = 0; i < SpectrumAnalyzer::kBands; ++i) {
+            const float f = static_cast<float>(i);
+            const float wave = 0.5f + 0.5f * std::sin(m_fakeBarsClock * (2.1f + 0.37f * std::fmod(f * 7.f, 5.f)) + f * 1.3f);
+            levels[i] = (0.18f + 0.42f * wave) * (1.f - 0.5f * f / SpectrumAnalyzer::kBands);
+        }
+    }
     // Sound means it is back, unless Switify says it still waits: then the sound
     // is what was loaded before the sleep.
     if (!now.reloading &&
@@ -1330,30 +1400,38 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
 
 void WiiUMenuApp::pollMusicLink(float dt) {
     m_switify.start();
-    // Pages are only read while someone browses: Quick Settings, or the
-    // playlists widget walking to a playlist.
-    m_switify.setDemand((m_quickSettings && m_quickSettings->isActive()) ||
-                                m_pinPicker.waiting ||
+    m_youtube.start();
+    // Pages are only read while someone browses: Quick Settings, the music
+    // player, or the playlists widget walking to a playlist.
+    const bool browsing = m_quickSettings && m_quickSettings->isActive();
+    m_switify.setDemand((browsing && spotifySource()) || m_pinPicker.waiting ||
                                 m_playlistShelf.step != PlaylistShelf::Step::Idle
+        ? sw::Client::Demand::Active : sw::Client::Demand::Background);
+    m_youtube.setDemand(browsing && youtubeSource()
         ? sw::Client::Demand::Active : sw::Client::Demand::Background);
 
     m_musicLinkPollIn -= dt;
     if (m_musicLinkPollIn > 0.f) return;
     m_musicLinkPollIn = kMusicLinkPeriod;
 
-    // Linked sources: Spotify starting (from here or from the Switify
-    // overlay) takes over, so HOME's BGM never plays on top of it.
-    const auto now = m_switify.status();
-    if (now.playing && !m_spotifyWasPlaying) {
+    // Linked sources: Spotify or YouTube starting (from here, or Spotify from
+    // the Switify overlay) takes over, so nothing else plays on top of it.
+    const auto adopt = [this](int source, sw::Client& other) {
         pauseLocalForSpotify();
-        if (!spotifySource()) {
-            m_config.musicSource = 1;
-            m_config.save();
-            m_spotifyBrowseRoot = true;
-            DebugLog::log("[music] spotify started; source=spotify");
-        }
-    }
-    m_spotifyWasPlaying = now.playing;
+        if (other.status().playing) other.send(sw::IpcCommand::Pause);
+        if (m_config.musicSource == source) return;
+        m_config.musicSource = source;
+        m_config.save();
+        m_spotifyBrowseRoot = true;
+        DebugLog::log("[music] remote started; source=%d", source);
+    };
+    const bool spotifyPlaying = m_switify.status().playing;
+    const bool youtubePlaying = m_youtube.status().playing;
+    if (spotifyPlaying && !m_spotifyWasPlaying) adopt(1, m_youtube);
+    if (youtubePlaying && !m_youtubeWasPlaying) adopt(2, m_switify);
+    m_spotifyWasPlaying = spotifyPlaying;
+    m_youtubeWasPlaying = youtubePlaying;
+    const auto now = m_switify.status(); // the autoplay is Spotify's
     pollPlaylistShelf();
     pollSpotifyPinPicker();
     pollSpotifyPins();
@@ -1376,17 +1454,17 @@ void WiiUMenuApp::pollMusicLink(float dt) {
 #ifdef SWITCHU_MENU
     // Staying awake for the music is the opposite of what Battery Saver is for.
     const bool screenOffWanted = !m_config.batterySaver
-        && ((now.playing && (m_config.screenOffMusicSources & kMusicSourceSpotify)) ||
+        && ((remotePlaying() && (m_config.screenOffMusicSources & kMusicSourceSpotify)) ||
             (m_audio.isPlaying() && (m_config.screenOffMusicSources & kMusicSourceSongs)));
-    const int linkState = (screenOffWanted ? 1 : 0) | (now.playing ? 2 : 0);
+    const int linkState = (screenOffWanted ? 1 : 0) | (remotePlaying() ? 2 : 0);
     if (linkState != m_screenOffWantedSent) {
         m_screenOffWantedSent = linkState;
-        switchu::menu::smi_cmd::setScreenOffMusic(screenOffWanted, now.playing);
+        switchu::menu::smi_cmd::setScreenOffMusic(screenOffWanted, remotePlaying());
     }
     // The system's own auto-sleep (Settings, Sleep) waits while music plays.
     // It belongs to this applet: it ends with HOME, and a game keeps its own.
     const bool keepAwake = m_config.musicKeepsAwake &&
-        (now.playing || now.reloading || m_audio.isPlaying());
+        (remotePlaying() || m_switify.status().reloading || m_audio.isPlaying());
     if (keepAwake != m_autoSleepDisabled) {
         m_autoSleepDisabled = keepAwake;
         const Result rc = appletSetAutoSleepDisabled(keepAwake);

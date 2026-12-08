@@ -49,6 +49,12 @@ enum class IpcCommand : std::uint32_t {
     GetBrowseItemImage = 41,
     PlayUri = 42,
     GetPinInfo = 43,
+    // SwitchU's YouTube Music module (Switube protocol): the same numbers up to
+    // 37, its own above. Never send these to Switify, nor the four above to it.
+    GetQueueItem = 22,
+    YtPlayQueueItem = 38,
+    YtListPlaylists = 41,
+    YtResume = 45, // its Play (11) does nothing
 };
 
 // GetPinInfo's value, and the state it answers with (IpcBrowseText.kind).

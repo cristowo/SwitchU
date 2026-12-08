@@ -618,6 +618,7 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
 
     // Its own thread; the first frame's poll then finds the song and its cover.
     m_switify.start();
+    m_youtube.start();
     // Ahead of the rest: onCreate() waits for this one first.
     m_startupData = m_threadPool.submit([this]() { loadStartupData(); });
     {
@@ -1496,7 +1497,7 @@ bool WiiUMenuApp::onCreate() {
 
     // The console starts with HOME's own songs. Spotify paused them when it took
     // over (pauseLocalForSpotify), and its service is not running after a boot.
-    if (m_consoleBoot && spotifySource()) {
+    if (m_consoleBoot && remoteSource()) {
         m_config.musicSource = 0;
         m_config.musicEnabled = true;
         m_config.save();
@@ -1518,8 +1519,8 @@ bool WiiUMenuApp::onCreate() {
     // is on the lock's first frame.
     const bool earlyLock = m_lockScreenOnStart && m_config.lockScreenEnabled
         && m_launcher.suspendedTitleId() != 0;
-    if (earlyLock && spotifySource())
-        m_switify.start();
+    if (earlyLock && remoteSource())
+        remote().start();
 #endif
     DebugLog::log("[init] loadResources...");
     loadResources();
@@ -1764,6 +1765,7 @@ void WiiUMenuApp::onDestroy() {
     DebugLog::log("[shutdown] downloads done");
     // Its cover downloads use the same HTTP runtime.
     m_switify.stop();
+    m_youtube.stop();
     DebugLog::log("[shutdown] switify done");
     themeshop::http::shutdown();
 
@@ -1975,10 +1977,17 @@ void WiiUMenuApp::placeMusicChip() {
         return;
     const nxui::Rect lock = m_profileLock->rect();
     m_musicChip->setRect({lock.x + lock.width + 12.f, lock.y, lock.width, lock.height});
-    // Per source (Settings, Sleep): the one playing now decides.
-    const bool show = m_topHud && m_topHud->isVisible() && m_openFolderId == 0 &&
-                      m_nowPlayingView.hasTrack &&
+    // Always there (it opens the player). Per source (Settings, Sleep): whether
+    // it shows the song or just the note.
+    const bool show = m_topHud && m_topHud->isVisible() && m_openFolderId == 0;
+    m_musicChipSong = m_nowPlayingView.hasTrack &&
                       (m_config.musicChipSources & activeMusicSource()) != 0;
+    m_musicChip->setCover(m_musicChipSong ? m_nowPlayingCover.get() : nullptr);
+    m_musicChip->setBars(m_musicChipSong ? m_musicBars.data() : nullptr,
+                         m_musicChipSong ? static_cast<int>(m_musicBars.size()) : 0);
+    m_musicChip->setTrack(m_musicChipSong ? m_nowPlayingView.primary : std::string(),
+                          m_musicChipSong ? m_nowPlayingView.secondary : std::string(),
+                          m_musicChipSong && m_nowPlayingView.playing);
     if (show == m_musicChip->isVisible())
         return;
     if (!show && focusManager().current() == m_musicChip.get())
@@ -5615,7 +5624,7 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
     auto& i18n = nxui::I18n::instance();
     std::vector<ContextMenu::Item> items;
     if (widget->type == switchu::widgets::WidgetType::NowPlaying) {
-        const bool spotify = spotifySource();
+        const int nextSource = (m_config.musicSource + 1) % 3;
         items.push_back({i18n.tr("widget.next", "Next track"), [this]() {
             stepActiveMusic(true);
             m_contextMenu->hide();
@@ -5624,10 +5633,11 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
             stepActiveMusic(false);
             m_contextMenu->hide();
         }});
-        items.push_back({spotify ? i18n.tr("widget.switch_to_songs", "Switch to songs")
-                                 : i18n.tr("widget.switch_to_spotify", "Switch to Spotify"),
-            [this, spotify]() {
-                setMusicSource(!spotify);
+        items.push_back({nextSource == 0 ? i18n.tr("widget.switch_to_songs", "Switch to songs")
+                       : nextSource == 1 ? i18n.tr("widget.switch_to_spotify", "Switch to Spotify")
+                                         : i18n.tr("widget.switch_to_youtube", "Switch to YouTube Music"),
+            [this, nextSource]() {
+                setMusicSource(nextSource);
                 m_contextMenu->hide();
             }});
     }
@@ -8887,12 +8897,12 @@ void WiiUMenuApp::buildGrid() {
     m_musicChip->setCornerRadius(m_theme.cellCornerRadius);
     m_musicChip->setTheme(&m_theme);
     m_musicChip->setBars(m_musicBars.data(), static_cast<int>(m_musicBars.size()));
-    m_musicChip->setVisible(false); // until there is a song (placeMusicChip)
+    m_musicChip->setVisible(false); // until the top bar shows (placeMusicChip)
     m_musicChip->setOnActivate([this]() {
         if (m_editMode || leaveSplashActive())
             return;
         m_audio.playSfx(Sfx::Activate);
-        openQuickSettings(); // opens on play/pause
+        openQuickSettings(true); // the music player
     });
 
     loadProfiles(!m_fastReturnRequested);
@@ -10147,6 +10157,12 @@ void WiiUMenuApp::enterSystemSleep() {
     if (m_spotifyPausedForSleep) {
         DebugLog::log("[power] pausing spotify for sleep");
         m_switify.send(switchu::switify::IpcCommand::Pause);
+    }
+    // YouTube too, for the same reason; it stays paused after the wake (its
+    // stream comes back from the start, so A on the music is the better resume).
+    if (m_youtube.status().playing) {
+        DebugLog::log("[power] pausing youtube for sleep");
+        m_youtube.send(switchu::switify::IpcCommand::Pause);
     }
     m_musicWasPlayingBeforeSleep = m_audio.isPlaying();
     if (m_musicWasPlayingBeforeSleep) {

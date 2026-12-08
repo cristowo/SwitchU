@@ -59,6 +59,7 @@ struct NowPlaying : PlayStatus {
 
 struct BrowseItem {
     bool track = false;
+    bool current = false; // YouTube's queue: what plays now
     std::uint32_t kind = 0; // kBrowseKind*
     std::string name;
     std::string subtitle;
@@ -96,13 +97,28 @@ struct Cover {
     int height = 0;
 };
 
+// Which service: Switify (Spotify), or SwitchU's YouTube Music module, which
+// speaks the same protocol (see SwitifyProtocol.hpp for where they part).
+struct Target {
+    const char* serviceName;
+    std::uint64_t programId;
+    const char* exefsPath;
+    const char* tag; // log prefix
+    bool youtube;
+};
+inline constexpr Target kSwitifyTarget{kServiceName, kProgramId, kExefsPath, "[switify]", false};
+inline constexpr Target kYouTubeTarget{"swuytm", 0x420000000059544DULL,
+    "sdmc:/atmosphere/contents/420000000059544D/exefs.nsp", "[ytmusic]", true};
+
 class Client {
 public:
     static constexpr int kCoverDecodeSide = 256;
 
     enum class Demand : std::uint8_t { Background, Active };
 
-    Client() = default;
+    // YouTube has no levels and no pins: both are off from the start.
+    explicit Client(const Target& target = kSwitifyTarget)
+        : m_target(target), m_levelsAvailable(!target.youtube), m_pinCommands(!target.youtube) {}
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
     ~Client() { stop(); }
@@ -159,14 +175,17 @@ private:
     void pollCover(bool hasTrack);
     void pollLevels();
     void pollPin();
+    void pollQueuePage();
+    std::string youtubeCoverUrl();
 
+    const Target m_target;
     mutable std::mutex m_mutex;
     std::condition_variable m_wake;
     std::thread m_thread;
     std::atomic<bool> m_stop{false};
     std::atomic<Demand> m_demand{Demand::Background};
     std::atomic<bool> m_levelsWanted{false};
-    std::atomic<bool> m_levelsAvailable{true};
+    std::atomic<bool> m_levelsAvailable;
     std::array<std::uint8_t, kLevelBands> m_levels{};
     std::vector<Request> m_requests;
     NowPlaying m_now;
@@ -183,7 +202,13 @@ private:
     bool m_installed = false;
     std::chrono::steady_clock::time_point m_launchedAt{};
     bool m_launchPending = false;
-    bool m_pinCommands = true; // false once Switify says it does not know them
+    bool m_pinCommands; // false once Switify says it does not know them
+    // YouTube only: its queue (the status' index, count and revision), shown as
+    // a browse page of our own, and the cover of what plays.
+    bool m_queuePage = false;
+    std::uint32_t m_queueIndex = 0, m_queueCount = 0, m_queueRevision = 0;
+    std::uint64_t m_coverQueueKey = ~0ull;
+    std::string m_youtubeCoverUrl;
     std::string m_coverUrl;
     std::string m_failedCoverUrl;
     std::chrono::steady_clock::time_point m_coverRetryAt{};

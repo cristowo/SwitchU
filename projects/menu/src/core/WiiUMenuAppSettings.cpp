@@ -886,7 +886,7 @@ void WiiUMenuApp::createQuickSettings() {
     QuickSettingsOverlay::Callbacks callbacks;
     callbacks.onBgmVolumeChanged = [this](float value) {
         // With Spotify selected the music slider drives Switify's volume.
-        if (spotifySource()) {
+        if (remoteSource()) {
             setSpotifyVolume(value);
             return;
         }
@@ -901,10 +901,10 @@ void WiiUMenuApp::createQuickSettings() {
     callbacks.onMusicPrev = [this]() { stepActiveMusic(false); };
     callbacks.onMusicNext = [this]() { stepActiveMusic(true); };
     callbacks.onMusicToggleShuffle = [this]() {
-        if (spotifySource()) {
-            const auto now = m_switify.nowPlaying();
+        if (remoteSource()) {
+            const auto now = remote().nowPlaying();
             if (now.controllable())
-                m_switify.send(switchu::switify::IpcCommand::SetShuffle, now.shuffle ? 0u : 1u);
+                remote().send(switchu::switify::IpcCommand::SetShuffle, now.shuffle ? 0u : 1u);
             return;
         }
         m_audio.setShuffle(!m_audio.shuffle());
@@ -912,10 +912,10 @@ void WiiUMenuApp::createQuickSettings() {
         m_config.save();
     };
     callbacks.onMusicCycleRepeat = [this]() {
-        if (spotifySource()) {
-            const auto now = m_switify.nowPlaying();
+        if (remoteSource()) {
+            const auto now = remote().nowPlaying();
             if (now.controllable())
-                m_switify.send(switchu::switify::IpcCommand::SetRepeatMode,
+                remote().send(switchu::switify::IpcCommand::SetRepeatMode,
                                switchu::switify::switifyRepeatFromMenu((now.repeat + 1) % 3));
             return;
         }
@@ -925,7 +925,7 @@ void WiiUMenuApp::createQuickSettings() {
         m_config.save();
     };
     callbacks.onMusicSelectTrack = [this](int index) {
-        if (spotifySource()) {
+        if (remoteSource()) {
             activateSpotifyRow(index);
             return;
         }
@@ -936,24 +936,26 @@ void WiiUMenuApp::createQuickSettings() {
         m_config.save();
     };
     callbacks.onMusicMoveTrack = [this](int from, int to) {
-        if (spotifySource() || !m_audio.moveTrack(from, to))
+        if (remoteSource() || !m_audio.moveTrack(from, to))
             return;
         persistMusicPlaybackState(false);
         m_config.save();
     };
     callbacks.onMusicSeek = [this](float seconds) {
-        if (spotifySource()) {
-            if (m_switify.status().canSeek)
-                m_switify.send(switchu::switify::IpcCommand::Seek,
+        if (remoteSource()) {
+            if (remote().status().canSeek)
+                remote().send(switchu::switify::IpcCommand::Seek,
                                static_cast<std::uint32_t>(std::max(0.f, seconds) * 1000.f));
             return;
         }
         m_audio.seekTo(seconds);
     };
-    callbacks.onMusicSetSource = [this](bool spotify) { setMusicSource(spotify); };
+    callbacks.onMusicSetSource = [this](int source) { setMusicSource(source); };
+    callbacks.onMusicSearch = [this]() { openMusicSearch(); };
+    callbacks.onMusicBars = [this]() -> const float* { return m_musicBars.data(); };
     callbacks.onMusicBrowseBack = [this]() { return spotifyBrowseBack(); };
     callbacks.onMusicQueryState = [this]() {
-        if (spotifySource()) {
+        if (remoteSource()) {
             m_quickSettingsPlaylistRevision = -1;
             return spotifyMusicState();
         }
@@ -988,17 +990,17 @@ void WiiUMenuApp::createQuickSettings() {
         return state;
     };
     callbacks.onMusicQueryCoverArt = [this]() -> std::vector<uint8_t> {
-        if (spotifySource()) {
-            const auto cover = m_switify.cover();
+        if (remoteSource()) {
+            const auto cover = remote().cover();
             return cover ? cover->bytes : std::vector<uint8_t>{};
         }
         return m_audio.currentCoverArt();
     };
     callbacks.onMusicQueryTrackCover = [this](int index) -> const std::vector<uint8_t>* {
-        return spotifySource() ? nullptr : m_audio.trackCoverArt(index);
+        return remoteSource() ? nullptr : m_audio.trackCoverArt(index);
     };
     callbacks.onMusicQueryFolderCover = [this](const std::string& folder) -> const std::vector<uint8_t>* {
-        return spotifySource() ? nullptr : m_audio.folderCoverArt(folder);
+        return remoteSource() ? nullptr : m_audio.folderCoverArt(folder);
     };
     callbacks.onRenderMenuBackground = [this](nxui::Renderer& ren, float alpha) {
         if (m_background)
@@ -1020,14 +1022,16 @@ void WiiUMenuApp::createQuickSettings() {
              }, true}}, 1, {});
         focusManager().setFocus(m_dialog.get());
     };
-    callbacks.onLockRequested = [this]() {
-        if (!m_config.lockScreenEnabled)
-            return;
-        if (m_quickSettings)
-            m_quickSettings->hideCursorInstant();
-        closeQuickSettings();
-        m_audio.playSfx(Sfx::ConfirmPositive);
-        showLockScreen(false); // the fork's lock screen
+    callbacks.onHekateRequested = [this]() {
+        if (!m_dialog) return;
+        auto& i18n = nxui::I18n::instance();
+        m_dialogReturnFocus = m_quickSettings.get();
+        m_dialog->show(i18n.tr("power.title", "Power"),
+            i18n.tr("power.hekate_confirm", "Restart into hekate's menu?"),
+            {{i18n.tr("button.cancel", "Cancel"), []() {}, true},
+             {i18n.tr("quicksettings.hekate", "Hekate"), [this]() { startRebootToHekate(); }, true}},
+            1, {});
+        focusManager().setFocus(m_dialog.get());
     };
     callbacks.onRebootRequested = [this]() {
         if (!m_dialog) return;
@@ -1068,12 +1072,19 @@ void WiiUMenuApp::createQuickSettings() {
     callbacks.onBatterySaverToggled = [this](bool enabled) {
         applyBatterySaver(enabled);
     };
+    // The player's song lines: what the widgets and the chip show.
+    callbacks.onMusicQueryState = [this, query = std::move(callbacks.onMusicQueryState)]() {
+        auto state = query();
+        const NowPlayingView view = currentNowPlayingView();
+        state.title = view.primary;
+        state.subtitle = view.secondary;
+        return state;
+    };
     m_quickSettings->setCallbacks(callbacks);
     m_quickSettings->onBatterySampled([this](int percent, bool charging) {
         applyConsoleBatteryStatus(percent, charging);
     });
     m_quickSettings->setBatterySaver(m_config.batterySaver);
-    m_quickSettings->setLockScreenEnabled(m_config.lockScreenEnabled);
     m_quickSettings->setIconGlyphResolver([this](const char* fileName) {
         return resolveActiveIconGlyphPath(fileName);
     });
@@ -1092,7 +1103,7 @@ void WiiUMenuApp::createQuickSettings() {
     }
 }
 
-void WiiUMenuApp::openQuickSettings() {
+void WiiUMenuApp::openQuickSettings(bool player) {
     createQuickSettings();
     if (!m_quickSettings || m_quickSettings->isActive() || m_editMode ||
         (m_dialog && m_dialog->isActive()) ||
@@ -1113,6 +1124,7 @@ void WiiUMenuApp::openQuickSettings() {
     m_quickSettings->setBatterySaver(m_config.batterySaver);
     m_quickSettings->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_quickSettings->show();
+    if (player) m_quickSettings->showPlayer();
     focusManager().setFocus(m_quickSettings.get());
     if (m_cursor) m_cursor->setVisible(false);
     m_audio.playSfx(Sfx::ModalShow);
@@ -2621,8 +2633,6 @@ void WiiUMenuApp::createThemeShop() {
             return;
         m_config.lockScreenEnabled = enabled;
         m_config.save();
-        if (m_quickSettings)
-            m_quickSettings->setLockScreenEnabled(enabled);
 #ifdef SWITCHU_MENU
         switchu::menu::smi_cmd::setLockScreen(enabled, m_lockPasswordSet);
 #endif
@@ -5374,4 +5384,24 @@ void WiiUMenuApp::syncColourIconContrast() {
         if (m_orientationBtn)
             m_orientationBtn->setColourIconContrast(adaptColour);
     }
+}
+
+void WiiUMenuApp::startRebootToHekate() {
+#ifdef SWITCHU_MENU
+    if (m_launcher.rebootToHekate()) return;
+    if (!m_dialog) return;
+    auto& i18n = nxui::I18n::instance();
+    const char* why = !AppletLauncher::canRebootToPayload()
+        ? "The power chip didn't take the request for hekate's menu."
+        : AppletLauncher::hekatePayload()
+            ? "Atmosphère didn't take the hekate payload."
+            : "hekate isn't on the SD card (bootloader/update.bin).";
+    const char* key = !AppletLauncher::canRebootToPayload() ? "power.hekate_rtc_failed"
+        : AppletLauncher::hekatePayload() ? "power.hekate_failed" : "power.hekate_missing";
+    m_dialog->show(i18n.tr("quicksettings.hekate", "Hekate"), i18n.tr(key, why),
+                   {{i18n.tr("button.ok", "OK"), [] {}, true}}, 0, {});
+    focusManager().setFocus(m_dialog.get());
+#else
+    app().requestExit();
+#endif
 }

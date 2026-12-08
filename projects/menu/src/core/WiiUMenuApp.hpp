@@ -299,14 +299,22 @@ private:
     void stepPlaylistShelf(int delta);
     void applyPlaylistShelfWidget(GlossyIcon& icon) const;
     void refreshPlaylistShelfWidgets();
+    // musicSource: 0 songs, 1 Spotify (Switify), 2 YouTube Music (our module).
+    // The last two are "remote": a background service plays them, and the
+    // same client and pages serve both.
     bool spotifySource() const { return m_config.musicSource == 1; }
+    bool youtubeSource() const { return m_config.musicSource == 2; }
+    bool remoteSource() const { return m_config.musicSource != 0; }
+    switchu::switify::Client& remote() { return youtubeSource() ? m_youtube : m_switify; }
+    const switchu::switify::Client& remote() const { return youtubeSource() ? m_youtube : m_switify; }
+    bool remotePlaying() const { return m_switify.status().playing || m_youtube.status().playing; }
     // HOME's own songs start by themselves only when Spotify is not the music:
     // never two sources at once. (Spotify started from the overlay during a game
     // used to have HOME open with its songs decoding underneath.)
     bool localMusicWanted() const {
-        return m_config.musicEnabled && !spotifySource() && !m_switify.status().playing;
+        return m_config.musicEnabled && !remoteSource() && !remotePlaying();
     }
-    void setMusicSource(bool spotify);
+    void setMusicSource(int source);
     void toggleActiveMusic();
     void stepActiveMusic(bool next);
     void pauseSpotifyForLocal();
@@ -343,7 +351,9 @@ private:
     void removeWidget(std::uint32_t widgetId);
     void pollMusicLink(float dt);
     // HOME's songs stay off over a suspended title; Spotify is not HOME's.
-    int activeMusicSource() const { return spotifySource() ? kMusicSourceSpotify : kMusicSourceSongs; }
+    // ponytail: YouTube shares Spotify's per-source settings (lock, chip,
+    // screen off) as "streaming"; its own bit if they ever need to differ.
+    int activeMusicSource() const { return remoteSource() ? kMusicSourceSpotify : kMusicSourceSongs; }
     bool lockMusicFor(int source) const {
         return ((m_config.lockMusicSources | m_config.screenOffMusicSources) & source) != 0;
     }
@@ -373,6 +383,8 @@ private:
     void activateSpotifyRow(int index);
     bool spotifyBrowseBack();
     void setSpotifyVolume(float volume);
+    static std::string musicSourceName(int source);
+    void openMusicSearch(); // the streaming source's search (keyboard)
     void ensureGameArtwork(std::uint64_t titleId);
     void startNextGameArtworkDecode();
     void startGameArtworkDecodeJob();
@@ -662,7 +674,8 @@ private:
     std::string accessibilityPositionFor(nxui::Widget* w) const;
     void createSettings();
     void createQuickSettings();
-    void openQuickSettings();
+    void openQuickSettings(bool player = false);
+    void startRebootToHekate(); // Quick Settings' Hekate tile, after its dialog
     void persistMusicPlaybackState(bool updateEnabledFlag = false);
     void resumeMenuMusicAfterReturn();
     // Console sleep: the daemon announces the sleep before the system goes
@@ -1275,11 +1288,15 @@ private:
     std::unique_ptr<nxui::Texture> m_recentWidgetLogo;
     std::unique_ptr<nxui::Texture> m_recentWidgetIcon;
     switchu::switify::Client m_switify;
+    switchu::switify::Client m_youtube{switchu::switify::kYouTubeTarget};
     NowPlayingView m_nowPlayingView;
     std::unique_ptr<nxui::Texture> m_nowPlayingCover;
     std::string m_nowPlayingCoverKey;
     float m_musicLinkPollIn = 0.f;
     bool m_spotifyWasPlaying = false;
+    bool m_youtubeWasPlaying = false;
+    bool m_musicChipSong = false; // the top bar's chip shows the song, not the note
+    float m_fakeBarsClock = 0.f;
     bool m_spotifyBrowseRoot = true;
     std::int64_t m_quickSettingsPlaylistRevision = -1;
     float m_spotifyPendingVolume = -1.f;

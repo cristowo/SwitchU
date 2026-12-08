@@ -23,6 +23,10 @@ public:
     void enterSleep();
     void shutdown();
     void reboot();
+    // Restart into hekate's menu (HomeNX's way). False: nothing was asked.
+    bool rebootToHekate();
+    static bool canRebootToPayload(); // Erista: Atmosphère takes a payload
+    static const char* hekatePayload(); // nullptr: none on the SD card
 
     void launchApplication(uint64_t titleId, AccountUid uid);
     void resumeApplication();

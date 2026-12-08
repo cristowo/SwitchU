@@ -25,7 +25,7 @@ class ThreadPool;
 class QuickSettingsOverlay : public nxui::Widget {
 public:
     enum class ItemIndex {
-        MusicSource = 0, // Local songs / Spotify selector in the title row
+        MusicSource = 0, // Songs / Spotify / YouTube selector in the title row
         BatterySaver,
         MusicTransport,
         MusicProgress,
@@ -48,11 +48,12 @@ public:
         Count
     };
 
+    // The bottom row, as CardsNX has it.
     enum class PowerAction {
-        Lock = 0,
-        Sleep,
+        Sleep = 0,
         Reboot,
         Shutdown,
+        Hekate,
         Count
     };
 
@@ -70,9 +71,11 @@ public:
         std::vector<std::string> playlistFilenames;
         std::vector<std::string> playlistOrderKeys;
         std::vector<std::string> playlistAlbumFolders; // parallel to titles
-        bool spotify = false;        // active source is Spotify (Switify)
+        bool spotify = false;        // a streaming source: its pages, not our playlist
+        int source = 0;              // 0 songs, 1 Spotify, 2 YouTube Music
         std::string coverKey;        // changes when the cover changes (Spotify)
         std::string playlistHeader;  // replaces "Playlist" when non-empty
+        std::string title, subtitle; // the song, or the source's state (player)
         // The playlist vectors were left empty because the list did not change.
         bool listUnchanged = false;
     };
@@ -85,7 +88,7 @@ public:
         std::function<void(bool)>  onWifiToggled;
         std::function<void(bool)>  onBatterySaverToggled;
         std::function<void()>      onSleepRequested;
-        std::function<void()>      onLockRequested;
+        std::function<void()>      onHekateRequested;
         std::function<void()>      onRebootRequested;
         std::function<void()>      onShutdownRequested;
         std::function<void()>      onClose;
@@ -100,12 +103,15 @@ public:
         std::function<void(int)>   onMusicSelectTrack;
         std::function<void(int, int)> onMusicMoveTrack;
         std::function<void(float)> onMusicSeek;
-        std::function<void(bool spotify)> onMusicSetSource;
+        std::function<void(int source)> onMusicSetSource;
         /// B inside the playlist sheet. True when it navigated back instead of
         /// leaving (Spotify browser), so the sheet stays open.
         std::function<bool()> onMusicBrowseBack;
         std::function<MusicUiState()> onMusicQueryState;
         std::function<std::vector<uint8_t>()> onMusicQueryCoverArt;
+        /// The player: X searches (streaming sources); the bars (32 levels).
+        std::function<void()> onMusicSearch;
+        std::function<const float*()> onMusicBars;
         std::function<const std::vector<uint8_t>*(int)> onMusicQueryTrackCover;
         std::function<const std::vector<uint8_t>*(const std::string&)> onMusicQueryFolderCover;
         /// Draw the live HOME theme background (WaraWara / image) into the
@@ -135,6 +141,9 @@ public:
     void invalidateMusicControlIcons();
 
     void show();
+    // After show(): the music player (CardsNX's layout) instead of the panel.
+    void showPlayer();
+    bool isPlayerMode() const { return m_player; }
     void hide();
     bool isActive() const { return m_active || m_animating; }
     bool isFullyVisible() const { return m_active && !m_animating; }
@@ -153,9 +162,6 @@ public:
     // relabel it — preference underneath is unchanged.
     void setFrameTapLiteEngaged(bool engaged);
     bool frameTapLiteEngaged() const { return m_frameTapLiteEngaged; }
-    void setLockScreenEnabled(bool enabled);
-    bool lockScreenEnabled() const { return m_lockScreenEnabled; }
-    void hideCursorInstant();
     void setInitialValues(float brightness, float bgmVolume, float sfxVolume,
                           bool airplaneMode, bool wifiEnabled);
     void refreshMusicState();
@@ -167,14 +173,42 @@ public:
 
 private:
     void setupNavigationActions();
+    // The music player (QuickSettingsPlayer.cpp). Zones: the five buttons,
+    // the volume, the list, the progress bar, the source pill.
+    enum PlayerZone { PlayerButtons, PlayerVolume, PlayerList, PlayerProgress, PlayerSource };
+    void playerNavigate(int dx, int dy);
+    void playerActivate();
+    void playerSetSource(int source);
+    void playerUpdate(float dt);
+    void playerTouch(nxui::Input& input);
+    void playerCursor(float duration);
+    void renderPlayer(nxui::Renderer& ren);
+    nxui::Rect playerCard() const;
+    nxui::Rect playerButtonRect(int col) const;
+    nxui::Rect playerProgressRect() const;
+    nxui::Rect playerVolumeRect() const;
+    nxui::Rect playerListRect() const;
+    nxui::Rect playerRowRect(int row) const;
+    nxui::Rect playerSourceRect(int segment) const;
+    bool m_player = false;
+    int m_playerZone = PlayerButtons;
+    int m_playerCol = 2;
+    int m_playerRow = 0;
+    float m_playerScroll = 0.f;
+    bool m_playerManualScroll = false;
+    float m_playerSpin = 0.f;
+    float m_playerBass = 0.f;
+    float m_playerPulse = 0.f;
+    enum class PlayerDrag { None, List, Seek, Volume } m_playerDrag = PlayerDrag::None;
+    float m_playerDragScroll = 0.f;
     void refreshHardwareStatus();
     void adjustSlider(ItemIndex item, float delta, bool playSfx = true);
     void toggleItem(ItemIndex item);
     void triggerPowerAction(PowerAction action);
     void updateCursorTarget(bool instant = false);
     void activateMusicControl();
-    void setMusicSource(bool spotify);
-    nxui::Rect computeSourceRect(int segment) const; // -1 whole, 0 local, 1 Spotify
+    void setMusicSource(int source);
+    nxui::Rect computeSourceRect(int segment) const; // -1 whole, else the source
     void openPlaylist();
     void closePlaylist();
     void cycleMusicControl(int delta);
@@ -277,7 +311,6 @@ private:
     bool  m_wifiEnabled = true;
     bool  m_batterySaver = false;
     bool  m_frameTapLiteEngaged = false;
-    bool  m_lockScreenEnabled = false;
 
     MusicUiState m_music;
 

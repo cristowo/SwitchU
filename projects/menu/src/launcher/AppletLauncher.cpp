@@ -3,8 +3,12 @@
 #ifdef SWITCHU_MENU
 #include "smi_commands.hpp"
 #include <switchu/smi_protocol.hpp>
+#include <switchu/hekate_rtc.hpp>
 #endif
 #include <switch.h>
+#include <sys/stat.h>
+#include <cstdio>
+#include <cstring>
 
 void AppletLauncher::init(Callbacks cbs) {
     m_cb = std::move(cbs);
@@ -129,6 +133,49 @@ void AppletLauncher::reboot() {
     switchu::menu::smi_cmd::reboot();
 }
 
+// From HomeNX (CardsNX): Mariko consoles (modchip) cannot reboot into a
+// payload, so hekate's menu is asked for through the power chip's clock and
+// the console restarts as usual. Erista hands the payload to Atmosphère
+// (bpc:ams), which uses it for am's reboot (the daemon's RebootToPayload).
+bool AppletLauncher::rebootToHekate() {
+    if (!canRebootToPayload()) {
+        const bool asked = switchu::hekate_rtc::requestMenuOnNextBoot();
+        DebugLog::log("[launcher] hekate via the RTC: %s", asked ? "asked" : "FAILED");
+        if (!asked || !preparePowerAction()) return false;
+        return R_SUCCEEDED(switchu::menu::smi_cmd::reboot());
+    }
+    static constexpr size_t kPayloadMax = 0x24000; // what fits in IRAM
+    alignas(0x1000) static u8 payload[kPayloadMax];
+    const char* path = hekatePayload();
+    if (!path) return false;
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+    std::memset(payload, 0, sizeof(payload));
+    const size_t got = std::fread(payload, 1, sizeof(payload), f);
+    std::fclose(f);
+    if (got == 0) return false;
+    // hekate's boot storage: Force AutoBoot off opens its menu instead of the
+    // ini's autoboot. Only when empty, as a hekate binary ships it.
+    if (got > 0x98 && !payload[0x94] && !payload[0x95] && !payload[0x96] && !payload[0x97]) {
+        payload[0x94] = 0x01;
+        payload[0x95] = 0x00;
+    }
+    Handle port = 0;
+    Result rc = svcConnectToNamedPort(&port, "bpc:ams");
+    if (R_SUCCEEDED(rc)) {
+        Service bpcAms;
+        serviceCreate(&bpcAms, port);
+        rc = serviceDispatch(&bpcAms, 65001,
+            .buffer_attrs = { SfBufferAttr_In | SfBufferAttr_HipcMapAlias },
+            .buffers = { { payload, sizeof(payload) } },
+        );
+        serviceClose(&bpcAms);
+    }
+    DebugLog::log("[launcher] hekate payload %s (%u bytes) rc=0x%X", path, (unsigned)got, rc);
+    if (R_FAILED(rc) || !preparePowerAction()) return false;
+    return R_SUCCEEDED(switchu::menu::smi_cmd::rebootToPayload());
+}
+
 void AppletLauncher::launchApplication(uint64_t titleId, AccountUid uid) {
     DebugLog::log("[launcher] tid=%016lX", titleId);
     Result rc = switchu::menu::smi_cmd::launchApplication(titleId, uid);
@@ -186,9 +233,27 @@ void AppletLauncher::launchUserCreator()       {}
 void AppletLauncher::enterSleep()              {}
 void AppletLauncher::shutdown()                {}
 void AppletLauncher::reboot()                  {}
+bool AppletLauncher::rebootToHekate()          { return false; }
 void AppletLauncher::launchApplication(uint64_t, AccountUid) {}
 void AppletLauncher::resumeApplication()       {}
 void AppletLauncher::terminateApplication()    {}
 void AppletLauncher::checkRunningApplication() {}
 
 #endif
+
+bool AppletLauncher::canRebootToPayload() {
+    SetSysProductModel model = SetSysProductModel_Invalid;
+    if (R_SUCCEEDED(setsysInitialize())) {
+        setsysGetProductModel(&model);
+        setsysExit();
+    }
+    return model == SetSysProductModel_Nx || model == SetSysProductModel_Invalid; // unknown: try
+}
+
+const char* AppletLauncher::hekatePayload() {
+    for (const char* path : {"sdmc:/bootloader/update.bin", "sdmc:/atmosphere/reboot_payload.bin"}) {
+        struct stat st{};
+        if (stat(path, &st) == 0 && st.st_size > 0 && st.st_size <= 0x24000) return path;
+    }
+    return nullptr;
+}

@@ -92,7 +92,7 @@ static Result setAirplaneModeSetting(bool enableAirplaneMode) {
 #endif
 
 static constexpr float kPanelWidth  = 440.f;
-static constexpr float kPanelHeight = 652.f;
+static constexpr float kPanelHeight = 672.f;
 static constexpr float kPanelTop    = 16.f;
 static constexpr float kPanelMarginRight = 20.f;
 static constexpr float kPlaylistWidth = 300.f;
@@ -106,12 +106,12 @@ static constexpr float kWidgetGap = 10.f;
 static constexpr float kStatusH = 58.f;
 static constexpr float kSliderItemH = 54.f;
 static constexpr float kToggleH = 44.f;
-static constexpr float kPowerBtnH = 52.f;
+// CardsNX's power tiles: the icon over its name.
+static constexpr float kPowerBtnH = 72.f;
 static constexpr float kPowerBtnGap = 8.f;
 static constexpr float kPowerTextScale = 0.84f;
 static constexpr float kPowerIconScale = 1.08f;
 static constexpr float kPowerMoonScale = 1.18f;
-static constexpr float kPowerIconGap = 8.f;
 
 static constexpr float kPlaylistRowH = 40.f;
 static constexpr float kPlaylistThumbSize = 28.f;
@@ -121,7 +121,7 @@ static constexpr float kSliderLabelScale = 0.82f;
 // Player now-playing strip: a step up from playlist thumbs (28). Card height is
 // tuned so padding under the power row equals kWidgetGap.
 static constexpr float kMusicNowPlayingThumbSize = 36.f;
-static constexpr float kSourceW = 196.f;
+static constexpr float kSourceW = 264.f;
 static constexpr float kSourceH = 32.f;
 static constexpr float kMusicNowPlayingThumbGap = 10.f;
 
@@ -663,7 +663,7 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
 
     MusicUiState next = m_callbacks.onMusicQueryState();
     const bool listChanged = !next.listUnchanged && (
-        next.spotify != m_music.spotify
+        next.source != m_music.source
         || next.playlistOrderKeys != m_music.playlistOrderKeys
         || next.playlistTitles.size() != m_music.playlistTitles.size()
         || next.hasAlbumFolders != m_music.hasAlbumFolders);
@@ -678,7 +678,10 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
     m_music.durationSeconds = next.durationSeconds;
     m_music.currentIndex = next.currentIndex;
     m_music.spotify = next.spotify;
+    m_music.source = next.source;
     m_music.playlistHeader = std::move(next.playlistHeader);
+    m_music.title = std::move(next.title);
+    m_music.subtitle = std::move(next.subtitle);
     if (listChanged) {
         m_music.hasAlbumFolders = next.hasAlbumFolders;
         m_music.playlistTitles = std::move(next.playlistTitles);
@@ -691,6 +694,9 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
         if (m_music.spotify) {
             m_playlistFocus = 0;
             m_playlistScrollY = 0.f;
+            m_playerRow = std::max(0, m_music.currentIndex);
+            m_playerScroll = 0.f;
+            m_playerManualScroll = false;
         }
         rebuildPlaylistRows();
         if (m_music.spotify) {
@@ -719,11 +725,11 @@ bool QuickSettingsOverlay::playlistReorderAllowed() const {
     return !m_music.hasAlbumFolders && !m_music.spotify;
 }
 
-void QuickSettingsOverlay::setMusicSource(bool spotify) {
-    if (m_music.spotify == spotify) return;
+void QuickSettingsOverlay::setMusicSource(int source) {
+    if (source < 0 || source > 2 || m_music.source == source) return;
     if (m_playlistReorderMode)
         cancelPlaylistReorder();
-    if (m_callbacks.onMusicSetSource) m_callbacks.onMusicSetSource(spotify);
+    if (m_callbacks.onMusicSetSource) m_callbacks.onMusicSetSource(source);
     if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
     syncMusicFromCallbacks();
     m_playlistFocus = 0;
@@ -1484,6 +1490,8 @@ void QuickSettingsOverlay::activateMusicControl() {
 bool QuickSettingsOverlay::wantsFastNavRepeat() const {
     if (!m_active)
         return false;
+    if (m_player)
+        return m_playerZone == PlayerVolume || m_playerZone == PlayerList;
     return m_selectedItem == ItemIndex::Brightness
         || m_selectedItem == ItemIndex::BgmVolume
         || m_selectedItem == ItemIndex::SfxVolume;
@@ -1492,6 +1500,7 @@ bool QuickSettingsOverlay::wantsFastNavRepeat() const {
 void QuickSettingsOverlay::setupNavigationActions() {
     addDirectionAction(nxui::FocusDirection::UP, [this]() {
         if (!m_active) return;
+        if (m_player) { playerNavigate(0, -1); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen && m_coverFsPlaylistFocused) {
                 if (playlistVisibleCount() <= 0) return;
@@ -1585,6 +1594,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
         if (!m_active) return;
+        if (m_player) { playerNavigate(0, 1); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen && m_coverFsPlaylistFocused) {
                 if (playlistVisibleCount() <= 0) return;
@@ -1663,6 +1673,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::LEFT, [this]() {
         if (!m_active) return;
+        if (m_player) { playerNavigate(-1, 0); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistFocused) {
                 m_coverFsPlaylistFocused = false;
@@ -1707,7 +1718,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         switch (m_selectedItem) {
             case ItemIndex::MusicSource:
-                setMusicSource(false);
+                setMusicSource(m_music.source - 1);
                 break;
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, -0.05f);
@@ -1755,6 +1766,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::RIGHT, [this]() {
         if (!m_active) return;
+        if (m_player) { playerNavigate(1, 0); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistFocused) {
                 m_coverFsPlaylistFocused = false;
@@ -1788,7 +1800,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         switch (m_selectedItem) {
             case ItemIndex::MusicSource:
-                setMusicSource(true);
+                setMusicSource(m_music.source + 1);
                 break;
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, 0.05f);
@@ -1838,6 +1850,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addAction(static_cast<uint64_t>(nxui::Button::A), [this]() {
         if (!m_active) return;
+        if (m_player) { playerActivate(); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen && m_coverFsPlaylistFocused) {
                 activatePlaylistRow();
@@ -1867,7 +1880,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         switch (m_selectedItem) {
             case ItemIndex::MusicSource:
-                setMusicSource(!m_music.spotify);
+                setMusicSource((m_music.source + 1) % 3);
                 break;
             case ItemIndex::MusicTransport:
                 activateMusicControl();
@@ -1891,6 +1904,21 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addAction(static_cast<uint64_t>(nxui::Button::B), [this]() {
         if (!m_active) return;
+        // The player: back through a streaming source's pages, then close.
+        if (m_player && m_playerZone == PlayerList && m_callbacks.onMusicBrowseBack &&
+            m_callbacks.onMusicBrowseBack()) {
+            syncMusicFromCallbacks();
+            m_playerRow = 0;
+            m_playerScroll = 0.f;
+            m_playerManualScroll = false;
+            playerCursor(0.f);
+            if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
+            return;
+        }
+        if (m_player) {
+            if (m_callbacks.onClose) m_callbacks.onClose(); else hide();
+            return;
+        }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen) {
                 toggleCoverFsPlaylist();
@@ -1931,13 +1959,17 @@ void QuickSettingsOverlay::setupNavigationActions() {
     });
 
     addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() {
-        if (!m_active || m_coverFullscreen) return;
+        if (!m_active || m_coverFullscreen || m_player) return;
         if (!m_playlistOpen || m_playlistFocusParked || m_playlistReorderMode) return;
         beginPlaylistReorder();
     });
 
     addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
         if (!m_active || m_coverFullscreen) return;
+        if (m_player) {
+            if (m_music.spotify && m_callbacks.onMusicSearch) m_callbacks.onMusicSearch();
+            return;
+        }
         if (!m_playlistOpen || m_playlistFocusParked || m_playlistReorderMode) return;
         if (!hasPlaylistCover()) return;
         togglePlaylistArtVisible();
@@ -1945,6 +1977,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addAction(static_cast<uint64_t>(nxui::Button::L), [this]() {
         if (!m_active) return;
+        if (m_player) { playerSetSource((m_music.source + 2) % 3); return; }
         if (m_coverFullscreen) {
             closeCoverFullscreen();
             return;
@@ -1985,6 +2018,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
     });
     addAction(static_cast<uint64_t>(nxui::Button::R), [this]() {
         if (!m_active || m_playlistReorderMode) return;
+        if (m_player) { playerSetSource((m_music.source + 1) % 3); return; }
         if (m_callbacks.onMusicPlayPause) m_callbacks.onMusicPlayPause();
         if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
         syncMusicFromCallbacks();
@@ -1993,7 +2027,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     // + / Start toggles playlist (side sheet, or fullscreen sheet when in cover FS).
     addAction(static_cast<uint64_t>(nxui::Button::Plus), [this]() {
-        if (!m_active) return;
+        if (!m_active || m_player) return;
         if (m_coverFullscreen) {
             toggleCoverFsPlaylist();
             return;
@@ -2022,7 +2056,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
     // (Plus still toggles the playlist sheet). Home layout toggle is blocked
     // while QS is active.
     addAction(static_cast<uint64_t>(nxui::Button::Minus), [this]() {
-        if (!m_active) return;
+        if (!m_active || m_player) return;
         if (m_coverFullscreen) {
             closeCoverFullscreen();
             return;
@@ -2080,6 +2114,7 @@ void QuickSettingsOverlay::show() {
     resetNowPlayingMarquee();
     m_selectedPower = PowerAction::Sleep;
     m_statusPollTimer = 0.f;
+    m_player = false;
     closePlaylist();
     m_playlistAnim = 0.f;
 
@@ -2313,8 +2348,8 @@ void QuickSettingsOverlay::triggerPowerAction(PowerAction action) {
         case PowerAction::Sleep:
             if (m_callbacks.onSleepRequested) m_callbacks.onSleepRequested();
             break;
-        case PowerAction::Lock:
-            if (m_callbacks.onLockRequested) m_callbacks.onLockRequested();
+        case PowerAction::Hekate:
+            if (m_callbacks.onHekateRequested) m_callbacks.onHekateRequested();
             break;
         case PowerAction::Reboot:
             if (m_callbacks.onRebootRequested) m_callbacks.onRebootRequested();
@@ -2388,13 +2423,13 @@ nxui::Rect QuickSettingsOverlay::computeItemRect(ItemIndex item) const {
 }
 
 nxui::Rect QuickSettingsOverlay::computeSourceRect(int segment) const {
-    // Segmented "Songs | Spotify" pill on the right of the title row.
+    // Segmented "Songs | Spotify | YouTube" pill on the right of the title row.
     nxui::Rect panel = computePanelRect();
     const nxui::Rect whole{panel.x + panel.width - 18.f - kSourceW,
                            panel.y + kTitleY - 4.f, kSourceW, kSourceH};
     if (segment < 0) return whole;
-    const float half = whole.width * 0.5f;
-    return {whole.x + half * static_cast<float>(segment), whole.y, half, whole.height};
+    const float third = whole.width / 3.f;
+    return {whole.x + third * static_cast<float>(segment), whole.y, third, whole.height};
 }
 
 nxui::Rect QuickSettingsOverlay::computeMusicCardRect() const {
@@ -2412,29 +2447,14 @@ nxui::Rect QuickSettingsOverlay::computeNowPlayingRect() const {
 }
 
 int QuickSettingsOverlay::powerButtonSlotCount() const {
-    return m_lockScreenEnabled ? 4 : 3;
+    return static_cast<int>(PowerAction::Count);
 }
 
 int QuickSettingsOverlay::powerButtonSlotIndex(PowerAction action) const {
-    if (!m_lockScreenEnabled) {
-        switch (action) {
-            case PowerAction::Sleep: return 0;
-            case PowerAction::Reboot: return 1;
-            case PowerAction::Shutdown: return 2;
-            default: return -1;
-        }
-    }
     return static_cast<int>(action);
 }
 
 QuickSettingsOverlay::PowerAction QuickSettingsOverlay::powerButtonAtSlot(int slot) const {
-    if (!m_lockScreenEnabled) {
-        switch (slot) {
-            case 0: return PowerAction::Sleep;
-            case 1: return PowerAction::Reboot;
-            default: return PowerAction::Shutdown;
-        }
-    }
     return static_cast<PowerAction>(std::clamp(slot, 0, static_cast<int>(PowerAction::Count) - 1));
 }
 
@@ -2450,17 +2470,6 @@ nxui::Rect QuickSettingsOverlay::computePowerButtonRect(PowerAction action) cons
     float btnW = (rowW - (count - 1) * kPowerBtnGap) / static_cast<float>(count);
     float bx = left + idx * (btnW + kPowerBtnGap);
     return {bx, panel.y + kPowerBtnY, btnW, kPowerBtnH};
-}
-
-void QuickSettingsOverlay::setLockScreenEnabled(bool enabled) {
-    m_lockScreenEnabled = enabled;
-    if (!enabled && m_selectedPower == PowerAction::Lock)
-        m_selectedPower = PowerAction::Sleep;
-}
-
-void QuickSettingsOverlay::hideCursorInstant() {
-    m_cursor.setVisible(false);
-    m_cursor.setInstantMotion(true);
 }
 
 nxui::Rect QuickSettingsOverlay::computeSliderTrackRect(ItemIndex item) const {
@@ -2640,6 +2649,10 @@ int QuickSettingsOverlay::playlistIndexAtPoint(float x, float y) const {
 }
 
 void QuickSettingsOverlay::updateCursorTarget(bool instant) {
+    if (m_player) {
+        playerCursor(instant ? 0.f : 0.15f);
+        return;
+    }
     if (m_coverFullscreen) {
         m_cursor.setVisible(false);
         return;
@@ -2751,12 +2764,14 @@ void QuickSettingsOverlay::update(float dt) {
         syncMusicFromCallbacks();
 
         if (m_input) {
-            handleTouch(*m_input);
+            if (m_player) playerTouch(*m_input);
+            else handleTouch(*m_input);
         }
         updatePlaylistMarquee(dt);
         updateNowPlayingMarquee(dt);
     }
 
+    if (m_player) playerUpdate(dt);
     m_cursor.update(dt);
 }
 
@@ -2888,11 +2903,11 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
             // fall through to normal panel controls.
         }
 
-        for (int segment = 0; segment < 2; ++segment) {
+        for (int segment = 0; segment < 3; ++segment) {
             if (computeSourceRect(segment).contains(tx, ty)) {
                 m_nowPlayingFocused = false;
                 m_selectedItem = ItemIndex::MusicSource;
-                setMusicSource(segment == 1);
+                setMusicSource(segment);
                 updateCursorTarget();
                 return;
             }
@@ -3065,6 +3080,10 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
 
 void QuickSettingsOverlay::render(nxui::Renderer& ren) {
     if (!isVisible() || m_animProgress <= 0.001f) return;
+    if (m_player) {
+        renderPlayer(ren);
+        return;
+    }
 
     auto& i18n = nxui::I18n::instance();
     float alpha = m_animProgress;
@@ -3327,20 +3346,21 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         const nxui::Rect whole = computeSourceRect(-1);
         ren.drawRoundedRect(whole, cardFill, whole.height * 0.5f);
         ren.drawRoundedRectOutline(whole, neutralBorder, whole.height * 0.5f, 1.f);
-        const nxui::Rect active = computeSourceRect(m_music.spotify ? 1 : 0).shrunk(3.f);
+        const nxui::Rect active = computeSourceRect(m_music.source).shrunk(3.f);
         ren.drawRoundedRect(active, cursorColor.withAlpha(0.30f * alpha), active.height * 0.5f);
         if (m_smallFont) {
-            const std::string labels[2] = {
+            const std::string labels[3] = {
                 i18n.tr("quicksettings.source_local", "Songs"),
                 i18n.tr("quicksettings.source_spotify", "Spotify"),
+                i18n.tr("quicksettings.source_youtube", "YouTube"),
             };
-            for (int segment = 0; segment < 2; ++segment) {
+            for (int segment = 0; segment < 3; ++segment) {
                 const nxui::Rect r = computeSourceRect(segment);
                 const float scale = 0.68f;
                 const std::string text = ellipsize(m_smallFont, labels[segment],
                                                    r.width - 12.f, scale);
                 const nxui::Vec2 size = m_smallFont->measure(text);
-                const bool on = (segment == 1) == m_music.spotify;
+                const bool on = segment == m_music.source;
                 ren.drawText(text, {r.x + (r.width - size.x * scale) * 0.5f,
                                     r.y + (r.height - size.y * scale) * 0.5f},
                              m_smallFont, on ? primaryText : mutedText, scale);
@@ -3780,50 +3800,40 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         if (m_smallFont) {
             nxui::Vec2 lsz = m_smallFont->measure(label);
             nxui::Color textColor = focused ? primaryText : secondaryText;
-            // Shared metrics so Sleep / Reboot / Power Off read as one family.
-            const float textScale = kPowerTextScale;
-            const float iconGap = kPowerIconGap;
+            // Shared metrics so the four tiles read as one family; a long
+            // translation shrinks to the tile instead of spilling out.
+            const float textScale = lsz.x > 0.f
+                ? std::min(kPowerTextScale, (btn.width - 12.f) / lsz.x)
+                : kPowerTextScale;
 
             std::uint32_t cp = 0;
-            float iconSlot = 22.f;
-            if (pa == PowerAction::Lock) {
-                cp = 0xE897; // lock
-                iconSlot = 20.f;
-            } else if (pa == PowerAction::Sleep) {
+            if (pa == PowerAction::Sleep) {
                 cp = 0xE3A8; // brightness_3
             } else if (pa == PowerAction::Reboot) {
                 cp = 0xF053; // restart_alt
-            } else {
+            } else if (pa == PowerAction::Shutdown) {
                 cp = 0xE8AC; // power_settings_new
+            } else {
+                cp = 0xE30D; // developer_board: hekate, the bootloader
             }
 
-            float totalW = iconSlot + iconGap + lsz.x * textScale;
-            float curXBtn = btn.x + (btn.width - totalW) * 0.5f;
-            const float cy = btn.y + btn.height * 0.5f;
-            if (!switchu::material::drawCentered(
-                    ren, m_iconFont, cp,
-                    {curXBtn + iconSlot * 0.5f, cy},
-                    textColor, iconSlot * kPowerIconScale)) {
-                if (pa == PowerAction::Sleep) {
-                    drawMoonIcon(ren, {curXBtn + iconSlot * 0.5f, cy},
-                                 textColor, kPowerMoonScale);
-                } else if (pa == PowerAction::Lock) {
-                    const float cx = curXBtn + iconSlot * 0.5f;
-                    ren.drawRoundedRect({cx - 5.5f, cy - 1.5f, 11.f, 9.f}, textColor, 2.2f);
-                    ren.drawRoundedRectOutline({cx - 4.f, cy - 8.f, 8.f, 8.f}, textColor, 3.5f, 1.6f);
-                }
+            constexpr float kIconSlot = 26.f;
+            const nxui::Vec2 iconAt{btn.x + btn.width * 0.5f, btn.y + 27.f};
+            if (!switchu::material::drawCentered(ren, m_iconFont, cp, iconAt,
+                                                 textColor, kIconSlot * kPowerIconScale) &&
+                pa == PowerAction::Sleep) {
+                drawMoonIcon(ren, iconAt, textColor, kPowerMoonScale);
             }
-            float ty = btn.y + (btn.height - lsz.y * textScale) * 0.5f;
-            ren.drawText(label, {curXBtn + iconSlot + iconGap, ty}, m_smallFont,
-                         textColor, textScale);
+            const float tx = btn.x + (btn.width - lsz.x * textScale) * 0.5f;
+            const float ty = btn.y + 50.f - lsz.y * textScale * 0.5f;
+            ren.drawText(label, {tx, ty}, m_smallFont, textColor, textScale);
         }
     };
 
-    if (m_lockScreenEnabled)
-        drawPowerBtn(PowerAction::Lock, i18n.tr("quicksettings.lock", "Lock"));
     drawPowerBtn(PowerAction::Sleep, i18n.tr("quicksettings.sleep", "Sleep"));
     drawPowerBtn(PowerAction::Reboot, i18n.tr("quicksettings.reboot", "Reset"));
     drawPowerBtn(PowerAction::Shutdown, i18n.tr("quicksettings.off", "Off"));
+    drawPowerBtn(PowerAction::Hekate, i18n.tr("quicksettings.hekate", "Hekate"));
 
     // Clip playlist-row cursor to the list viewport so it cannot paint over
     // cover art or below the playlist panel during touch scroll/reorder.

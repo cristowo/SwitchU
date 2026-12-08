@@ -769,9 +769,10 @@
   },
   "musicchip": {
     "open": "Music controls",
-    "hint": "A for the music controls."
+    "hint": "A for the music player."
   },
   "widget": {
+    "switch_to_youtube": "Switch to YouTube Music",
     "title": "Widget",
     "create": "Create new widget",
     "clock": "Clock",
@@ -850,6 +851,10 @@
     "right": "Right"
   },
   "power": {
+    "hekate_missing": "hekate isn't on the SD card (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère didn't take the hekate payload.",
+    "hekate_rtc_failed": "The power chip didn't take the request for hekate's menu.",
+    "hekate_confirm": "Restart into hekate's menu?",
     "title": "Power",
     "choose_action": "Choose a power action.",
     "lock": "Lock",
@@ -1153,6 +1158,9 @@
     "symbols": "#+="
   },
   "quicksettings": {
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
     "title": "Quick Settings",
     "close_hint": "[B] Close",
     "battery": "BATTERY",
@@ -1299,5 +1307,17 @@
       "11": "November",
       "12": "December"
     }
+  },
+  "music": {
+    "title": "Music",
+    "search_hint": "X Search"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music is not installed",
+    "not_installed_desc": "Copy SwitchU's YouTube Music module (atmosphere/contents/420000000059544D) to the SD card and restart.",
+    "not_running": "YouTube Music is not running",
+    "starting": "Starting YouTube Music...",
+    "top_hits": "Top hits",
+    "search_title": "Search YouTube Music"
   }
 }

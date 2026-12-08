@@ -9,7 +9,8 @@
 
 // HOME's top bar, beside the profile tile: what is playing, drawn like the 1x1
 // "Now playing" widget (the cover, the bars over its foot, a pause badge).
-// Activating it opens Quick Settings on the music controls.
+// Always there: with nothing (to show) playing it is a note. Activating it
+// opens the music player.
 class MusicChipButton : public nxui::GlassWidget {
 public:
     MusicChipButton();
@@ -31,5 +32,6 @@ private:
     const float* m_bars = nullptr;
     int m_barCount = 0;
     bool m_playing = false;
+    bool m_idle = true; // no song: no pause badge
     std::string m_statusText;
 };
