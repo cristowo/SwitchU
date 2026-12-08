@@ -5,10 +5,6 @@
 void ThemeShopScreen::buildTabs() {
     DebugLog::log("[themeshop] buildTabs() start");
     // Replace, don't append — refreshTranslations / rebuild can call this again.
-    // Also size the settings-row widget cache: Themes/Icons are custom-drawn, but
-    // Sounds/Interface use m_cachedTabContentWidgets. setTheme() often runs while
-    // m_tabs is still empty (cache resized to 0); Icons → Icon Shop → Down into
-    // Sounds then indexed a null cache (Data Abort at null+0x30).
     m_tabs.clear();
     DebugLog::log("[themeshop]   ThemesTab...");
     m_tabs.push_back(themeshop::tabs::InstalledTab::build(*this));
@@ -20,7 +16,5 @@ void ThemeShopScreen::buildTabs() {
     m_tabs.push_back(themeshop::tabs::InterfaceTab::build(*this));
     // (PoloNX's Lock Screen tab is left out: the fork keeps its own lock screen,
     // set up in Settings.)
-    m_cachedTabContentWidgets.clear();
-    m_cachedTabContentWidgets.resize(m_tabs.size());
     DebugLog::log("[themeshop] buildTabs() done (%d tabs)", (int)m_tabs.size());
 }

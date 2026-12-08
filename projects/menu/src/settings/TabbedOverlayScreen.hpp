@@ -1,4 +1,6 @@
 #pragma once
+#include <chrono>
+#include <cstdint>
 #include <nxui/core/Types.hpp>
 #include <nxui/core/Font.hpp>
 #include <nxui/core/Input.hpp>
@@ -353,11 +355,18 @@ protected:
 
     std::shared_ptr<nxui::Box> m_tabBar;
     std::shared_ptr<nxui::Box> m_tabContent;
-    std::vector<std::vector<std::shared_ptr<nxui::Box>>> m_cachedTabContentWidgets;
+    // Bumped right before any item onChange/onSecondary. Background tab
+    // refreshes started before a bump are dropped so they never overwrite what
+    // the user just changed.
+    unsigned m_contentEditGen = 0;
+    // Open instrumentation: time and text rasters from show() to the end of
+    // the open animation, logged as "[perf] overlay open".
+    std::chrono::steady_clock::time_point m_openT0{};
+    unsigned m_openRenders0 = 0;
+    std::uint64_t m_openRenderUs0 = 0;
 
     void rebuildTabBar();
     void rebuildContentItems();
-    std::shared_ptr<nxui::Box> makeItemWidget(SettingItem& item);
 
     bool  m_active    = false;
     bool  m_animating = false;
@@ -412,6 +421,7 @@ protected:
     static constexpr float kRowStaggerDelay = 0.035f;   // between two rows
     static constexpr float kRowRevealDur    = 0.24f;    // per row
     static constexpr float kContentStaggerDone = 99.f;
+    static constexpr int kOpeningTextBudget = 6;      // new text rasters per frame while opening
 
     nxui::Rect panelRect() const;
     nxui::Rect panelRect(float scale) const;

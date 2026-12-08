@@ -47,7 +47,6 @@ void GameOptionsScreen::setGame(const GameInfo& info) {
     m_game = info;
     m_sizeHover = m_game.sizeIndex;
     m_tabs.clear();
-    m_cachedTabContentWidgets.clear();
     warmup();
 }
 
@@ -236,8 +235,6 @@ void GameOptionsScreen::buildTabs() {
                       ArtworkKind::SquareCover, m_game.hasSquareCoverArt);
     m_tabs.push_back(std::move(artwork));
 
-    m_cachedTabContentWidgets.clear();
-    m_cachedTabContentWidgets.resize(m_tabs.size());
     rebuildTabBar();
     rebuildContentItems();
 }

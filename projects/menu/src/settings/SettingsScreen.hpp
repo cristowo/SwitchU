@@ -3,6 +3,7 @@
 #include "TabbedOverlayScreen.hpp"
 #include "core/HomeOrientation.hpp"
 #include <cstdint>
+#include <chrono>
 #include <future>
 
 namespace settings::tabs {
@@ -117,6 +118,15 @@ public:
     void onRebootRequest(VoidCb cb)     { m_rebootCb = std::move(cb); }
 
     void setWireframeState(bool enabled) { m_wireframeEnabled = enabled; }
+    // Opening keeps every tab already built and shows it at once. Each one is
+    // rebuilt off the UI thread when next shown and swapped in when ready, so
+    // "Loading..." only appears for a tab that never had data.
+    void markTabsStale();
+    // Tick while hidden (the overlay does not update then): finishes loads and,
+    // after startPreload(), builds the remaining tabs one at a time.
+    void backgroundTick();
+    void startPreload() { m_preload = true; }
+
     void setGridLayoutState(int columns, int rows) {
         m_gridColumns = std::clamp(columns, 1, 8);
         m_gridRows = std::clamp(rows, 1, 5);
@@ -320,7 +330,11 @@ private:
     std::vector<bool> m_loadedTabs;
     std::vector<bool> m_loadingTabs;
     std::vector<std::future<Tab>> m_tabTasks;
+    std::vector<bool> m_staleTabs;          // built, but may be out of date
+    std::vector<unsigned> m_taskEditGen;    // m_contentEditGen when the load started
+    std::vector<std::chrono::steady_clock::time_point> m_taskStart;
     int m_nextPrefetchTab = 0;
+    bool m_preload = false;
 
     struct ClockSyncFetch {
         bool ok = false;

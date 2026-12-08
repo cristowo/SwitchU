@@ -9213,7 +9213,8 @@ void WiiUMenuApp::buildGrid() {
             if (m_themeShop && m_themeShop->isActive())
                 m_themeShop->hide();
             m_settings->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
-            m_settings->rebuildCurrentTab();
+            // Show what is already built; the open tab refreshes off-thread.
+            m_settings->markTabsStale();
             m_settings->show();
             focusManager().setFocus(m_settings.get());
         }
@@ -11929,20 +11930,8 @@ void WiiUMenuApp::restoreFrameTapLightBrowse(const char* reason) {
 
 void WiiUMenuApp::tickFrameTapLightPath(float dt) {
     // FT asks via file while waiting for binders (cold-boot seed fallback).
-    // Opening it on the SD every frame cost the UI thread an SD round trip at
-    // 60 Hz: poll it, fast while a cold-boot remount is armed, else once a second.
-    m_ftRemountFilePollSec += dt;
-    const float remountFilePollSec =
-        (m_ftCaptureRemountNeeded && !m_ftCaptureRemountDone) ? 0.1f : 1.0f;
-    if (m_ftRemountFilePollSec >= remountFilePollSec) {
-        m_ftRemountFilePollSec = 0.f;
-        m_ftAsksRemountFile = false;
-        if (FILE* f = std::fopen("sdmc:/config/switch-frame-tap/need_capture_remount", "rb")) {
-            std::fclose(f);
-            m_ftAsksRemountFile = true;
-        }
-    }
-    const bool ftAsksRemount = m_ftAsksRemountFile;
+    // FrameTapStatus reads it on its SD watcher thread, never on this one.
+    const bool ftAsksRemount = switchu::services::FrameTapStatus::asksCaptureRemount();
     // Poll faster while FT is asking for headroom, or while a cold-boot
     // capture remount is armed (must beat the viewer→seed race).
     const float pollMs = m_frameTapStatus.needsHeadroom() || m_ftHeadroomHoldActive
@@ -11971,8 +11960,7 @@ void WiiUMenuApp::tickFrameTapLightPath(float dt) {
         // New managed layer id — re-bind underscan to it.
         switchu::menu::initScreenFitLayer(::__nx_vi_layer_id);
         applyHomeOrientationState(false);
-        std::remove("sdmc:/config/switch-frame-tap/need_capture_remount");
-        m_ftAsksRemountFile = false;
+        switchu::services::FrameTapStatus::clearCaptureRemountAsk();
         m_wakePostSwapchainFrames = std::max(m_wakePostSwapchainFrames, 2);
     }
 #endif
@@ -12161,9 +12149,13 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         }
     }
 
+    lap("wake music");
     tickFrameTapLightPath(dt);
+    lap("frame tap");
     tickControllerBatteries(dt);
+    lap("controller batteries");
     tickDisplayMode();
+    lap("display mode");
     // Plus / Minus arm here (before the grace tick) so solo taps share the same
     // first-frame timing as L/R/Y/ZL/ZR actions armed during dispatchInput.
     if (handleAccessibilityToggleCombo()) {
@@ -12238,7 +12230,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         !(m_userSelect && m_userSelect->isActive())) {
         armHomeChordShortcut(HomeChordShortcut::ChangeView);
     }
-    lap("plus/minus+wake");
+    lap("plus/minus");
     tickHomeChordShortcutGuards(dt);
     tickMemInventory(dt);
 
@@ -12951,6 +12943,17 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     if (m_settings) {
         m_settings->pollClockSync();
         m_settings->pollClockVerify();
+        // Build every Settings tab in the background once HOME has settled
+        // (~10 s after the deferred boot work), one tab at a time, so even the
+        // first open shows content at once.
+        if (!m_settingsPreloadStarted && !leaveSplashActive()
+            && m_deferredInitialAssetFrames <= 0
+            && ++m_settingsPreloadDelayFrames >= 600) {
+            m_settingsPreloadStarted = true;
+            DebugLog::log("[perf] settings preload start");
+            m_settings->startPreload();
+        }
+        m_settings->backgroundTick();
     }
 
     // Finish music start only after leave-splash + deferred assets. Doing

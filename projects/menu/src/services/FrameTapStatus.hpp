@@ -59,6 +59,10 @@ public:
     // sftap cmd 15 — tell FT the hard reclaim finished (free_kb from svcGetInfo).
     bool ackHeadroom(std::uint32_t freeKb);
 
+    // FT's need_capture_remount file (cold-boot fallback), from the SD watcher.
+    static bool asksCaptureRemount();
+    static void clearCaptureRemountAsk(); // deletes the file
+
     // Soak/debug: treat viewer as connected while this file exists.
     static constexpr const char* kForceLightPath =
         "sdmc:/config/SwitchU/ft_light_force";
@@ -66,6 +70,8 @@ public:
         "sdmc:/config/switch-frame-tap/need_headroom";
     static constexpr const char* kHeadroomReadyFile =
         "sdmc:/config/SwitchU/ft_headroom_ready";
+    static constexpr const char* kCaptureRemountFile =
+        "sdmc:/config/switch-frame-tap/need_capture_remount";
 
 private:
     bool refresh();
@@ -76,12 +82,10 @@ private:
     bool m_available = false;
     bool m_viewerConnected = false;
     bool m_forceLight = false;
-    uint64_t m_forceLightCheckedAt = 0;
     bool m_needsHeadroom = false;
     std::uint32_t m_headroomNeedMb = 0;
     StreamStatus m_status{};
     float m_pollAccumMs = 0.f;
-    float m_headroomFileAccumMs = 0.f;
     float m_retryAccumMs = 0.f;
 };
 

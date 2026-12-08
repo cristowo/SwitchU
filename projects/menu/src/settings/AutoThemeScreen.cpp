@@ -20,7 +20,6 @@ void AutoThemeScreen::configure(const State& state, std::vector<PresetOption> pr
     m_presets = std::move(presets);
 
     m_tabs.clear();
-    m_cachedTabContentWidgets.clear();
     warmup();
 }
 
@@ -293,8 +292,6 @@ void AutoThemeScreen::buildTabs() {
 
     m_tabs.push_back(std::move(tab));
 
-    m_cachedTabContentWidgets.clear();
-    m_cachedTabContentWidgets.resize(m_tabs.size());
     rebuildTabBar();
     rebuildContentItems();
 }
