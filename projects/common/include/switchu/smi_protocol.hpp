@@ -82,6 +82,9 @@ enum class SystemMessage : uint32_t {
     // A log line while the menu starts: the daemon's log keeps it even when the
     // menu cannot write its own (payload: the text, not terminated).
     MenuLog               = 45,
+    // Reboot through am: Atmosphère sends am's reboots (not spsm's) to the
+    // payload the menu handed to bpc:ams (Reboot to Hekate on Erista).
+    RebootToPayload       = 46,
 };
 
 enum class MenuStartMode : uint32_t {

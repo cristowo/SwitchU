@@ -1685,6 +1685,13 @@ static void startPowerSequence(const char* source, smi::SystemMessage action) {
         case smi::SystemMessage::Reboot:
             requestPowerStateChange(source, true);
             break;
+        case smi::SystemMessage::RebootToPayload: {
+            const Result rc = appletStartRebootSequence();
+            switchu::FileLog::log("[power] %s am reboot rc=0x%X", source, rc);
+            if (R_FAILED(rc))
+                requestPowerStateChange(source, true);
+            break;
+        }
         default:
             break;
     }
@@ -2440,6 +2447,10 @@ static void handleMenuCommand() {
 
     case smi::SystemMessage::Reboot:
         startPowerSequence("smi-reboot", smi::SystemMessage::Reboot);
+        break;
+
+    case smi::SystemMessage::RebootToPayload:
+        startPowerSequence("smi-reboot-payload", smi::SystemMessage::RebootToPayload);
         break;
 
     case smi::SystemMessage::RequestForeground:

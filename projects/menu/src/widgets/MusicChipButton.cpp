@@ -32,12 +32,13 @@ void MusicChipButton::setTheme(const nxui::Theme* theme) {
 
 void MusicChipButton::setTrack(const std::string& title, const std::string& artist, bool playing) {
     m_playing = playing;
+    m_idle = title.empty();
     auto& i18n = nxui::I18n::instance();
-    m_statusText = title.empty() ? i18n.tr("widget.now_playing", "Now playing")
+    m_statusText = title.empty() ? i18n.tr("music.title", "Music")
                                  : (artist.empty() ? title : artist + " - " + title);
     setAccessibilityLabel(m_statusText);
     setAccessibilityRole(i18n.tr("accessibility.roles.music", "music"));
-    setAccessibilityHint(i18n.tr("musicchip.hint", "A for the music controls."));
+    setAccessibilityHint(i18n.tr("musicchip.hint", "A for the music player."));
 }
 
 void MusicChipButton::onContentRender(nxui::Renderer& ren) {
@@ -83,7 +84,7 @@ void MusicChipButton::onContentRender(nxui::Renderer& ren) {
         }
     }
 
-    if (!m_playing) {
+    if (!m_playing && !m_idle) {
         const float badge = side * 0.42f;
         const nxui::Vec2 c{art.right() - badge * 0.5f - 2.f, art.y + badge * 0.5f + 2.f};
         ren.drawCircle(c, badge * 0.5f, nxui::Color(0.f, 0.f, 0.f, 0.55f * alpha));

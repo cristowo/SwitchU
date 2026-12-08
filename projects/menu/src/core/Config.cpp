@@ -55,7 +55,7 @@ bool AppConfig::load() {
     readJsonOpt(j, "musicEnabled", musicEnabled);
     readJsonOpt(j, "musicVolume", musicVolume);
     readJsonOpt(j, "musicSource", musicSource);
-    musicSource = std::clamp(musicSource, 0, 1);
+    musicSource = std::clamp(musicSource, 0, 2);
     readJsonOpt(j, "sfxVolume", sfxVolume);
     readJsonOpt(j, "musicTrackIndex", musicTrackIndex);
     readJsonOpt(j, "musicTrackKey", musicTrackKey);

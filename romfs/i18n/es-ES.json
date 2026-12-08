@@ -416,6 +416,10 @@
     "rename_desc": "Dale otro nombre a este programa en el menú HOME."
   },
   "power": {
+    "hekate_missing": "hekate no está en la tarjeta SD (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère no aceptó el payload de hekate.",
+    "hekate_rtc_failed": "El chip de energía no aceptó la petición para el menú de hekate.",
+    "hekate_confirm": "¿Reiniciar en el menú de hekate?",
     "title": "Energía",
     "choose_action": "Elige una acción de energía.",
     "sleep": "Suspender",
@@ -790,6 +794,9 @@
     "caps": "MAYÚS"
   },
   "quicksettings": {
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
     "title": "Ajustes rápidos",
     "close_hint": "[B] Cerrar",
     "battery": "BATERÍA",
@@ -911,9 +918,10 @@
   },
   "musicchip": {
     "open": "Controles de música",
-    "hint": "A para los controles de música."
+    "hint": "A para el reproductor de música."
   },
   "widget": {
+    "switch_to_youtube": "Cambiar a YouTube Music",
     "title": "Widget",
     "create": "Crear widget nuevo",
     "clock": "Reloj",
@@ -1097,5 +1105,17 @@
     "months": "Enero,Febrero,Marzo,Abril,Mayo,Junio,Julio,Agosto,Septiembre,Octubre,Noviembre,Diciembre",
     "weekdays": "L,M,X,J,V,S,D",
     "first_weekday": "1"
+  },
+  "music": {
+    "title": "Música",
+    "search_hint": "X Buscar"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music no está instalado",
+    "not_installed_desc": "Copia el módulo de YouTube Music de SwitchU (atmosphere/contents/420000000059544D) a la tarjeta SD y reinicia.",
+    "not_running": "YouTube Music no está en marcha",
+    "starting": "Iniciando YouTube Music...",
+    "top_hits": "Éxitos",
+    "search_title": "Buscar en YouTube Music"
   }
 }
