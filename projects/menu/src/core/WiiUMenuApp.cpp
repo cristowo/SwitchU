@@ -3012,6 +3012,7 @@ void WiiUMenuApp::reflowHomeGrid() {
                 const auto& entry = rebuiltModel.at(i);
                 oldIcons[i]->setFolderPreviewCount(entry.folderPreviewCount);
                 oldIcons[i]->setFolderColorIndex(entry.folderColorIndex);
+                oldIcons[i]->setFolderLogo(folderLogoTexture(entry.folderId));
                 oldIcons[i]->setFolderCoverTitleId(entry.folderCoverTitleId);
                 oldIcons[i]->setFolderStyleIndex(m_config.folderStyle);
                 oldIcons[i]->setFolderShowCover(m_config.folderShowCover);
@@ -7696,6 +7697,34 @@ void WiiUMenuApp::prefetchFolderCoverDecodes(int focus, int maxInFlight) {
     }
 }
 
+nxui::Texture* WiiUMenuApp::folderLogoTexture(std::uint32_t folderId) {
+    const auto* folder = m_folderStore.find(folderId);
+    if (!folder || !folder->logoFace)
+        return nullptr;
+    auto it = m_folderLogos.find(folderId);
+    if (it == m_folderLogos.end()) {
+        auto tex = std::make_unique<nxui::Texture>();
+        const std::string path = SteamGridDbManager::logoPath(folderTitleId(folderId));
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec)
+            || !tex->loadFromFile(app().gpu(), app().renderer(), path, 384))
+            tex.reset();
+        it = m_folderLogos.emplace(folderId, std::move(tex)).first;
+    }
+    return it->second.get();
+}
+
+// Logo downloaded / cleared or the option toggled: reload and repaint the tile.
+void WiiUMenuApp::refreshFolderLogo(std::uint32_t folderId) {
+    m_folderLogos.erase(folderId);
+    if (!m_grid)
+        return;
+    const int index = findTitleIndex(folderTitleId(folderId));
+    const auto& icons = m_grid->allIcons();
+    if (index >= 0 && index < static_cast<int>(icons.size()) && icons[static_cast<std::size_t>(index)])
+        icons[static_cast<std::size_t>(index)]->setFolderLogo(folderLogoTexture(folderId));
+}
+
 nxui::Texture* WiiUMenuApp::findResidentAppTexture(std::uint64_t titleId) const {
     if (!m_grid || titleId == 0)
         return nullptr;
@@ -8392,6 +8421,8 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
     icon->setFolderPreviewCount(entry.folderPreviewCount);
     icon->setFolderVisualSeed(entry.folderId);
     icon->setFolderColorIndex(entry.folderColorIndex);
+    if (entry.isFolder())
+        icon->setFolderLogo(folderLogoTexture(entry.folderId));
     icon->setFolderStyleIndex(m_config.folderStyle);
     icon->setThemeMode(m_theme.mode);
     if (entry.kind == GridEntryKind::WidgetContinuation) {
@@ -8567,6 +8598,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         icon->setFolderShowCover(m_config.folderShowCover);
         icon->setFolderStyleIndex(m_config.folderStyle);
         icon->setFolderColorIndex(entry.folderColorIndex);
+        icon->setFolderLogo(folderLogoTexture(entry.folderId));
         icon->setFolderPreviewCount(entry.folderPreviewCount);
         icon->setGridSpan(entry.widgetColumns, entry.widgetRows);
         const bool tallPosterTile = switchu::widgets::isTallPosterGameTile(
@@ -9476,6 +9508,7 @@ void WiiUMenuApp::buildGrid() {
                     SteamGridDbManager::hasHeroPresentation(titleId);
                 info.overrideTitleHeroes =
                     folder->overrideTitleHeroes && info.hasCustomHero;
+                info.logoFace = folder->logoFace;
                 const auto coverId = resolveFolderCoverTitleId(
                     *folder, preferSingleRowPosters());
                 info.cover = folderCoverTexture(coverId, preferSingleRowPosters());

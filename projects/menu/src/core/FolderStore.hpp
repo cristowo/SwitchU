@@ -39,6 +39,8 @@ struct Folder {
     // When true and the folder has a custom hero, always use that hero while
     // the folder is open (titles keep icons/posters/logos).
     bool overrideTitleHeroes = false;
+    // Draw the folder's SteamGridDB logo as its face instead of covers + name.
+    bool logoFace = false;
 
     std::size_t titleCount() const;
 };

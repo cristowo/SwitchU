@@ -53,6 +53,8 @@ struct FolderStyleDrawArgs {
     nxui::Font* font = nullptr;
     const std::string* title = nullptr;
     nxui::Texture* cover = nullptr;
+    /// Folder's SteamGridDB logo, opted in per folder: replaces covers and name.
+    nxui::Texture* logo = nullptr;
     /// Small member icons when no custom folder poster/hero is set.
     std::array<nxui::Texture*, kFolderPeekMax> peekCovers{};
     int peekCoverCount = 0;

@@ -248,6 +248,7 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
     const int style = std::clamp(args.styleIndex, 0, kFolderStyleCount - 1);
     const nxui::Texture* cover = (args.cover && args.cover->valid()) ? args.cover : nullptr;
     const bool peekComposite = args.coverIsPeekComposite && cover;
+    const nxui::Texture* logo = (args.logo && args.logo->valid()) ? args.logo : nullptr;
     int peekCount = std::clamp(args.peekCoverCount, 0, kFolderPeekMax);
     for (int i = 0; i < peekCount; ++i) {
         if (!args.peekCovers[static_cast<std::size_t>(i)]
@@ -259,17 +260,19 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
     const int peekCols = std::clamp(args.peekColumns, 1, kFolderPeekMaxColumns);
     const int peekRows = std::clamp(args.peekRows, 1, kFolderPeekMaxRows);
     const bool livePeekGrid = peekCount > 0;
-    const bool hasArt = cover || args.schematicPlaceholder || livePeekGrid || peekComposite;
+    const bool hasArt = logo || cover || args.schematicPlaceholder || livePeekGrid || peekComposite;
     // Caller sets drawName. Grid always names; single-row with art stays
     // title-pill-only (drawName false). Empty single-row still names.
+    // A logo is the folder's name, drawn as art.
     const bool named = args.drawName && args.font && args.title
-        && !args.title->empty();
+        && !args.title->empty() && !logo;
     const bool customFolderFace = args.coverIsFolderPoster && cover;
     const bool useCover = hasArt && (
         (style != kFolderStyleClassic && folderShouldShowCover(style, args.showCover))
         || (poster && (cover || livePeekGrid || peekComposite))
         || livePeekGrid
-        || customFolderFace);
+        || customFolderFace
+        || logo);
     // Poster tiles are ~2× taller than grid icons — use a larger preferred
     // scale (still width-clamped) so empty single-row folders read clearly.
     const float namePref = poster ? 1.48f : 0.92f;
@@ -331,6 +334,23 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
                              float bottomPad) -> float {
         const float bandBottom =
             host.y + topPad + std::max(18.f, host.height - topPad - bottomPad);
+        if (logo) {
+            // Contain-fit, centred, with a soft drop so white logos still
+            // read on light folder colours.
+            const float pad = std::max(4.f, std::min(host.width, host.height) * 0.08f);
+            const nxui::Rect area{host.x + pad, host.y + topPad + pad,
+                                  std::max(8.f, host.width - pad * 2.f),
+                                  std::max(8.f, host.height - topPad - bottomPad - pad * 2.f)};
+            const float k = std::min(area.width / std::max(1, logo->width()),
+                                     area.height / std::max(1, logo->height()));
+            const float w = logo->width() * k, h = logo->height() * k;
+            const nxui::Rect r{area.x + (area.width - w) * 0.5f,
+                               area.y + (area.height - h) * 0.5f, w, h};
+            ren.drawTexture(logo, {r.x, r.y + 2.f * s, w, h},
+                            nxui::Color(0.f, 0.f, 0.f, 0.35f * opacity));
+            ren.drawTexture(logo, r, nxui::Color::white().withAlpha(opacity));
+            return r.bottom();
+        }
         if (args.coverIsFolderPoster && cover) {
             if (poster) {
                 // Single-row / tall 2×3: inset 2:3 poster inside folder chrome.
@@ -474,8 +494,8 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         const nxui::Rect art{host.x, host.y, host.width,
                              std::max(8.f, host.height - bottomPad)};
         float visualBottom = art.bottom();
-        const bool singleFace = cover && (args.coverIsFolderPoster || peekComposite ||
-                                          !livePeekGrid);
+        const bool singleFace = logo || (cover && (args.coverIsFolderPoster || peekComposite ||
+                                                   !livePeekGrid));
         if (singleFace) {
             visualBottom = drawArtInHost(host, 0.f, bottomPad);
         } else {

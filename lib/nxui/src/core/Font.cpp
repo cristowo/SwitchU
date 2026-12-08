@@ -362,6 +362,8 @@ void Font::draw(Renderer& ren, const std::string& text,
     Texture* tex = getOrRender(*m_gpu, ren, text);
     if (!tex || !tex->valid()) return;
 
+    if (std::fabs(scale - 1.f) < 0.002f)
+        scale = 1.f; // eased zoom landing a hair off 1 would still resample
     float w = tex->width()  * scale;
     float h = tex->height() * scale;
     // Unscaled text on a half pixel is sampled across two texels and reads

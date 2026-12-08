@@ -82,7 +82,10 @@ public:
         }
         m_elapsed += dt;
         float t = std::min(m_elapsed / m_dur, 1.f);
-        *m_target = doLerp(m_from, m_to, m_ease(t));
+        // Land exactly on m_to: a+(b-a)*1 can come out as 0.99999994, and
+        // text drawn at a scale that is not exactly 1 skips pixel snapping
+        // and gets resampled (blurry lock clock).
+        *m_target = t >= 1.f ? m_to : doLerp(m_from, m_to, m_ease(t));
         if (t >= 1.f && !m_completed) {
             m_completed = true;
             if (m_onComplete) m_onComplete();

@@ -584,6 +584,9 @@ private:
                                      bool sync = false, bool* pending = nullptr);
     /// GPU texture already resident on an Application tile, if any.
     nxui::Texture* findResidentAppTexture(std::uint64_t titleId) const;
+    // Folder's SteamGridDB logo when it opted in to a logo face, else null.
+    nxui::Texture* folderLogoTexture(std::uint32_t folderId);
+    void refreshFolderLogo(std::uint32_t folderId);
     /// Decode borrowed peeks into m_folderPeekCache (budgeted) so streamer
     /// poster swaps cannot overwrite folder stacks mid-display.
     int promoteBorrowedFolderPeeks(int maxPromotions);
@@ -1225,6 +1228,8 @@ private:
         bool preferPoster = false;
     };
     std::unordered_map<std::uint64_t, FolderCoverCacheEntry> m_folderCoverCache;
+    // ponytail: a handful of 384px logos, never evicted; null caches "none".
+    std::unordered_map<std::uint32_t, std::unique_ptr<nxui::Texture>> m_folderLogos;
     // Custom folder posters decoded on a worker so the one-folder-per-frame
     // fill only has the GPU upload left to do on the main thread.
     struct FolderCoverPrefetch {

@@ -29,7 +29,9 @@ FolderOptionsScreen::FolderOptionsScreen()
 
 void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     m_folder = info;
-    m_folder.colorIndex = std::clamp(m_folder.colorIndex, 0, 7);
+    m_folder.colorIndex = switchu::folders::sanitizeColorIndex(m_folder.colorIndex);
+    switchu::folders::colorToHsv(switchu::folders::colorForIndex(m_folder.colorIndex),
+                                 m_hsv[0], m_hsv[1], m_hsv[2]);
     m_folder.tileSizeIndex = std::clamp(m_folder.tileSizeIndex, 0, 4);
     m_folder.styleIndex = std::clamp(m_folder.styleIndex, 0,
                                      switchu::folders::kFolderStyleCount - 1);
@@ -46,6 +48,38 @@ void FolderOptionsScreen::setGridLabel(const std::string& label) {
         for (auto& item : tab.items)
             if (item.label == name)
                 item.buttonLabel = label;
+}
+
+TabbedOverlayScreen::SettingItem* FolderOptionsScreen::findItem(const std::string& label) {
+    for (auto& tab : m_tabs)
+        for (auto& item : tab.items)
+            if (item.label == label)
+                return &item;
+    return nullptr;
+}
+
+// Sliders and selector follow whatever colour the folder has now.
+void FolderOptionsScreen::syncColorRows() {
+    namespace f = switchu::folders;
+    auto& i18n = nxui::I18n::instance();
+    if (!f::isCustomColor(m_folder.colorIndex))
+        f::colorToHsv(f::colorForIndex(m_folder.colorIndex), m_hsv[0], m_hsv[1], m_hsv[2]);
+    const char* keys[3][2] = {{"folder.color_hue", "Hue"},
+                              {"folder.color_saturation", "Saturation"},
+                              {"folder.color_brightness", "Brightness"}};
+    for (int i = 0; i < 3; ++i)
+        if (SettingItem* row = findItem(i18n.tr(keys[i][0], keys[i][1])))
+            row->floatVal = row->anim01 = m_hsv[i];
+    if (SettingItem* row = findItem(i18n.tr("folder.color", "Folder color")))
+        row->intVal = f::isCustomColor(m_folder.colorIndex) ? f::kFolderColorCount
+                                                            : m_folder.colorIndex;
+}
+
+void FolderOptionsScreen::applyCustomColor() {
+    namespace f = switchu::folders;
+    m_folder.colorIndex = f::packCustomColor(f::hsvToColor(m_hsv[0], m_hsv[1], m_hsv[2]));
+    syncColorRows();
+    if (m_colorCb) m_colorCb(m_folder.colorIndex);
 }
 
 void FolderOptionsScreen::buildTabs() {
@@ -87,13 +121,38 @@ void FolderOptionsScreen::buildTabs() {
         i18n.tr("folder.color_pink", "Pink"),
         i18n.tr("folder.color_purple", "Purple"),
         i18n.tr("folder.color_gray", "Gray"),
+        i18n.tr("folder.color_custom", "Custom"),
     };
-    color.intVal = m_folder.colorIndex;
+    color.intVal = switchu::folders::isCustomColor(m_folder.colorIndex)
+        ? switchu::folders::kFolderColorCount : m_folder.colorIndex;
     color.onChange = [this](SettingItem& self) {
-        m_folder.colorIndex = std::clamp(self.intVal, 0, 7);
+        if (self.intVal >= switchu::folders::kFolderColorCount) {
+            applyCustomColor();
+            return;
+        }
+        m_folder.colorIndex = std::clamp(self.intVal, 0, switchu::folders::kFolderColorCount - 1);
+        syncColorRows();
         if (m_colorCb) m_colorCb(m_folder.colorIndex);
     };
     appearance.items.push_back(std::move(color));
+
+    // Free colour: moving any of these switches the folder to Custom.
+    const char* hsvKeys[3][2] = {{"folder.color_hue", "Hue"},
+                                 {"folder.color_saturation", "Saturation"},
+                                 {"folder.color_brightness", "Brightness"}};
+    for (int i = 0; i < 3; ++i) {
+        SettingItem hsv;
+        hsv.label = i18n.tr(hsvKeys[i][0], hsvKeys[i][1]);
+        hsv.type = ItemType::Slider;
+        hsv.indentLevel = 1;
+        hsv.sliderSteps = i == 0 ? 36 : 20;
+        hsv.floatVal = hsv.anim01 = m_hsv[i];
+        hsv.onChange = [this, i](SettingItem& self) {
+            m_hsv[i] = std::clamp(self.floatVal, 0.f, 1.f);
+            applyCustomColor();
+        };
+        appearance.items.push_back(std::move(hsv));
+    }
 
     SettingItem size;
     size.label = i18n.tr("folder.size", "Folder size");
@@ -270,6 +329,22 @@ void FolderOptionsScreen::buildTabs() {
     addArtRow("game.steamgriddb.logo", "Logo",
               "game.steamgriddb.logo_desc", "Choose a logo.",
               m_folder.hasCustomLogo, ArtAction::Logo);
+
+    SettingItem logoFace;
+    logoFace.label = i18n.tr("folder.logo_face", "Logo as folder face");
+    logoFace.description = i18n.tr(
+        "folder.logo_face_desc",
+        "Shows the logo on the folder instead of its covers and name.");
+    logoFace.type = ItemType::Toggle;
+    logoFace.boolVal = m_folder.logoFace;
+    logoFace.anim01 = logoFace.boolVal ? 1.f : 0.f;
+    logoFace.indentLevel = 1;
+    logoFace.enabled = m_folder.hasCustomLogo;
+    logoFace.onChange = [this](SettingItem& self) {
+        m_folder.logoFace = self.boolVal;
+        if (m_logoFaceCb) m_logoFaceCb(m_folder.logoFace);
+    };
+    artwork.items.push_back(std::move(logoFace));
     addArtRow("game.steamgriddb.poster", "Poster",
               "game.steamgriddb.poster_desc", "Tall art in single-row and 2x3.",
               m_folder.hasCustomPoster, ArtAction::Poster);

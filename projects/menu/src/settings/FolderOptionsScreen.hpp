@@ -27,6 +27,7 @@ public:
         bool hasCustomHero = false;
         bool hasHeroPresentation = false;
         bool overrideTitleHeroes = false;
+        bool logoFace = false;
         nxui::Texture* cover = nullptr;
     };
 
@@ -58,6 +59,7 @@ public:
     void onCustomizeHero(VoidCb cb) { m_customizeHeroCb = std::move(cb); }
     void onClearHeroPresentation(VoidCb cb) { m_clearHeroPresentationCb = std::move(cb); }
     void onOverrideTitleHeroesChange(BoolCb cb) { m_overrideTitleHeroesCb = std::move(cb); }
+    void onLogoFaceChange(BoolCb cb) { m_logoFaceCb = std::move(cb); }
 
 protected:
     void buildTabs() override;
@@ -69,7 +71,12 @@ protected:
                            float opacity) override;
 
 private:
+    SettingItem* findItem(const std::string& label);
+    void syncColorRows();
+    void applyCustomColor();
+
     FolderInfo m_folder;
+    float m_hsv[3] = {0.f, 0.f, 1.f}; // folder colour as hue, saturation, brightness
     VoidCb m_openCb;
     VoidCb m_renameCb;
     VoidCb m_deleteCb;
@@ -94,4 +101,5 @@ private:
     VoidCb m_customizeHeroCb;
     VoidCb m_clearHeroPresentationCb;
     BoolCb m_overrideTitleHeroesCb;
+    BoolCb m_logoFaceCb;
 };

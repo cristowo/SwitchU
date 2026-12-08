@@ -1795,6 +1795,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         args.font = m_font;
         args.title = &m_title;
         args.cover = m_folderCover;
+        args.logo = m_folderLogo;
         args.peekCovers = m_folderPeeks;
         args.peekCoverCount = m_folderPeekCount;
         args.peekColumns = m_folderPeekColumns;

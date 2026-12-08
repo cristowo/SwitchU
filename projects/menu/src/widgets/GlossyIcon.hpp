@@ -77,6 +77,8 @@ public:
     void setFolderPreviewCount(int count) { m_folderPreviewCount = count; }
     void setFolderVisualSeed(std::uint32_t seed) { m_folderVisualSeed = seed; }
     void setFolderColorIndex(int index) { m_folderColorIndex = index; }
+    // Not owned (WiiUMenuApp::folderLogoTexture keeps it alive).
+    void setFolderLogo(nxui::Texture* logo) { m_folderLogo = logo; }
     void setFolderStyleIndex(int index) { m_folderStyleIndex = index; }
     void setFolderShowCover(bool show) { m_folderShowCover = show; }
     void setFolderCoverTexture(nxui::Texture* tex) { m_folderCover = tex; }
@@ -310,6 +312,7 @@ private:
     int           m_folderPreviewCount = 0;
     std::uint32_t m_folderVisualSeed = 0;
     int           m_folderColorIndex = 0;
+    nxui::Texture* m_folderLogo = nullptr;
     int           m_folderStyleIndex = 0;
     bool          m_folderShowCover = false;
     nxui::Texture* m_folderCover = nullptr;
