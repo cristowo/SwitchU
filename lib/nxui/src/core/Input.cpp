@@ -296,9 +296,11 @@ void Input::update() {
     // owns the rotate; nwindow is identity) — skip CW remaps.
     if (!isPortraitOrientation(m_orientation))
         held = rotateDirectionBits(held, m_orientation);
-    m_kDown = held & ~m_kHeld;
-    m_kUp   = m_kHeld & ~held;
-    m_kHeld = held;
+    // Edges from the raw state: a frame clearFrame() emptied (the lock screen
+    // does, every frame) must not make a held button a new press each frame.
+    m_kDown = held & ~m_kHeldRaw;
+    m_kUp   = m_kHeldRaw & ~held;
+    m_kHeld = m_kHeldRaw = held;
 
     // Analog sticks
     m_lx = ls.x / 32767.f;

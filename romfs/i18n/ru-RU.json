@@ -172,7 +172,7 @@
       "lock_cascade_desc": "На экране блокировки виден только фон темы, а значки падают на свои места при разблокировке.",
       "music_section": "Музыка",
       "source_none": "Выкл.",
-      "source_both": "Оба",
+      "source_all": "Все",
       "music_chip": "Плитка песни в меню HOME",
       "music_chip_desc": "Слева вверху в меню HOME, рядом с профилем: обложка и полосы играющей песни.",
       "lock_music": "Музыка на экране блокировки",
@@ -180,7 +180,17 @@
       "screen_off_music": "Музыка при выключенном экране",
       "screen_off_music_desc": "В HOME, портативный режим: пока играет музыка, кнопка питания только выключает экран. Консоль не засыпает и расходует больше заряда, чем в режиме сна.",
       "lock_shapes": "Анимация темы на экране блокировки",
-      "lock_shapes_desc": "Показывает движущиеся фигуры темы, например светлячков, на экране блокировки. Расходует чуть больше заряда."
+      "lock_shapes_desc": "Показывает движущиеся фигуры темы, например светлячков, на экране блокировки. Расходует чуть больше заряда.",
+      "sleep_now_title": "Режим сна",
+      "shutdown_title": "Выключить",
+      "reboot_title": "Перезагрузить консоль",
+      "music_keeps_awake": "Без автосна при музыке",
+      "music_keeps_awake_desc": "В меню HOME и на экране блокировки: пока играет музыка, консоль не засыпает сама. Кнопкой POWER — засыпает.",
+      "source_songs": "Музыка меню",
+      "source_spotify": "Spotify",
+      "lock_album": "Обложка на экране блокировки",
+      "lock_album_desc": "Во время воспроизведения обложка песни занимает центр экрана блокировки, с вращающейся пластинкой и полосами снизу. Не с паролем, которому нужен центр.",
+      "lock_more": "Экран блокировки"
     },
     "theme": {
       "preset": "Пресет",
@@ -282,7 +292,11 @@
     "choose_action": "Выберите действие питания.",
     "sleep": "Сон",
     "shutdown": "Выключить",
-    "reboot": "Перезагрузить"
+    "reboot": "Перезагрузить",
+    "hekate_missing": "hekate нет на SD-карте (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère не принял payload hekate.",
+    "hekate_rtc_failed": "Чип питания не принял запрос на меню hekate.",
+    "hekate_confirm": "Перезагрузить в меню hekate?"
   },
   "languages": {
     "ja-JP": "Японский",
@@ -591,7 +605,18 @@
     "hint_adjust": "Настроить",
     "hint_shortcut": "Быстрые настройки",
     "source_local": "Песни",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Музыка не загружена",
+    "music_idle": "Ничего не играет",
+    "prev": "Назад",
+    "next": "Далее",
+    "play_pause": "Пуск/Пауза",
+    "repeat": "Повтор",
+    "shuffle": "Перемешать",
+    "playlist": "Плейлист"
   },
   "lockscreen": {
     "hint": "Нажмите одну и ту же кнопку три раза.",
@@ -655,5 +680,21 @@
     "months": "Январь,Февраль,Март,Апрель,Май,Июнь,Июль,Август,Сентябрь,Октябрь,Ноябрь,Декабрь",
     "weekdays": "П,В,С,Ч,П,С,В",
     "first_weekday": "1"
+  },
+  "musicchip": {
+    "open": "Управление музыкой",
+    "hint": "A — музыкальный плеер."
+  },
+  "music": {
+    "title": "Музыка",
+    "search_hint": "X Поиск"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music не установлен",
+    "not_installed_desc": "Скопируйте модуль YouTube Music из SwitchU (atmosphere/contents/420000000059544D) на SD-карту и перезапустите.",
+    "not_running": "YouTube Music не запущен",
+    "starting": "Запуск YouTube Music...",
+    "top_hits": "Топ-хиты",
+    "search_title": "Поиск в YouTube Music"
   }
 }

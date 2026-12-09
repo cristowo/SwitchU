@@ -172,7 +172,7 @@
       "lock_cascade_desc": "Het vergrendelscherm toont alleen de achtergrond van het thema en de pictogrammen vallen op hun plek bij het ontgrendelen.",
       "music_section": "Muziek",
       "source_none": "Uit",
-      "source_both": "Beide",
+      "source_all": "Alle",
       "music_chip": "Nummertegel in HOME",
       "music_chip_desc": "Linksboven in HOME, naast het profiel: de hoes en balken van het nummer dat speelt.",
       "lock_music": "Muziek op het vergrendelscherm",
@@ -180,7 +180,17 @@
       "screen_off_music": "Muziek met scherm uit",
       "screen_off_music_desc": "In HOME, handheld: terwijl muziek speelt, zet de aan/uit-knop alleen het scherm uit. De console blijft actief en verbruikt meer dan in slaapstand.",
       "lock_shapes": "Geanimeerd thema op vergrendelscherm",
-      "lock_shapes_desc": "Toont de bewegende vormen van het thema, zoals vuurvliegjes, op het vergrendelscherm. Kost iets meer accu."
+      "lock_shapes_desc": "Toont de bewegende vormen van het thema, zoals vuurvliegjes, op het vergrendelscherm. Kost iets meer accu.",
+      "sleep_now_title": "Slaapstand",
+      "shutdown_title": "Uitschakelen",
+      "reboot_title": "Console herstarten",
+      "music_keeps_awake": "Geen automatische slaapstand met muziek",
+      "music_keeps_awake_desc": "In HOME en op het vergrendelscherm: zolang er muziek speelt, gaat de console niet vanzelf in slaapstand. Met de POWER-knop nog wel.",
+      "source_songs": "Menunummers",
+      "source_spotify": "Spotify",
+      "lock_album": "Hoes op het vergrendelscherm",
+      "lock_album_desc": "Tijdens het afspelen neemt de hoes van het nummer het midden van het vergrendelscherm in, met een draaiende plaat en de balken eronder. Niet met een wachtwoord, dat het midden nodig heeft.",
+      "lock_more": "Vergrendelscherm"
     },
     "theme": {
       "preset": "Voorinstelling",
@@ -282,7 +292,11 @@
     "choose_action": "Kies een energieactie.",
     "sleep": "Slaapstand",
     "shutdown": "Uitschakelen",
-    "reboot": "Opnieuw opstarten"
+    "reboot": "Opnieuw opstarten",
+    "hekate_missing": "hekate staat niet op de SD-kaart (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère heeft de hekate-payload niet aangenomen.",
+    "hekate_rtc_failed": "De powerchip heeft het verzoek voor het hekate-menu niet aangenomen.",
+    "hekate_confirm": "Herstarten naar het hekate-menu?"
   },
   "languages": {
     "ja-JP": "Japans",
@@ -591,7 +605,18 @@
     "hint_adjust": "Aanpassen",
     "hint_shortcut": "Snelle instellingen",
     "source_local": "Nummers",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Geen muziek geladen",
+    "music_idle": "Niet aan het afspelen",
+    "prev": "Vorige",
+    "next": "Volgende",
+    "play_pause": "Afspelen/Pauze",
+    "repeat": "Herhalen",
+    "shuffle": "Willekeurig",
+    "playlist": "Afspeellijst"
   },
   "lockscreen": {
     "hint": "Druk drie keer op dezelfde knop.",
@@ -655,5 +680,21 @@
     "months": "Januari,Februari,Maart,April,Mei,Juni,Juli,Augustus,September,Oktober,November,December",
     "weekdays": "M,D,W,D,V,Z,Z",
     "first_weekday": "1"
+  },
+  "musicchip": {
+    "open": "Muziekbediening",
+    "hint": "A voor de muziekspeler."
+  },
+  "music": {
+    "title": "Muziek",
+    "search_hint": "X Zoeken"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music is niet geïnstalleerd",
+    "not_installed_desc": "Kopieer de YouTube Music-module van SwitchU (atmosphere/contents/420000000059544D) naar de SD-kaart en herstart.",
+    "not_running": "YouTube Music draait niet",
+    "starting": "YouTube Music wordt gestart...",
+    "top_hits": "Tophits",
+    "search_title": "Zoeken in YouTube Music"
   }
 }

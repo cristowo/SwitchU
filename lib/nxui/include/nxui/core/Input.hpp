@@ -83,6 +83,7 @@ private:
     uint64_t m_kDown = 0;
     uint64_t m_kUp   = 0;
     uint64_t m_kHeld = 0;
+    uint64_t m_kHeldRaw = 0; // what the pads hold, whatever clearFrame() did
     uint32_t m_loggedSingleJoyCons = 0;  // bit per npad id, logged once
     DisplayOrientation m_orientation = DisplayOrientation::Landscape0;
     float m_logicalW = 1280.f;

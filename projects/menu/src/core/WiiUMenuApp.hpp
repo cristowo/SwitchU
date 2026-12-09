@@ -351,9 +351,9 @@ private:
     void removeWidget(std::uint32_t widgetId);
     void pollMusicLink(float dt);
     // HOME's songs stay off over a suspended title; Spotify is not HOME's.
-    // ponytail: YouTube shares Spotify's per-source settings (lock, chip,
-    // screen off) as "streaming"; its own bit if they ever need to differ.
-    int activeMusicSource() const { return remoteSource() ? kMusicSourceSpotify : kMusicSourceSongs; }
+    int activeMusicSource() const {
+        return youtubeSource() ? kMusicSourceYouTube : remoteSource() ? kMusicSourceSpotify : kMusicSourceSongs;
+    }
     bool lockMusicFor(int source) const {
         return ((m_config.lockMusicSources | m_config.screenOffMusicSources) & source) != 0;
     }
@@ -679,6 +679,7 @@ private:
     void openQuickSettings(bool player = false);
     void startRebootToHekate(); // Quick Settings' Hekate tile, after its dialog
     void persistMusicPlaybackState(bool updateEnabledFlag = false);
+    void queueConfigSave(); // m_config.save() on the thread pool
     void resumeMenuMusicAfterReturn();
     // Console sleep: the daemon announces the sleep before the system goes
     // under, because an applet left running keeps presenting frames, playing
@@ -1155,6 +1156,7 @@ private:
     // loading dots turn (lock, player) until the new song plays with its cover.
     bool m_musicChanging = false;
     bool m_musicAudioPending = false; // the new song not audible yet: its time shows 0
+    bool m_musicAwaitTrack = false;   // a skip sent to Spotify/YouTube, its new song not reported yet
     bool m_musicAudioHeard = false;   // Spotify's new song made a sound (latched until the next change)
     float m_musicLoad = 0.f;     // m_musicChanging, eased 0..1
     float m_musicLoadSpin = 0.f;
@@ -1177,6 +1179,11 @@ private:
     // After a wake: what the lock showed before the sleep stays until Switify
     // plays again (or this runs out).
     float m_spotifyWakeHold = 0.f;
+    // YouTube paused for a sleep: after the wake it waits for the network, then
+    // opens the song again where it was (its stream did not survive).
+    bool m_youtubePausedForSleep = false;
+    float m_youtubeResumeWait = 0.f;
+    float m_youtubeResumePoll = 0.f;
     bool m_sleepPrepare = false;
     // Switify starts paused: asked to start, keep asking for Play until it plays.
     bool m_switifyAutoPlay = false;

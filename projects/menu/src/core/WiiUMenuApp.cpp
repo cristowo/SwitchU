@@ -10190,9 +10190,9 @@ void WiiUMenuApp::enterSystemSleep() {
         DebugLog::log("[power] pausing spotify for sleep");
         m_switify.send(switchu::switify::IpcCommand::Pause);
     }
-    // YouTube too, for the same reason; it stays paused after the wake (its
-    // stream comes back from the start, so A on the music is the better resume).
-    if (m_youtube.status().playing) {
+    // YouTube too, for the same reason; the wake opens its song again.
+    m_youtubePausedForSleep = m_youtube.status().playing;
+    if (m_youtubePausedForSleep) {
         DebugLog::log("[power] pausing youtube for sleep");
         m_youtube.send(switchu::switify::IpcCommand::Pause);
     }
@@ -12189,7 +12189,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                     m_audio.play();
                 m_musicWasPlayingBeforeSleep = false;
             }
-            if (!m_lockScreenActive || lockMusicFor(kMusicSourceSpotify))
+            if (!m_lockScreenActive || lockMusicFor(kMusicSourceSpotify | kMusicSourceYouTube))
                 resumeSpotifyAfterSleep();
         } else if (step == 1) {
             DebugLog::log("[power] wake step: cursor");

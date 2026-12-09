@@ -419,7 +419,7 @@
       "lock_cascade_desc": "L'écran de verrouillage n'affiche que le fond du thème, et les icônes tombent à leur place au déverrouillage.",
       "music_section": "Musique",
       "source_none": "Désactivé",
-      "source_both": "Les deux",
+      "source_all": "Toutes",
       "music_chip": "Vignette du morceau dans HOME",
       "music_chip_desc": "En haut à gauche de HOME, à côté du profil : la pochette et les barres du morceau en cours.",
       "lock_music": "Musique sur l'écran verrouillé",
@@ -427,7 +427,14 @@
       "screen_off_music": "Musique écran éteint",
       "screen_off_music_desc": "Dans HOME, en mode portable : pendant la lecture, le bouton POWER éteint seulement l'écran. La console reste active et consomme plus qu'en veille.",
       "lock_shapes": "Thème animé sur l'écran verrouillé",
-      "lock_shapes_desc": "Affiche les formes animées du thème, comme ses lucioles, sur l'écran verrouillé. Consomme un peu plus de batterie."
+      "lock_shapes_desc": "Affiche les formes animées du thème, comme ses lucioles, sur l'écran verrouillé. Consomme un peu plus de batterie.",
+      "music_keeps_awake": "Pas de veille auto avec la musique",
+      "music_keeps_awake_desc": "Dans HOME et sur l'écran de verrouillage : tant que la musique joue, la console ne se met pas en veille d'elle-même. Elle le fait toujours avec le bouton POWER.",
+      "source_songs": "Musiques du menu",
+      "source_spotify": "Spotify",
+      "lock_album": "Pochette sur l'écran de verrouillage",
+      "lock_album_desc": "Pendant la lecture, la pochette du morceau occupe le centre de l'écran de verrouillage, avec un disque qui tourne et les barres en dessous. Pas avec un mot de passe, qui a besoin du centre.",
+      "lock_more": "Écran de verrouillage"
     },
     "theme": {
       "preset": "Preset",
@@ -665,7 +672,11 @@
     "choose_action": "Choisissez une action.",
     "sleep": "Veille",
     "shutdown": "Éteindre",
-    "reboot": "Redémarrer"
+    "reboot": "Redémarrer",
+    "hekate_missing": "hekate n'est pas sur la carte SD (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère n'a pas accepté le payload hekate.",
+    "hekate_rtc_failed": "La puce d'alimentation n'a pas accepté la demande pour le menu de hekate.",
+    "hekate_confirm": "Redémarrer dans le menu de hekate ?"
   },
   "languages": {
     "ja-JP": "Japonais",
@@ -892,7 +903,17 @@
     "hint_shortcut": "Paramètres rapides",
     "music_idle": "Aucune lecture",
     "source_local": "Morceaux",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Aucune musique chargée",
+    "prev": "Préc.",
+    "next": "Suiv.",
+    "play_pause": "Lecture/Pause",
+    "repeat": "Répéter",
+    "shuffle": "Aléatoire",
+    "playlist": "Playlist"
   },
   "lockscreen": {
     "hint": "Appuyez trois fois sur le même bouton.",
@@ -945,5 +966,21 @@
     "months": "Janvier,Février,Mars,Avril,Mai,Juin,Juillet,Août,Septembre,Octobre,Novembre,Décembre",
     "weekdays": "L,M,M,J,V,S,D",
     "first_weekday": "1"
+  },
+  "musicchip": {
+    "open": "Commandes de la musique",
+    "hint": "A pour le lecteur de musique."
+  },
+  "music": {
+    "title": "Musique",
+    "search_hint": "X Rechercher"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music n'est pas installé",
+    "not_installed_desc": "Copiez le module YouTube Music de SwitchU (atmosphere/contents/420000000059544D) sur la carte SD et redémarrez.",
+    "not_running": "YouTube Music ne fonctionne pas",
+    "starting": "Démarrage de YouTube Music...",
+    "top_hits": "Top des titres",
+    "search_title": "Rechercher sur YouTube Music"
   }
 }

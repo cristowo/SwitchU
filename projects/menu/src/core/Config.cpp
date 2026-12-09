@@ -112,9 +112,9 @@ bool AppConfig::load() {
     const auto sourcesOf = [&j](const char* key, const char* legacyKey, int& out) {
         bool legacy = false;
         readJsonOpt(j, legacyKey, legacy);
-        out = legacy ? kMusicSourceSongs | kMusicSourceSpotify : 0;
+        out = legacy ? kMusicSourceAll : 0;
         readJsonOpt(j, key, out);
-        out = std::clamp(out, 0, kMusicSourceSongs | kMusicSourceSpotify);
+        out = std::clamp(out, 0, kMusicSourceAll);
     };
     sourcesOf("lockMusicSources", "lockMusic", lockMusicSources);
     readJsonOpt(j, "lockShapes", lockShapes);
@@ -123,12 +123,16 @@ bool AppConfig::load() {
     {
         int legacyStyle = 0; // the build before had one style for both
         readJsonOpt(j, "lockStyle", legacyStyle);
-        lockAlbumSources = legacyStyle == 1 ? kMusicSourceSongs | kMusicSourceSpotify : 0;
+        lockAlbumSources = legacyStyle == 1 ? kMusicSourceAll : 0;
         readJsonOpt(j, "lockAlbumSources", lockAlbumSources);
-        lockAlbumSources = std::clamp(lockAlbumSources, 0, kMusicSourceSongs | kMusicSourceSpotify);
+        lockAlbumSources = std::clamp(lockAlbumSources, 0, kMusicSourceAll);
     }
     readJsonOpt(j, "musicChipSources", musicChipSources);
-    musicChipSources = std::clamp(musicChipSources, 0, kMusicSourceSongs | kMusicSourceSpotify);
+    musicChipSources = std::clamp(musicChipSources, 0, kMusicSourceAll);
+    // YouTube had Spotify's bit before it had its own: it keeps what it had.
+    if (!j.contains("musicSourcesYouTube"))
+        for (int* mask : {&lockMusicSources, &screenOffMusicSources, &lockAlbumSources, &musicChipSources})
+            if (*mask & kMusicSourceSpotify) *mask |= kMusicSourceYouTube;
     readJsonOpt(j, "glassEffects", glassEffects);
     readJsonOpt(j, "lockPicturePath", lockPicturePath);
     readJsonOpt(j, "actionHintsVisible", actionHintsVisible);
@@ -386,6 +390,7 @@ bool AppConfig::save() const {
     j["musicKeepsAwake"] = musicKeepsAwake;
     j["lockAlbumSources"] = lockAlbumSources;
     j["musicChipSources"] = musicChipSources;
+    j["musicSourcesYouTube"] = true;
     j["glassEffects"] = glassEffects;
     j["lockPicturePath"] = lockPicturePath;
     j["actionHintsVisible"] = actionHintsVisible;

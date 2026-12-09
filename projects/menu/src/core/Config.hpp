@@ -11,6 +11,8 @@
 
 inline constexpr int kMusicSourceSongs = 1;
 inline constexpr int kMusicSourceSpotify = 2;
+inline constexpr int kMusicSourceYouTube = 4;
+inline constexpr int kMusicSourceAll = 7;
 
 struct AppConfig {
     bool  musicEnabled = true;
@@ -59,7 +61,7 @@ struct AppConfig {
     // Lock screen frosts only the theme's background; icons fall in on unlock.
     bool  lockCascade = false;
     // Music keeps playing on the lock screen, with a card and controls.
-    // Per source: bit 0 HOME's own songs, bit 1 Spotify (kMusicSource*).
+    // Per source: bit 0 HOME's own songs, bit 1 Spotify, bit 2 YouTube (kMusicSource*).
     int   lockMusicSources = 0;
     // The theme's moving shapes, sharp over the lock screen's frost.
     bool  lockShapes = false;
@@ -68,7 +70,7 @@ struct AppConfig {
     bool  musicKeepsAwake = true; // no auto-sleep while music plays
     int   lockAlbumSources = 0;   // the album lock screen: cover, spinning record
     // The song tile next to the profile in HOME (it was always shown).
-    int   musicChipSources = kMusicSourceSongs | kMusicSourceSpotify;
+    int   musicChipSources = kMusicSourceAll;
     // Off: frosted panels without the shader glass or blur.
     bool  glassEffects = true;
     // Lock screen picture; empty means what is on screen, frosted.
