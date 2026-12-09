@@ -172,7 +172,7 @@
       "lock_cascade_desc": "A tela de bloqueio mostra apenas o fundo do tema e os ícones caem no lugar ao desbloquear.",
       "music_section": "Música",
       "source_none": "Desativado",
-      "source_both": "Ambas",
+      "source_all": "Todas",
       "music_chip": "Ícone da música no HOME",
       "music_chip_desc": "No canto superior esquerdo do HOME, ao lado do perfil: a capa e as barras da música que está tocando.",
       "lock_music": "Música na tela de bloqueio",
@@ -180,7 +180,17 @@
       "screen_off_music": "Música com a tela desligada",
       "screen_off_music_desc": "No HOME, modo portátil: enquanto toca música, o botão POWER só desliga a tela. O console fica ativo e gasta mais bateria que em repouso.",
       "lock_shapes": "Tema animado na tela de bloqueio",
-      "lock_shapes_desc": "Mostra as formas animadas do tema, como os vaga-lumes, na tela de bloqueio. Gasta um pouco mais de bateria."
+      "lock_shapes_desc": "Mostra as formas animadas do tema, como os vaga-lumes, na tela de bloqueio. Gasta um pouco mais de bateria.",
+      "sleep_now_title": "Modo de suspensão",
+      "shutdown_title": "Desligar",
+      "reboot_title": "Reiniciar o console",
+      "music_keeps_awake": "Sem suspensão automática com música",
+      "music_keeps_awake_desc": "No HOME e na tela de bloqueio: enquanto a música toca, o console não entra em suspensão sozinho. Com o botão POWER, sim.",
+      "source_songs": "Músicas do menu",
+      "source_spotify": "Spotify",
+      "lock_album": "Capa na tela de bloqueio",
+      "lock_album_desc": "Enquanto toca, a capa da música ocupa o centro da tela de bloqueio, com um disco girando e as barras embaixo. Não com senha, que precisa do centro.",
+      "lock_more": "Tela de bloqueio"
     },
     "theme": {
       "preset": "Predefinição",
@@ -282,7 +292,11 @@
     "choose_action": "Escolha uma ação de energia.",
     "sleep": "Suspender",
     "shutdown": "Desligar",
-    "reboot": "Reiniciar"
+    "reboot": "Reiniciar",
+    "hekate_missing": "O hekate não está no cartão SD (bootloader/update.bin).",
+    "hekate_failed": "O Atmosphère não aceitou o payload do hekate.",
+    "hekate_rtc_failed": "O chip de energia não aceitou o pedido para o menu do hekate.",
+    "hekate_confirm": "Reiniciar no menu do hekate?"
   },
   "languages": {
     "ja-JP": "Japonês",
@@ -591,7 +605,18 @@
     "hint_adjust": "Ajustar",
     "hint_shortcut": "Config. Rápidas",
     "source_local": "Músicas",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Nenhuma música carregada",
+    "music_idle": "Nada tocando",
+    "prev": "Anterior",
+    "next": "Próxima",
+    "play_pause": "Tocar/Pausar",
+    "repeat": "Repetir",
+    "shuffle": "Aleatório",
+    "playlist": "Playlist"
   },
   "lockscreen": {
     "hint": "Pressione o mesmo botão três vezes.",
@@ -655,5 +680,21 @@
     "months": "Janeiro,Fevereiro,Março,Abril,Maio,Junho,Julho,Agosto,Setembro,Outubro,Novembro,Dezembro",
     "weekdays": "D,S,T,Q,Q,S,S",
     "first_weekday": "0"
+  },
+  "musicchip": {
+    "open": "Controles de música",
+    "hint": "A para o player de música."
+  },
+  "music": {
+    "title": "Música",
+    "search_hint": "X Buscar"
+  },
+  "ytmusic": {
+    "not_installed": "O YouTube Music não está instalado",
+    "not_installed_desc": "Copie o módulo YouTube Music do SwitchU (atmosphere/contents/420000000059544D) para o cartão SD e reinicie.",
+    "not_running": "O YouTube Music não está em execução",
+    "starting": "Iniciando o YouTube Music...",
+    "top_hits": "Mais tocadas",
+    "search_title": "Buscar no YouTube Music"
   }
 }

@@ -143,7 +143,7 @@ public:
     void setLockPasswordState(bool set) { m_lockPasswordSet = set; }
     void setLockSinglePressState(bool enabled) { m_lockSinglePress = enabled; }
     void setLockCascadeState(bool enabled) { m_lockCascade = enabled; }
-    // Source masks (kMusicSource*): checklists of HOME's songs and Spotify.
+    // Source masks (kMusicSource*): HOME's songs, Spotify, YouTube.
     void setLockMusicState(int sources) { m_lockMusic = sources; }
     void setLockShapesState(bool enabled) { m_lockShapes = enabled; }
     void setScreenOffMusicState(int sources) { m_screenOffMusic = sources; }

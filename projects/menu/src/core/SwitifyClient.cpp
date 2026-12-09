@@ -296,8 +296,10 @@ void Client::execute(const Request& request) {
     auto id = static_cast<std::uint32_t>(request.command);
     if (m_target.youtube) {
         // Its Play does nothing, and 39 is a different command there.
-        if (request.command == IpcCommand::Play || request.command == IpcCommand::ReloadCurrent)
+        if (request.command == IpcCommand::Play)
             id = static_cast<std::uint32_t>(IpcCommand::YtResume);
+        if (request.command == IpcCommand::ReloadCurrent)
+            id = static_cast<std::uint32_t>(IpcCommand::YtReload);
         if (request.isBrowse) {
             // The queue is a page of ours (pollQueuePage); playing from it
             // goes by the queue's revision, which that page carries.

@@ -7,6 +7,7 @@
 #include "DebugLog.hpp"
 #ifdef SWITCHU_MENU
 #include "smi_commands.hpp"
+#include "themeshop/ThemeHttp.hpp"
 #endif
 
 #include <algorithm>
@@ -106,12 +107,18 @@ void setProgress(View& view, float position, float duration) {
 
 } // namespace
 
+void WiiUMenuApp::queueConfigSave() {
+    // The SD write took 50 ms on the frame of a press (source change, skip).
+    if (m_configSaveFuture.valid()) m_configSaveFuture.wait();
+    m_configSaveFuture = m_threadPool.submit([cfg = m_config]() { cfg.save(); });
+}
+
 void WiiUMenuApp::pauseLocalForSpotify() {
     if (!m_audio.isPlaying()) return;
     m_audio.pause();
     m_config.musicEnabled = false;
     persistMusicPlaybackState(false);
-    m_config.save();
+    queueConfigSave();
 }
 
 void WiiUMenuApp::pauseSpotifyForLocal() {
@@ -130,7 +137,7 @@ void WiiUMenuApp::setMusicSource(int source) {
         pauseLocalForSpotify();
     }
     m_config.musicSource = source;
-    m_config.save();
+    queueConfigSave();
     m_spotifyBrowseRoot = true;
     static constexpr const char* kNames[] = {"local", "spotify", "youtube"};
     DebugLog::log("[music] source=%s", kNames[source]);
@@ -224,13 +231,16 @@ void WiiUMenuApp::toggleActiveMusic() {
     if (m_audio.isPlaying()) pauseSpotifyForLocal();
     m_config.musicEnabled = m_audio.isPlaying();
     persistMusicPlaybackState(false);
-    m_config.save();
+    queueConfigSave();
 }
 
 void WiiUMenuApp::stepActiveMusic(bool next) {
     DebugLog::log("[music] step %s source=%d lock=%d", next ? "next" : "previous",
                   m_config.musicSource, m_lockScreenActive ? 1 : 0);
     m_musicChangeAge = 0.f; // the change shows at the press, before the new song reports
+    // Spotify reports the new song a second later and plays the old one till
+    // then: the record stays in until it does (or it was heard as loaded).
+    m_musicAwaitTrack = remoteSource();
     if (remoteSource()) {
         if (remote().status().controllable())
             remote().send(next ? sw::IpcCommand::Next : sw::IpcCommand::Previous);
@@ -240,7 +250,7 @@ void WiiUMenuApp::stepActiveMusic(bool next) {
     pauseSpotifyForLocal();
     persistMusicPlaybackState(false);
     m_config.musicEnabled = true;
-    m_config.save();
+    queueConfigSave();
 }
 
 void WiiUMenuApp::setSpotifyVolume(float volume) {
@@ -1144,6 +1154,11 @@ void WiiUMenuApp::refreshNowPlayingWidgets(const NowPlayingView& view) {
 }
 
 void WiiUMenuApp::resumeSpotifyAfterSleep() {
+    if (m_youtubePausedForSleep) {
+        m_youtubePausedForSleep = false;
+        m_youtubeResumeWait = 45.f; // pollMusicLink sends it once the network is back
+        m_youtubeResumePoll = 0.f;
+    }
     if (!m_spotifyPausedForSleep) return;
     m_spotifyPausedForSleep = false;
     DebugLog::log("[power] resuming spotify");
@@ -1159,7 +1174,8 @@ bool WiiUMenuApp::spotifyWaking() const {
     // about a second after a wake while it gets ready again.
     // Not m_spotifyReconnecting: the levels from before the sleep end it on the
     // first frame, and the lock dropped to its plain look for that second.
-    return spotifySource() && (m_spotifyPausedForSleep || m_spotifyWakeHold > 0.f);
+    return (spotifySource() && (m_spotifyPausedForSleep || m_spotifyWakeHold > 0.f))
+        || (youtubeSource() && (m_youtubePausedForSleep || m_youtubeResumeWait > 0.f));
 }
 
 void WiiUMenuApp::updateLockMusic() {
@@ -1223,6 +1239,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
         // (The first song after boot is no change: it was already there.)
         if (!m_musicTrackKey.empty()) m_musicChangeAge = 0.f;
         m_musicTrackKey = trackKey;
+        m_musicAwaitTrack = false;
     }
     m_musicChangeAge += dt;
     constexpr float kChangeShow = 0.45f, kCoverPatience = 3.f, kAudioPatience = 4.f;
@@ -1246,8 +1263,10 @@ void WiiUMenuApp::updateMusicBars(float dt) {
             audioPending = audioPending || !m_musicAudioHeard;
         }
     }
-    m_musicAudioPending = audioPending;
-    m_musicChanging = audioPending || (m_nowPlayingView.hasTrack
+    if (m_musicAwaitTrack && m_musicChangeAge > kAudioPatience)
+        m_musicAwaitTrack = false; // the same song again, or the skip got lost
+    m_musicAudioPending = audioPending || m_musicAwaitTrack;
+    m_musicChanging = m_musicAudioPending || (m_nowPlayingView.hasTrack
         && m_nowPlayingCoverKey.empty() && m_musicChangeAge < kCoverPatience);
     m_musicLoad += ((m_musicChanging ? 1.f : 0.f) - m_musicLoad) * std::min(1.f, dt * 8.f);
     m_musicLoadSpin = std::fmod(m_musicLoadSpin + dt * 6.f, 6.2831853f);
@@ -1452,6 +1471,18 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
 void WiiUMenuApp::pollMusicLink(float dt) {
     m_switify.start();
     m_youtube.start();
+    if (m_youtubeResumeWait > 0.f) {
+        m_youtubeResumeWait -= dt;
+        m_youtubeResumePoll -= dt;
+        if (m_youtubeResumePoll <= 0.f) {
+            m_youtubeResumePoll = 0.5f;
+            if (themeshop::http::isInternetReadyForHttp()) {
+                m_youtubeResumeWait = 0.f;
+                DebugLog::log("[power] resuming youtube");
+                m_youtube.send(sw::IpcCommand::ReloadCurrent);
+            }
+        }
+    }
     // Pages are only read while someone browses: Quick Settings, the music
     // player, or the playlists widget walking to a playlist.
     const bool browsing = m_quickSettings && m_quickSettings->isActive();
@@ -1472,7 +1503,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
         if (other.status().playing) other.send(sw::IpcCommand::Pause);
         if (m_config.musicSource == source) return;
         m_config.musicSource = source;
-        m_config.save();
+        queueConfigSave();
         m_spotifyBrowseRoot = true;
         DebugLog::log("[music] remote started; source=%d", source);
     };
@@ -1505,7 +1536,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
 #ifdef SWITCHU_MENU
     // Staying awake for the music is the opposite of what Battery Saver is for.
     const bool screenOffWanted = !m_config.batterySaver
-        && ((remotePlaying() && (m_config.screenOffMusicSources & kMusicSourceSpotify)) ||
+        && ((remotePlaying() && (m_config.screenOffMusicSources & activeMusicSource())) ||
             (m_audio.isPlaying() && (m_config.screenOffMusicSources & kMusicSourceSongs)));
     const int linkState = (screenOffWanted ? 1 : 0) | (remotePlaying() ? 2 : 0);
     if (linkState != m_screenOffWantedSent) {

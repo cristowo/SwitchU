@@ -506,7 +506,7 @@
       "lock_cascade_desc": "The lock screen shows only the theme's background, and the icons drop into place when you unlock.",
       "music_section": "Music",
       "source_none": "Off",
-      "source_both": "Both",
+      "source_all": "All",
       "music_chip": "Song Tile in HOME",
       "music_chip_desc": "At the top left of HOME, next to the profile: the cover and bars of the song that is playing.",
       "lock_music": "Music on the Lock Screen",

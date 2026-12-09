@@ -172,7 +172,7 @@
       "lock_cascade_desc": "Der Sperrbildschirm zeigt nur den Hintergrund des Designs, und die Symbole fallen beim Entsperren an ihren Platz.",
       "music_section": "Musik",
       "source_none": "Aus",
-      "source_both": "Beide",
+      "source_all": "Alle",
       "music_chip": "Song-Kachel im HOME-Menü",
       "music_chip_desc": "Oben links im HOME-Menü neben dem Profil: Cover und Balken des laufenden Songs.",
       "lock_music": "Musik auf dem Sperrbildschirm",
@@ -180,7 +180,17 @@
       "screen_off_music": "Musik bei ausgeschaltetem Bildschirm",
       "screen_off_music_desc": "Im HOME-Menü, Handheld: Während Musik läuft, schaltet die POWER-Taste nur den Bildschirm aus. Die Konsole bleibt aktiv und verbraucht mehr als im Standby.",
       "lock_shapes": "Animiertes Design auf dem Sperrbildschirm",
-      "lock_shapes_desc": "Zeigt die bewegten Formen des Designs, etwa Glühwürmchen, auf dem Sperrbildschirm. Braucht etwas mehr Akku."
+      "lock_shapes_desc": "Zeigt die bewegten Formen des Designs, etwa Glühwürmchen, auf dem Sperrbildschirm. Braucht etwas mehr Akku.",
+      "sleep_now_title": "Standby-Modus",
+      "shutdown_title": "Ausschalten",
+      "reboot_title": "Konsole neu starten",
+      "music_keeps_awake": "Kein Auto-Standby bei Musik",
+      "music_keeps_awake_desc": "Im HOME-Menü und auf dem Sperrbildschirm: Solange Musik läuft, geht die Konsole nicht von selbst in den Standby. Mit der POWER-Taste schon.",
+      "source_songs": "Menü-Songs",
+      "source_spotify": "Spotify",
+      "lock_album": "Cover auf dem Sperrbildschirm",
+      "lock_album_desc": "Während der Wiedergabe nimmt das Cover des Songs die Mitte des Sperrbildschirms ein, mit drehender Schallplatte und den Balken darunter. Nicht mit Passwort, das die Mitte braucht.",
+      "lock_more": "Sperrbildschirm"
     },
     "theme": {
       "preset": "Voreinstellung",
@@ -282,7 +292,11 @@
     "choose_action": "Wähle eine Energieaktion.",
     "sleep": "Standby",
     "shutdown": "Ausschalten",
-    "reboot": "Neustarten"
+    "reboot": "Neustarten",
+    "hekate_missing": "hekate ist nicht auf der SD-Karte (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère hat die hekate-Payload nicht angenommen.",
+    "hekate_rtc_failed": "Der Power-Chip hat die Anfrage für das hekate-Menü nicht angenommen.",
+    "hekate_confirm": "In das hekate-Menü neu starten?"
   },
   "languages": {
     "ja-JP": "Japanisch",
@@ -591,7 +605,18 @@
     "hint_adjust": "Einstellen",
     "hint_shortcut": "Schnelleinstellungen",
     "source_local": "Songs",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Keine Musik geladen",
+    "music_idle": "Keine Wiedergabe",
+    "prev": "Zurück",
+    "next": "Weiter",
+    "play_pause": "Wiedergabe/Pause",
+    "repeat": "Wiederholen",
+    "shuffle": "Zufallswiedergabe",
+    "playlist": "Playlist"
   },
   "lockscreen": {
     "hint": "Drücke dreimal dieselbe Taste.",
@@ -655,5 +680,21 @@
     "months": "Januar,Februar,März,April,Mai,Juni,Juli,August,September,Oktober,November,Dezember",
     "weekdays": "M,D,M,D,F,S,S",
     "first_weekday": "1"
+  },
+  "musicchip": {
+    "open": "Musiksteuerung",
+    "hint": "A für den Musikplayer."
+  },
+  "music": {
+    "title": "Musik",
+    "search_hint": "X Suchen"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music ist nicht installiert",
+    "not_installed_desc": "Kopiere das YouTube-Music-Modul von SwitchU (atmosphere/contents/420000000059544D) auf die SD-Karte und starte neu.",
+    "not_running": "YouTube Music läuft nicht",
+    "starting": "YouTube Music wird gestartet...",
+    "top_hits": "Top-Hits",
+    "search_title": "YouTube Music durchsuchen"
   }
 }

@@ -55,6 +55,7 @@ enum class IpcCommand : std::uint32_t {
     YtPlayQueueItem = 38,
     YtListPlaylists = 41,
     YtResume = 45,
+    YtReload = 46,         // our module
     YtGetAudioLevels = 50, // our module; GetAudioLevels' 38 is PlayQueueItem there // its Play (11) does nothing
 };
 

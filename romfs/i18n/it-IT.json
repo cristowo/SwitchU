@@ -172,7 +172,7 @@
       "lock_cascade_desc": "La schermata di blocco mostra solo lo sfondo del tema e le icone cadono al loro posto allo sblocco.",
       "music_section": "Musica",
       "source_none": "Disattivato",
-      "source_both": "Entrambe",
+      "source_all": "Tutte",
       "music_chip": "Icona del brano in HOME",
       "music_chip_desc": "In alto a sinistra in HOME, accanto al profilo: la copertina e le barre del brano in riproduzione.",
       "lock_music": "Musica nella schermata di blocco",
@@ -180,7 +180,17 @@
       "screen_off_music": "Musica a schermo spento",
       "screen_off_music_desc": "In HOME, in modalità portatile: durante la musica, il tasto POWER spegne solo lo schermo. La console resta attiva e consuma più che in standby.",
       "lock_shapes": "Tema animato nella schermata di blocco",
-      "lock_shapes_desc": "Mostra le forme animate del tema, come le lucciole, nella schermata di blocco. Consuma un po' più di batteria."
+      "lock_shapes_desc": "Mostra le forme animate del tema, come le lucciole, nella schermata di blocco. Consuma un po' più di batteria.",
+      "sleep_now_title": "Modalità riposo",
+      "shutdown_title": "Spegni",
+      "reboot_title": "Riavvia la console",
+      "music_keeps_awake": "Niente riposo automatico con la musica",
+      "music_keeps_awake_desc": "In HOME e nella schermata di blocco: mentre la musica suona, la console non va in riposo da sola. Lo fa comunque con il tasto POWER.",
+      "source_songs": "Brani del menu",
+      "source_spotify": "Spotify",
+      "lock_album": "Copertina nella schermata di blocco",
+      "lock_album_desc": "Durante la riproduzione, la copertina del brano occupa il centro della schermata di blocco, con un disco che gira e le barre sotto. Non con una password, che ha bisogno del centro.",
+      "lock_more": "Schermata di blocco"
     },
     "theme": {
       "preset": "Preset",
@@ -282,7 +292,11 @@
     "choose_action": "Scegli un'azione di alimentazione.",
     "sleep": "Sospendi",
     "shutdown": "Spegni",
-    "reboot": "Riavvia"
+    "reboot": "Riavvia",
+    "hekate_missing": "hekate non è sulla scheda SD (bootloader/update.bin).",
+    "hekate_failed": "Atmosphère non ha accettato il payload di hekate.",
+    "hekate_rtc_failed": "Il chip di alimentazione non ha accettato la richiesta per il menu di hekate.",
+    "hekate_confirm": "Riavviare nel menu di hekate?"
   },
   "languages": {
     "ja-JP": "Giapponese",
@@ -591,7 +605,18 @@
     "hint_adjust": "Regola",
     "hint_shortcut": "Impostazioni rapide",
     "source_local": "Brani",
-    "source_spotify": "Spotify"
+    "source_spotify": "Spotify",
+    "source_youtube_full": "YouTube Music",
+    "source_youtube": "YouTube",
+    "hekate": "Hekate",
+    "music_empty": "Nessuna musica caricata",
+    "music_idle": "Nessuna riproduzione",
+    "prev": "Prec.",
+    "next": "Succ.",
+    "play_pause": "Riproduci/Pausa",
+    "repeat": "Ripeti",
+    "shuffle": "Casuale",
+    "playlist": "Playlist"
   },
   "lockscreen": {
     "hint": "Premi tre volte lo stesso pulsante.",
@@ -655,5 +680,21 @@
     "months": "Gennaio,Febbraio,Marzo,Aprile,Maggio,Giugno,Luglio,Agosto,Settembre,Ottobre,Novembre,Dicembre",
     "weekdays": "L,M,M,G,V,S,D",
     "first_weekday": "1"
+  },
+  "musicchip": {
+    "open": "Controlli musica",
+    "hint": "A per il lettore musicale."
+  },
+  "music": {
+    "title": "Musica",
+    "search_hint": "X Cerca"
+  },
+  "ytmusic": {
+    "not_installed": "YouTube Music non è installato",
+    "not_installed_desc": "Copia il modulo YouTube Music di SwitchU (atmosphere/contents/420000000059544D) sulla scheda SD e riavvia.",
+    "not_running": "YouTube Music non è in esecuzione",
+    "starting": "Avvio di YouTube Music...",
+    "top_hits": "Successi del momento",
+    "search_title": "Cerca su YouTube Music"
   }
 }

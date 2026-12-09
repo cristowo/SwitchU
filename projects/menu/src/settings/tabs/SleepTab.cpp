@@ -1,4 +1,5 @@
 #include "TabBuilders.hpp"
+#include "core/Config.hpp"
 #include <nxui/core/I18n.hpp>
 #include <switch.h>
 #include <switchu/lock_picture.hpp>
@@ -223,20 +224,28 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
     }
 
     // One row per option: which music it applies to. The index is the source
-    // mask itself (Config.hpp: 1 HOME's own songs, 2 Spotify, 3 both).
+    // mask itself (Config.hpp: 1 HOME's own songs, 2 Spotify, 4 YouTube).
+    const std::string sourceNames[] = {
+        i18n.tr("settings.sleep.source_songs", "Menu songs"),
+        i18n.tr("settings.sleep.source_spotify", "Spotify"),
+        i18n.tr("quicksettings.source_youtube", "YouTube"),
+    };
+    std::vector<std::string> sourceOptions{i18n.tr("settings.sleep.source_none", "Off")};
+    for (int mask = 1; mask < kMusicSourceAll; ++mask) {
+        std::string label;
+        for (int bit = 0; bit < 3; ++bit)
+            if (mask & (1 << bit)) label += (label.empty() ? "" : " + ") + sourceNames[bit];
+        sourceOptions.push_back(label);
+    }
+    sourceOptions.push_back(i18n.tr("settings.sleep.source_all", "All"));
     const auto addSourceSelector = [&](const std::string& label, const std::string& desc,
                                        int& sources, auto& callback) {
         SettingItem it; it.label = label; it.type = ItemType::Selector;
         it.description = desc;
-        it.options = {
-            i18n.tr("settings.sleep.source_none", "Off"),
-            i18n.tr("settings.sleep.source_songs", "Menu songs"),
-            i18n.tr("settings.sleep.source_spotify", "Spotify"),
-            i18n.tr("settings.sleep.source_both", "Both"),
-        };
-        it.intVal = std::clamp(sources, 0, 3);
+        it.options = sourceOptions;
+        it.intVal = std::clamp(sources, 0, kMusicSourceAll);
         it.onChange = [&sources, &callback](SettingItem& self) {
-            sources = std::clamp(self.intVal, 0, 3);
+            sources = std::clamp(self.intVal, 0, kMusicSourceAll);
             if (callback)
                 callback(sources);
         };

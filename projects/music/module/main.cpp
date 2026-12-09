@@ -330,6 +330,13 @@ class Music {
         case SwitubeIpcCommand_Resume:
             if (player.isPaused()) player.resume();
             break;
+        case SwitubeIpcCommand_Reload: {
+            // Sleep cut its stream: open it again and go back to where it was.
+            const uint32_t at = player.getPositionMs();
+            play(queue, index);
+            if (at) player.seekTo(at);
+            break;
+        }
         case SwitubeIpcCommand_PlayPause:
             if (player.isPaused()) player.resume();
             else if (player.isPlaying()) player.pause();

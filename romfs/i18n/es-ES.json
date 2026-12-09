@@ -217,7 +217,7 @@
       "lock_cascade_desc": "La pantalla de bloqueo muestra solo el fondo del tema y los iconos caen a su lugar al desbloquear.",
       "music_section": "Música",
       "source_none": "Desactivado",
-      "source_both": "Ambas",
+      "source_all": "Todas",
       "music_chip": "Icono de la canción en HOME",
       "music_chip_desc": "Arriba a la izquierda en HOME, junto al perfil: la carátula y las barras de la canción que suena.",
       "lock_music": "Música en el bloqueo",
