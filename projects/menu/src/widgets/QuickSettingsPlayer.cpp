@@ -57,8 +57,20 @@ void textMid(nxui::Renderer& ren, nxui::Font* font, const std::string& text, flo
 
 } // namespace
 
+void QuickSettingsOverlay::drawLoadingComet(nxui::Renderer& ren, nxui::Vec2 c, float r, float angle,
+                                            nxui::Color color) {
+    constexpr int kDots = 12;
+    for (int i = 0; i < kDots; ++i) {
+        const float t = static_cast<float>(i) / (kDots - 1); // tail -> head
+        const float th = angle - (1.f - t) * 2.4f;
+        ren.drawCircle({c.x + std::cos(th) * r, c.y + std::sin(th) * r}, 2.f + 3.f * t,
+                       color.withAlpha(color.a * (0.15f + 0.85f * t)), 16);
+    }
+}
+
 void QuickSettingsOverlay::showPlayer() {
     m_player = true;
+    m_playerDrag = PlayerDrag::None;
     m_playerZone = PlayerButtons;
     m_playerCol = 2;
     m_playerRow = std::max(0, m_music.currentIndex);
@@ -228,6 +240,7 @@ void QuickSettingsOverlay::playerActivate() {
 
 void QuickSettingsOverlay::playerUpdate(float dt) {
     if (m_music.playing) m_playerSpin = std::fmod(m_playerSpin + dt * 1.9f, 6.2831853f);
+    m_playerLoad += ((m_music.loading ? 1.f : 0.f) - m_playerLoad) * std::min(1.f, dt * 8.f);
     m_playerPulse += dt;
     float bass = 0.f;
     if (const float* bars = m_callbacks.onMusicBars ? m_callbacks.onMusicBars() : nullptr)
@@ -255,6 +268,8 @@ void QuickSettingsOverlay::playerTouch(nxui::Input& input) {
         if (m_callbacks.onBgmVolumeChanged) m_callbacks.onBgmVolumeChanged(m_bgmVolume);
     };
     const auto padded = [](nxui::Rect r) { return nxui::Rect{r.x - 10.f, r.y - 16.f, r.width + 20.f, r.height + 32.f}; };
+    // A drag whose release was missed (the keyboard took it) must not seek on the next tap.
+    if (!input.touchDown() && !input.isTouching() && !input.touchUp()) m_playerDrag = PlayerDrag::None;
 
     if (input.touchDown()) {
         if (!playerCard().contains(x, y)) {
@@ -392,15 +407,21 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
                          nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
     }
     ren.drawCircle(c, kLabelR, hue(a), 48);
+    // No picture (yet): a blank sleeve in the theme's own grey, not a tinted one.
+    const nxui::Color blank = light ? nxui::Color(0.86f, 0.87f, 0.89f, 1.f) : nxui::Color(0.17f, 0.18f, 0.20f, 1.f);
+    const nxui::Color blankInk = light ? nxui::Color(0.45f, 0.47f, 0.52f, 1.f) : nxui::Color(0.78f, 0.80f, 0.84f, 1.f);
     if (m_coverTex.valid()) {
         ren.drawTextureCircle(&m_coverTex, c, kLabelR - 1.f, m_playerSpin, nxui::Color(1.f, 1.f, 1.f, a));
     } else {
-        ren.drawCircle(c, kLabelR - 6.f, nxui::Color::lerp(accent, nxui::Color::black(), 0.15f).withAlpha(a), 48);
+        ren.drawCircle(c, kLabelR - 6.f, blank.withAlpha(a), 48);
         ren.drawCircle({c.x + std::cos(m_playerSpin) * 40.f, c.y + std::sin(m_playerSpin) * 40.f}, 5.f,
-                       nxui::Color(1.f, 1.f, 1.f, 0.6f * a), 16);
-        switchu::material::drawCentered(ren, m_iconFont, 0xE405, c, nxui::Color(1.f, 1.f, 1.f, a), 46.f);
+                       blankInk.withAlpha(0.6f * a), 16);
+        switchu::material::drawCentered(ren, m_iconFont, 0xE405, c, blankInk.withAlpha(a), 46.f);
     }
     ren.drawCircle(c, 4.f, nxui::Color(0.03f, 0.03f, 0.05f, a), 16);
+    // A song change (any source): dots turn round the record until it plays.
+    if (m_playerLoad > 0.01f)
+        drawLoadingComet(ren, c, kRecordR + 24.f, m_playerPulse * 6.f, hue(a * m_playerLoad));
 
     // The song.
     nxui::Font* big = m_font ? m_font : m_smallFont;

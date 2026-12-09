@@ -204,6 +204,19 @@ class Music {
     void play(const std::vector<YtTrack>& tracks, unsigned selected) {
         if (selected >= tracks.size()) return;
         const auto track = tracks[selected];
+        // The new song shows (and the old one stops) at the press, not seconds
+        // later once its stream resolves: with no answer, skips got pressed
+        // again and stacked up.
+        player.stop();
+        completed = false;
+        if (&tracks != &queue) {
+            queue = tracks;
+            publishQueue(selected);
+        }
+        index = selected;
+        core.publishTrack(track.title, track.artist, "", milliseconds());
+        core.publishQueue(index, queue.size(), milliseconds());
+        core.publishPlaybackState(SwitubePlaybackState_Buffering, 0, track.durationMs, milliseconds());
         AudioStreamUrl stream;
         if (track.id.starts_with("native:") || track.id.starts_with("switube:")) {
             const bool native = track.id.starts_with("native:");
@@ -216,17 +229,8 @@ class Music {
                 throw std::runtime_error("Stream unavailable");
         }
         if (!openAudio()) throw std::runtime_error("Audio output unavailable");
-        player.stop();
-        completed = false;
-        if (&tracks != &queue) {
-            queue = tracks;
-            publishQueue(selected);
-        }
-        index = selected;
         player.play(stream.url, stream.approxDurationMs ? stream.approxDurationMs : track.durationMs, stream.contentLength);
         core.publishSeekable(true, milliseconds());
-        core.publishTrack(track.title, track.artist, "", milliseconds());
-        core.publishQueue(index, queue.size(), milliseconds());
     }
 
     void advance(bool automatic) {
@@ -378,8 +382,11 @@ public:
             } catch (const std::exception& e) {
                 core.publishBrowseError(generation, e.what(), milliseconds());
             }
+            // Playing at 0 ms: the stream is still opening (the menu shows it loading).
             core.publishPlaybackState(player.isPaused() ? SwitubePlaybackState_Paused :
-                player.isPlaying() ? SwitubePlaybackState_Playing : SwitubePlaybackState_Stopped,
+                player.isPlaying() ? (player.getPositionMs() ? SwitubePlaybackState_Playing
+                                                             : SwitubePlaybackState_Buffering)
+                                   : SwitubePlaybackState_Stopped,
                 player.getPositionMs(), player.getDurationMs(), milliseconds());
             svcSleepThread(100000000);
         }

@@ -1151,6 +1151,15 @@ private:
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
     bool m_pinPicturesChecked = false;
     float m_lockDiscAngle = 0.f; // the album lock screen's record, turning
+    // A song change, any source: the record goes into its sleeve (lock) and the
+    // loading dots turn (lock, player) until the new song plays with its cover.
+    bool m_musicChanging = false;
+    bool m_musicAudioPending = false; // the new song not audible yet: its time shows 0
+    bool m_musicAudioHeard = false;   // Spotify's new song made a sound (latched until the next change)
+    float m_musicLoad = 0.f;     // m_musicChanging, eased 0..1
+    float m_musicLoadSpin = 0.f;
+    float m_musicChangeAge = 99.f;
+    std::string m_musicTrackKey;
     // Its look for the song on: the label's colour (the cover's, else one of
     // its own) and how its grooves fall. Set once per song.
     nxui::Color m_lockDiscColor{0.9f, 0.3f, 0.3f, 1.f};  // the album's main colour

@@ -4,6 +4,7 @@
 #include "themeshop/ThemeHttp.hpp"
 
 #include <nxui/third_party/stb/stb_image.h>
+#include <nxui/third_party/stb/stb_image_write.h>
 #include <switch.h>
 
 #include <algorithm>
@@ -378,7 +379,11 @@ void Client::pollStatus() {
         now.shuffle = (status.flags & kStatusFlagShuffle) != 0;
         now.canSeek = (status.flags & kStatusFlagCanSeek) != 0;
         now.reloading = (status.flags & kStatusFlagReloading) != 0;
+        now.loading = now.hasTrack && status.playbackState == 1;
         if (m_target.youtube) {
+            if (status.queueIndex != m_queueIndex || status.reserved0 != m_queueRevision)
+                DebugLog::log("%s queue %u -> %u of %u (rev %u)", m_target.tag, m_queueIndex,
+                              status.queueIndex, status.queueCount, status.reserved0);
             // It never leaves Booting, and bit 8 is its auto-next there.
             now.state = ServiceState::Ready;
             now.reloading = false;
@@ -629,6 +634,16 @@ void Client::pollCover(bool hasTrack) {
             }
         }
         stbi_image_free(pixels);
+    }
+    // The player's record decodes the bytes itself: give it the square too.
+    if (m_target.youtube && !cover->rgba.empty()) {
+        std::vector<std::uint8_t> square;
+        stbi_write_jpg_to_func([](void* out, void* data, int size) {
+            auto* bytesOut = static_cast<std::vector<std::uint8_t>*>(out);
+            const auto* from = static_cast<const std::uint8_t*>(data);
+            bytesOut->insert(bytesOut->end(), from, from + size);
+        }, &square, cover->width, cover->height, 4, cover->rgba.data(), 90);
+        if (!square.empty()) bytes = std::move(square);
     }
     cover->bytes = std::move(bytes);
     m_coverUrl = url;

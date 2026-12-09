@@ -65,6 +65,7 @@ public:
         float volume = 0.4f;
         float positionSeconds = 0.f;
         float durationSeconds = 0.f;
+        bool loading = false; // the next song is on its way
         int currentIndex = 0;
         bool hasAlbumFolders = false;
         std::vector<std::string> playlistTitles;
@@ -111,6 +112,8 @@ public:
         std::function<std::vector<uint8_t>()> onMusicQueryCoverArt;
         /// The player: X searches (streaming sources); the bars (32 levels).
         std::function<void()> onMusicSearch;
+        // Something on top (the keyboard): its taps are not "outside the panel".
+        std::function<bool()> isCovered;
         std::function<const float*()> onMusicBars;
         std::function<const std::vector<uint8_t>*(int)> onMusicQueryTrackCover;
         std::function<const std::vector<uint8_t>*(const std::string&)> onMusicQueryFolderCover;
@@ -143,6 +146,8 @@ public:
     void show();
     // After show(): the music player (CardsNX's layout) instead of the panel.
     void showPlayer();
+    // A loading spinner: dots chasing round c (the player and the lock screen).
+    static void drawLoadingComet(nxui::Renderer& ren, nxui::Vec2 c, float r, float angle, nxui::Color color);
     bool isPlayerMode() const { return m_player; }
     void hide();
     bool isActive() const { return m_active || m_animating; }
@@ -197,6 +202,7 @@ private:
     float m_playerScroll = 0.f;
     bool m_playerManualScroll = false;
     float m_playerSpin = 0.f;
+    float m_playerLoad = 0.f; // 0..1: the record into its sleeve while a song loads
     float m_playerBass = 0.f;
     float m_playerPulse = 0.f;
     enum class PlayerDrag { None, List, Seek, Volume } m_playerDrag = PlayerDrag::None;
