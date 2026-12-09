@@ -676,6 +676,7 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
     m_music.volume = next.volume;
     m_music.positionSeconds = next.positionSeconds;
     m_music.durationSeconds = next.durationSeconds;
+    m_music.loading = next.loading;
     m_music.currentIndex = next.currentIndex;
     m_music.spotify = next.spotify;
     m_music.source = next.source;
@@ -2763,7 +2764,7 @@ void QuickSettingsOverlay::update(float dt) {
         }
         syncMusicFromCallbacks();
 
-        if (m_input) {
+        if (m_input && !(m_callbacks.isCovered && m_callbacks.isCovered())) {
             if (m_player) playerTouch(*m_input);
             else handleTouch(*m_input);
         }

@@ -36,6 +36,7 @@ struct PlayStatus {
     bool shuffle = false;
     bool canSeek = false;
     bool reloading = false; // waiting for the connection to load the song again
+    bool loading = false;   // a song picked, its audio not there yet
     int repeat = 0; // SwitchU MusicRepeatMode numbering
 
     bool controllable() const { return state == ServiceState::Ready; }

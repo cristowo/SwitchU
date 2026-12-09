@@ -952,6 +952,9 @@ void WiiUMenuApp::createQuickSettings() {
     };
     callbacks.onMusicSetSource = [this](int source) { setMusicSource(source); };
     callbacks.onMusicSearch = [this]() { openMusicSearch(); };
+    callbacks.isCovered = [this]() {
+        return (m_textEntry && m_textEntry->isActive()) || (m_dialog && m_dialog->isActive());
+    };
     callbacks.onMusicBars = [this]() -> const float* { return m_musicBars.data(); };
     callbacks.onMusicBrowseBack = [this]() { return spotifyBrowseBack(); };
     callbacks.onMusicQueryState = [this]() {
@@ -1078,6 +1081,8 @@ void WiiUMenuApp::createQuickSettings() {
         const NowPlayingView view = currentNowPlayingView();
         state.title = view.primary;
         state.subtitle = view.secondary;
+        state.loading = m_musicChanging;
+        if (m_musicAudioPending) state.positionSeconds = 0.f; // its time starts with its sound
         return state;
     };
     m_quickSettings->setCallbacks(callbacks);

@@ -228,6 +228,9 @@ void WiiUMenuApp::toggleActiveMusic() {
 }
 
 void WiiUMenuApp::stepActiveMusic(bool next) {
+    DebugLog::log("[music] step %s source=%d lock=%d", next ? "next" : "previous",
+                  m_config.musicSource, m_lockScreenActive ? 1 : 0);
+    m_musicChangeAge = 0.f; // the change shows at the press, before the new song reports
     if (remoteSource()) {
         if (remote().status().controllable())
             remote().send(next ? sw::IpcCommand::Next : sw::IpcCommand::Previous);
@@ -408,7 +411,7 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
             view.secondary = now.artist;
             view.playing = now.playing;
             view.hasTrack = true;
-            setProgress(view, static_cast<float>(now.positionMs) / 1000.f,
+            setProgress(view, m_musicAudioPending ? 0.f : static_cast<float>(now.positionMs) / 1000.f,
                         static_cast<float>(now.durationMs) / 1000.f);
             if (const auto cover = remote().cover())
                 view.coverKey = cover->key;
@@ -434,7 +437,7 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
     view.coverKey = "local:" + m_audio.currentTrackKey();
     view.playing = m_audio.isPlaying();
     view.hasTrack = true;
-    setProgress(view, m_audio.positionSeconds(), m_audio.durationSeconds());
+    setProgress(view, m_musicAudioPending ? 0.f : m_audio.positionSeconds(), m_audio.durationSeconds());
     return view;
 }
 
@@ -1212,12 +1215,49 @@ void WiiUMenuApp::updateMusicBars(float dt) {
     // Slowly, while it plays.
     if (m_lockScreenActive && m_lockMusicPlaying)
         m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
+    // One rule for all three sources: a new song shows the change for a moment,
+    // and longer while its audio loads (YouTube says so) or its cover downloads.
+    const std::string trackKey = m_nowPlayingView.hasTrack
+        ? m_nowPlayingView.primary + '\n' + m_nowPlayingView.secondary : std::string();
+    if (trackKey != m_musicTrackKey) {
+        // (The first song after boot is no change: it was already there.)
+        if (!m_musicTrackKey.empty()) m_musicChangeAge = 0.f;
+        m_musicTrackKey = trackKey;
+    }
+    m_musicChangeAge += dt;
+    constexpr float kChangeShow = 0.45f, kCoverPatience = 3.f, kAudioPatience = 4.f;
+    // Its audio not there yet: the song's time stays at 0. YouTube says so
+    // (it counts only what was played); Switify starts its clock at the
+    // request, so its own measured output tells when the song really started.
+    bool audioPending = m_nowPlayingView.hasTrack && m_musicChangeAge < kChangeShow;
+    if (m_nowPlayingView.hasTrack && remoteSource()) {
+        const auto status = remote().status();
+        if (youtubeSource()) {
+            audioPending = audioPending || status.loading;
+        } else if (status.playing && m_switify.levelsAvailable() && m_musicChangeAge < kAudioPatience) {
+            float levels[SpectrumAnalyzer::kBands]{};
+            m_switify.levels(levels);
+            float sum = 0.f;
+            for (const float v : levels) sum += v;
+            // The first moments still hold the last song's levels. Heard once,
+            // it has started: a quiet bar must not put it back to loading.
+            if (m_musicChangeAge < 0.3f) m_musicAudioHeard = false;
+            else if (sum >= 0.05f) m_musicAudioHeard = true;
+            audioPending = audioPending || !m_musicAudioHeard;
+        }
+    }
+    m_musicAudioPending = audioPending;
+    m_musicChanging = audioPending || (m_nowPlayingView.hasTrack
+        && m_nowPlayingCoverKey.empty() && m_musicChangeAge < kCoverPatience);
+    m_musicLoad += ((m_musicChanging ? 1.f : 0.f) - m_musicLoad) * std::min(1.f, dt * 8.f);
+    m_musicLoadSpin = std::fmod(m_musicLoadSpin + dt * 6.f, 6.2831853f);
     const bool local = !remoteSource();
     const bool playing = onScreen && (local ? m_audio.isPlaying() : remote().status().playing);
     m_audio.setSpectrumEnabled(onScreen && local);
     // Spotify's audio is in Switify's process, so it measures it there. The
     // console's output recorder is not an option: it froze the console.
-    m_switify.setLevelsWanted(playing && spotifySource());
+    // (Also while a new song may still be silent: that is how its start shows.)
+    m_switify.setLevelsWanted(spotifySource() && (playing || m_musicAudioPending));
     m_youtube.setLevelsWanted(playing && youtubeSource());
     if (!onScreen) {
         m_musicBars.fill(0.f);
@@ -1274,7 +1314,9 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
         constexpr float kSide = 290.f;
         const nxui::Rect art{kW * 0.5f - kSide * 0.72f, 300.f - kSide * 0.5f + y, kSide, kSide};
         const float discR = kSide * 0.47f;
-        const nxui::Vec2 dc{art.x + kSide * 0.5f + kSide * 0.44f, art.y + kSide * 0.5f};
+        // Loading the next song, the record slides back into the sleeve.
+        const float out = 1.f - m_musicLoad * m_musicLoad * (3.f - 2.f * m_musicLoad);
+        const nxui::Vec2 dc{art.x + kSide * 0.5f + kSide * 0.44f * out, art.y + kSide * 0.5f};
         const nxui::Color one = m_lockDiscColor, two = m_lockDiscColor2;
         // The album's colour as a soft glow behind it all.
         ren.drawCircle({kW * 0.5f, art.y + kSide * 0.5f}, kSide * 0.95f, one.withAlpha(0.06f * a), 72);
@@ -1332,7 +1374,11 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
         if (m_nowPlayingCover && m_nowPlayingCover->valid())
             ren.drawTextureRounded(m_nowPlayingCover.get(), art, 12.f, ink);
         else
-            ren.drawRoundedRect(art, one.withAlpha(0.6f * a), 12.f);
+            ren.drawRoundedRect(art, nxui::Color(0.17f, 0.18f, 0.20f, a), 12.f); // blank sleeve
+        if (m_musicLoad > 0.01f)
+            QuickSettingsOverlay::drawLoadingComet(ren, {art.x + kSide * 0.5f, art.y + kSide * 0.5f},
+                                                   kSide * 0.5f + 26.f, m_musicLoadSpin,
+                                                   nxui::Color(1.f, 1.f, 1.f, 0.9f * a * m_musicLoad));
     }
 
     // The bars, between the date and the dots; a password's prompt and dots sit
@@ -1374,7 +1420,11 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
         if (m_nowPlayingCover && m_nowPlayingCover->valid())
             ren.drawTextureRounded(m_nowPlayingCover.get(), cover, 8.f, ink);
         else
-            ren.drawRoundedRect(cover, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 8.f);
+            ren.drawRoundedRect(cover, nxui::Color(0.17f, 0.18f, 0.20f, a), 8.f);
+        if (m_musicLoad > 0.01f)
+            QuickSettingsOverlay::drawLoadingComet(ren, {cover.x + kCover * 0.5f, cover.y + kCover * 0.5f},
+                                                   kCover * 0.5f + 12.f, m_musicLoadSpin,
+                                                   nxui::Color(1.f, 1.f, 1.f, 0.9f * a * m_musicLoad));
     }
     constexpr float kTextW = 300.f;
     const float textRight = album ? kW - kMargin : cover.x - 12.f;
