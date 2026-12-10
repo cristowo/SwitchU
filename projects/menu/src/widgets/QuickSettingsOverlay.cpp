@@ -1440,10 +1440,9 @@ void QuickSettingsOverlay::updateNowPlayingMarquee(float dt) {
 void QuickSettingsOverlay::activateNowPlaying() {
     if (m_coverFullscreen) {
         toggleCoverFsPlaylist();
-    } else if (m_playlistOpen) {
-        closePlaylist();
     } else {
-        openPlaylist();
+        openPlayerFromPanel(m_music.source);
+        return;
     }
     if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
     updateCursorTarget();
@@ -1475,10 +1474,9 @@ void QuickSettingsOverlay::activateMusicControl() {
         case MusicControl::Playlist:
             if (m_coverFullscreen) {
                 toggleCoverFsPlaylist();
-            } else if (m_playlistOpen) {
-                closePlaylist();
             } else {
-                openPlaylist();
+                openPlayerFromPanel(m_music.source);
+                return;
             }
             break;
         default:
@@ -1721,8 +1719,8 @@ void QuickSettingsOverlay::setupNavigationActions() {
             return;
         }
         switch (m_selectedItem) {
-            case ItemIndex::MusicSource:
-                setMusicSource(m_music.source - 1);
+            case ItemIndex::MusicSource: // the player's tabs: looking doesn't stop the song
+                openPlayerFromPanel(m_music.source - 1);
                 break;
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, -0.05f);
@@ -1804,7 +1802,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         switch (m_selectedItem) {
             case ItemIndex::MusicSource:
-                setMusicSource(m_music.source + 1);
+                openPlayerFromPanel(m_music.source + 1);
                 break;
             case ItemIndex::Brightness:
                 adjustSlider(ItemIndex::Brightness, 0.05f);
@@ -1884,7 +1882,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         switch (m_selectedItem) {
             case ItemIndex::MusicSource:
-                setMusicSource((m_music.source + 1) % 3);
+                openPlayerFromPanel(m_music.source);
                 break;
             case ItemIndex::MusicTransport:
                 activateMusicControl();
@@ -1954,7 +1952,8 @@ void QuickSettingsOverlay::setupNavigationActions() {
     });
 
     addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() {
-        if (!m_active || m_coverFullscreen || m_player) return;
+        if (m_active && m_player) { playerToggleMove(); return; }
+        if (!m_active || m_coverFullscreen) return;
         if (!m_playlistOpen || m_playlistFocusParked || m_playlistReorderMode) return;
         beginPlaylistReorder();
     });
@@ -1995,60 +1994,16 @@ void QuickSettingsOverlay::setupNavigationActions() {
         updateCursorTarget();
     });
 
-    // + / Start toggles playlist (side sheet, or fullscreen sheet when in cover FS).
-    addAction(static_cast<uint64_t>(nxui::Button::Plus), [this]() {
-        if (m_active && m_player) { playerLegendAction(5); return; }
-        if (!m_active || m_player) return;
-        if (m_coverFullscreen) {
-            toggleCoverFsPlaylist();
-            return;
-        }
-        if (m_playlistReorderMode) {
-            cancelPlaylistReorder();
-            return;
-        }
-        if (m_playlistOpen) {
-            if (m_playlistFocusParked) {
-                m_playlistFocusParked = false;
-                m_playlistEyeFocused = false;
-                m_playlistArtFocused = false;
-                updateCursorTarget();
-                if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
-                return;
-            }
-            closePlaylist();
-            return;
-        }
-        openPlaylist();
+    // - shuffle, + repeat: in the panel as in the player (buttons drawn on them).
+    const auto mode = [this](bool repeat) {
+        if (!m_active || m_playlistReorderMode) return;
+        const auto& go = repeat ? m_callbacks.onMusicCycleRepeat : m_callbacks.onMusicToggleShuffle;
+        if (go) go();
         if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
-    });
-
-    // Select (−): open cover fullscreen from QS; while fullscreen, close it
-    // (Plus still toggles the playlist sheet). Home layout toggle is blocked
-    // while QS is active.
-    addAction(static_cast<uint64_t>(nxui::Button::Minus), [this]() {
-        if (m_active && m_player) { playerLegendAction(4); return; }
-        if (!m_active || m_player) return;
-        if (m_coverFullscreen) {
-            closeCoverFullscreen();
-            return;
-        }
-        if (m_playlistReorderMode) return;
-        if (!m_playlistArtVisible)
-            m_playlistArtVisible = true;
-        if (!m_playlistOpen)
-            openPlaylist();
-        m_playlistFocusParked = false;
-        m_playlistEyeFocused = false;
-        m_playlistArtFocused = true;
-        if (m_coverTex.valid()) {
-            openCoverFullscreen();
-        } else if (hasPlaylistCover()) {
-            // Texture uploads on next paint — open as soon as it lands.
-            m_coverFullscreenPending = true;
-            if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
-        }
-    });
+        syncMusicFromCallbacks();
+    };
+    addAction(static_cast<uint64_t>(nxui::Button::Plus), [mode]() { mode(true); });
+    addAction(static_cast<uint64_t>(nxui::Button::Minus), [mode]() { mode(false); });
     // L3 / R3 are no longer bound here: R3 is the global legend (Info) toggle.
 }
 
@@ -2879,8 +2834,7 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
             if (computeSourceRect(segment).contains(tx, ty)) {
                 m_nowPlayingFocused = false;
                 m_selectedItem = ItemIndex::MusicSource;
-                setMusicSource(segment);
-                updateCursorTarget();
+                openPlayerFromPanel(segment);
                 return;
             }
         }
@@ -3601,6 +3555,11 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
             if (ctrl == MusicControl::Repeat && m_music.repeat != MusicRepeatMode::Off)
                 iconCol = cursorColor;
             drawMusicControlIcon(ren, ctrl, m_music, btn, iconCol.withAlpha(alpha));
+            // Its controller button, in the corner (the player's map).
+            static constexpr std::uint32_t kBadge[] = {0xE0E4, 0xE0E7, 0xE0E5, 0xE0F1, 0xE0F2, 0};
+            if (kBadge[i])
+                drawButtonGlyph(ren, kBadge[i], {btn.right() - 11.f, btn.bottom() - 10.f}, 0.4f,
+                                mutedText.withAlpha(0.85f * alpha));
         }
 
         // Progress / scrub bar between transport and volume.

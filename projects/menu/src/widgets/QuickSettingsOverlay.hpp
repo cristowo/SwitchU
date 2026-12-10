@@ -202,6 +202,12 @@ private:
     nxui::Color sourceColor(int source) const;
     std::string m_playerFilter;
     float m_playerTabWait = 0.f; // the list repeats fast; the tabs wait between steps
+    bool m_playerFromPanel = false; // opened from the panel: B goes back to it
+    bool m_playerMoving = false;    // Y: up/down carries the chosen song
+    // The panel's music opens the player (one player, one set of buttons).
+    void openPlayerFromPanel(int source);
+    bool playerCanMove() const;
+    void playerToggleMove();
     void playerNavigate(int dx, int dy);
     void playerActivate();
     void playerSetSource(int source);

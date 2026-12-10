@@ -13648,14 +13648,8 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             if (m_quickSettings->isCoverFullscreen() == false)
                 add(buttonGlyph(nxui::Button::Minus), i18n.tr("hint.fullscreen", "Fullscreen"));
             add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
-        } else {
-            // Lean legend: Navigate / Select / Close are obvious here.
-            add(buttonGlyph(nxui::Button::L) + buttonGlyph(nxui::Button::R),
-                i18n.tr("hint.skip", "Skip"));
-            add(buttonGlyph(nxui::Button::ZR), i18n.tr("quicksettings.play_pause", "Play/Pause"));
-            add(buttonGlyph(nxui::Button::Plus), i18n.tr("quicksettings.playlist", "Playlist"));
-            add(buttonGlyph(nxui::Button::Minus), i18n.tr("hint.fullscreen", "Fullscreen"));
         }
+        // The panel: its music buttons carry their glyphs, as in the player.
         return hints;
     }
 
