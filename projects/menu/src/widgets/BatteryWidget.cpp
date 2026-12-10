@@ -39,6 +39,13 @@ void BatteryWidget::setTemperature(int celsius) {
     refreshAccessibility();
 }
 
+void BatteryWidget::setNetwork(int bars) {
+    if (bars == m_net)
+        return;
+    m_net = bars;
+    refreshAccessibility();
+}
+
 void BatteryWidget::refreshAccessibility() {
     auto& i18n = nxui::I18n::instance();
     char buf[64];
@@ -52,9 +59,12 @@ void BatteryWidget::refreshAccessibility() {
     std::string label = buf;
     if (m_temperature >= 0)
         label += ", " + std::to_string(m_temperature) + " °C";
+    if (m_net == -1)
+        label += ", " + i18n.tr("network.offline", "No connection");
     setAccessibilityLabel(label);
     setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
-    setAccessibilityHint(i18n.tr("battery.hint", "A to open Quick Settings."));
+    setAccessibilityHint(m_net == -1 ? i18n.tr("network.reconnect", "A to reconnect.")
+                                     : i18n.tr("battery.hint", "A to open Quick Settings."));
 }
 
 void BatteryWidget::onContentUpdate(float dt) {
@@ -167,6 +177,29 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
         float tx = cr.x + (cr.width - sz.x * kPercentScale) * 0.5f;
         float ty = by + bh + 6.f;
         ren.drawText(buf, {tx, ty}, m_font, m_textColor.withAlpha(op), kPercentScale);
+    }
+
+    // Wi-Fi, in the free space left of the battery: its bars, or crossed out
+    // in red with no connection (then A reconnects).
+    if (m_net != -2) {
+        const float cx = cr.x + (bx - cr.x) * 0.5f;
+        const float baseY = by + bh * 0.5f + 7.f;
+        const bool off = m_net < 0;
+        const nxui::Color lit = off ? nxui::Color(0.95f, 0.30f, 0.26f, op) : m_textColor.withAlpha(0.92f * op);
+        const nxui::Color dim = m_textColor.withAlpha(0.22f * op);
+        ren.drawCircle({cx, baseY - 1.f}, 2.f, off ? dim : lit, 12);
+        for (int k = 0; k < 3; ++k) {
+            const float r = 5.f + 4.5f * k;
+            const nxui::Color col = !off && k < m_net ? lit : dim;
+            constexpr int kSeg = 6;
+            for (int s = 0; s < kSeg; ++s) {
+                const float a0 = -2.36f + 1.57f * s / kSeg, a1 = -2.36f + 1.57f * (s + 1) / kSeg;
+                ren.drawLine({cx + r * std::cos(a0), baseY + r * std::sin(a0)},
+                             {cx + r * std::cos(a1), baseY + r * std::sin(a1)}, col, 2.f);
+            }
+        }
+        if (off)
+            ren.drawLine({cx - 8.f, baseY - 14.f}, {cx + 8.f, baseY + 1.f}, lit, 2.2f);
     }
 
     // Chevron centered in the free space to the right of the battery group.

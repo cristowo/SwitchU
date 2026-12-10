@@ -697,5 +697,6 @@
     "starting": "YouTube Music wird gestartet...",
     "top_hits": "Top-Hits",
     "search_title": "YouTube Music durchsuchen"
-  }
+  },
+  "network": {"offline": "Keine Verbindung", "reconnect": "A zum erneuten Verbinden."}
 }

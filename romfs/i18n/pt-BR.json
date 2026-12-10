@@ -697,5 +697,6 @@
     "starting": "Iniciando o YouTube Music...",
     "top_hits": "Mais tocadas",
     "search_title": "Buscar no YouTube Music"
-  }
+  },
+  "network": {"offline": "Sem conexão", "reconnect": "A para reconectar."}
 }

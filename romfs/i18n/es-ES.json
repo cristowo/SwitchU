@@ -1118,5 +1118,6 @@
     "starting": "Iniciando YouTube Music...",
     "top_hits": "Éxitos",
     "search_title": "Buscar en YouTube Music"
-  }
+  },
+  "network": {"offline": "Sin conexión", "reconnect": "A para reconectar."}
 }

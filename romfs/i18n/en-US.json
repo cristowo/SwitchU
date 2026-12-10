@@ -1320,5 +1320,6 @@
     "starting": "Starting YouTube Music...",
     "top_hits": "Top hits",
     "search_title": "Search YouTube Music"
-  }
+  },
+  "network": {"offline": "No connection", "reconnect": "A to reconnect."}
 }

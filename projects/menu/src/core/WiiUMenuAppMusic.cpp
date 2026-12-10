@@ -1559,6 +1559,23 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     m_youtube.setDemand(browsing && musicView() == 2
         ? sw::Client::Demand::Active : sw::Client::Demand::Background);
 
+    m_networkHold.want(true); // asks again by itself if the console lets go
+    m_networkPollIn -= dt;
+    if (m_networkPollIn <= 0.f && m_battery) {
+        m_networkPollIn = 2.f;
+        NifmInternetConnectionType type{};
+        NifmInternetConnectionStatus status{};
+        u32 strength = 0;
+        const bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
+            && status == NifmInternetConnectionStatus_Connected;
+        const int bars = !online ? -1
+            : type == NifmInternetConnectionType_Ethernet ? 3 : static_cast<int>(std::min<u32>(strength, 3));
+        if (m_battery->offline() != (bars < 0))
+            DebugLog::log("[network] %s (request state %d)", bars < 0 ? "offline" : "online",
+                          m_networkHold.state());
+        m_battery->setNetwork(bars);
+    }
+
     m_musicLinkPollIn -= dt;
     if (m_musicLinkPollIn > 0.f) return;
     m_musicLinkPollIn = kMusicLinkPeriod;
