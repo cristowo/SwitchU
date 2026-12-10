@@ -947,7 +947,7 @@ void WiiUMenuApp::createQuickSettings() {
         });
     };
     callbacks.onMusicMoveTrack = [this](int from, int to) {
-        if (remoteSource() || !m_audio.moveTrack(from, to))
+        if (musicView() != 0 || !m_audio.moveTrack(from, to)) // the songs' tab
             return;
         persistMusicPlaybackState(false);
         m_config.save();
@@ -1009,7 +1009,9 @@ void WiiUMenuApp::createQuickSettings() {
         }
         return state;
     }]() {
-        // The tab's list; what plays, from the source that plays.
+        // The tab's list; what plays, from the source that plays. Out of the
+        // player the panel shows what plays.
+        if (!m_quickSettings || !m_quickSettings->isPlayerMode()) m_musicView = -1;
         auto state = withMusicSource(musicView(), list);
         state.playingSource = m_config.musicSource;
         if (musicView() != m_config.musicSource) {
