@@ -2042,6 +2042,7 @@ void QuickSettingsOverlay::show() {
     m_selectedPower = PowerAction::Sleep;
     m_statusPollTimer = 0.f;
     m_player = false;
+    m_playerMix = 0.f;
     closePlaylist();
     m_playlistAnim = 0.f;
 
@@ -2699,6 +2700,9 @@ void QuickSettingsOverlay::update(float dt) {
     }
 
     if (m_player) playerUpdate(dt);
+    // Panel <-> player: one goes as the other comes (render borrows the open animation).
+    const float mixStep = dt / kAnimDuration;
+    m_playerMix = std::clamp(m_playerMix + (m_player ? mixStep : -mixStep), 0.f, 1.f);
     m_cursor.update(dt);
 }
 
@@ -3006,11 +3010,21 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
 
 void QuickSettingsOverlay::render(nxui::Renderer& ren) {
     if (!isVisible() || m_animProgress <= 0.001f) return;
-    if (m_player) {
-        renderPlayer(ren);
-        return;
+    // ponytail: the panel and the player cross by sharing the open animation:
+    // the panel slides back out while the card rises in (and the other way).
+    const float open = m_animProgress;
+    if (m_playerMix < 0.999f) {
+        m_animProgress = open * (1.f - m_playerMix);
+        renderPanel(ren);
     }
+    if (m_playerMix > 0.001f) {
+        m_animProgress = open * m_playerMix;
+        renderPlayer(ren);
+    }
+    m_animProgress = open;
+}
 
+void QuickSettingsOverlay::renderPanel(nxui::Renderer& ren) {
     auto& i18n = nxui::I18n::instance();
     float alpha = m_animProgress;
 
@@ -3774,7 +3788,7 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         && !m_music.playlistTitles.empty();
     if (clipPlaylistCursor)
         ren.pushClipRect(computePlaylistListRect());
-    if (!m_coverFullscreen)
+    if (!m_coverFullscreen && !m_player) // the player's own while it comes in
         m_cursor.render(ren);
     if (clipPlaylistCursor)
         ren.popClipRect();

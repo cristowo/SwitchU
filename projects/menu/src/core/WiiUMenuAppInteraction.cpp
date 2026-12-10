@@ -121,6 +121,8 @@ std::string WiiUMenuApp::accessibilityContextFor(nxui::Widget* w) const {
         return i18n.tr("accessibility.context.main_menu", "Main menu");
     if (m_battery && m_battery.get() == w)
         return i18n.tr("accessibility.context.main_menu", "Main menu");
+    if (m_network && m_network.get() == w)
+        return i18n.tr("accessibility.context.main_menu", "Main menu");
     return {};
 }
 
@@ -1659,6 +1661,12 @@ void WiiUMenuApp::wireFocusCallback() {
                 m_titlePill->setVisible(true);
                 return;
             }
+            if (m_network && m_network.get() == cur) {
+                m_titlePill->setText(nxui::I18n::instance().tr(
+                    "settings.tabs.internet", "Internet"));
+                m_titlePill->setVisible(true);
+                return;
+            }
             m_titlePill->hideAnimated();
         } else {
             m_titlePill->hideAnimated();
@@ -1690,6 +1698,7 @@ bool WiiUMenuApp::isCurrentFocusableWidget(nxui::Widget* w) const {
     if (m_musicChip && m_musicChip.get() == w) return w->isVisible() && w->isFocusable();
     if (m_orientationBtn && m_orientationBtn.get() == w) return w->isFocusable();
     if (m_battery && m_battery.get() == w) return w->isFocusable();
+    if (m_network && m_network.get() == w) return w->isVisible() && w->isFocusable();
     if (m_grid)
         for (const auto& icon : m_grid->allIcons())
             if (icon.get() == w) return w->isFocusable();
@@ -2981,6 +2990,7 @@ void WiiUMenuApp::handleTouch() {
         m_touchArrowLeft = m_touchArrowRight = false;
         m_touchDeletePage = false;
         m_touchBattery = false;
+        m_touchNetwork = false;
         m_touchMusicChip = false;
         m_touchLayoutFlip = false;
         m_touchOrientationBtn = false;
@@ -3003,6 +3013,12 @@ void WiiUMenuApp::handleTouch() {
 
         if (m_musicChip && m_musicChip->isVisible() && m_musicChip->hitTest(tx, ty)) {
             m_touchMusicChip = true;
+            m_touchHitIndex = -1;
+            return;
+        }
+
+        if (m_network && m_network->isVisible() && m_network->hitTest(tx, ty)) {
+            m_touchNetwork = true;
             m_touchHitIndex = -1;
             return;
         }
@@ -3069,7 +3085,7 @@ void WiiUMenuApp::handleTouch() {
         && !m_grid->isLayoutMorphing()
         && m_layoutTransition.kind == LayoutTransitionKind::Idle
         && !m_touchArrowLeft && !m_touchArrowRight
-        && !m_touchBattery && !m_touchLayoutFlip && !m_touchOrientationBtn
+        && !m_touchBattery && !m_touchNetwork && !m_touchLayoutFlip && !m_touchOrientationBtn
         && !m_touchProfileLock
         && !m_touchDeletePage) {
         const float dx = input.touchDeltaX();
@@ -3161,7 +3177,18 @@ void WiiUMenuApp::handleTouch() {
             if (std::abs(dx) < 20.f && std::abs(dy) < 20.f
                 && m_battery && m_battery->isVisible()
                 && m_battery->hitTest(input.touchX(), input.touchY())) {
-                openQuickSettings();
+                m_battery->activate(); // offline it reconnects, like A
+            }
+            return;
+        }
+
+        // Wi-Fi's pill: the console's own screen to connect (or test it).
+        if (m_touchNetwork) {
+            m_touchNetwork = false;
+            if (std::abs(input.touchDeltaX()) < 20.f && std::abs(input.touchDeltaY()) < 20.f
+                && m_network->hitTest(input.touchX(), input.touchY())) {
+                focusManager().setFocus(m_network.get());
+                m_network->activate();
             }
             return;
         }
@@ -3364,8 +3391,11 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
 void WiiUMenuApp::updateCursor() {
     if (!m_cursor)
         return;
-    // A menu, or a whole page on the move: no ring on any one tile.
-    if ((m_contextMenu && m_contextMenu->isActive()) || m_pageMoveMode) {
+    // A menu, or a whole page on the move: no ring on any one tile. Quick
+    // Settings draws its own (a dialog over it handed focus back to it, and the
+    // ring went round the whole panel).
+    if ((m_contextMenu && m_contextMenu->isActive()) || m_pageMoveMode
+        || (m_quickSettings && m_quickSettings->isActive())) {
         m_cursor->setVisible(false);
         return;
     }

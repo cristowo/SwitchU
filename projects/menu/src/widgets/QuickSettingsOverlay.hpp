@@ -204,6 +204,10 @@ private:
     float m_playerTabWait = 0.f; // the list repeats fast; the tabs wait between steps
     bool m_playerFromPanel = false; // opened from the panel: B goes back to it
     bool m_playerMoving = false;    // Y: up/down carries the chosen song
+    float m_playerMix = 0.f;      // 0 the panel, 1 the player: they cross over
+    float m_playerTabSlide = 0.f; // a new tab's list slides in from its side (+1 right, -1 left)
+    float m_playerTabPos = 0.f;   // the chosen tab's mark, sliding to it
+    void renderPanel(nxui::Renderer& ren);
     // The panel's music opens the player (one player, one set of buttons).
     void openPlayerFromPanel(int source);
     bool playerCanMove() const;

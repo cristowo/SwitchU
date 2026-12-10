@@ -102,6 +102,9 @@ void QuickSettingsOverlay::showPlayer() {
     m_playerRow = at == rows.end() ? 0 : static_cast<int>(at - rows.begin());
     m_playerScroll = 0.f;
     m_playerManualScroll = false;
+    m_playerMix = 1.f; // straight from HOME: the card's own rise
+    m_playerTabSlide = 0.f;
+    m_playerTabPos = static_cast<float>(m_music.source);
     playerCursor(0.f);
 }
 
@@ -142,6 +145,7 @@ void QuickSettingsOverlay::playerPlayPause() {
 
 void QuickSettingsOverlay::openPlayerFromPanel(int source) {
     showPlayer();
+    m_playerMix = 0.f; // from the panel: they cross over
     m_playerFromPanel = true;
     playerSetSource(std::clamp(source, 0, 2));
     if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
@@ -250,7 +254,8 @@ nxui::Rect QuickSettingsOverlay::playerVolumeRect() const {
 
 nxui::Rect QuickSettingsOverlay::playerListRect() const {
     const nxui::Rect card = playerCard();
-    return {card.x + kListX, card.y + kListTop, kListW, kListBottom - kListTop};
+    const float slide = 44.f * m_playerTabSlide * std::fabs(m_playerTabSlide); // eases in
+    return {card.x + kListX + slide, card.y + kListTop, kListW, kListBottom - kListTop};
 }
 
 nxui::Rect QuickSettingsOverlay::playerRowRect(int row) const {
@@ -276,6 +281,7 @@ void QuickSettingsOverlay::playerCursor(float duration) {
 
 void QuickSettingsOverlay::playerSetSource(int source) {
     if (source < 0 || source > 2 || source == m_music.source) return;
+    m_playerTabSlide = source > m_music.source ? 1.f : -1.f;
     setMusicSource(source);
     m_playerFilter.clear();
     m_playerRow = std::max(0, m_music.currentIndex);
@@ -303,7 +309,8 @@ void QuickSettingsOverlay::playerNavigate(int dx, int dy) {
         return;
     }
     const int rows = static_cast<int>(playerRows().size());
-    if (rows == 0) return;
+    if (rows == 0 || m_playerTabWait > 0.f) return;
+    m_playerTabWait = 0.15f; // held, it walks row by row (it shot past)
     const int before = m_playerRow;
     m_playerRow = std::clamp(m_playerRow + dy, 0, rows - 1);
     m_playerManualScroll = false;
@@ -352,6 +359,10 @@ void QuickSettingsOverlay::playerLegendAction(int action) {
 
 void QuickSettingsOverlay::playerUpdate(float dt) {
     m_playerTabWait = std::max(0.f, m_playerTabWait - dt);
+    const float slideStep = dt / 0.22f;
+    m_playerTabSlide = m_playerTabSlide > 0.f ? std::max(0.f, m_playerTabSlide - slideStep)
+                                              : std::min(0.f, m_playerTabSlide + slideStep);
+    m_playerTabPos += (static_cast<float>(m_music.source) - m_playerTabPos) * std::min(1.f, dt * 14.f);
     if (m_music.playing) m_playerSpin = std::fmod(m_playerSpin + dt * 1.9f, 6.2831853f);
     m_playerLoad += ((m_music.loading ? 1.f : 0.f) - m_playerLoad) * std::min(1.f, dt * 8.f);
     m_playerPulse += dt;
@@ -502,9 +513,21 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
         const float* tabBars = m_callbacks.onMusicBars ? m_callbacks.onMusicBars() : nullptr;
         for (int segment = 0; segment < 3; ++segment) {
             const nxui::Rect r = playerSourceRect(segment);
+            ren.drawRoundedRect(r, tile, 12.f);
+            ren.drawRoundedRectOutline(r, border, 12.f, 1.f);
+        }
+        { // the chosen tab's mark slides over to it, changing colour on the way
+            const int lo = std::clamp(static_cast<int>(m_playerTabPos), 0, 1);
+            const float t = std::clamp(m_playerTabPos - static_cast<float>(lo), 0.f, 1.f);
+            const nxui::Rect r0 = playerSourceRect(lo), r1 = playerSourceRect(lo + 1);
+            const nxui::Rect r{r0.x + (r1.x - r0.x) * t, r0.y, r0.width, r0.height};
+            const nxui::Color col = nxui::Color::lerp(sourceColor(lo), sourceColor(lo + 1), t);
+            ren.drawRoundedRect(r, col.withAlpha(0.22f * a), 12.f);
+            ren.drawRoundedRectOutline(r, col.withAlpha(a), 12.f, 2.f);
+        }
+        for (int segment = 0; segment < 3; ++segment) {
+            const nxui::Rect r = playerSourceRect(segment);
             const bool on = segment == m_music.source;
-            ren.drawRoundedRect(r, on ? sourceColor(segment).withAlpha(0.22f * a) : tile, 12.f);
-            ren.drawRoundedRectOutline(r, on ? sourceColor(segment).withAlpha(a) : border, 12.f, on ? 2.f : 1.f);
             drawSourceLogo(ren, segment, {r.x + 24.f, mid}, 24.f, on ? a : 0.75f * a);
             const bool playsHere = segment == m_music.playingSource && m_music.playing;
             const std::string text = fit(m_smallFont, labels[segment], r.width - (playsHere ? 74.f : 52.f), 0.72f);
@@ -606,33 +629,37 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             vol.x + vol.width + 18.f, vol.y + 4.f, quiet, 0.7f);
     drawButtonGlyph(ren, kGlyphRStick, {vol.x + vol.width + 74.f, vol.y + 4.f}, 0.55f, quiet);
 
-    // The list beside it: the songs, or the streaming source's pages.
+    // The list beside it: the songs, or the streaming source's pages. A new
+    // tab's fades in as it slides (playerListRect moves it).
+    const float fade = 1.f - std::fabs(m_playerTabSlide);
+    const nxui::Color lInk = ink.withAlpha(ink.a * fade), lQuiet = quiet.withAlpha(quiet.a * fade);
+    const auto lHue = [&](float alpha) { return accent.withAlpha(alpha * fade); };
     const float* bars = m_callbacks.onMusicBars ? m_callbacks.onMusicBars() : nullptr;
     const nxui::Rect list = playerListRect();
-    ren.drawRect({list.x - 22.f, card.y + 84.f, 1.f, kListBottom - 84.f}, border);
+    ren.drawRect({card.x + kListX - 22.f, card.y + 84.f, 1.f, kListBottom - 84.f}, border);
     // Its heading: the page, or what the songs were narrowed to.
     const bool filtered = !m_playerFilter.empty();
     switchu::material::drawCentered(ren, m_iconFont, filtered ? 0xE8B6 : 0xE03D,
-                                    {list.x + 10.f, card.y + 96.f}, filtered ? hue(a) : quiet, 22.f);
+                                    {list.x + 10.f, card.y + 96.f}, filtered ? lHue(a) : lQuiet, 22.f);
     const std::string heading = filtered ? "\"" + m_playerFilter + "\""
         : m_music.playlistHeader.empty() ? i18n.tr("quicksettings.playlist", "Playlist") : m_music.playlistHeader;
     // X search, at the list's top right.
     const std::string searchLabel = i18n.tr("music.legend.search", "Search");
     const float searchW = m_smallFont ? m_smallFont->measure(searchLabel).x * 0.66f : 50.f;
-    textMid(ren, m_smallFont, searchLabel, list.right() - searchW, card.y + 96.f, quiet, 0.66f);
-    drawButtonGlyph(ren, kGlyphX, {list.right() - searchW - 14.f, card.y + 96.f}, 0.55f, quiet);
+    textMid(ren, m_smallFont, searchLabel, list.right() - searchW, card.y + 96.f, lQuiet, 0.66f);
+    drawButtonGlyph(ren, kGlyphX, {list.right() - searchW - 14.f, card.y + 96.f}, 0.55f, lQuiet);
     textMid(ren, m_smallFont, fit(m_smallFont, heading, list.width - 64.f - searchW, 0.78f), list.x + 30.f,
-            card.y + 96.f, ink, 0.78f);
+            card.y + 96.f, lInk, 0.78f);
     const std::vector<int> shown = playerRows();
     const int rows = static_cast<int>(shown.size());
     if (rows == 0 && m_music.spotify && !filtered) { // A starts the service
-        drawButtonGlyph(ren, kGlyphA, {list.x + 18.f, list.y + 20.f}, 0.6f, ink);
+        drawButtonGlyph(ren, kGlyphA, {list.x + 18.f, list.y + 20.f}, 0.6f, lInk);
         textMid(ren, m_smallFont, fit(m_smallFont, m_music.listStatus, list.width - 40.f, 0.7f),
-                list.x + 38.f, list.y + 20.f, ink, 0.7f);
+                list.x + 38.f, list.y + 20.f, lInk, 0.7f);
     } else if (rows == 0)
         textMid(ren, m_smallFont, fit(m_smallFont, filtered ? i18n.tr("music.filter_empty", "No songs match")
                                           : i18n.tr("quicksettings.playlist_empty", "No tracks"), list.width, 0.7f),
-                list.x + 8.f, list.y + 20.f, quiet, 0.7f);
+                list.x + 8.f, list.y + 20.f, lQuiet, 0.7f);
     ren.pushClipRect({list.x - 6.f, list.y, list.width + 12.f, list.height});
     for (int i = 0; i < rows; ++i) {
         const nxui::Rect row = playerRowRect(i);
@@ -644,24 +671,24 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             ren.drawRoundedRect(row, light ? nxui::Color(0.f, 0.f, 0.f, (chosen ? 0.08f : 0.04f) * a)
                                            : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 12.f);
         if (chosen && m_playerMoving) // carried: outlined, up/down arrows
-            ren.drawRoundedRectOutline(row, hue(a), 12.f, 2.f);
+            ren.drawRoundedRectOutline(row, lHue(a), 12.f, 2.f);
         const float cy = row.y + row.height * 0.5f;
-        textMid(ren, m_smallFont, std::to_string(index + 1), row.x + 8.f, cy, quiet.withAlpha(0.7f * a), 0.6f);
+        textMid(ren, m_smallFont, std::to_string(index + 1), row.x + 8.f, cy, lQuiet.withAlpha(0.7f * a), 0.6f);
         textMid(ren, m_smallFont, fit(m_smallFont, m_music.playlistTitles[static_cast<std::size_t>(index)],
                                       row.width - (current || chosen ? 84.f : 50.f), 0.72f),
-                row.x + 36.f, cy, current ? hue(a) : ink, 0.72f);
+                row.x + 36.f, cy, current ? lHue(a) : lInk, 0.72f);
         if (chosen && m_playerMoving)
-            switchu::material::drawCentered(ren, m_iconFont, 0xE8D5, {row.right() - 18.f, cy}, hue(a), 24.f);
+            switchu::material::drawCentered(ren, m_iconFont, 0xE8D5, {row.right() - 18.f, cy}, lHue(a), 24.f);
         else if (chosen) { // A plays it, Y moves it
-            if (!current) drawButtonGlyph(ren, kGlyphA, {row.x + row.width - 18.f, cy}, 0.55f, quiet);
+            if (!current) drawButtonGlyph(ren, kGlyphA, {row.x + row.width - 18.f, cy}, 0.55f, lQuiet);
             if (playerCanMove())
-                drawButtonGlyph(ren, kGlyphY, {row.x + row.width - (current ? 52.f : 42.f), cy}, 0.55f, quiet);
+                drawButtonGlyph(ren, kGlyphY, {row.x + row.width - (current ? 52.f : 42.f), cy}, 0.55f, lQuiet);
         }
         if (current && !(chosen && m_playerMoving)) // little bars that move with it
             for (int k = 0; k < 3; ++k) {
                 const float level = bars && m_music.playing ? bars[4 + k * 9] : 0.15f;
                 const float h = 6.f + 14.f * level;
-                ren.drawRoundedRect({row.x + row.width - 34.f + k * 8.f, cy + 9.f - h, 5.f, h}, hue(a), 2.f);
+                ren.drawRoundedRect({row.x + row.width - 34.f + k * 8.f, cy + 9.f - h, 5.f, h}, lHue(a), 2.f);
             }
     }
     ren.popClipRect();
@@ -680,6 +707,6 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
 
     // The cursor last, only inside the list.
     ren.pushClipRect({list.x - 6.f, list.y - 4.f, list.width + 12.f, list.height + 8.f});
-    if (m_active) m_cursor.render(ren);
+    if (m_active && m_player) m_cursor.render(ren); // the panel's while it goes back
     ren.popClipRect();
 }

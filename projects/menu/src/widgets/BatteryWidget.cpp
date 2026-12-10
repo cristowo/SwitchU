@@ -14,6 +14,27 @@ using switchu::battery_drawing::drawLightningBolt;
 namespace {
 // Percentage label under the battery (m_font is the 18 px small font).
 constexpr float kPercentScale = ui::fontScale(ui::kLabelPx, ui::kSmallFontPx);
+
+// Wi-Fi's dot and three arcs, the dot at (cx, baseY): bars 0-3 lit, or all
+// dim and crossed out in red (bars < 0).
+void drawWifi(nxui::Renderer& ren, float cx, float baseY, int bars, const nxui::Color& text, float op) {
+    const bool off = bars < 0;
+    const nxui::Color lit = off ? nxui::Color(0.95f, 0.30f, 0.26f, op) : text.withAlpha(0.92f * op);
+    const nxui::Color dim = text.withAlpha(0.22f * op);
+    ren.drawCircle({cx, baseY - 1.f}, 2.f, off ? dim : lit, 12);
+    for (int k = 0; k < 3; ++k) {
+        const float r = 5.f + 4.5f * k;
+        const nxui::Color col = !off && k < bars ? lit : dim;
+        constexpr int kSeg = 6;
+        for (int s = 0; s < kSeg; ++s) {
+            const float a0 = -2.36f + 1.57f * s / kSeg, a1 = -2.36f + 1.57f * (s + 1) / kSeg;
+            ren.drawLine({cx + r * std::cos(a0), baseY + r * std::sin(a0)},
+                         {cx + r * std::cos(a1), baseY + r * std::sin(a1)}, col, 2.f);
+        }
+    }
+    if (off)
+        ren.drawLine({cx - 8.f, baseY - 14.f}, {cx + 8.f, baseY + 1.f}, lit, 2.2f);
+}
 } // namespace
 
 BatteryWidget::BatteryWidget() {
@@ -59,11 +80,12 @@ void BatteryWidget::refreshAccessibility() {
     std::string label = buf;
     if (m_temperature >= 0)
         label += ", " + std::to_string(m_temperature) + " °C";
-    if (m_net == -1)
+    const bool offlineHere = m_net == -1 && m_drawNet;
+    if (offlineHere)
         label += ", " + i18n.tr("network.offline", "No connection");
     setAccessibilityLabel(label);
     setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
-    setAccessibilityHint(m_net == -1 ? i18n.tr("network.reconnect", "A to reconnect.")
+    setAccessibilityHint(offlineHere ? i18n.tr("network.reconnect", "A to reconnect.")
                                      : i18n.tr("battery.hint", "A to open Quick Settings."));
 }
 
@@ -181,26 +203,8 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
 
     // Wi-Fi, in the free space left of the battery: its bars, or crossed out
     // in red with no connection (then A reconnects).
-    if (m_net != -2) {
-        const float cx = cr.x + (bx - cr.x) * 0.5f;
-        const float baseY = by + bh * 0.5f + 7.f;
-        const bool off = m_net < 0;
-        const nxui::Color lit = off ? nxui::Color(0.95f, 0.30f, 0.26f, op) : m_textColor.withAlpha(0.92f * op);
-        const nxui::Color dim = m_textColor.withAlpha(0.22f * op);
-        ren.drawCircle({cx, baseY - 1.f}, 2.f, off ? dim : lit, 12);
-        for (int k = 0; k < 3; ++k) {
-            const float r = 5.f + 4.5f * k;
-            const nxui::Color col = !off && k < m_net ? lit : dim;
-            constexpr int kSeg = 6;
-            for (int s = 0; s < kSeg; ++s) {
-                const float a0 = -2.36f + 1.57f * s / kSeg, a1 = -2.36f + 1.57f * (s + 1) / kSeg;
-                ren.drawLine({cx + r * std::cos(a0), baseY + r * std::sin(a0)},
-                             {cx + r * std::cos(a1), baseY + r * std::sin(a1)}, col, 2.f);
-            }
-        }
-        if (off)
-            ren.drawLine({cx - 8.f, baseY - 14.f}, {cx + 8.f, baseY + 1.f}, lit, 2.2f);
-    }
+    if (m_net != -2 && m_drawNet)
+        drawWifi(ren, cr.x + (bx - cr.x) * 0.5f, by + bh * 0.5f + 7.f, m_net, m_textColor, op);
 
     // Chevron centered in the free space to the right of the battery group.
     {
@@ -219,4 +223,29 @@ nxui::Vec2 BatteryWidget::computeContentSize() const {
     float iconExtra = 8.f + 22.f;
     float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
     return {bw + 4.f + iconExtra, bh + 6.f + textH};
+}
+
+NetworkWidget::NetworkWidget() {
+    setTag("network");
+    setFocusable(true);
+    setNetwork(-2);
+}
+
+void NetworkWidget::setNetwork(int bars) {
+    m_net = bars;
+    auto& i18n = nxui::I18n::instance();
+    std::string label = i18n.tr("settings.tabs.internet", "Internet");
+    if (bars == -1)
+        label += ", " + i18n.tr("network.offline", "No connection");
+    setAccessibilityLabel(label);
+    setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
+    setAccessibilityHint(i18n.tr("network.reconnect", "A to reconnect."));
+}
+
+void NetworkWidget::onContentRender(nxui::Renderer& ren) {
+    if (m_net == -2)
+        return;
+    const nxui::Rect r = rect();
+    // The arcs reach 14 px up from the dot: centre the whole mark.
+    drawWifi(ren, r.x + r.width * 0.5f, r.y + r.height * 0.5f + 7.f, m_net, m_textColor, m_opacity);
 }
