@@ -201,6 +201,15 @@ bool ThumbnailAtlas::put(std::uint64_t titleId, std::vector<std::uint8_t> pixels
     return true;
 }
 
+std::uint64_t ThumbnailAtlas::makeRoom(std::uint64_t titleId,
+                                       const std::function<std::size_t(std::uint64_t)>& rank) {
+    if (!ready()) return 0;
+    const std::uint64_t evicted = m_index.evictFor(titleId, rank);
+    if (evicted)
+        m_stale.erase(std::remove(m_stale.begin(), m_stale.end(), evicted), m_stale.end());
+    return evicted;
+}
+
 void ThumbnailAtlas::erase(std::uint64_t titleId, nxui::ThreadPool& pool) {
     m_stale.erase(std::remove(m_stale.begin(), m_stale.end(), titleId), m_stale.end());
     const int cell = m_index.release(titleId);

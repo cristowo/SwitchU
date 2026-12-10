@@ -6,7 +6,9 @@
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/core/Types.hpp>
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -39,6 +41,11 @@ public:
     // pixels: exactly one cell. Updates the texture in place and the file on a
     // worker. False when the atlas is full or not loaded.
     bool put(std::uint64_t titleId, std::vector<std::uint8_t> pixels, nxui::ThreadPool& pool);
+    // Full atlas: frees the least wanted title's cell for titleId's put()
+    // (rank: lower = wanted more). Returns that title, whose tile must drop
+    // its thumbnail, or 0. The file keeps it until put() reuses the cell.
+    std::uint64_t makeRoom(std::uint64_t titleId,
+                           const std::function<std::size_t(std::uint64_t)>& rank);
     void erase(std::uint64_t titleId, nxui::ThreadPool& pool);
 
 private:

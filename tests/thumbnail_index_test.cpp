@@ -28,6 +28,17 @@ int main() {
     assert(index.acquire(9) == 0);
     assert(index.release(123) == -1);
 
+    // Full index: the title ranked last makes room for one ranked before it.
+    const auto rank = [](std::uint64_t titleId) { return titleId == 9 ? 50u : titleId; };
+    assert(index.evictFor(1, rank) == 9); // 9 ranks last (50)
+    assert(index.acquire(1) == 0);
+    assert(index.evictFor(1, rank) == 0); // already in
+    assert(index.evictFor(20, rank) == 0); // ranks after 1 and 8
+    assert(index.evictFor(5, rank) == 8);
+    assert(index.acquire(5) == 1);
+    index.release(5);
+    assert(index.evictFor(6, rank) == 0); // a free cell needs no eviction
+
     // Cover scale: a flat colour stays flat, and a wide source crops its sides.
     std::vector<std::uint8_t> source(16u * 8u * 4u, 0);
     for (int y = 0; y < 8; ++y) {
