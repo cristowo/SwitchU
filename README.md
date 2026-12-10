@@ -20,6 +20,8 @@ Iconos de **1x1 a 5x2**: cuadrados, horizontales y verticales, mezclados en la m
 | ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![El selector de tamaño del icono](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/icon-size.jpg) |
 | **Cuadrícula a tu medida** | **Mover páginas** |
 | ![Elegir columnas y filas de la cuadrícula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/grid-size.jpg) | ![Cambiar una página de lugar](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/page-move.jpg) |
+| **Rellenar una página con una forma** | |
+| ![Formas para rellenar una página](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-layouts.jpg) | |
 
 - Cada tamaño de cuadrícula guarda su propio orden ("Mi orden").
 - Con **+** mantenido se editan las páginas: moverlas, rellenarlas, cambiar la cuadrícula.
@@ -42,7 +44,13 @@ Tres fuentes, una sola suena a la vez. **L / R** cambia de fuente en el reproduc
 
 - El disco gira con la carátula. Al cambiar de canción, unos puntos giran hasta que la nueva suena.
 - Barras de espectro reales con Spotify y YouTube.
-- Buscar, playlists, cola y éxitos del momento.
+- Buscar, playlists, cola y éxitos del momento. **Y** mueve canciones en la cola.
+- YouTube Music sin cuenta: busca playlists públicas, guarda las que te gusten (**Y**), renómbralas,
+  y añade las tuyas pegando su enlace en `config/SwitchU/ytmusic/links.txt` de la SD.
+
+| La cola | La música en cada lugar (Ajustes → Suspender) |
+| --- | --- |
+| ![La cola de Spotify en el reproductor](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-queue.jpg) | ![Icono, bloqueo y carátula para cada fuente](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/settings-music.jpg) |
 
 | La canción siempre a mano | Ajustes rápidos (L) |
 | --- | --- |
@@ -87,12 +95,30 @@ pertenece a sus autores y estos forks mantienen sus licencias.
 
 ## Instalar
 
-1. Copia en la SD lo que deja `xmake install -o sd_out` (menú, daemon, módulo de YouTube Music y temas).
-2. **Para Spotify**: instala el servicio de Switify en
-   `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp` e inicia sesión una vez con la app de Switify.
-3. Reinicia la consola.
+Necesitas una Switch con **Atmosphère**.
 
-Sin Switify, SwitchU funciona igual con sus canciones y YouTube Music.
+**1. SwitchU** (incluye YouTube Music, que no pide cuenta)
+
+Copia en la raíz de la SD las carpetas `atmosphere`, `switch` y `config` de `sd_out`
+(o de la release) y reinicia. SwitchU reemplaza el HOME (`0100000000001000`).
+
+**2. Spotify** (opcional, necesita Spotify Premium)
+
+1. Extrae en la raíz de la SD `Switify-0.7.0.zip` y `Switify-Overlay-0.5.0.zip`, de la
+   [release de Switify](https://github.com/DomazinUS/Switify/releases/latest).
+2. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en
+   *Conectar a un dispositivo* de Spotify. Solo se hace una vez.
+3. Copia el servicio de este fork encima de
+   `atmosphere/contents/4200000000535754/exefs.nsp` (ver *Compilar*). Con el oficial
+   también suena, pero sin barras reales y con cortes al despertar.
+4. Reinicia.
+
+**Dentro de un juego**
+
+| | Sigue sonando | Cambiar canción |
+| --- | --- | --- |
+| Spotify | Sí | Botón HOME, o el overlay **Switify** en [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
+| YouTube Music | Sí | Botón HOME (todavía sin overlay) |
 
 <details>
 <summary><b>Detalles técnicos</b> (Switify, protocolo, compilar)</summary>
