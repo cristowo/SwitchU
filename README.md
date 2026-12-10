@@ -1,169 +1,134 @@
 <!-- Bloque compartido: es el mismo en cristowo/SwitchU y cristowo/Switify. -->
 # SwitchU + Switify (fork de cristowo)
 
-Dos forks que funcionan juntos en la Switch:
+Un menú HOME estilo Wii U para Switch, con tus juegos, carpetas, temas y música
+de tres fuentes: canciones propias, **Spotify** y **YouTube Music**.
 
 | Repositorio | Fork de | Rama | Qué es |
 | --- | --- | --- | --- |
-| [cristowo/SwitchU](https://github.com/cristowo/SwitchU) | [PoloNX/SwitchU](https://github.com/PoloNX/SwitchU) | `master` | Menú HOME estilo Wii U, con música propia, Spotify y YouTube Music |
-| [cristowo/Switify](https://github.com/cristowo/Switify) | [DomazinUS/Switify](https://github.com/DomazinUS/Switify) | `switchu` | Servicio en segundo plano de Switify, ajustado para SwitchU |
+| [cristowo/SwitchU](https://github.com/cristowo/SwitchU) | [PoloNX/SwitchU](https://github.com/PoloNX/SwitchU) | `master` | El menú HOME |
+| [cristowo/Switify](https://github.com/cristowo/Switify) | [DomazinUS/Switify](https://github.com/DomazinUS/Switify) | `switchu` | El servicio que trae Spotify |
 
-## Capturas
+![HOME con el tema Luciérnagas](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home.jpg)
 
-| HOME con el tema Luciérnagas | Iconos de varios tamaños |
+## HOME
+
+Iconos de **1x1 a 5x2**: cuadrados, horizontales y verticales, mezclados en la misma página.
+
+| Iconos de varios tamaños | Elegir el tamaño de cada juego |
 | --- | --- |
-| ![HOME con el tema Luciérnagas](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home.jpg) | ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) |
-| **Reproductor: canciones del menú** | **Reproductor: Spotify** |
-| ![Reproductor con las canciones del menú](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-songs.jpg) | ![Reproductor con Spotify y sus playlists](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-spotify.jpg) |
-| **Reproductor: YouTube Music** | **La canción en HOME** |
-| ![Reproductor con YouTube Music y barras reales](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-youtube.jpg) | ![El icono de la canción arriba a la izquierda](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-music-tile.jpg) |
-| **Tamaño del icono** | **Vistas de la cuadrícula** |
-| ![Elegir el tamaño de un icono](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/icon-size.jpg) | ![La tira de vistas de la cuadrícula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/grid-views.jpg) |
-| **Pantalla de bloqueo con Spotify** | |
-| ![Pantalla de bloqueo con barras de espectro](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-screen-spotify.jpg) | |
+| ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![El selector de tamaño del icono](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/icon-size.jpg) |
+| **Cuadrícula a tu medida** | **Mover páginas** |
+| ![Elegir columnas y filas de la cuadrícula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/grid-size.jpg) | ![Cambiar una página de lugar](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/page-move.jpg) |
+
+- Cada tamaño de cuadrícula guarda su propio orden ("Mi orden").
+- Con **+** mantenido se editan las páginas: moverlas, rellenarlas, cambiar la cuadrícula.
+
+### Carpetas
+
+| Una carpeta con su logo y color | Sus opciones |
+| --- | --- |
+| ![Carpeta de Metal Slug en HOME](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-folder.jpg) | ![Color, cuadrícula y estilo de la carpeta](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/folder-options.jpg) |
+
+Color a elección, el logo como portada y una cuadrícula propia dentro de cada carpeta.
+
+## Música
+
+Tres fuentes, una sola suena a la vez. **L / R** cambia de fuente en el reproductor.
+
+| Canciones del menú | Spotify | YouTube Music |
+| --- | --- | --- |
+| ![Reproductor con las canciones del menú](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-songs.jpg) | ![Reproductor con Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-spotify.jpg) | ![Reproductor con YouTube Music](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-youtube.jpg) |
+
+- El disco gira con la carátula. Al cambiar de canción, unos puntos giran hasta que la nueva suena.
+- Barras de espectro reales con Spotify y YouTube.
+- Buscar, playlists, cola y éxitos del momento.
+
+| La canción siempre a mano | Ajustes rápidos (L) |
+| --- | --- |
+| ![El icono de la canción arriba a la izquierda](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-music-tile.jpg) | ![Ajustes rápidos con la música y los botones de energía](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/quick-settings.jpg) |
+
+El icono de arriba a la izquierda abre el reproductor. En los ajustes rápidos están
+la cola, los controles y **Suspender / Reiniciar / Apagar / Hekate**.
+
+## Pantalla de bloqueo
+
+| Al despertar | Con música y la carátula |
+| --- | --- |
+| ![Pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock.jpg) | ![Pantalla de bloqueo con la carátula del álbum](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-album.jpg) |
+
+- Contraseña opcional.
+- Con música: **L / R** cambia de canción y **ZR** pausa. La carátula y el disco giratorio son opcionales.
+- Cada fuente se configura aparte (Ajustes → Suspensión → Música).
+
+## Y además
+
+| | |
+| --- | --- |
+| **Temas** | Cinco propios (Luciérnagas, Pantano, Lluvia, Nieve, Luciérnagas verdes), con lluvia y nieve animadas y rotación al azar o por hora. |
+| **Menús del sistema** | Álbum, Mii, mandos, internet y usuarios se abren y se cierran con un fundido. |
+| **Fluidez** | Las carátulas cargan en segundo plano y volver a HOME desde un juego es más rápido. |
+| **Música y sueño** | La consola no se suspende sola mientras suena música. YouTube y Spotify retoman la canción al despertar. |
+| **Cerrar juego** | Pide confirmación y cierra al instante. |
 
 ## Créditos
 
-- **SwitchU**: [PoloNX](https://github.com/PoloNX) y sus colaboradores (GPL-3.0),
-  entre ellos [bshurikan](https://github.com/bshurikan) (inicio de sesión y
-  PlayGuard en el bloqueo, regalos para juegos nuevos, Flip-Grip y mucho más de
-  las versiones 1.4 y 1.5). [uLaunch](https://github.com/Xortroll/uLaunch),
-  de [Xortroll](https://github.com/Xortroll), inspiró el proyecto.
-- **HomeNX y CardsNX**, de [ad3333m](https://github.com/ad3333m) (GPL-3.0):
-  - de [HomeNX](https://github.com/ad3333m/homenx) vienen la pantalla de bloqueo y
-    su contraseña, el zoom al salir de un juego, la subida de texturas sin bloqueo,
-    los nombres de juego personalizados, el ajuste de efectos de cristal y la
-    temperatura del chip. Su pantalla de bloqueo es de PowerCmptr;
-  - de [CardsNX](https://github.com/ad3333m/CardsNX) vienen el diseño del
-    reproductor de música, la fila de Dormir / Reiniciar / Apagar / Hekate, la
-    transición al abrir los menús del sistema y los certificados raíz para HTTPS
-    (de la lista de Mozilla).
-- **YouTube Music**: el módulo en segundo plano es una adaptación de
-  [Switube](https://github.com/dl3g0/Switube), de [dl3g0](https://github.com/dl3g0)
-  (GPL-3.0-or-later), en la versión que HomeNX y CardsNX adaptaron.
-- **Switify**: HiroshiYamauchi ([DomazinUS/Switify](https://github.com/DomazinUS/Switify)).
-  La app es GPL-3.0-or-later y el overlay GPL-2.0-only. Usa
-  [cspot](https://github.com/feelfreelinux/cspot) y bell, de feelfreelinux y
-  colaboradores; el resto de dependencias está en `THIRD_PARTY_NOTICES.md` de Switify.
-- **Hekate**: el botón Hekate reinicia en [hekate](https://github.com/CTCaer/hekate),
-  de [CTCaer](https://github.com/CTCaer) (GPL-2.0).
-- **Cambios de estos forks**: cristowo, desarrollados con Claude Code (Anthropic).
+| Proyecto | Autor | Qué viene de ahí |
+| --- | --- | --- |
+| [SwitchU](https://github.com/PoloNX/SwitchU) | [PoloNX](https://github.com/PoloNX) y colaboradores, entre ellos [bshurikan](https://github.com/bshurikan) | El menú en sí (GPL-3.0). Inspirado en [uLaunch](https://github.com/Xortroll/uLaunch), de Xortroll. |
+| [HomeNX](https://github.com/ad3333m/homenx) | [ad3333m](https://github.com/ad3333m) | Pantalla de bloqueo (de PowerCmptr) y su contraseña, zoom al salir de un juego, nombres personalizados, temperatura. |
+| [CardsNX](https://github.com/ad3333m/CardsNX) | [ad3333m](https://github.com/ad3333m) | Diseño del reproductor, botones de energía con Hekate, fundido a los menús del sistema, certificados HTTPS. |
+| [Switube](https://github.com/dl3g0/Switube) | [dl3g0](https://github.com/dl3g0) | El módulo de YouTube Music (GPL-3.0), en la versión adaptada por HomeNX y CardsNX. |
+| [Switify](https://github.com/DomazinUS/Switify) | HiroshiYamauchi | Spotify (GPL-3.0 / GPL-2.0), sobre [cspot](https://github.com/feelfreelinux/cspot) de feelfreelinux. |
+| [hekate](https://github.com/CTCaer/hekate) | [CTCaer](https://github.com/CTCaer) | El botón Hekate reinicia en su menú. |
 
-Todo el trabajo original pertenece a sus autores. Estos forks mantienen sus licencias.
+Cambios de estos forks: cristowo, con Claude Code (Anthropic). Todo el trabajo original
+pertenece a sus autores y estos forks mantienen sus licencias.
 
-## Qué cambia respecto a los originales
+## Instalar
 
-### SwitchU
+1. Copia en la SD lo que deja `xmake install -o sd_out` (menú, daemon, módulo de YouTube Music y temas).
+2. **Para Spotify**: instala el servicio de Switify en
+   `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp` e inicia sesión una vez con la app de Switify.
+3. Reinicia la consola.
 
-- **Tres fuentes de música**: las canciones del menú, Spotify (con el servicio de
-  Switify) y YouTube Music (con un módulo propio). Suena una sola a la vez y se
-  cambia con L / R en el reproductor.
-- **Reproductor**: el icono de música de arriba a la izquierda está siempre y abre
-  un reproductor con un disco que gira con la carátula, progreso, controles,
-  volumen, la lista de la fuente, búsqueda y barras de espectro reales (también
-  con YouTube). Al cambiar de canción, unos puntos giran alrededor del disco hasta
-  que la nueva suena, y el tiempo no corre hasta entonces.
-- **YouTube Music**: cola, éxitos del momento y búsqueda, con la carátula del video
-  recortada en cuadrado. Se pausa al suspender la consola y, al despertar, vuelve
-  a la misma canción donde iba en cuanto hay internet.
-- **Widgets de música**: "Reproduciendo" en 1x1, 2x1 y 2x2 (portada, canción,
-  barras y progreso), y "Playlists de Spotify": una playlist de tu biblioteca que
-  suena con A, sin abrir nada.
-- **Pantalla de bloqueo** al despertar, con contraseña opcional, controles de música
-  y barras de espectro. Con "Carátula en la pantalla de bloqueo", la funda del
-  álbum ocupa el centro con un disco que asoma y gira; al cambiar de canción el
-  disco entra en la funda y sale con la nueva. La música, la carátula, el icono de
-  la canción y la música con la pantalla apagada se eligen por separado para cada
-  fuente.
-- **Panel L**: Dormir, Reiniciar, Apagar y Hekate (con confirmación).
-- **Menús del sistema** (álbum, Mii, mandos, internet, usuarios): se abren con un
-  fundido a negro y se vuelve con otro.
-- **HOME**: iconos de 1x1 a 5x2 (cuadrados, horizontales y verticales), una vista
-  de la cuadrícula por tamaño, "Mi orden" por cuadrícula, editor de páginas con +
-  mantenido, carpetas con su propia cuadrícula, colores a elección y el logo como
-  portada.
-- **Temas**: cinco temas propios (Luciérnagas, Pantano de luciérnagas, Lluvia en el
-  bosque, Nieve desde arriba, Luciérnagas verdes), rotación automática al azar o
-  por hora, y efectos de lluvia y nieve.
-- **Fluidez**: las carátulas cargan en segundo plano, volver a HOME desde un juego
-  es más rápido, y guardar la configuración ya no congela el menú.
-- **Al encender la consola** suena la música del tema desde su canción de HOME
-  ("Wii U Home Menu"), aunque lo último haya sido Spotify.
-- **Sin suspensión automática con música** (Ajustes, Suspensión; activada por
-  defecto): mientras suena música en HOME o en la pantalla de bloqueo, la consola
-  no se suspende sola.
-- **Cerrar juego**: pide confirmación y cierra al instante, como el HOME original.
-- **Fiabilidad**:
-  - el menú elige su memoria según lo que queda libre;
-  - se reconecta a la SD si el sistema le corta la sesión;
-  - manda su log en vivo al daemon durante el arranque, así un fallo al iniciar queda registrado;
-  - los logs viejos del daemon se borran por fecha.
+Sin Switify, SwitchU funciona igual con sus canciones y YouTube Music.
 
-### Switify (solo el servicio en segundo plano)
+<details>
+<summary><b>Detalles técnicos</b> (Switify, protocolo, compilar)</summary>
 
-El detalle está en `SWITCHU-CHANGES.md` de Switify. En resumen:
+### Cambios en el servicio de Switify
 
-- **`GetAudioLevels` (comando 38)**: 32 bandas del audio que suena, para las barras
-  de SwitchU. Solo se calculan si alguien las pide.
-- **`ReloadCurrent` (comando 39)**: tras suspender la consola, espera a que vuelva la
-  sesión de Spotify y retoma la misma canción donde iba, en vez de saltarla.
-- **Playlists fijadas en HOME** (comandos 40 a 43): el URI y la imagen de una
-  playlist, y reproducirla por su URI.
-- **Lo cargado sigue sonando al reconectar**: siempre hay unos 5 s de canción
-  descargados por adelantado (10 s en calidad normal). Al despertar suena eso y,
-  cuando vuelve la conexión, el mismo stream sigue desde el byte donde quedó: sin
-  saltos y, si vuelve a tiempo, sin cortes. Si no puede, la canción se recarga en
-  la posición exacta del decodificador. El estado lleva el flag
-  `SwitifyStatusFlag_Reloading` (bit 8) mientras tanto.
-- **Conexión al CDN más robusta**: una respuesta que no sea el rango pedido cierra
-  la conexión y abre otra, en vez de arruinar las siguientes y cambiar de canción.
-- **Cambiar rápido de canción ya no lo cierra**: una respuesta de Spotify para una
-  canción ya saltada se descarta, en vez de escribir en memoria liberada.
-- **Memoria a demanda**: el heap ya no es un bloque fijo de 4 MiB. Se toma en pasos
-  de 2 MiB según se necesita, hasta el mismo máximo. El servicio cuenta contra la
-  memoria del sistema, y con 4 MiB fijos abrir HOME sobre un juego podía agotarla:
-  el menú se quedaba en negro.
-- **Cuenta como applet** (`application_type: 2` en `switify-sysmodule.json`): su
-  memoria sale del espacio de los applets, junto al menú y el daemon de SwitchU,
-  que tiene decenas de MiB libres, y no de la memoria del sistema.
-- **Errores del CDN**: un hueco en el audio ya no cambia de canción, y una página de
-  error del CDN ya no se decodifica como audio.
+El detalle está en `SWITCHU-CHANGES.md` de Switify.
 
-## Cómo dependen uno del otro
+- **Barras reales** (`GetAudioLevels`, comando 38): 32 bandas del audio, solo si alguien las pide.
+- **Retomar tras suspender** (`ReloadCurrent`, comando 39): espera la sesión y sigue la misma canción donde iba.
+- **Playlists fijadas en HOME** (comandos 40 a 43): URI e imagen de una playlist, y reproducirla por su URI.
+- **Sin cortes al reconectar**: guarda unos segundos de canción por adelantado y sigue el mismo stream.
+- **Más estable**: el CDN y los saltos rápidos de canción ya no lo cierran ni cambian de canción.
+- **Menos memoria**: el heap crece en pasos de 2 MiB y cuenta como applet, así abrir HOME sobre un juego no agota la memoria del sistema.
 
-- **SwitchU funciona sin Switify**, con sus canciones y con YouTube Music (su módulo
-  se instala con SwitchU en `sdmc:/atmosphere/contents/420000000059544D/`). Para
-  Spotify hace falta el servicio de Switify en
-  `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`. También hay que haber
-  iniciado sesión una vez con la app de Switify (NRO), porque el servicio reutiliza
-  esas credenciales en `sdmc:/config/Switify/`.
-- **Con el servicio oficial de Switify** Spotify también funciona, pero:
-  - no hay barras de espectro reales;
-  - tras suspender, la canción puede saltar o quedarse en silencio;
-  - el heap fijo de 4 MiB puede dejar el sistema sin memoria al abrir HOME sobre un juego.
-- **Este fork de Switify solo reemplaza el servicio en segundo plano**. El overlay
-  y la app NRO oficiales siguen sirviendo tal cual: el servicio les responde igual
-  y ellos ignoran los comandos y el flag nuevos.
-- **El protocolo IPC está definido en dos sitios que deben coincidir**:
-  `phase2/common/include/switify/ipc_protocol.h` en Switify y
-  `projects/menu/src/core/SwitifyProtocol.hpp` en SwitchU. Un comando nuevo se añade
-  en ambos.
+Con el servicio **oficial** de Switify, Spotify también funciona, pero sin barras reales y
+con saltos o silencio al despertar. El overlay y la app oficiales sirven tal cual.
 
-### Compilar e instalar
+### Protocolo
 
-- **SwitchU**: con xmake y devkitPro (ver "How to build" más abajo). `xmake install -o sd_out`
-  deja en `sd_out/` la estructura de la SD, con el módulo de YouTube Music y los temas.
-- **Servicio de Switify**: con devkitA64 r30 (GCC 16), como el oficial. Desde la raíz de Switify:
+`phase2/common/include/switify/ipc_protocol.h` (Switify) y
+`projects/menu/src/core/SwitifyProtocol.hpp` (SwitchU) deben coincidir: un comando nuevo va en los dos.
+
+### Compilar
+
+- **SwitchU**: xmake y devkitPro (ver "How to build" más abajo).
+- **Servicio de Switify**: devkitA64 r30 (GCC 16). Desde la raíz de Switify:
 
   ```
   cmake -S phase2/sysmodule -B phase2/build_engine -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
   ninja -C phase2/build_engine switify-background-package
   ```
 
-  Copia `phase2/build_engine/switify-background.nsp` como
-  `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`.
-- **Reinicia la consola** después de cambiar el daemon de SwitchU, el módulo de
-  YouTube Music o el servicio de Switify.
+  Copia `phase2/build_engine/switify-background.nsp` como `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`.
+
+</details>
 
 ---
 
