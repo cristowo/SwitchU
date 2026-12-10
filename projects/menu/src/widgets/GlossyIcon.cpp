@@ -12,6 +12,7 @@
 #include <nxui/core/GifDecode.hpp>
 #include <nxui/core/ImageDecode.hpp>
 #include <nxui/core/ThreadPool.hpp>
+#include <webp/demux.h>
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -218,6 +219,96 @@ void decodeWidgetGif(const std::string& path,
         state->durationsMs.clear();
         if (!streamed && !state->cancelled.load())
             DebugLog::log("[widget-gif] decode failed path=%s", path.c_str());
+    }
+    state->decodeMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+}
+
+// Same as decodeWidgetGif for WebP (still or animated): frames picked evenly to
+// fit kWidgetAnimationGpuBytes, scaled to kWidgetAnimationMaximumSide.
+void decodeWidgetWebp(const std::string& path,
+                      const std::shared_ptr<WidgetGifDecodeState>& state) {
+    if (!state || state->cancelled.load()) return;
+    const auto started = std::chrono::steady_clock::now();
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input.is_open()) return;
+    const std::streamoff size = input.tellg();
+    if (size <= 0 || size > static_cast<std::streamoff>(64u * 1024u * 1024u)) return;
+    input.seekg(0, std::ios::beg);
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!input.read(reinterpret_cast<char*>(bytes.data()),
+                    static_cast<std::streamsize>(bytes.size())) ||
+        state->cancelled.load())
+        return;
+
+    WebPAnimDecoderOptions options;
+    if (!WebPAnimDecoderOptionsInit(&options)) return;
+    options.color_mode = MODE_RGBA;
+    const WebPData data{bytes.data(), bytes.size()};
+    WebPAnimDecoder* decoder = WebPAnimDecoderNew(&data, &options);
+    if (!decoder) {
+        DebugLog::log("[widget-webp] decode failed path=%s", path.c_str());
+        return;
+    }
+    WebPAnimInfo info;
+    constexpr int kHardMaxSide = 2048;
+    if (!WebPAnimDecoderGetInfo(decoder, &info) || info.canvas_width == 0 ||
+        info.canvas_height == 0 || info.canvas_width > kHardMaxSide ||
+        info.canvas_height > kHardMaxSide) {
+        DebugLog::log("[widget-webp] refused path=%s", path.c_str());
+        WebPAnimDecoderDelete(decoder);
+        return;
+    }
+
+    const int width = static_cast<int>(info.canvas_width);
+    const int height = static_cast<int>(info.canvas_height);
+    int outputWidth = width, outputHeight = height;
+    if (outputWidth > kWidgetAnimationMaximumSide || outputHeight > kWidgetAnimationMaximumSide) {
+        const float scale = std::min(
+            static_cast<float>(kWidgetAnimationMaximumSide) / outputWidth,
+            static_cast<float>(kWidgetAnimationMaximumSide) / outputHeight);
+        outputWidth = std::max(1, static_cast<int>(std::round(outputWidth * scale)));
+        outputHeight = std::max(1, static_cast<int>(std::round(outputHeight * scale)));
+    }
+    const std::size_t bytesPerFrame = static_cast<std::size_t>(outputWidth) * outputHeight * 4u;
+    const std::size_t frameCount = std::max<std::size_t>(1u, info.frame_count);
+    const std::size_t keep = std::min(frameCount, std::max<std::size_t>(
+        1u, kWidgetAnimationGpuBytes / bytesPerFrame));
+    state->width = outputWidth;
+    state->height = outputHeight;
+    state->frames.reserve(keep);
+    state->durationsMs.reserve(keep);
+
+    int previousTimestamp = 0;
+    for (std::size_t index = 0; WebPAnimDecoderHasMoreFrames(decoder); ++index) {
+        if (state->cancelled.load()) break;
+        std::uint8_t* rgba = nullptr;
+        int timestamp = 0;
+        if (!WebPAnimDecoderGetNext(decoder, &rgba, &timestamp) || !rgba) break;
+        const int durationMs = std::max(1, timestamp - previousTimestamp);
+        previousTimestamp = timestamp;
+        const std::size_t picked = state->frames.size();
+        if (picked >= keep || index != picked * frameCount / keep) {
+            if (!state->durationsMs.empty()) state->durationsMs.back() += durationMs;
+            continue;
+        }
+        std::vector<std::uint8_t> pixels(bytesPerFrame);
+        for (int y = 0; y < outputHeight; ++y) {
+            const int sourceY = y * height / outputHeight;
+            for (int x = 0; x < outputWidth; ++x) {
+                const int sourceX = x * width / outputWidth;
+                std::copy_n(rgba + (static_cast<std::size_t>(sourceY) * width + sourceX) * 4u, 4,
+                            pixels.data() + (static_cast<std::size_t>(y) * outputWidth + x) * 4u);
+            }
+        }
+        state->frames.push_back(std::move(pixels));
+        state->durationsMs.push_back(durationMs);
+    }
+    WebPAnimDecoderDelete(decoder);
+
+    if (state->cancelled.load()) {
+        state->frames.clear();
+        state->durationsMs.clear();
     }
     state->decodeMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
@@ -561,20 +652,18 @@ bool GlossyIcon::startWidgetImageAssetLoad(nxui::ThreadPool& threadPool,
     if (m_widgetAssetPath.empty() || isWidgetImageAssetLoaded() ||
         isWidgetImageAssetLoading())
         return false;
-    // ponytail: WebP still decodes here, inside SidebarAnimation::load; split
-    // that into decode + upload if WebP widgets show up in the frame log.
-    if (hasWebpExtension(m_widgetAssetPath))
-        return loadWidgetImageAsset(gpu, renderer);
-
     m_widgetAssetLoadAttempted = true;
     m_widgetGifUploadIndex = 0;
     auto state = std::make_shared<WidgetGifDecodeState>();
-    state->staticImage = !hasGifExtension(m_widgetAssetPath);
+    const bool webp = hasWebpExtension(m_widgetAssetPath);
+    state->staticImage = !webp && !hasGifExtension(m_widgetAssetPath);
     m_widgetGifDecode = state;
     const std::string path = m_widgetAssetPath;
-    m_widgetGifDecodeFuture = threadPool.submit([state, path]() {
+    m_widgetGifDecodeFuture = threadPool.submit([state, path, webp]() {
         if (state->staticImage)
             decodeWidgetStaticImage(path, state);
+        else if (webp)
+            decodeWidgetWebp(path, state);
         else
             decodeWidgetGif(path, state);
     });

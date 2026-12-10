@@ -50,8 +50,9 @@ inline std::size_t fileBytes(const AtlasLayout& layout) {
 }
 
 // Linear scan: at most a few hundred cells, looked up on rare events only.
-// ponytail: full atlas = later titles show no thumbnail; add a second page or
-// LRU eviction if libraries beyond capacity become common.
+// A full atlas keeps the titles ranked first (evictFor); the rest show no
+// thumbnail. ponytail: no second page; add one if libraries beyond capacity
+// should all get thumbnails.
 class Index {
 public:
     explicit Index(int capacity = 0) : m_titles(static_cast<std::size_t>(capacity), 0) {}
@@ -73,6 +74,23 @@ public:
         if (it == m_titles.end()) return -1;
         *it = titleId;
         return static_cast<int>(it - m_titles.begin());
+    }
+
+    // Full index only: frees the cell of the title ranked last (rank: lower =
+    // wanted more) when titleId ranks before it, for titleId's acquire().
+    // Returns the evicted title, or 0.
+    template <class Rank>
+    std::uint64_t evictFor(std::uint64_t titleId, Rank rank) {
+        if (titleId == 0 || find(titleId) >= 0 ||
+            std::find(m_titles.begin(), m_titles.end(), std::uint64_t{0}) != m_titles.end())
+            return 0;
+        const auto worst = std::max_element(
+            m_titles.begin(), m_titles.end(),
+            [&](std::uint64_t a, std::uint64_t b) { return rank(a) < rank(b); });
+        if (worst == m_titles.end() || rank(*worst) <= rank(titleId)) return 0;
+        const std::uint64_t evicted = *worst;
+        *worst = 0;
+        return evicted;
     }
 
     int release(std::uint64_t titleId) {

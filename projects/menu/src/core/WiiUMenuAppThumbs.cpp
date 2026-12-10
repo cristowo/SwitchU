@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
+#include <unordered_map>
 
 namespace thumbs = switchu::thumbs;
 
@@ -159,11 +161,27 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
         const auto job = std::move(m_thumbFillJob);
         m_thumbFillJob.reset();
         bool changed = false;
+        // A full atlas keeps the titles first in the library (NS lists the
+        // most recently used first); uninstalled ones go before any of them.
+        std::unordered_map<std::uint64_t, std::size_t> order;
+        const auto rank = [&](std::uint64_t titleId) {
+            if (order.empty()) {
+                for (std::size_t i = 0; i < m_allApps.size(); ++i)
+                    order.emplace(m_allApps[i].titleId, i);
+            }
+            const auto it = order.find(titleId);
+            return it == order.end() ? SIZE_MAX : it->second;
+        };
+        std::uint64_t evicted[2] = {0, 0};
         if (job->wantIcon) {
-            if (job->icon.empty())
+            if (job->icon.empty()) {
                 m_thumbFillSkipped.insert(job->titleId);
-            else
+            } else {
+                evicted[0] = m_iconThumbs.makeRoom(job->titleId, rank);
                 changed = m_iconThumbs.put(job->titleId, std::move(job->icon), m_threadPool);
+                // Ranked last in a full atlas: not baked again this session.
+                if (!changed && m_iconThumbs.ready()) m_thumbFillSkipped.insert(job->titleId);
+            }
         }
         if (job->wantWide) {
             if (job->wide.empty()) {
@@ -172,11 +190,16 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
                 m_thumbFillSkipped.insert(job->titleId);
                 changed = true;
             } else {
-                changed = m_wideThumbs.put(job->titleId, std::move(job->wide), m_threadPool)
-                    || changed;
+                evicted[1] = m_wideThumbs.makeRoom(job->titleId, rank);
+                const bool put = m_wideThumbs.put(job->titleId, std::move(job->wide), m_threadPool);
+                if (!put && m_wideThumbs.ready()) m_thumbFillSkipped.insert(job->titleId);
+                changed = put || changed;
             }
         }
         if (changed) syncThumbnailsToIcons(job->titleId);
+        for (const std::uint64_t titleId : evicted) {
+            if (titleId) syncThumbnailsToIcons(titleId);
+        }
     }
 
     m_thumbIdleSeconds = app().input().hasUserActivity() ? 0.f : m_thumbIdleSeconds + dt;

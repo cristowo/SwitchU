@@ -41,12 +41,27 @@ constexpr std::uint32_t kGlyphA = 0xE0E0, kGlyphB = 0xE0E1, kGlyphX = 0xE0E2, kG
                         kGlyphRStick = 0xE0C5;
 constexpr std::uint32_t kButtonGlyphs[5] = {kGlyphMinus, kGlyphL, kGlyphZR, kGlyphR, kGlyphPlus};
 
-// ASCII lower case, for the song filter.
-// ponytail: accents are compared as they are ("canción" needs its "ó").
-std::string lower(std::string text) {
-    for (char& ch : text)
-        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
-    return text;
+// Lower case without accents, for the song filter: "cancion" finds "Canción".
+// ponytail: Latin-1 letters only (U+00C0-00FF); other scripts compare as they are.
+std::string lower(const std::string& text) {
+    // U+00C0..U+00FF ("\xC3\x80".."\xC3\xBF"); '.' keeps the character.
+    static constexpr char kBase[] =
+        "aaaaaaaceeeeiiiidnooooo.ouuuuy..aaaaaaaceeeeiiiidnooooo.ouuuuy.y";
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const unsigned char ch = static_cast<unsigned char>(text[i]);
+        if (ch == 0xC3 && i + 1 < text.size()) {
+            const unsigned char next = static_cast<unsigned char>(text[i + 1]);
+            if (next >= 0x80 && next <= 0xBF && kBase[next - 0x80] != '.') {
+                out += kBase[next - 0x80];
+                ++i;
+                continue;
+            }
+        }
+        out += (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch);
+    }
+    return out;
 }
 
 float easeOut(float t) { return 1.f - (1.f - t) * (1.f - t) * (1.f - t); }
