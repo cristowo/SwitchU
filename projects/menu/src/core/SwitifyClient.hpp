@@ -138,6 +138,7 @@ public:
     NowPlaying nowPlaying() const;
     PlayStatus status() const;
     BrowsePage browsePage() const;
+    bool queuePage() const { return m_queuePage; } // YouTube: the queue is what the page shows
     std::shared_ptr<const Cover> cover() const;
 
     void send(IpcCommand command, std::uint32_t value = 0);
@@ -206,7 +207,7 @@ private:
     bool m_pinCommands; // false once Switify says it does not know them
     // YouTube only: its queue (the status' index, count and revision), shown as
     // a browse page of our own, and the cover of what plays.
-    bool m_queuePage = false;
+    std::atomic<bool> m_queuePage{false}; // set by the worker, read by the menu
     std::uint32_t m_queueIndex = 0, m_queueCount = 0, m_queueRevision = 0;
     std::uint64_t m_coverQueueKey = ~0ull;
     std::string m_youtubeCoverUrl;

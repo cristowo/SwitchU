@@ -61,7 +61,7 @@ constexpr auto kPendingVolumeHold = std::chrono::milliseconds(1500);
 
 enum SpotifyRootRow { RootQueue, RootPlaylist, RootLibrary, RootHome, RootSearch, RootCount };
 // YouTube Music has no library or current playlist: its queue, top hits, search.
-enum YouTubeRootRow { YtRootQueue, YtRootHome, YtRootSearch };
+enum YouTubeRootRow { YtRootQueue, YtRootPlaylists, YtRootHome, YtRootSearch, YtRootSearchPlaylists };
 
 std::string switifyStatusText(const sw::NowPlaying& now, bool youtube = false) {
     auto& i18n = nxui::I18n::instance();
@@ -337,8 +337,10 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     };
     if (m_spotifyBrowseRoot && youtube) {
         addRow(i18n.tr("switify.queue", "Queue"), "root:queue");
+        addRow(i18n.tr("ytmusic.playlists", "Playlists"), "root:playlists");
         addRow(i18n.tr("ytmusic.top_hits", "Top hits"), "root:home");
         addRow(i18n.tr("switify.search", "Search..."), "root:search");
+        addRow(i18n.tr("ytmusic.search_playlists", "Search playlists..."), "root:search_playlists");
         return state;
     }
     if (m_spotifyBrowseRoot) {
@@ -358,6 +360,25 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
         return spotifyMusicState();
     }
     if (!page.title.empty()) state.playlistHeader = page.title;
+    // YouTube's pages say what they are (subtitle): what Y does on them.
+    // One thing per page: moving songs in the queue, saving a playlist found
+    // (its rows only) or the open one (the page: no row glyph), editing yours.
+    if (youtube && page.state == sw::kBrowseReady && !page.items.empty()) {
+        if (m_youtube.queuePage()) {
+            state.canMove = page.items.size() > 1;
+        } else if (page.subtitle == "found") {
+            state.rowAction = i18n.tr("ytmusic.save_playlist", "Save playlist");
+            for (const auto& item : page.items)
+                state.rowActionRows.push_back(item.kind == sw::kBrowseKindPlaylist);
+        } else if (page.subtitle == "online" && page.generation != m_ytSavedPage) {
+            state.rowAction = i18n.tr("ytmusic.save_playlist", "Save playlist");
+        } else if (page.subtitle == "playlists") {
+            state.rowAction = i18n.tr("ytmusic.edit", "Edit");
+            state.rowActionRows.assign(page.items.size(), true);
+        }
+    }
+    if (youtube && std::chrono::steady_clock::now() - m_ytSavedAt < std::chrono::seconds(2))
+        state.playlistHeader = "\u2713 " + i18n.tr("ytmusic.saved", "Saved to Playlists");
     const std::string generation = std::to_string(page.generation);
     if (page.state == sw::kBrowseLoading) {
         addRow(i18n.tr("switify.loading", "Loading..."), "loading:" + generation);
@@ -392,15 +413,16 @@ void WiiUMenuApp::activateSpotifyRow(int index) {
     if (m_spotifyBrowseRoot) {
         const bool youtube = youtubeSource();
         const int search = youtube ? YtRootSearch : RootSearch;
-        if (index == search) {
-            openMusicSearch();
+        m_ytBackToPlaylists = false;
+        if (index == search || (youtube && index == YtRootSearchPlaylists)) {
+            openMusicSearch(index != search);
             return;
         }
         static constexpr sw::IpcCommand kRootCommands[] = {
             sw::IpcCommand::BrowseQueue, sw::IpcCommand::BrowseCurrentPlaylist,
             sw::IpcCommand::BrowseLibrary, sw::IpcCommand::BrowseHome};
         static constexpr sw::IpcCommand kYouTubeRootCommands[] = {
-            sw::IpcCommand::BrowseQueue, sw::IpcCommand::BrowseHome};
+            sw::IpcCommand::BrowseQueue, sw::IpcCommand::YtListPlaylists, sw::IpcCommand::BrowseHome};
         if (index < 0 || index >= search) return;
         m_spotifyBrowseRoot = false;
         remote().browse((youtube ? kYouTubeRootCommands : kRootCommands)[index]);
@@ -416,11 +438,51 @@ void WiiUMenuApp::activateSpotifyRow(int index) {
         pauseLocalForSpotify();
         remote().browse(sw::IpcCommand::BrowsePlay, page.generation, position);
     } else {
+        if (youtubeSource() && page.subtitle == "playlists")
+            m_ytBackToPlaylists = true;
         remote().browse(sw::IpcCommand::BrowseOpen, page.generation, position);
     }
 }
 
-void WiiUMenuApp::openMusicSearch() {
+void WiiUMenuApp::musicRowAction(int index) {
+    if (!youtubeSource() || m_spotifyBrowseRoot || !m_dialog) return;
+    const auto page = m_youtube.browsePage();
+    if (page.state != sw::kBrowseReady || index < 0 || index >= static_cast<int>(page.items.size()))
+        return;
+    auto& i18n = nxui::I18n::instance();
+    const auto& item = page.items[static_cast<std::size_t>(index)];
+    const auto position = static_cast<std::uint32_t>(index);
+    // Found (a playlist row) or open (any of its songs): to your Playlists.
+    if ((page.subtitle == "online" && page.generation != m_ytSavedPage) ||
+        (page.subtitle == "found" && item.kind == sw::kBrowseKindPlaylist)) {
+        if (page.subtitle == "online") m_ytSavedPage = page.generation;
+        m_youtube.send(sw::IpcCommand::YtFavoritePlaylist, position);
+        m_ytSavedAt = std::chrono::steady_clock::now();
+        m_audio.playSfx(Sfx::Activate);
+        m_accessibility.announce(i18n.tr("ytmusic.saved", "Saved to Playlists"));
+        return;
+    }
+    if (page.subtitle != "playlists" || item.kind != sw::kBrowseKindPlaylist) return;
+    // One of yours: rename it or take it off (its file on the SD goes).
+    const std::uint64_t generation = page.generation;
+    m_dialogReturnFocus = focusManager().current();
+    m_dialog->show(item.name, i18n.tr("ytmusic.edit_desc", "Rename this playlist or remove it from your playlists."),
+        {{i18n.tr("button.cancel", "Cancel"), []() {}, true},
+         {i18n.tr("ytmusic.remove", "Remove"), [this, generation, position]() {
+              m_youtube.browse(sw::IpcCommand::YtDeletePlaylist, generation, position);
+          }, true},
+         {i18n.tr("ytmusic.rename", "Rename"), [this, generation, position, name = item.name]() {
+              const std::string title = nxui::I18n::instance().tr("ytmusic.rename_title", "Rename playlist");
+              requestTextEntry(title, title, name, 60, false, [this, generation, position](const std::string& to) {
+                  if (!to.empty())
+                      m_youtube.browse(sw::IpcCommand::YtRenamePlaylist, generation, position, to);
+              });
+          }, true}}, 2, {});
+    focusManager().setFocus(m_dialog.get());
+    m_audio.playSfx(Sfx::Activate);
+}
+
+void WiiUMenuApp::openMusicSearch(bool playlists) {
     auto& i18n = nxui::I18n::instance();
     if (!remoteSource()) {
         // Songs: no service to ask, the player's list narrows to the matches.
@@ -432,14 +494,17 @@ void WiiUMenuApp::openMusicSearch() {
         return;
     }
     const std::string title = youtubeSource()
-        ? i18n.tr("ytmusic.search_title", "Search YouTube Music")
+        ? (playlists ? i18n.tr("ytmusic.search_playlists_title", "Search YouTube Music playlists")
+                     : i18n.tr("ytmusic.search_title", "Search YouTube Music"))
         : i18n.tr("switify.search_title", "Search Spotify");
     // The keyboard answers later: by then the tab may lend another source.
-    requestTextEntry(title, title, {}, 100, false, [this, source = m_config.musicSource](const std::string& query) {
+    requestTextEntry(title, title, {}, 100, false, [this, playlists, source = m_config.musicSource](const std::string& query) {
         withMusicSource(source, [&]() {
             if (query.empty() || !remoteSource()) return;
             m_spotifyBrowseRoot = false;
-            remote().browse(sw::IpcCommand::BrowseSearch, 0, 0, query);
+            m_ytBackToPlaylists = false;
+            remote().browse(playlists && youtubeSource() ? sw::IpcCommand::YtSearchPlaylists
+                                                         : sw::IpcCommand::BrowseSearch, 0, 0, query);
         });
     });
 }
@@ -497,6 +562,12 @@ void WiiUMenuApp::fillPlayingFields(QuickSettingsOverlay::MusicUiState& state) {
 bool WiiUMenuApp::spotifyBrowseBack() {
     if (!remoteSource() || m_spotifyBrowseRoot) return false;
     const auto page = remote().browsePage();
+    if (youtubeSource() && m_ytBackToPlaylists && page.subtitle != "playlists") {
+        m_ytBackToPlaylists = false; // one of yours: back to the list
+        remote().browse(sw::IpcCommand::YtListPlaylists);
+        return true;
+    }
+    m_ytBackToPlaylists = false;
     // YouTube's pages are all depth 0: back is always its menu.
     if (page.state == sw::kBrowseLoading || page.depth == 0) {
         m_spotifyBrowseRoot = true;

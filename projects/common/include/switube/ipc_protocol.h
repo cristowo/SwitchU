@@ -64,7 +64,12 @@ typedef enum SwitubeIpcCommand {
     SwitubeIpcCommand_RemoveQueueItem = 44,
     SwitubeIpcCommand_Resume = 45,
     SwitubeIpcCommand_Reload = 46, // SwitchU: the song afresh, where it was (after a sleep)
+    SwitubeIpcCommand_FavoritePlaylist = 47, // SwitchU: an online playlist into Playlists (the page's row; past them, the open one)
+    SwitubeIpcCommand_RenamePlaylist = 48,   // SwitchU: Playlists' row gets the query as its name
+    SwitubeIpcCommand_DeletePlaylist = 49,   // SwitchU: Playlists' row goes
     SwitubeIpcCommand_GetAudioLevels = 50, // SwitchU: 32 bytes, one level (0-255) per band
+    SwitubeIpcCommand_SearchPlaylists = 51,  // SwitchU: BrowseSearch for playlists
+    SwitubeIpcCommand_MoveQueueItem = 52,    // SwitchU: value = from << 16 | to
 } SwitubeIpcCommand;
 
 typedef struct SwitubeIpcOnlineTrack {

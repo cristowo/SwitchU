@@ -153,8 +153,15 @@ void QuickSettingsOverlay::openPlayerFromPanel(int source) {
 
 // Moving songs (the panel's old playlist had it): the songs' own list only.
 bool QuickSettingsOverlay::playerCanMove() const {
-    return m_music.source == 0 && playlistReorderAllowed() && m_playerFilter.empty()
-        && !m_music.playlistTitles.empty();
+    return ((m_music.source == 0 && playlistReorderAllowed()) || m_music.canMove)
+        && m_playerFilter.empty() && !m_music.playlistTitles.empty();
+}
+
+bool QuickSettingsOverlay::playerRowActs(int index) const {
+    if (m_music.rowAction.empty()) return false;
+    return m_music.rowActionRows.empty() // the page's (the open playlist)
+        || (index >= 0 && index < static_cast<int>(m_music.rowActionRows.size())
+            && m_music.rowActionRows[static_cast<std::size_t>(index)]);
 }
 
 void QuickSettingsOverlay::playerToggleMove() {
@@ -681,7 +688,7 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             switchu::material::drawCentered(ren, m_iconFont, 0xE8D5, {row.right() - 18.f, cy}, lHue(a), 24.f);
         else if (chosen) { // A plays it, Y moves it
             if (!current) drawButtonGlyph(ren, kGlyphA, {row.x + row.width - 18.f, cy}, 0.55f, lQuiet);
-            if (playerCanMove())
+            if (playerCanMove() || (!m_music.rowActionRows.empty() && playerRowActs(index)))
                 drawButtonGlyph(ren, kGlyphY, {row.x + row.width - (current ? 52.f : 42.f), cy}, 0.55f, lQuiet);
         }
         if (current && !(chosen && m_playerMoving)) // little bars that move with it
@@ -692,6 +699,12 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             }
     }
     ren.popClipRect();
+    // What Y does here (YouTube: save a playlist, edit yours), under the list.
+    if (!m_music.rowAction.empty() && rows > 0) {
+        drawButtonGlyph(ren, kGlyphY, {list.x + 12.f, list.bottom() + 16.f}, 0.55f, lQuiet);
+        textMid(ren, m_smallFont, fit(m_smallFont, m_music.rowAction, list.width - 30.f, 0.66f),
+                list.x + 28.f, list.bottom() + 16.f, lQuiet, 0.66f);
+    }
 
     // The music's bars, along the bottom (and their reflection).
     const float baseY = card.y + card.height - 44.f, left = card.x + 40.f;

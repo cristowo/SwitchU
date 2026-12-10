@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstring>
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <utility>
 
@@ -183,6 +184,7 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
       else if (!queuedAudio) lastError_ = "Could not decode the audio stream.";
     }
     isPlaying_ = isPaused_ = false;
+    seekBaseMs_ = 0; // over: a seek's base kept the stopped song "at" that minute
     native::pcm::reset();
   };
   std::unique_ptr<void, decltype(finish)> status(this, finish);
@@ -420,6 +422,7 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
                codecCtx->sample_rate, outputRate, codec->name);
 
   bool completed = false;
+  bool rebase = false; // after a seek: the clock starts at the first frame's own time
   while (!stopToken->load() && playbackError.empty()) {
     const int64_t seekMs = seekTargetMs_.exchange(-1);
     if (seekMs >= 0) {
@@ -431,6 +434,7 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
         swr_init(swrCtx);
         seekBaseMs_ = static_cast<uint32_t>(seekMs);
         native::pcm::reset();
+        rebase = true;
       } else {
         nxlog::pushf("YtAudioPlayer: seek failed for %lld ms", seekMs);
       }
@@ -449,6 +453,18 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
       if (avcodec_send_packet(codecCtx, pkt) == 0) {
         while (avcodec_receive_frame(codecCtx, frame) == 0) {
           if (stopToken->load()) break;
+          // Where the seek really landed (a keyframe, or the start when this
+          // stream could not go there): the target alone ran the clock past the song.
+          if (rebase) {
+            rebase = false;
+            const auto* stream = fmtCtx->streams[streamIdx];
+            int64_t ts = frame->best_effort_timestamp;
+            if (ts != AV_NOPTS_VALUE) {
+              if (stream->start_time != AV_NOPTS_VALUE) ts -= stream->start_time;
+              seekBaseMs_ = static_cast<uint32_t>(std::max<int64_t>(0, std::llround(ts * av_q2d(stream->time_base) * 1000.0)));
+              native::pcm::reset();
+            }
+          }
 
           auto* outPtr = reinterpret_cast<uint8_t*>(pcmOut.data());
           const uint8_t** inData = frame->extended_data

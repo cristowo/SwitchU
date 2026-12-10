@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <new>
+#include <malloc.h>
 
 extern "C" {
 u32 __nx_fs_num_sessions = 1;
@@ -47,6 +49,15 @@ using namespace switube;
 using namespace switube::phase2;
 ServiceCore core;
 uint64_t milliseconds() { return armTicksToNs(armGetSystemTick()) / 1000000; }
+
+// Out of memory, with how much was in use: the next report says what to fix.
+std::string outOfMemory() {
+    const struct mallinfo info = mallinfo();
+    char text[96];
+    std::snprintf(text, sizeof(text), "Out of memory (%u KB in use, %u KB taken of 8192)",
+                  static_cast<unsigned>(info.uordblks / 1024), static_cast<unsigned>(info.arena / 1024));
+    return text;
+}
 
 // The sysmodule needs only stereo PCM. Using audout directly keeps SDL's
 // window system and Mesa out of the resident process.
@@ -109,9 +120,20 @@ class Music {
     uint64_t generation = 0;
     unsigned index = 0;
     bool shuffle = false;
-    bool autoAdvance = false;
+    bool autoAdvance = true; // the menu never sends SetAutoAdvance: a song ends, the next one plays
     u32 repeat = SwitubeRepeatMode_Off;
     std::atomic<bool> completed{false};
+    uint32_t releasedAt = 0; // a paused song let go of its stream for memory: where it was (ms + 1)
+    uint64_t pausedSince = 0;
+
+    // ponytail: an 8 MB heap. A paused song's stream (decoder, TLS, threads)
+    // goes, and the song shows paused where it was; play opens it there again.
+    // Switching to Spotify pauses it: its memory comes back for the pages.
+    void release() {
+        if (!player.isPaused()) return;
+        releasedAt = player.getPositionMs() + 1;
+        player.stop();
+    }
     NetworkHold network; // the Wi-Fi stays up while it plays, in a game too
 
     bool sdMounted = false;
@@ -141,13 +163,18 @@ class Music {
     }
 
     static constexpr const char* playlistDir = "sdmc:/config/SwitchU/ytmusic/playlists";
-    bool listingPlaylists = false;
+    static constexpr const char* linksFile = "sdmc:/config/SwitchU/ytmusic/links.txt";
     std::string pageTitle;
+    // What the page is, sent as its subtitle so the menu knows what Y does:
+    // "playlists" (yours), "found" (a playlist search), "online" (one open).
+    std::string context;
+    std::string openId; // the online playlist that is open
     size_t offset = 0;
-    void browse(const std::string& query, bool downloads = false) {
+    void browse(const std::string& query, bool downloads = false, bool playlists = false) {
         generation = core.beginBrowse("YouTube Music", query, 0, milliseconds());
-        listingPlaylists = false;
-        pageTitle = downloads ? "Downloads" : "Background music";
+        context = playlists ? "found" : "";
+        openId.clear();
+        pageTitle = downloads ? "Downloads" : playlists ? query : "Background music";
         results.clear();
         offset = 0;
         if (downloads) {
@@ -161,32 +188,92 @@ class Music {
             // builds several shelves and continuation responses in memory.
             std::string continuation;
             const std::string search = query.empty() ? "Top Hits" : query;
-            if (!client.searchTracks(search, YtSearchFilter::Songs, results, continuation, "", 24))
+            if (!client.searchTracks(search, playlists ? YtSearchFilter::Playlists : YtSearchFilter::Songs,
+                                     results, continuation, "", 24))
                 throw std::runtime_error(query.empty() ? "Could not load Discover" : "Search failed");
-            std::erase_if(results, [](const auto& t) { return !validTrackId(t.id); });
+            std::erase_if(results, [playlists](const auto& t) {
+                return playlists ? !t.isPlaylist || t.id.empty() : !validTrackId(t.id);
+            });
             if (results.size() > 32) results.resize(32);
         }
-        if (results.empty()) throw std::runtime_error("No songs found");
+        if (results.empty()) throw std::runtime_error(playlists ? "No playlists found" : "No songs found");
         publishPage();
+    }
+
+    // Yours (saved songs, or a favourite online one, read afresh) or one found.
+    void openPlaylist(YtTrack item) { // a copy: results gets replaced
+        pageTitle = item.title;
+        generation = core.beginBrowse(pageTitle, "", 0, milliseconds());
+        offset = 0;
+        context.clear();
+        openId.clear();
+        if (item.id.empty()) {
+            ensureStorage();
+            results = playlists::load(playlistDir, item.title);
+        } else {
+            ensureNetwork();
+            std::vector<YtTrack> tracks;
+            std::string continuation, next;
+            // ponytail: its first 200 songs (the queue holds 256).
+            do {
+                if (!client.getPlaylistTracks(item.id, tracks, next, continuation))
+                    throw std::runtime_error("Could not open this playlist");
+                continuation = std::move(next);
+                next.clear();
+            } while (!continuation.empty() && tracks.size() < 200);
+            std::erase_if(tracks, [](const auto& t) { return !validTrackId(t.id); });
+            if (tracks.size() > 200) tracks.resize(200);
+            results = std::move(tracks);
+            // Already one of yours: nothing to save (Y offers it only when not).
+            ensureStorage();
+            const auto saved = playlists::list(playlistDir);
+            context = std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == item.id; })
+                ? "saved" : "online";
+            openId = item.id;
+        }
+        if (results.empty()) throw std::runtime_error("This playlist has no songs");
+        publishPage();
+    }
+
+    void listPlaylists() {
+        generation = core.beginBrowse("Playlists", "", 0, milliseconds());
+        pageTitle = "Playlists";
+        context = "playlists";
+        openId.clear();
+        offset = 0;
+        results.clear();
+        ensureStorage();
+        playlists::importLinks(playlistDir, linksFile);
+        results = playlists::list(playlistDir);
+        publishPage();
+    }
+
+    // A row shown on this page (not its page links).
+    const YtTrack* rowAt(uint32_t value) const {
+        const size_t count = std::min<size_t>(30, results.size() - offset);
+        return value < count ? &results[offset + value] : nullptr;
+    }
+    const YtTrack* row(const ControlMessage& msg) const {
+        return msg.generation == generation ? rowAt(msg.value) : nullptr;
     }
 
     void publishPage() {
         const size_t count = std::min<size_t>(30, results.size() - offset);
         std::vector<SwitubeIpcBrowseItem> items(count);
         for (size_t i = 0; i < count; ++i) {
-            items[i].kind = listingPlaylists ? SwitubeBrowseItemKind_Playlist : SwitubeBrowseItemKind_Track;
+            items[i].kind = results[offset+i].isPlaylist ? SwitubeBrowseItemKind_Playlist : SwitubeBrowseItemKind_Track;
             const auto& track = results[offset+i];
             std::snprintf(items[i].name, sizeof(items[i].name), "%s", track.title.c_str());
             std::snprintf(items[i].subtitle, sizeof(items[i].subtitle), "%s", track.artist.c_str());
         }
-        auto link = [&](const char* label) {
+        auto link = [&](const char* label) { // opens like a playlist; Y passes it by
             items.emplace_back();
-            items.back().kind = SwitubeBrowseItemKind_Playlist;
+            items.back().kind = SwitubeBrowseItemKind_Section;
             std::snprintf(items.back().name, sizeof(items.back().name), "%s", label);
         };
         if (offset + count < results.size()) link("Next page");
         if (offset) link("Previous page");
-        core.publishBrowse(generation, pageTitle, "", items.data(), items.size(), 0, milliseconds());
+        core.publishBrowse(generation, pageTitle, context, items.data(), items.size(), 0, milliseconds());
     }
 
     void publishQueue(unsigned selected) {
@@ -211,6 +298,7 @@ class Music {
         // again and stacked up.
         player.stop();
         completed = false;
+        releasedAt = 0;
         if (&tracks != &queue) {
             queue = tracks;
             publishQueue(selected);
@@ -244,12 +332,31 @@ class Music {
         else if (repeat == SwitubeRepeatMode_All) play(queue, 0);
     }
 
+    // The song again from its start, then to where it was.
+    void reopen(uint32_t at) {
+        play(queue, index);
+        if (at) player.seekTo(at);
+    }
+
+    // Y in the queue: a song to another place; the one playing keeps playing.
+    void moveQueued(unsigned from, unsigned to) {
+        if (from >= queue.size() || to >= queue.size() || from == to) return;
+        auto track = std::move(queue[from]);
+        queue.erase(queue.begin() + from);
+        queue.insert(queue.begin() + to, std::move(track));
+        if (index == from) index = to;
+        else if (from < index && to >= index) --index;
+        else if (from > index && to <= index) ++index;
+        publishQueue(index);
+    }
+
     void removeQueued(unsigned selected) {
         if (selected >= queue.size()) return;
         const bool removedCurrent = selected == index;
         if (removedCurrent) {
             player.stop();
             completed = false;
+            releasedAt = 0;
         }
         queue.erase(queue.begin() + selected);
         if (queue.empty()) {
@@ -286,32 +393,46 @@ class Music {
             }
             break;
         }
-        case SwitubeIpcCommand_ListPlaylists:
         case SwitubeIpcCommand_SavePlaylist:
-            generation = core.beginBrowse("Playlists", "", 0, milliseconds());
-            listingPlaylists = true;
-            pageTitle = "Playlists";
-            offset = 0;
-            results.clear();
             ensureStorage();
-            if (msg.command == SwitubeIpcCommand_SavePlaylist)
-                playlists::save(playlistDir, msg.query.data(), queue);
-            results = playlists::list(playlistDir);
-
-            publishPage();
+            playlists::save(playlistDir, msg.query.data(), queue);
+            listPlaylists();
             break;
+        case SwitubeIpcCommand_ListPlaylists: listPlaylists(); break;
+        case SwitubeIpcCommand_FavoritePlaylist: {
+            // A row found, or (any song of it) the online one that is open.
+            // A plain command (the row's index): the page stays as it is.
+            const YtTrack* item = rowAt(msg.value);
+            std::string id = item && item->isPlaylist ? item->id : std::string();
+            std::string name = id.empty() ? std::string() : item->title;
+            if (id.empty() && context == "online") {
+                id = openId;
+                name = pageTitle;
+            }
+            if (!id.empty()) {
+                ensureStorage();
+                playlists::saveLink(playlistDir, name, id);
+            }
+            break;
+        }
+        case SwitubeIpcCommand_RenamePlaylist:
+        case SwitubeIpcCommand_DeletePlaylist: {
+            const YtTrack* item = context == "playlists" ? row(msg) : nullptr;
+            if (item && msg.command == SwitubeIpcCommand_DeletePlaylist)
+                playlists::remove(playlistDir, *item);
+            else if (item)
+                playlists::rename(playlistDir, *item, msg.query.data());
+            listPlaylists();
+            break;
+        }
+        case SwitubeIpcCommand_SearchPlaylists: browse(msg.query.data(), false, true); break;
         case SwitubeIpcCommand_BrowseLibrary: browse("", true); break;
         case SwitubeIpcCommand_BrowseOpen: {
             if (msg.generation != generation) break;
             const size_t count = std::min<size_t>(30, results.size()-offset);
             const bool more = offset + count < results.size();
-            if (listingPlaylists && msg.value < count) {
-                pageTitle = results[offset + msg.value].title;
-                generation = core.beginBrowse(pageTitle, "", 0, milliseconds());
-                results = playlists::load(playlistDir, pageTitle);
-                listingPlaylists = false;
-                offset = 0;
-                publishPage();
+            if (msg.value < count && results[offset + msg.value].isPlaylist) {
+                openPlaylist(results[offset + msg.value]);
                 break;
             }
             if (more && msg.value == count) offset += count;
@@ -324,24 +445,23 @@ class Music {
         case SwitubeIpcCommand_BrowseHome: browse(""); break;
         case SwitubeIpcCommand_BrowseSearch: browse(msg.query.data()); break;
         case SwitubeIpcCommand_BrowsePlay:
-            if (!listingPlaylists && msg.generation == generation && msg.value < 30) play(results, offset + msg.value);
+            if (const YtTrack* item = row(msg); item && !item->isPlaylist) play(results, offset + msg.value);
             break;
         case SwitubeIpcCommand_Pause:
             if (player.isPlaying()) player.pause();
             break;
         case SwitubeIpcCommand_Resume:
             if (player.isPaused()) player.resume();
+            else if (releasedAt) reopen(releasedAt - 1);
             break;
-        case SwitubeIpcCommand_Reload: {
+        case SwitubeIpcCommand_Reload:
             // Sleep cut its stream: open it again and go back to where it was.
-            const uint32_t at = player.getPositionMs();
-            play(queue, index);
-            if (at) player.seekTo(at);
+            reopen(releasedAt ? releasedAt - 1 : player.getPositionMs());
             break;
-        }
         case SwitubeIpcCommand_PlayPause:
             if (player.isPaused()) player.resume();
             else if (player.isPlaying()) player.pause();
+            else if (releasedAt) reopen(releasedAt - 1);
             else play(queue, index);
             break;
         case SwitubeIpcCommand_PlayQueueItem:
@@ -357,9 +477,13 @@ class Music {
             break;
         case SwitubeIpcCommand_Seek:
             if (player.isPlaying() || player.isPaused()) player.seekTo(msg.value);
+            else if (releasedAt) releasedAt = std::min(msg.value, player.getDurationMs()) + 1;
             break;
         case SwitubeIpcCommand_RemoveQueueItem:
             removeQueued(msg.value);
+            break;
+        case SwitubeIpcCommand_MoveQueueItem:
+            moveQueued(msg.value >> 16, msg.value & 0xFFFF);
             break;
         case SwitubeIpcCommand_SetAutoAdvance:
             autoAdvance = msg.value != 0;
@@ -380,23 +504,41 @@ public:
         player.setCompletionCallback([this] { completed = true; });
         player.setVolume(.8f);
         core.publishVolume(800, milliseconds());
+        core.publishAutoAdvance(autoAdvance, milliseconds());
         for (;;) {
             try {
                 ControlMessage msg;
-                if (core.tryPop(msg)) handle(msg);
+                // All of them: one per 100 ms filled the queue while a seek bar was dragged (Busy).
+                while (core.tryPop(msg)) {
+                    try {
+                        handle(msg);
+                    } catch (const std::bad_alloc&) {
+                        if (!player.isPaused()) throw;
+                        release();
+                        handle(msg);
+                    }
+                }
+                // Paused a few seconds (another source plays, or just paused): let it go.
+                if (!player.isPaused()) pausedSince = 0;
+                else if (!pausedSince) pausedSince = milliseconds();
+                else if (milliseconds() - pausedSince > 5000) release();
                 if (completed.exchange(false) && (autoAdvance || repeat != SwitubeRepeatMode_Off))
                     advance(true); // (repeat goes on even with auto-next off: One plays it again, All moves on and loops)
                 auto error = player.takeError();
+                if (error == "std::bad_alloc") error = outOfMemory();
                 if (!error.empty()) core.publishBrowseError(generation, error, milliseconds());
+            } catch (const std::bad_alloc&) {
+                core.publishBrowseError(generation, outOfMemory(), milliseconds());
             } catch (const std::exception& e) {
                 core.publishBrowseError(generation, e.what(), milliseconds());
             }
             // Playing at 0 ms: the stream is still opening (the menu shows it loading).
-            core.publishPlaybackState(player.isPaused() ? SwitubePlaybackState_Paused :
+            // Let go of for memory, it still shows paused where it was.
+            core.publishPlaybackState(player.isPaused() || releasedAt ? SwitubePlaybackState_Paused :
                 player.isPlaying() ? (player.getPositionMs() ? SwitubePlaybackState_Playing
                                                              : SwitubePlaybackState_Buffering)
                                    : SwitubePlaybackState_Stopped,
-                player.getPositionMs(), player.getDurationMs(), milliseconds());
+                releasedAt ? releasedAt - 1 : player.getPositionMs(), player.getDurationMs(), milliseconds());
             network.want(player.isPlaying());
             svcSleepThread(100000000);
         }

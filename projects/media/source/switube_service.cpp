@@ -96,7 +96,9 @@ Result handle(void*, const SwitubeIpcServerRequest* request, uint8_t* output,
 
   if ((command >= SwitubeIpcCommand_BrowseHome &&
        command <= SwitubeIpcCommand_PlayQueueItem) || command == SwitubeIpcCommand_ListPlaylists ||
-      command == SwitubeIpcCommand_SavePlaylist) {
+      command == SwitubeIpcCommand_SavePlaylist ||
+      command == SwitubeIpcCommand_RenamePlaylist || command == SwitubeIpcCommand_DeletePlaylist ||
+      command == SwitubeIpcCommand_SearchPlaylists) {
     SwitubeIpcBrowseRequest browseRequest{};
     if (!readBrowseRequest(request, browseRequest))
       return controlResult(SwitubeControlResult_InvalidArgument);
@@ -111,7 +113,9 @@ Result handle(void*, const SwitubeIpcServerRequest* request, uint8_t* output,
       command == SwitubeIpcCommand_SetRepeatMode ||
       command == SwitubeIpcCommand_SetAudioQuality ||
       command == SwitubeIpcCommand_SetAutoAdvance ||
-      command == SwitubeIpcCommand_RemoveQueueItem) {
+      command == SwitubeIpcCommand_RemoveQueueItem ||
+      command == SwitubeIpcCommand_FavoritePlaylist ||
+      command == SwitubeIpcCommand_MoveQueueItem) {
     if (!readU32(request, value))
       return controlResult(SwitubeControlResult_InvalidArgument);
   }

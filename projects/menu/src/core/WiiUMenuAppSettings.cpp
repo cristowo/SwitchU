@@ -947,6 +947,12 @@ void WiiUMenuApp::createQuickSettings() {
         });
     };
     callbacks.onMusicMoveTrack = [this](int from, int to) {
+        if (musicView() == 2 && m_youtube.queuePage()) { // YouTube's queue: the module moves it
+            if (from >= 0 && to >= 0)
+                m_youtube.send(switchu::switify::IpcCommand::YtMoveQueueItem,
+                               static_cast<std::uint32_t>(from) << 16 | static_cast<std::uint32_t>(to));
+            return;
+        }
         if (musicView() != 0 || !m_audio.moveTrack(from, to)) // the songs' tab
             return;
         persistMusicPlaybackState(false);
@@ -967,6 +973,9 @@ void WiiUMenuApp::createQuickSettings() {
         else setMusicSource(source);
     };
     callbacks.onMusicSearch = [this]() { withMusicSource(musicView(), [this]() { openMusicSearch(); }); };
+    callbacks.onMusicRowAction = [this](int index) {
+        withMusicSource(musicView(), [&]() { musicRowAction(index); });
+    };
     callbacks.isCovered = [this]() {
         return (m_textEntry && m_textEntry->isActive()) || (m_dialog && m_dialog->isActive());
     };
