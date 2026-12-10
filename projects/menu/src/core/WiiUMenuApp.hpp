@@ -92,6 +92,7 @@
 /* Common SMI types (ParentalAuthMode, …). Needed for Lock/PlayGuard decls in
  * homebrew builds too — those still compile requestParentalUnlock (stub body). */
 #include <switchu/smi_protocol.hpp>
+#include <switchu/network_hold.hpp>
 
 
 #ifdef SWITCHU_HOMEBREW
@@ -1329,6 +1330,10 @@ private:
     std::unique_ptr<nxui::Texture> m_nowPlayingCover;
     std::string m_nowPlayingCoverKey;
     float m_musicLinkPollIn = 0.f;
+    // The HOME menu asks for the network, as the console's own does: without
+    // it the Wi-Fi drops when nothing else wants it, and is not taken back.
+    NetworkHold m_networkHold;
+    float m_networkPollIn = 0.f; // the battery pill's Wi-Fi bars
     bool m_spotifyWasPlaying = false;
     bool m_youtubeWasPlaying = false;
     bool m_musicChipSong = false; // the top bar's chip shows the song, not the note

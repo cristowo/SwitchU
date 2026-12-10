@@ -697,5 +697,6 @@
     "starting": "YouTube Music wordt gestart...",
     "top_hits": "Tophits",
     "search_title": "Zoeken in YouTube Music"
-  }
+  },
+  "network": {"offline": "Geen verbinding", "reconnect": "A om opnieuw te verbinden."}
 }

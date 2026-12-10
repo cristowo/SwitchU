@@ -697,5 +697,6 @@
     "starting": "Запуск YouTube Music...",
     "top_hits": "Топ-хиты",
     "search_title": "Поиск в YouTube Music"
-  }
+  },
+  "network": {"offline": "Нет подключения", "reconnect": "A — переподключиться."}
 }

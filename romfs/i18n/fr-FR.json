@@ -983,5 +983,6 @@
     "starting": "Démarrage de YouTube Music...",
     "top_hits": "Top des titres",
     "search_title": "Rechercher sur YouTube Music"
-  }
+  },
+  "network": {"offline": "Pas de connexion", "reconnect": "A pour se reconnecter."}
 }

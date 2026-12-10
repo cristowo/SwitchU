@@ -8905,6 +8905,11 @@ void WiiUMenuApp::buildGrid() {
         if (m_editMode || leaveSplashActive())
             return;
         m_audio.playSfx(Sfx::Activate);
+        // No connection: the console's own screen to connect (it comes back).
+        if (m_battery->offline()) {
+            m_pendingNetConnect = true;
+            return;
+        }
         openQuickSettings();
     });
 
