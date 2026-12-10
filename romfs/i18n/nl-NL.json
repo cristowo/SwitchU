@@ -691,6 +691,16 @@
     "search_hint": "X Zoeken"
   },
   "ytmusic": {
+    "playlists": "Afspeellijsten",
+    "search_playlists": "Afspeellijsten zoeken...",
+    "search_playlists_title": "Afspeellijsten zoeken op YouTube Music",
+    "save_playlist": "Afspeellijst opslaan",
+    "saved": "Opgeslagen in Afspeellijsten",
+    "edit": "Bewerken",
+    "edit_desc": "Geef deze afspeellijst een andere naam of verwijder hem uit je afspeellijsten.",
+    "remove": "Verwijderen",
+    "rename": "Naam wijzigen",
+    "rename_title": "Afspeellijst hernoemen",
     "not_installed": "YouTube Music is niet geïnstalleerd",
     "not_installed_desc": "Kopieer de YouTube Music-module van SwitchU (atmosphere/contents/420000000059544D) naar de SD-kaart en herstart.",
     "not_running": "YouTube Music draait niet",

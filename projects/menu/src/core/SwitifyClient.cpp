@@ -333,7 +333,9 @@ void Client::execute(const Request& request) {
     } else if (request.command == IpcCommand::SetVolume ||
                request.command == IpcCommand::Seek ||
                request.command == IpcCommand::SetShuffle ||
-               request.command == IpcCommand::SetRepeatMode) {
+               request.command == IpcCommand::SetRepeatMode ||
+               (m_target.youtube && (request.command == IpcCommand::YtFavoritePlaylist ||
+                                     request.command == IpcCommand::YtMoveQueueItem))) {
         rc = serviceDispatchIn(sessionOf(m_target), id, request.value);
     } else {
         rc = serviceDispatch(sessionOf(m_target), id);

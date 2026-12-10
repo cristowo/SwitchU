@@ -80,6 +80,9 @@ public:
         std::string listStatus;      // a service with no pages yet: why (A starts it)
         std::string title, subtitle; // the song, or the source's state (player)
         bool canGoBack = false;      // a streaming source's page below its menu
+        std::string rowAction;       // what Y does to the chosen row (YouTube), empty: nothing
+        std::vector<bool> rowActionRows; // the rows it does it to; empty: the page (no row glyph)
+        bool canMove = false;        // YouTube's queue: Y moves its songs
         // The playlist vectors were left empty because the list did not change.
         bool listUnchanged = false;
     };
@@ -115,6 +118,7 @@ public:
         std::function<std::vector<uint8_t>()> onMusicQueryCoverArt;
         /// The player: X searches (streaming sources); the bars (32 levels).
         std::function<void()> onMusicSearch;
+        std::function<void(int row)> onMusicRowAction; // Y, when rowAction says what
         // Something on top (the keyboard): its taps are not "outside the panel".
         std::function<bool()> isCovered;
         std::function<const float*()> onMusicBars;
@@ -211,6 +215,7 @@ private:
     // The panel's music opens the player (one player, one set of buttons).
     void openPlayerFromPanel(int source);
     bool playerCanMove() const;
+    bool playerRowActs(int index) const; // Y does rowAction on this row
     void playerToggleMove();
     void playerNavigate(int dx, int dy);
     void playerActivate();

@@ -2,7 +2,10 @@
 
 #include "track.hpp"
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
+#include <stdexcept>
+#include <string_view>
 #include <fstream>
 #include <nlohmann/json.hpp>
 
@@ -16,14 +19,42 @@ inline bool validName(std::string_view name) {
         std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; });
 }
 
+// A playlist's name from anything (an online title): the characters a file
+// name cannot have become spaces, at most 60 bytes, whole UTF-8 characters.
+inline std::string fileName(std::string name) {
+    for (char& c : name)
+        if (static_cast<unsigned char>(c) < 32 || std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos) c = ' ';
+    if (name.size() > 60) {
+        size_t cut = 60;
+        while (cut && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
+        name.resize(cut);
+    }
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && (name.front() == ' ' || name.front() == '.')) name.erase(name.begin());
+    return name.empty() ? "Playlist" : name;
+}
+
+// Saved queues are "<name>.json" (their songs); favourite online playlists
+// "<name>.link" (its browse ID, so it opens up to date). id empty: a queue.
+inline fs::path fileOf(const fs::path& directory, const YtTrack& item) {
+    return directory / (item.title + (item.id.empty() ? ".json" : ".link"));
+}
+
 inline std::vector<YtTrack> list(const fs::path& directory) {
     std::vector<YtTrack> result;
     if (!fs::exists(directory)) return result;
     for (const auto& entry : fs::directory_iterator(directory)) {
         const auto name = entry.path().stem().string();
-        if (entry.path().extension() != ".json" || !validName(name) || !entry.is_regular_file()) continue;
+        const auto extension = entry.path().extension();
+        if ((extension != ".json" && extension != ".link") || !validName(name) || !entry.is_regular_file()) continue;
         YtTrack item;
         item.title = name;
+        item.isPlaylist = true;
+        if (extension == ".link") {
+            std::ifstream in(entry.path());
+            std::getline(in, item.id);
+            if (item.id.empty()) continue;
+        }
         result.push_back(std::move(item));
     }
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.title < b.title; });
@@ -68,5 +99,81 @@ inline std::vector<YtTrack> load(const fs::path& directory, const std::string& n
         result.push_back(std::move(t));
     }
     return result;
+}
+
+inline bool taken(const fs::path& directory, const std::string& name) {
+    return fs::exists(directory / (name + ".json")) || fs::exists(directory / (name + ".link"));
+}
+
+// A favourite online playlist. Already there (the same ID): nothing to do.
+inline void saveLink(const fs::path& directory, const std::string& title, const std::string& id) {
+    fs::create_directories(directory);
+    for (const auto& item : list(directory))
+        if (item.id == id) return;
+    const std::string base = fileName(title);
+    std::string name = base;
+    for (int n = 2; taken(directory, name); ++n) name = base + " (" + std::to_string(n) + ")";
+    std::ofstream out(directory / (name + ".link"), std::ios::trunc);
+    out << id << '\n';
+    if (!out) throw std::runtime_error("Could not save playlist");
+}
+
+inline void rename(const fs::path& directory, const YtTrack& item, const std::string& wanted) {
+    const std::string name = fileName(wanted);
+    if (name == item.title) return;
+    if (taken(directory, name)) throw std::runtime_error("A playlist with that name already exists");
+    YtTrack to = item;
+    to.title = name;
+    fs::rename(fileOf(directory, item), fileOf(directory, to));
+}
+
+inline void remove(const fs::path& directory, const YtTrack& item) {
+    fs::remove(fileOf(directory, item));
+}
+
+// A link's browse ID: "...list=<id>&...", ".../browse/<id>", or the ID alone.
+inline std::string linkId(std::string_view text) {
+    auto cut = [&](size_t from) {
+        size_t end = from;
+        while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_' || text[end] == '-')) ++end;
+        return std::string(text.substr(from, end - from));
+    };
+    std::string id;
+    if (const size_t at = text.find("list="); at != text.npos) id = cut(at + 5);
+    else if (const size_t at = text.find("/browse/"); at != text.npos) id = cut(at + 8);
+    else id = cut(text.find_first_not_of(" \t") == text.npos ? text.size() : text.find_first_not_of(" \t"));
+    if (id.size() < 10) return {};
+    return id.starts_with("VL") || id.starts_with("MPRE") ? id : "VL" + id;
+}
+
+// links.txt on the SD: links pasted from a computer ("name | link", or the
+// link alone) become favourites, then the file is emptied (its help stays).
+inline void importLinks(const fs::path& directory, const fs::path& file) {
+    static constexpr const char* help =
+        "# Paste YouTube Music playlist links here, one per line (\"Name | link\", or just the link).\n"
+        "# Pega aqui enlaces de playlists de YouTube Music, uno por linea (\"Nombre | enlace\", o solo el enlace).\n"
+        "# SwitchU adds them to Playlists the next time you open it, then empties this file.\n"
+        "# SwitchU las agrega a Playlists la proxima vez que la abras y vacia este archivo.\n";
+    std::vector<std::pair<std::string, std::string>> found; // name, id
+    {
+        std::ifstream in(file);
+        if (!in) {
+            fs::create_directories(file.parent_path());
+            std::ofstream(file) << help;
+            return;
+        }
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line.front() == '#') continue;
+            const size_t bar = line.find('|');
+            const std::string id = linkId(bar == line.npos ? std::string_view(line) : std::string_view(line).substr(bar + 1));
+            if (id.empty()) continue;
+            found.emplace_back(bar == line.npos ? std::string("Linked playlist") : line.substr(0, bar), id);
+        }
+    }
+    if (found.empty()) return;
+    for (const auto& [name, id] : found) saveLink(directory, name, id);
+    std::ofstream(file, std::ios::trunc) << help;
 }
 }

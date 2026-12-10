@@ -686,6 +686,9 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
     m_music.title = std::move(next.title);
     m_music.subtitle = std::move(next.subtitle);
     m_music.canGoBack = next.canGoBack;
+    m_music.rowAction = std::move(next.rowAction);
+    m_music.rowActionRows = std::move(next.rowActionRows);
+    m_music.canMove = next.canMove;
     if (listChanged) {
         m_music.hasAlbumFolders = next.hasAlbumFolders;
         m_music.playlistTitles = std::move(next.playlistTitles);
@@ -695,7 +698,8 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
         if (m_music.hasAlbumFolders && m_playlistReorderMode)
             cancelPlaylistReorder();
         // A new Spotify page (opened, loaded or went back) starts at its top.
-        if (m_music.spotify) {
+        // (Not a song carried in YouTube's queue: each move is a new revision.)
+        if (m_music.spotify && !m_playerMoving) {
             m_playlistFocus = 0;
             m_playlistScrollY = 0.f;
             m_playerRow = std::max(0, m_music.currentIndex);
@@ -1952,7 +1956,17 @@ void QuickSettingsOverlay::setupNavigationActions() {
     });
 
     addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() {
-        if (m_active && m_player) { playerToggleMove(); return; }
+        if (m_active && m_player) {
+            if (!m_playerMoving && !playerCanMove() && !m_music.rowAction.empty()) {
+                const auto rows = playerRows();
+                if (m_playerRow >= 0 && m_playerRow < static_cast<int>(rows.size()) && m_callbacks.onMusicRowAction
+                    && playerRowActs(rows[static_cast<std::size_t>(m_playerRow)]))
+                    m_callbacks.onMusicRowAction(rows[static_cast<std::size_t>(m_playerRow)]);
+                return;
+            }
+            playerToggleMove();
+            return;
+        }
         if (!m_active || m_coverFullscreen) return;
         if (!m_playlistOpen || m_playlistFocusParked || m_playlistReorderMode) return;
         beginPlaylistReorder();

@@ -1674,6 +1674,38 @@ bool WiiUMenuApp::onCreate() {
                       "missed=%u maxUpdate=%.1fms maxRender=%.1fms",
                       s.frames, s.seconds, s.idleFrames, s.longIdleFrames, s.avgMs, s.maxMs,
                       s.missed, s.maxUpdateMs, s.maxRenderMs);
+#ifdef __SWITCH__
+        // Who has the CPU: this core's idle time and the menu's own thread over
+        // the same window (the rest is other threads or processes on the core),
+        // and the real clocks (sys-clk can change them behind apm's back).
+        static u64 lastTick = 0, lastIdle = 0, lastThread = 0;
+        static const bool clocks = R_SUCCEEDED(clkrstInitialize());
+        const u64 tick = armGetSystemTick();
+        u64 idle = 0, thread = 0;
+        svcGetInfo(&idle, InfoType_IdleTickCount, INVALID_HANDLE, UINT64_MAX);
+        svcGetInfo(&thread, InfoType_ThreadTickCount, CUR_THREAD_HANDLE, UINT64_MAX);
+        if (lastTick != 0 && tick > lastTick) {
+            const double span = static_cast<double>(tick - lastTick) / 100.0;
+            const double idlePct = (idle - lastIdle) / span, menuPct = (thread - lastThread) / span;
+            const auto mhz = [](PcvModuleId module) -> unsigned {
+                ClkrstSession session{};
+                u32 hz = 0;
+                if (R_SUCCEEDED(clkrstOpenSession(&session, module, 3))) {
+                    clkrstGetClockRate(&session, &hz);
+                    clkrstCloseSession(&session);
+                }
+                return hz / 1000000;
+            };
+            DebugLog::log("[perf] cpu core=%d idle=%.0f%% menu=%.0f%% other=%.0f%% clocks cpu=%u gpu=%u mem=%u",
+                          svcGetCurrentProcessorNumber(), idlePct, menuPct,
+                          std::max(0.0, 100.0 - idlePct - menuPct),
+                          clocks ? mhz(PcvModuleId_CpuBus) : 0, clocks ? mhz(PcvModuleId_GPU) : 0,
+                          clocks ? mhz(PcvModuleId_EMC) : 0);
+        }
+        lastTick = tick;
+        lastIdle = idle;
+        lastThread = thread;
+#endif
     });
 
 #ifdef SWITCHU_MENU

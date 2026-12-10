@@ -56,6 +56,11 @@ enum class IpcCommand : std::uint32_t {
     YtListPlaylists = 41,
     YtResume = 45,
     YtReload = 46,         // our module
+    YtFavoritePlaylist = 47, // our module: the row (a value, not a browse) to Playlists
+    YtRenamePlaylist = 48,   // our module: Playlists' row, the query its new name
+    YtDeletePlaylist = 49,   // our module: Playlists' row goes
+    YtSearchPlaylists = 51,  // our module: a search for playlists
+    YtMoveQueueItem = 52,    // our module: value = from << 16 | to
     YtGetAudioLevels = 50, // our module; GetAudioLevels' 38 is PlayQueueItem there // its Play (11) does nothing
 };
 
@@ -87,6 +92,7 @@ inline constexpr std::uint32_t kBrowseReady = 2;
 inline constexpr std::uint32_t kBrowseError = 3;
 inline constexpr std::uint32_t kBrowseKindSection = 0;
 inline constexpr std::uint32_t kBrowseKindTrack = 1;
+inline constexpr std::uint32_t kBrowseKindPlaylist = 2;
 
 // SwitifyIpcStatus, status ABI 1.
 struct IpcStatus {

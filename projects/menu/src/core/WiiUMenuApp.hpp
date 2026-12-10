@@ -385,7 +385,9 @@ private:
     bool spotifyBrowseBack();
     void setSpotifyVolume(float volume);
     static std::string musicSourceName(int source);
-    void openMusicSearch(); // the streaming source's search (keyboard)
+    void openMusicSearch(bool playlists = false); // the streaming source's search (keyboard)
+    // Y on a YouTube page: save a playlist found or open; edit one of yours.
+    void musicRowAction(int index);
     // The player's tabs only look: the source that plays (m_config.musicSource)
     // changes when a song from another tab starts, and the other one stops then.
     void setMusicView(int source);
@@ -1351,6 +1353,9 @@ private:
     bool m_musicChipSong = false; // the top bar's chip shows the song, not the note
     float m_fakeBarsClock = 0.f;
     bool m_spotifyBrowseRoot = true; // of the source the player's tab shows
+    bool m_ytBackToPlaylists = false; // a YouTube playlist opened from yours: B goes back there
+    std::chrono::steady_clock::time_point m_ytSavedAt{}; // a playlist was saved: say so a moment
+    std::uint64_t m_ytSavedPage = 0; // the open playlist (its page) already saved: Y offers nothing more
     int m_musicView = -1;            // the player's tab; -1 the source that plays
     std::int64_t m_quickSettingsPlaylistRevision = -1;
     float m_spotifyPendingVolume = -1.f;

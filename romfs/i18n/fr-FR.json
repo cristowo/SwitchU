@@ -977,6 +977,16 @@
     "search_hint": "X Rechercher"
   },
   "ytmusic": {
+    "playlists": "Playlists",
+    "search_playlists": "Rechercher des playlists...",
+    "search_playlists_title": "Rechercher des playlists YouTube Music",
+    "save_playlist": "Enregistrer la playlist",
+    "saved": "Enregistrée dans Playlists",
+    "edit": "Modifier",
+    "edit_desc": "Renommez cette playlist ou retirez-la de vos playlists.",
+    "remove": "Retirer",
+    "rename": "Renommer",
+    "rename_title": "Renommer la playlist",
     "not_installed": "YouTube Music n'est pas installé",
     "not_installed_desc": "Copiez le module YouTube Music de SwitchU (atmosphere/contents/420000000059544D) sur la carte SD et redémarrez.",
     "not_running": "YouTube Music ne fonctionne pas",

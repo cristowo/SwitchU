@@ -252,6 +252,8 @@ bool ServiceCore::isControlCommand(SwitubeIpcCommand command) {
     case SwitubeIpcCommand_SetAudioQuality:
     case SwitubeIpcCommand_SetAutoAdvance:
     case SwitubeIpcCommand_RemoveQueueItem:
+    case SwitubeIpcCommand_FavoritePlaylist:
+    case SwitubeIpcCommand_MoveQueueItem:
       return true;
     default:
       return false;

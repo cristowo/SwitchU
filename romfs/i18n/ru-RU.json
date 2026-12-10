@@ -691,6 +691,16 @@
     "search_hint": "X Поиск"
   },
   "ytmusic": {
+    "playlists": "Плейлисты",
+    "search_playlists": "Найти плейлисты...",
+    "search_playlists_title": "Поиск плейлистов в YouTube Music",
+    "save_playlist": "Сохранить плейлист",
+    "saved": "Сохранено в Плейлисты",
+    "edit": "Изменить",
+    "edit_desc": "Переименуйте этот плейлист или удалите его из своих плейлистов.",
+    "remove": "Удалить",
+    "rename": "Переименовать",
+    "rename_title": "Переименовать плейлист",
     "not_installed": "YouTube Music не установлен",
     "not_installed_desc": "Скопируйте модуль YouTube Music из SwitchU (atmosphere/contents/420000000059544D) на SD-карту и перезапустите.",
     "not_running": "YouTube Music не запущен",
