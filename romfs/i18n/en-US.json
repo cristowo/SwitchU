@@ -79,6 +79,7 @@
       "toggle_actions": "A to change. Left to return to tabs.",
       "slider_actions": "Left or right to adjust. B to return to tabs.",
       "selector_actions": "A or right to open the list. B to return to tabs.",
+      "checks_actions": "Left and right choose a box. A to check or uncheck it.",
       "action_actions": "A to run the action. B to return to tabs.",
       "action_secondary_actions": "Left and right choose Select or clear. A to activate. B to return to tabs.",
       "companion_actions": "A to activate. Right for list. B to close."
@@ -505,8 +506,6 @@
       "lock_cascade": "Icons Fall In On Unlock",
       "lock_cascade_desc": "The lock screen shows only the theme's background, and the icons drop into place when you unlock.",
       "music_section": "Music",
-      "source_none": "Off",
-      "source_all": "All",
       "music_chip": "Song Tile in HOME",
       "music_chip_desc": "At the top left of HOME, next to the profile: the cover and bars of the song that is playing.",
       "lock_music": "Music on the Lock Screen",
@@ -515,8 +514,6 @@
       "screen_off_music_desc": "In HOME, handheld: while music plays, the power button only turns the screen off. The console stays awake and uses more battery than in sleep mode.",
       "music_keeps_awake": "No Auto-Sleep With Music",
       "music_keeps_awake_desc": "In HOME and on the lock screen: while music plays, the console does not go to sleep by itself. It still does with the power button.",
-      "source_songs": "Menu songs",
-      "source_spotify": "Spotify",
       "lock_album": "Cover on the Lock Screen",
       "lock_album_desc": "While it plays, the song's cover takes the middle of the lock screen, with a spinning record and the bars below. Not with a password, which needs the middle.",
       "lock_more": "Lock Screen",
@@ -634,6 +631,7 @@
     "move_title": "Move software",
     "move_desc": "Move software grid position.",
     "move_prefix": "Move: ",
+    "size": "Size",
     "version": "Version",
     "version_unknown": "Unknown",
     "publisher_unknown": "Unknown publisher",
@@ -1309,6 +1307,9 @@
     }
   },
   "music": {
+    "legend": {"search": "Search", "back": "Back", "close": "Close"},
+    "search_songs": "Search songs",
+    "filter_empty": "No songs match",
     "title": "Music",
     "search_hint": "X Search"
   },

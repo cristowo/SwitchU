@@ -171,8 +171,6 @@
       "lock_cascade": "Pictogrammen vallen bij ontgrendelen",
       "lock_cascade_desc": "Het vergrendelscherm toont alleen de achtergrond van het thema en de pictogrammen vallen op hun plek bij het ontgrendelen.",
       "music_section": "Muziek",
-      "source_none": "Uit",
-      "source_all": "Alle",
       "music_chip": "Nummertegel in HOME",
       "music_chip_desc": "Linksboven in HOME, naast het profiel: de hoes en balken van het nummer dat speelt.",
       "lock_music": "Muziek op het vergrendelscherm",
@@ -186,8 +184,6 @@
       "reboot_title": "Console herstarten",
       "music_keeps_awake": "Geen automatische slaapstand met muziek",
       "music_keeps_awake_desc": "In HOME en op het vergrendelscherm: zolang er muziek speelt, gaat de console niet vanzelf in slaapstand. Met de POWER-knop nog wel.",
-      "source_songs": "Menunummers",
-      "source_spotify": "Spotify",
       "lock_album": "Hoes op het vergrendelscherm",
       "lock_album_desc": "Tijdens het afspelen neemt de hoes van het nummer het midden van het vergrendelscherm in, met een draaiende plaat en de balken eronder. Niet met een wachtwoord, dat het midden nodig heeft.",
       "lock_more": "Vergrendelscherm"
@@ -277,6 +273,7 @@
     "title": "Wie speelt er?"
   },
   "game": {
+    "size": "Grootte",
     "move": "Verplaatsen",
     "move_prefix": "Verplaatsen: ",
     "close_title": "Spel sluiten",
@@ -501,6 +498,7 @@
       "toggle_actions": "A om te wijzigen. Links terug naar tabs.",
       "slider_actions": "Links of rechts om aan te passen. B terug naar tabs.",
       "selector_actions": "A of rechts opent de lijst. B terug naar tabs.",
+      "checks_actions": "Links en rechts kiezen een vakje. A vinkt het aan of uit.",
       "action_actions": "A voert de actie uit. B terug naar tabs."
     },
     "value": {
@@ -686,6 +684,9 @@
     "hint": "A voor de muziekspeler."
   },
   "music": {
+    "legend": {"search": "Zoeken", "back": "Terug", "close": "Sluiten"},
+    "search_songs": "Nummers zoeken",
+    "filter_empty": "Geen nummers gevonden",
     "title": "Muziek",
     "search_hint": "X Zoeken"
   },

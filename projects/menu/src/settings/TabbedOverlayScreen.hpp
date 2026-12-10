@@ -247,6 +247,18 @@ public:
         nxui::Rect primaryHit{};
         nxui::Rect secondaryHit{};
 
+        // A row of checkboxes (Sleep > music sources). Type stays Toggle:
+        // options are the boxes' labels, checkGlyphs their Material icons,
+        // intVal the bitmask, actionButtonFocus the focused box.
+        std::vector<std::uint32_t> checkGlyphs;
+        std::vector<nxui::Rect>    checkHits; // filled when drawn
+        bool isChecks() const { return type == ItemType::Toggle && !checkGlyphs.empty(); }
+        int checkAt(float x, float y) const {
+            for (std::size_t i = 0; i < checkHits.size(); ++i)
+                if (checkHits[i].contains(x, y)) return static_cast<int>(i);
+            return -1;
+        }
+
         const std::string& effectiveButtonLabel() const {
             return buttonLabel.empty() ? label : buttonLabel;
         }

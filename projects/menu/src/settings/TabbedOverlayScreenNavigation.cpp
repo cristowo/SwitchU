@@ -36,6 +36,12 @@ std::string itemValueText(const TabbedOverlayScreen::SettingItem& item) {
     auto& i18n = nxui::I18n::instance();
     switch (item.type) {
         case TabbedOverlayScreen::ItemType::Toggle:
+            if (item.isChecks()) {
+                const int box = std::clamp(item.actionButtonFocus, 0, (int)item.checkGlyphs.size() - 1);
+                return (box < (int)item.options.size() ? item.options[(size_t)box] + ", " : std::string())
+                    + (((item.intVal >> box) & 1) ? i18n.tr("common.active", "Active")
+                                                  : i18n.tr("common.disabled", "Disabled"));
+            }
             return item.boolVal
                 ? i18n.tr("common.active", "Active")
                 : i18n.tr("common.disabled", "Disabled");
@@ -70,6 +76,9 @@ std::string itemActionText(const TabbedOverlayScreen::SettingItem& item) {
     auto& i18n = nxui::I18n::instance();
     switch (item.type) {
         case TabbedOverlayScreen::ItemType::Toggle:
+            if (item.isChecks())
+                return i18n.tr("accessibility.settings.checks_actions",
+                               "Left and right choose a box. A to check or uncheck it.");
             return i18n.tr("accessibility.settings.toggle_actions", "A to change. Left to return to tabs.");
         case TabbedOverlayScreen::ItemType::Slider:
             return i18n.tr("accessibility.settings.slider_actions", "Left or right to adjust. B to return to tabs.");
@@ -307,7 +316,14 @@ void TabbedOverlayScreen::onPressA() {
     if (!item.enabled)
         return;
 
-    if (item.type == ItemType::Toggle) {
+    if (item.isChecks()) {
+        const int box = std::clamp(item.actionButtonFocus, 0, (int)item.checkGlyphs.size() - 1);
+        item.intVal ^= 1 << box;
+        ++m_contentEditGen; // a value may change: drop older refreshes
+        if (item.onChange) item.onChange(item);
+        if (m_toggleSfxCb && !item.suppressToggleSfx) m_toggleSfxCb((item.intVal >> box) & 1);
+        announceCurrentFocus();
+    } else if (item.type == ItemType::Toggle) {
         item.boolVal = !item.boolVal;
         ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
@@ -428,8 +444,10 @@ void TabbedOverlayScreen::onNavUp() {
             int raw = rawIndexFromFocusable(m_contentIdx);
             if (raw >= 0 && raw < (int)m_tabs[m_tabIndex].items.size()) {
                 auto& next = m_tabs[m_tabIndex].items[raw];
-                next.actionButtonFocus =
-                    (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
+                // A box column stays put from one checkbox row to the next.
+                next.actionButtonFocus = next.isChecks()
+                    ? std::min(prevFocus, (int)next.checkGlyphs.size() - 1)
+                    : (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
             }
         }
         if (m_navSfxCb) m_navSfxCb();
@@ -512,8 +530,10 @@ void TabbedOverlayScreen::onNavDown() {
             int raw = rawIndexFromFocusable(m_contentIdx);
             if (raw >= 0 && raw < (int)m_tabs[m_tabIndex].items.size()) {
                 auto& next = m_tabs[m_tabIndex].items[raw];
-                next.actionButtonFocus =
-                    (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
+                // A box column stays put from one checkbox row to the next.
+                next.actionButtonFocus = next.isChecks()
+                    ? std::min(prevFocus, (int)next.checkGlyphs.size() - 1)
+                    : (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
             }
         }
         if (m_navSfxCb) m_navSfxCb();
@@ -576,6 +596,10 @@ void TabbedOverlayScreen::onNavLeft() {
         if (item.onChange) item.onChange(item);
         if (m_sliderSfxCb) m_sliderSfxCb(false);
         announceCurrentValue();
+    } else if (item.isChecks() && item.actionButtonFocus > 0) {
+        --item.actionButtonFocus;
+        if (m_navSfxCb) m_navSfxCb();
+        announceCurrentFocus();
     } else if (item.type == ItemType::Action && item.hasSecondaryAction()
                && item.actionButtonFocus == 1) {
         item.actionButtonFocus = 0;
@@ -643,6 +667,12 @@ void TabbedOverlayScreen::onNavRight() {
         if (item.onChange) item.onChange(item);
         if (m_sliderSfxCb) m_sliderSfxCb(true);
         announceCurrentValue();
+    } else if (item.isChecks()) {
+        if (item.actionButtonFocus < (int)item.checkGlyphs.size() - 1) {
+            ++item.actionButtonFocus;
+            if (m_navSfxCb) m_navSfxCb();
+            announceCurrentFocus();
+        }
     } else if (item.type == ItemType::Action) {
         // Right only moves between the row's buttons. Opening a selector or
         // running an action is A's job: doing it here made a held stick open
@@ -1214,7 +1244,13 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
 
                         int rawIdx = rawIndexFromFocusable(m_touchHitIndex);
                         auto& item = m_tabs[m_tabIndex].items[rawIdx];
-                        if (item.type == ItemType::Toggle) {
+                        if (item.isChecks()) {
+                            // A box flips; the rest of the row only focuses it.
+                            if (const int box = item.checkAt(input.touchX(), input.touchY()); box >= 0) {
+                                item.actionButtonFocus = box;
+                                onPressA();
+                            }
+                        } else if (item.type == ItemType::Toggle) {
                             if (!item.enabled)
                                 break;
                             item.boolVal = !item.boolVal;
@@ -1239,7 +1275,12 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                     } else if (m_touchOnSelected) {
                         int rawIdx = rawIndexFromFocusable(m_touchHitIndex);
                         auto& item = m_tabs[m_tabIndex].items[rawIdx];
-                        if (item.type == ItemType::Action && item.hasSecondaryAction()
+                        if (item.isChecks()) {
+                            if (const int box = item.checkAt(input.touchX(), input.touchY()); box >= 0) {
+                                item.actionButtonFocus = box;
+                                onPressA();
+                            }
+                        } else if (item.type == ItemType::Action && item.hasSecondaryAction()
                             && item.secondaryHit.contains(input.touchX(), input.touchY())) {
                             item.actionButtonFocus = 1;
                             ++m_contentEditGen; // a value may change: drop older refreshes

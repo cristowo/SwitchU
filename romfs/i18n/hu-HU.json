@@ -545,6 +545,7 @@
     "move_title": "Szoftver áthelyezése",
     "move_desc": "A szoftver helyének módosítása a rácsban.",
     "move_prefix": "Áthelyezés: ",
+    "size": "Méret",
     "version": "Verzió",
     "version_unknown": "Ismeretlen",
     "publisher_unknown": "Ismeretlen kiadó",

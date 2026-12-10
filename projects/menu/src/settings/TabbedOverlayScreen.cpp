@@ -1372,6 +1372,7 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
     settings::widgets::SettingWidgetContext ctx;
     ctx.font = m_font;
     ctx.smallFont = m_smallFont;
+    ctx.iconFont = m_iconFont;
     ctx.theme = m_theme;
     ctx.time = m_uiTime;
     const nxui::Color div = m_theme->panelBorder.withAlpha(
@@ -1428,8 +1429,8 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
         // Dual-button action rows (Select + ×): suppress the full-row card
         // highlight so L/R focus on the buttons themselves stays readable.
         const bool multiButton = selected
-            && items[i].type == ItemType::Action
-            && items[i].hasSecondaryAction();
+            && ((items[i].type == ItemType::Action && items[i].hasSecondaryAction())
+                || items[i].isChecks());
         settings::widgets::drawSettingItem(ren, items[i], itemRect, ctx, rowOpacity,
                                            selected && !multiButton);
 
@@ -1445,7 +1446,7 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
         }
 
         if (selected) {
-            const nxui::Rect& hit = items[i].actionButtonFocus == 1
+            const nxui::Rect& hit = items[i].actionButtonFocus == 1 && !items[i].isChecks()
                 ? items[i].secondaryHit : items[i].primaryHit;
             if (multiButton && hit.width > 1.f && hit.height > 1.f)
                 m_focusCursor.moveTo(hit.expanded(3.f), 12.f, 0.08f);

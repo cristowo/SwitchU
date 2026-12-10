@@ -11,8 +11,6 @@
 #include <cstdio>
 #include <fmt/format.h>
 
-namespace {
-
 std::string formatBytes(uint64_t bytes) {
     if (bytes >= 1024ull * 1024ull * 1024ull) {
         double value = bytes / (1024.0 * 1024.0 * 1024.0);
@@ -82,6 +80,8 @@ uint64_t queryApplicationSize(uint64_t titleId) {
     return total;
 #endif
 }
+
+namespace {
 
 std::string storageLocationLabel(const nxui::I18n& i18n, u8 storageId);
 std::string formatAppDetails(const std::string& location,

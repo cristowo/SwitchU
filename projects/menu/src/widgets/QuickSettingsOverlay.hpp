@@ -73,10 +73,13 @@ public:
         std::vector<std::string> playlistOrderKeys;
         std::vector<std::string> playlistAlbumFolders; // parallel to titles
         bool spotify = false;        // a streaming source: its pages, not our playlist
-        int source = 0;              // 0 songs, 1 Spotify, 2 YouTube Music
+        int source = 0;              // 0 songs, 1 Spotify, 2 YouTube Music (the player: its tab)
+        int playingSource = 0;       // the one whose song plays (its colour on the record)
         std::string coverKey;        // changes when the cover changes (Spotify)
         std::string playlistHeader;  // replaces "Playlist" when non-empty
+        std::string listStatus;      // a service with no pages yet: why (A starts it)
         std::string title, subtitle; // the song, or the source's state (player)
+        bool canGoBack = false;      // a streaming source's page below its menu
         // The playlist vectors were left empty because the list did not change.
         bool listUnchanged = false;
     };
@@ -128,6 +131,7 @@ public:
     void setFont(nxui::Font* f)      { m_font = f; }
     void setSmallFont(nxui::Font* f) { m_smallFont = f; }
     void setIconFont(nxui::Font* f)  { m_iconFont = f; }
+    void setButtonFont(nxui::Font* f) { m_buttonFont = f; }
     void setTheme(const nxui::Theme* t);
     // Logical canvas (1280×720 landscape, 720×1280 portrait). Panel slide
     // and cover-fs chrome key off these instead of FB dimensions.
@@ -149,6 +153,8 @@ public:
     // A loading spinner: dots chasing round c (the player and the lock screen).
     static void drawLoadingComet(nxui::Renderer& ren, nxui::Vec2 c, float r, float angle, nxui::Color color);
     bool isPlayerMode() const { return m_player; }
+    // Songs: X's search narrows the player's list to what matches (B clears it).
+    void setPlayerFilter(const std::string& filter);
     void hide();
     bool isActive() const { return m_active || m_animating; }
     bool isFullyVisible() const { return m_active && !m_animating; }
@@ -181,6 +187,21 @@ private:
     // The music player (QuickSettingsPlayer.cpp). Zones: the five buttons,
     // the volume, the list, the progress bar, the source pill.
     enum PlayerZone { PlayerButtons, PlayerVolume, PlayerList, PlayerProgress, PlayerSource };
+    // The list is the only focus: these are its rows (indices into the
+    // playlist), all of them or the filter's matches.
+    std::vector<int> playerRows() const;
+    void playerPlayPause();
+    void playerBack();
+    bool playerRightStick() const; // the right stick is the volume, not a direction
+    bool playerCanGoBack() const { return !m_playerFilter.empty() || m_music.canGoBack; }
+    void playerLegendAction(int action);
+    // A controller button's glyph, centred at c (beside the control it works).
+    void drawButtonGlyph(nxui::Renderer& ren, std::uint32_t glyph, nxui::Vec2 c, float scale,
+                         const nxui::Color& color) const;
+    void drawSourceLogo(nxui::Renderer& ren, int source, nxui::Vec2 c, float size, float alpha) const;
+    nxui::Color sourceColor(int source) const;
+    std::string m_playerFilter;
+    float m_playerTabWait = 0.f; // the list repeats fast; the tabs wait between steps
     void playerNavigate(int dx, int dy);
     void playerActivate();
     void playerSetSource(int source);
@@ -291,6 +312,7 @@ private:
     nxui::Font*        m_font = nullptr;
     nxui::Font*        m_smallFont = nullptr;
     nxui::Font*        m_iconFont = nullptr;
+    nxui::Font*        m_buttonFont = nullptr; // A, B, L, R... (the hint bar's glyphs)
     const nxui::Theme* m_theme = nullptr;
     nxui::Input*       m_input = nullptr;
     Callbacks          m_callbacks;

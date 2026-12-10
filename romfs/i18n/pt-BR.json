@@ -171,8 +171,6 @@
       "lock_cascade": "Ícones em cascata ao desbloquear",
       "lock_cascade_desc": "A tela de bloqueio mostra apenas o fundo do tema e os ícones caem no lugar ao desbloquear.",
       "music_section": "Música",
-      "source_none": "Desativado",
-      "source_all": "Todas",
       "music_chip": "Ícone da música no HOME",
       "music_chip_desc": "No canto superior esquerdo do HOME, ao lado do perfil: a capa e as barras da música que está tocando.",
       "lock_music": "Música na tela de bloqueio",
@@ -186,8 +184,6 @@
       "reboot_title": "Reiniciar o console",
       "music_keeps_awake": "Sem suspensão automática com música",
       "music_keeps_awake_desc": "No HOME e na tela de bloqueio: enquanto a música toca, o console não entra em suspensão sozinho. Com o botão POWER, sim.",
-      "source_songs": "Músicas do menu",
-      "source_spotify": "Spotify",
       "lock_album": "Capa na tela de bloqueio",
       "lock_album_desc": "Enquanto toca, a capa da música ocupa o centro da tela de bloqueio, com um disco girando e as barras embaixo. Não com senha, que precisa do centro.",
       "lock_more": "Tela de bloqueio"
@@ -277,6 +273,7 @@
     "title": "Quem vai jogar?"
   },
   "game": {
+    "size": "Tamanho",
     "move": "Mover",
     "move_prefix": "Mover: ",
     "close_title": "Fechar jogo",
@@ -501,6 +498,7 @@
       "toggle_actions": "A para alternar. Esquerda volta para as abas.",
       "slider_actions": "Esquerda ou direita para ajustar. B volta para as abas.",
       "selector_actions": "A ou direita abre a lista. B volta para as abas.",
+      "checks_actions": "Esquerda e direita escolhem uma caixa. A marca ou desmarca.",
       "action_actions": "A executa a ação. B volta para as abas."
     },
     "value": {
@@ -686,6 +684,9 @@
     "hint": "A para o player de música."
   },
   "music": {
+    "legend": {"search": "Buscar", "back": "Voltar", "close": "Fechar"},
+    "search_songs": "Buscar músicas",
+    "filter_empty": "Nenhuma música corresponde",
     "title": "Música",
     "search_hint": "X Buscar"
   },

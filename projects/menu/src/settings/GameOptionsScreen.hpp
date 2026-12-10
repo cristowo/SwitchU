@@ -14,6 +14,7 @@ public:
         std::string name;
         std::string version;
         std::string publisher;
+        std::string size;                   // empty: not known (yet) or a forwarder
         nxui::Texture* icon = nullptr;
         bool gameCard = false;
         bool suspended = false;
@@ -48,6 +49,13 @@ public:
 
     void setGame(const GameInfo& info);
     void setGameIcon(nxui::Texture* icon) { m_game.icon = icon; }
+    /// The size arrives from a worker after the menu opens.
+    void setGameSize(const std::string& size) {
+        m_game.size = size;
+        refreshArtworkPresence(m_game.hasHeroArt, m_game.hasLogoArt, m_game.hasIconArt,
+                               m_game.hasPosterArt, m_game.hasPosterWideArt,
+                               m_game.hasHeroPresentation, m_game.hasSquareCoverArt);
+    }
     /// Rebuild SteamGridDB rows so × only appears when that kind has art.
     void refreshArtworkPresence(bool hasHero, bool hasLogo, bool hasIcon,
                                 bool hasPoster, bool hasPosterWide,

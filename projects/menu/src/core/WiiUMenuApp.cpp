@@ -8,6 +8,7 @@
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/LockClockFonts.hpp"
+#include "settings/tabs/TabBuilders.hpp" // formatBytes
 #include "themeshop/ThemeHttp.hpp"
 #include <nxui/core/Animation.hpp>
 #include <nxui/core/I18n.hpp>
@@ -10286,7 +10287,11 @@ void WiiUMenuApp::showLockScreen(bool resumeOnUnlock) {
         const std::string fontPath = m_loadedRegularFontPath.empty()
             ? std::string(SD_ASSETS) + "/fonts/DejaVuSans.ttf"
             : m_loadedRegularFontPath;
-        m_fontLock.load(app().gpu(), app().renderer(), fontPath, 96);
+        // "pl:shared" is no file: the system font opens from memory. Without
+        // this the clock fell back to the 24 pt font drawn 3x (blurry).
+        if (fontPath != "pl:shared"
+            || !nxui::shared_fonts::loadUiFont(m_fontLock, app().gpu(), app().renderer(), 96))
+            m_fontLock.load(app().gpu(), app().renderer(), fontPath, 96);
     }
     // Over a title: its icon goes in the middle, like an album's sleeve.
     if (m_lockGameBackdrop) {
@@ -12150,6 +12155,15 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     };
     // Frame-budget meter for the perf log and debug overlay. Normalize by swap
     // interval so idle 30 / 20 Hz presents do not count as hitches.
+    if (m_gameSizeFuture.valid()
+        && m_gameSizeFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        m_gameSizeFuture.get();
+        // ponytail: under 1 MiB is a homebrew forwarder (its NSP only points at
+        // the .nro in /switch), whose size would mislead: not shown.
+        if (*m_gameSizeBytes >= 1024ull * 1024ull && m_gameOptions && m_gameOptions->isActive()
+            && m_gameOptionsTitleId == m_gameSizeTitleId)
+            m_gameOptions->setGameSize(formatBytes(*m_gameSizeBytes));
+    }
     const uint32_t swapInterval = std::max(1u, app().gpu().swapInterval());
     m_frameHealth.sample(dt / static_cast<float>(swapInterval));
     if (m_frameHealth.consumeLogPulse()
@@ -13606,11 +13620,15 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
 
     if (m_quickSettings && m_quickSettings->isActive()) {
+        // The player draws its buttons beside its controls.
+        if (m_quickSettings->isPlayerMode())
+            return hints;
+        // The music's buttons everywhere: L previous, R next, ZR play/pause.
         if (m_quickSettings->isCoverFullscreen()) {
             add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
-            add(buttonGlyph(nxui::Button::ZL), i18n.tr("quicksettings.prev", "Prev"));
-            add(buttonGlyph(nxui::Button::ZR), i18n.tr("quicksettings.next", "Next"));
-            add(buttonGlyph(nxui::Button::R), i18n.tr("quicksettings.play_pause", "Play/Pause"));
+            add(buttonGlyph(nxui::Button::L) + buttonGlyph(nxui::Button::R),
+                i18n.tr("hint.skip", "Skip"));
+            add(buttonGlyph(nxui::Button::ZR), i18n.tr("quicksettings.play_pause", "Play/Pause"));
             add(buttonGlyph(nxui::Button::Plus),
                 i18n.tr("quicksettings.playlist", "Playlist"));
             add(buttonGlyph(nxui::Button::B) + buttonGlyph(nxui::Button::Minus),
@@ -13632,9 +13650,9 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
         } else {
             // Lean legend: Navigate / Select / Close are obvious here.
-            add(buttonGlyph(nxui::Button::ZL) + buttonGlyph(nxui::Button::ZR),
+            add(buttonGlyph(nxui::Button::L) + buttonGlyph(nxui::Button::R),
                 i18n.tr("hint.skip", "Skip"));
-            add(buttonGlyph(nxui::Button::R), i18n.tr("quicksettings.play_pause", "Play/Pause"));
+            add(buttonGlyph(nxui::Button::ZR), i18n.tr("quicksettings.play_pause", "Play/Pause"));
             add(buttonGlyph(nxui::Button::Plus), i18n.tr("quicksettings.playlist", "Playlist"));
             add(buttonGlyph(nxui::Button::Minus), i18n.tr("hint.fullscreen", "Fullscreen"));
         }

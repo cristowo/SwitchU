@@ -385,6 +385,23 @@ private:
     void setSpotifyVolume(float volume);
     static std::string musicSourceName(int source);
     void openMusicSearch(); // the streaming source's search (keyboard)
+    // The player's tabs only look: the source that plays (m_config.musicSource)
+    // changes when a song from another tab starts, and the other one stops then.
+    void setMusicView(int source);
+    int musicView() const { return m_musicView >= 0 ? m_musicView : m_config.musicSource; }
+    // True when row index of that source's list starts a song (not a page).
+    bool musicRowStartsSong(int source, int index);
+    void fillPlayingFields(QuickSettingsOverlay::MusicUiState& state);
+    // ponytail: the list and browse code reads m_config.musicSource, so the tab
+    // borrows it for the call; a source parameter through them if that grows.
+    template <class F> auto withMusicSource(int source, F&& fn) -> decltype(fn()) {
+        struct Restore {
+            int& slot; int keep;
+            ~Restore() { slot = keep; }
+        } restore{m_config.musicSource, m_config.musicSource};
+        m_config.musicSource = source;
+        return fn();
+    }
     void ensureGameArtwork(std::uint64_t titleId);
     void startNextGameArtworkDecode();
     void startGameArtworkDecodeJob();
@@ -1316,7 +1333,8 @@ private:
     bool m_youtubeWasPlaying = false;
     bool m_musicChipSong = false; // the top bar's chip shows the song, not the note
     float m_fakeBarsClock = 0.f;
-    bool m_spotifyBrowseRoot = true;
+    bool m_spotifyBrowseRoot = true; // of the source the player's tab shows
+    int m_musicView = -1;            // the player's tab; -1 the source that plays
     std::int64_t m_quickSettingsPlaylistRevision = -1;
     float m_spotifyPendingVolume = -1.f;
     std::chrono::steady_clock::time_point m_spotifyPendingVolumeAt{};
@@ -1515,6 +1533,10 @@ private:
     int m_backgroundImageRetryAttempts = 0;
     bool m_forceThemeResourceReload   = false;
     std::uint64_t m_gameOptionsTitleId = 0;
+    // Its size, read on a worker (ns takes up to ~0.4 s for a big game).
+    std::future<void> m_gameSizeFuture;
+    std::shared_ptr<std::uint64_t> m_gameSizeBytes;
+    std::uint64_t m_gameSizeTitleId = 0;
     std::uint32_t m_folderOptionsId = 0;
     nxui::Widget* m_contextMenuReturnFocus = nullptr;
     nxui::Widget* m_dialogReturnFocus = nullptr;

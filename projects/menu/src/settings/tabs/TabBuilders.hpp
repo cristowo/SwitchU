@@ -3,6 +3,11 @@
 #include "../SettingsScreen.hpp"
 #include <string>
 #include <vector>
+#include <cstdint>
+
+// Also used by the game options (StorageTab.cpp).
+std::string formatBytes(std::uint64_t bytes);
+std::uint64_t queryApplicationSize(std::uint64_t titleId);
 
 namespace settings::tabs {
 

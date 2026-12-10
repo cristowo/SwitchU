@@ -152,6 +152,13 @@ void GameOptionsScreen::buildTabs() {
     version.type = ItemType::Info;
     version.infoText = m_game.version;
     info.items.push_back(std::move(version));
+    if (!m_game.size.empty()) {
+        SettingItem size;
+        size.label = i18n.tr("game.size", "Size");
+        size.type = ItemType::Info;
+        size.infoText = m_game.size;
+        info.items.push_back(std::move(size));
+    }
 
     char id[17]{};
     std::snprintf(id, sizeof(id), "%016lX", static_cast<unsigned long>(m_game.titleId));
@@ -487,6 +494,8 @@ void GameOptionsScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect&
                  {textX, panel.y + 34.f}, m_font, m_theme->textPrimary.withAlpha(opacity), 1.f);
 
     std::string version = nxui::I18n::instance().tr("game.version", "Version") + " " + m_game.version;
+    if (!m_game.size.empty())
+        version += "  \u00B7  " + m_game.size;
     ren.drawText(ellipsize(m_smallFont, version, textW, 0.78f),
                  {textX, panel.y + 78.f}, m_smallFont, m_theme->textSecondary.withAlpha(opacity), 0.78f);
     ren.drawText(ellipsize(m_smallFont, m_game.publisher, textW, 0.78f),

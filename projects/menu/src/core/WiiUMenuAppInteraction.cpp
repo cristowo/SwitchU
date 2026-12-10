@@ -2,6 +2,7 @@
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "DebugLog.hpp"
+#include "settings/tabs/TabBuilders.hpp" // queryApplicationSize
 #include "screen_fit.hpp"
 #include "steamgriddb/ArtworkCache.hpp"
 #ifdef SWITCHU_MENU
@@ -2466,6 +2467,11 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         game.hasHeroPresentation = SteamGridDbManager::hasHeroPresentation(titleId);
     }
     m_gameOptions->setGame(game);
+    m_gameSizeBytes = std::make_shared<std::uint64_t>(0);
+    m_gameSizeTitleId = titleId;
+    m_gameSizeFuture = m_threadPool.submit([bytes = m_gameSizeBytes, titleId]() {
+        *bytes = queryApplicationSize(titleId);
+    });
     m_gameOptions->setPreviewArt([this, titleId]() {
         GameOptionsScreen::PreviewArt art;
         if (m_sizePreviewTitleId != titleId)

@@ -526,6 +526,7 @@
     "move_title": "移動軟體",
     "move_desc": "移動軟體的網格位置。",
     "move_prefix": "移動：",
+    "size": "大小",
     "version": "版本",
     "version_unknown": "未知",
     "publisher_unknown": "未知的發行商",

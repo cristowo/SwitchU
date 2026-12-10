@@ -223,26 +223,22 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    // One row per option: which music it applies to. The index is the source
-    // mask itself (Config.hpp: 1 HOME's own songs, 2 Spotify, 4 YouTube).
-    const std::string sourceNames[] = {
-        i18n.tr("settings.sleep.source_songs", "Menu songs"),
-        i18n.tr("settings.sleep.source_spotify", "Spotify"),
+    // One row per option, one box per music it applies to. The bits are the
+    // source mask (Config.hpp: 1 HOME's own songs, 2 Spotify, 4 YouTube).
+    const std::vector<std::string> sourceNames{
+        i18n.tr("quicksettings.source_local", "Songs"),
+        i18n.tr("quicksettings.source_spotify", "Spotify"),
         i18n.tr("quicksettings.source_youtube", "YouTube"),
     };
-    std::vector<std::string> sourceOptions{i18n.tr("settings.sleep.source_none", "Off")};
-    for (int mask = 1; mask < kMusicSourceAll; ++mask) {
-        std::string label;
-        for (int bit = 0; bit < 3; ++bit)
-            if (mask & (1 << bit)) label += (label.empty() ? "" : " + ") + sourceNames[bit];
-        sourceOptions.push_back(label);
-    }
-    sourceOptions.push_back(i18n.tr("settings.sleep.source_all", "All"));
+    // music_note, headphones, smart_display (Material Icons)
+    const std::vector<std::uint32_t> sourceGlyphs{0xE405, 0xF01F, 0xF06A};
     const auto addSourceSelector = [&](const std::string& label, const std::string& desc,
                                        int& sources, auto& callback) {
-        SettingItem it; it.label = label; it.type = ItemType::Selector;
+        SettingItem it; it.label = label; it.type = ItemType::Toggle;
         it.description = desc;
-        it.options = sourceOptions;
+        it.options = sourceNames;
+        it.checkGlyphs = sourceGlyphs;
+        it.extraHeight = 54.f; // the boxes go under the text, full width
         it.intVal = std::clamp(sources, 0, kMusicSourceAll);
         it.onChange = [&sources, &callback](SettingItem& self) {
             sources = std::clamp(self.intVal, 0, kMusicSourceAll);

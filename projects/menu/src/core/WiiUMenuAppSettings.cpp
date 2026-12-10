@@ -877,6 +877,7 @@ void WiiUMenuApp::createQuickSettings() {
     m_quickSettings->setFont(&m_fontNormal);
     m_quickSettings->setSmallFont(&m_fontSmall);
     m_quickSettings->setIconFont(&m_fontMaterial);
+    m_quickSettings->setButtonFont(&m_fontIcons); // the controller's glyphs
     m_quickSettings->setTheme(&m_theme);
     m_quickSettings->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
     m_quickSettings->setInstantCursorMotion(m_config.cursorMotionMode == 1);
@@ -925,15 +926,25 @@ void WiiUMenuApp::createQuickSettings() {
         m_config.save();
     };
     callbacks.onMusicSelectTrack = [this](int index) {
-        if (remoteSource()) {
-            activateSpotifyRow(index);
-            return;
+        // A song from another tab: that source takes over, the one that
+        // played stops (setMusicSource). A page of it only opens.
+        if (const int view = musicView(); view != m_config.musicSource && musicRowStartsSong(view, index)) {
+            const bool root = m_spotifyBrowseRoot;
+            setMusicSource(view);
+            m_spotifyBrowseRoot = root;
+            m_musicView = -1;
         }
-        pauseSpotifyForLocal();
-        m_audio.playTrackAt(index);
-        m_config.musicEnabled = true;
-        persistMusicPlaybackState(false);
-        m_config.save();
+        withMusicSource(musicView(), [&]() {
+            if (remoteSource()) {
+                activateSpotifyRow(index);
+                return;
+            }
+            pauseSpotifyForLocal();
+            m_audio.playTrackAt(index);
+            m_config.musicEnabled = true;
+            persistMusicPlaybackState(false);
+            m_config.save();
+        });
     };
     callbacks.onMusicMoveTrack = [this](int from, int to) {
         if (remoteSource() || !m_audio.moveTrack(from, to))
@@ -950,14 +961,20 @@ void WiiUMenuApp::createQuickSettings() {
         }
         m_audio.seekTo(seconds);
     };
-    callbacks.onMusicSetSource = [this](int source) { setMusicSource(source); };
-    callbacks.onMusicSearch = [this]() { openMusicSearch(); };
+    // In the player its tabs only look; the panel's own source chips choose.
+    callbacks.onMusicSetSource = [this](int source) {
+        if (m_quickSettings && m_quickSettings->isPlayerMode()) setMusicView(source);
+        else setMusicSource(source);
+    };
+    callbacks.onMusicSearch = [this]() { withMusicSource(musicView(), [this]() { openMusicSearch(); }); };
     callbacks.isCovered = [this]() {
         return (m_textEntry && m_textEntry->isActive()) || (m_dialog && m_dialog->isActive());
     };
     callbacks.onMusicBars = [this]() -> const float* { return m_musicBars.data(); };
-    callbacks.onMusicBrowseBack = [this]() { return spotifyBrowseBack(); };
-    callbacks.onMusicQueryState = [this]() {
+    callbacks.onMusicBrowseBack = [this]() {
+        return withMusicSource(musicView(), [this]() { return spotifyBrowseBack(); });
+    };
+    callbacks.onMusicQueryState = [this, list = [this]() {
         if (remoteSource()) {
             m_quickSettingsPlaylistRevision = -1;
             return spotifyMusicState();
@@ -989,6 +1006,15 @@ void WiiUMenuApp::createQuickSettings() {
         for (const auto& track : m_audio.tracks()) {
             state.playlistTitles.push_back(track.displayTitle());
             state.playlistAlbumFolders.push_back(track.albumFolder);
+        }
+        return state;
+    }]() {
+        // The tab's list; what plays, from the source that plays.
+        auto state = withMusicSource(musicView(), list);
+        state.playingSource = m_config.musicSource;
+        if (musicView() != m_config.musicSource) {
+            fillPlayingFields(state);
+            state.currentIndex = -1; // its song is not in this list
         }
         return state;
     };
@@ -1128,6 +1154,8 @@ void WiiUMenuApp::openQuickSettings(bool player) {
                                       m_consoleBatteryCharging);
     m_quickSettings->setBatterySaver(m_config.batterySaver);
     m_quickSettings->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
+    m_musicView = -1; // it opens on the source that plays
+    m_spotifyBrowseRoot = true;
     m_quickSettings->show();
     if (player) m_quickSettings->showPlayer();
     focusManager().setFocus(m_quickSettings.get());

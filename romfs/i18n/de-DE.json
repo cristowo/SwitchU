@@ -171,8 +171,6 @@
       "lock_cascade": "Symbole fallen beim Entsperren",
       "lock_cascade_desc": "Der Sperrbildschirm zeigt nur den Hintergrund des Designs, und die Symbole fallen beim Entsperren an ihren Platz.",
       "music_section": "Musik",
-      "source_none": "Aus",
-      "source_all": "Alle",
       "music_chip": "Song-Kachel im HOME-Menü",
       "music_chip_desc": "Oben links im HOME-Menü neben dem Profil: Cover und Balken des laufenden Songs.",
       "lock_music": "Musik auf dem Sperrbildschirm",
@@ -186,8 +184,6 @@
       "reboot_title": "Konsole neu starten",
       "music_keeps_awake": "Kein Auto-Standby bei Musik",
       "music_keeps_awake_desc": "Im HOME-Menü und auf dem Sperrbildschirm: Solange Musik läuft, geht die Konsole nicht von selbst in den Standby. Mit der POWER-Taste schon.",
-      "source_songs": "Menü-Songs",
-      "source_spotify": "Spotify",
       "lock_album": "Cover auf dem Sperrbildschirm",
       "lock_album_desc": "Während der Wiedergabe nimmt das Cover des Songs die Mitte des Sperrbildschirms ein, mit drehender Schallplatte und den Balken darunter. Nicht mit Passwort, das die Mitte braucht.",
       "lock_more": "Sperrbildschirm"
@@ -277,6 +273,7 @@
     "title": "Wer spielt?"
   },
   "game": {
+    "size": "Größe",
     "move": "Verschieben",
     "move_prefix": "Verschieben: ",
     "close_title": "Spiel schließen",
@@ -501,6 +498,7 @@
       "toggle_actions": "A zum Umschalten. Links zurück zu den Tabs.",
       "slider_actions": "Links oder rechts zum Anpassen. B zurück zu den Tabs.",
       "selector_actions": "A oder rechts öffnet die Liste. B zurück zu den Tabs.",
+      "checks_actions": "Links und rechts wählen ein Kästchen. A hakt es an oder ab.",
       "action_actions": "A führt die Aktion aus. B zurück zu den Tabs."
     },
     "value": {
@@ -686,6 +684,9 @@
     "hint": "A für den Musikplayer."
   },
   "music": {
+    "legend": {"search": "Suchen", "back": "Zurück", "close": "Schließen"},
+    "search_songs": "Songs suchen",
+    "filter_empty": "Keine passenden Songs",
     "title": "Musik",
     "search_hint": "X Suchen"
   },
