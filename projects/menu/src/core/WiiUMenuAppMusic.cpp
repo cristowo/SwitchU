@@ -2,6 +2,12 @@
 // Switify background service. Quick Settings (L), the "Now playing" widget
 // and HOME's own BGM all go through these functions so that exactly one
 // source plays at a time.
+#include <netdb.h>
+#include <sys/socket.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#include <cerrno>
 #include "WiiUMenuApp.hpp"
 #include "widgets/GlossyIcon.hpp"
 #include "DebugLog.hpp"
@@ -24,6 +30,33 @@ namespace sw = switchu::switify;
 namespace {
 
 constexpr float kMusicLinkPeriod = 0.25f;
+
+// A name looked up and a connection opened, 3 s at most: what Spotify and
+// YouTube need, not just what nifm reports.
+bool networkGetsThrough() {
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* found = nullptr;
+    if (getaddrinfo("apresolve.spotify.com", "443", &hints, &found) != 0 || !found)
+        return false;
+    bool ok = false;
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd >= 0) {
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+        if (connect(fd, found->ai_addr, found->ai_addrlen) == 0) {
+            ok = true;
+        } else if (errno == EINPROGRESS) {
+            pollfd p{fd, POLLOUT, 0};
+            int err = 0;
+            socklen_t len = sizeof(err);
+            ok = poll(&p, 1, 3000) == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0;
+        }
+        close(fd);
+    }
+    freeaddrinfo(found);
+    return ok;
+}
 constexpr auto kPendingVolumeHold = std::chrono::milliseconds(1500);
 
 enum SpotifyRootRow { RootQueue, RootPlaylist, RootLibrary, RootHome, RootSearch, RootCount };
@@ -1566,14 +1599,39 @@ void WiiUMenuApp::pollMusicLink(float dt) {
         NifmInternetConnectionType type{};
         NifmInternetConnectionStatus status{};
         u32 strength = 0;
-        const bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
+        bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
             && status == NifmInternetConnectionStatus_Connected;
+        if (m_netProbe.valid()
+            && m_netProbe.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            m_netProbe.get();
+            const int got = m_netProbeResult->load();
+            const bool through = got != 0; // no sockets to test with is not a miss
+            if (!through && ++m_netProbeMisses == 2)
+                DebugLog::log("[network] connected but nothing gets through");
+            if (through && m_netProbeMisses >= 2)
+                DebugLog::log("[network] gets through again");
+            if (through) m_netProbeMisses = 0;
+        }
+        if (!online) m_netProbeMisses = 0;
+        m_netProbeIn -= 2.f;
+        if (online && !m_netProbe.valid() && m_netProbeIn <= 0.f) {
+            m_netProbeIn = m_netProbeMisses > 0 ? 4.f : 20.f;
+            m_netProbeResult = std::make_shared<std::atomic<int>>(-1);
+            m_netProbe = m_threadPool.submit([result = m_netProbeResult]() {
+                // The menu's sockets start with the Theme Shop's HTTP: start
+                // them here too, or every test fails (it said offline while
+                // Spotify played).
+                result->store(!themeshop::http::initialize() ? 2 : networkGetsThrough() ? 1 : 0);
+            });
+        }
+        online = online && m_netProbeMisses < 2;
         const int bars = !online ? -1
             : type == NifmInternetConnectionType_Ethernet ? 3 : static_cast<int>(std::min<u32>(strength, 3));
         if (m_battery->offline() != (bars < 0))
             DebugLog::log("[network] %s (request state %d)", bars < 0 ? "offline" : "online",
                           m_networkHold.state());
         m_battery->setNetwork(bars);
+        if (m_network) m_network->setNetwork(m_netBars = bars);
     }
 
     m_musicLinkPollIn -= dt;

@@ -2002,6 +2002,54 @@ void WiiUMenuApp::placeLayoutFlipButton() {
     m_layoutFlip->setVisible(m_topHud && m_topHud->isVisible());
     placeMusicChip();
     placeOrientationButton();
+    placeNetworkPill();
+}
+
+void WiiUMenuApp::placeNetworkPill() {
+    if (!m_network || !m_battery)
+        return;
+    const nxui::Rect bat = m_battery->rect();
+    m_network->setRect({bat.x - 12.f - bat.height, bat.y, bat.height, bat.height});
+    // Portrait has no room beside the battery (Change View is there): the
+    // battery keeps drawing it inside.
+    const bool own = !m_homeLayout.isPortrait();
+    m_battery->setNetworkDrawn(!own);
+    m_network->setNetwork(m_netBars);
+    const bool show = own && m_topHud && m_topHud->isVisible();
+    if (show == m_network->isVisible())
+        return;
+    if (!show && focusManager().current() == m_network.get())
+        focusManager().setFocus(m_battery.get());
+    m_network->setVisible(show);
+    wireProfileLockNavigation();
+}
+
+// Wi-Fi's pill sits just left of the battery: splice it into whatever led
+// there, and down goes where the battery's does.
+void WiiUMenuApp::wireNetworkPillNavigation() {
+    if (!m_network || !m_battery || !m_network->isVisible() || !m_battery->isVisible())
+        return;
+    using D = nxui::FocusDirection;
+    auto* net = m_network.get();
+    auto* bat = m_battery.get();
+    nxui::Widget* prev = bat->getCustomNavigation(D::LEFT);
+    if (prev == net)
+        return;
+    if (prev == bat)
+        prev = nullptr;
+    bat->setCustomNavigation(D::LEFT, net);
+    net->setCustomNavigation(D::RIGHT, bat);
+    net->setCustomNavigation(D::LEFT, prev ? prev : net);
+    net->setCustomNavigation(D::UP, net);
+    if (prev && prev->getCustomNavigation(D::RIGHT) == bat)
+        prev->setCustomNavigation(D::RIGHT, net);
+    net->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
+    net->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
+    net->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
+    nxui::Widget* down = bat->getCustomNavigation(D::DOWN);
+    net->setCustomNavigation(D::DOWN, down);
+    if (!down)
+        net->addDirectionAction(D::DOWN, [this]() { focusHomeGridFallback(); });
 }
 
 void WiiUMenuApp::placeMusicChip() {
@@ -2138,6 +2186,9 @@ void WiiUMenuApp::applyHomeOrientationState(bool saveConfig) {
     } else if (prevFocus && m_battery && prevFocus == m_battery.get()
                && m_battery->isVisible()) {
         focusManager().setFocus(m_battery.get());
+    } else if (prevFocus && m_network && prevFocus == m_network.get() && m_battery) {
+        focusManager().setFocus(m_network->isVisible() ? static_cast<nxui::Widget*>(m_network.get())
+                                                       : static_cast<nxui::Widget*>(m_battery.get()));
     } else if (preserveTitleId == 0 && preserveGridIdx < 0
                && prevFocus && prevFocus->isFocusable() && prevFocus->isVisible()) {
         focusManager().setFocus(prevFocus);
@@ -2836,6 +2887,7 @@ void WiiUMenuApp::wireProfileLockNavigation() {
             });
         }
     }
+    wireNetworkPillNavigation();
 }
 
 void WiiUMenuApp::loadNextProfile() {
@@ -6019,6 +6071,7 @@ void WiiUMenuApp::configureDynamicLineNavigation(bool animateSidebar) {
                 focusHomeGridFallback();
             });
         }
+        wireNetworkPillNavigation();
         return;
     }
 
@@ -8906,12 +8959,25 @@ void WiiUMenuApp::buildGrid() {
             return;
         m_audio.playSfx(Sfx::Activate);
         // No connection: the console's own screen to connect (it comes back).
-        if (m_battery->offline()) {
+        if (m_battery->offline() && m_battery->networkDrawn()) { // portrait: Wi-Fi lives in it
             m_pendingNetConnect = true;
             return;
         }
         openQuickSettings();
     });
+
+    m_network = std::make_shared<NetworkWidget>();
+    m_network->setSize(62, 62);
+    m_network->setOnActivate([this]() {
+        if (m_editMode || leaveSplashActive())
+            return;
+        m_audio.playSfx(Sfx::Activate);
+        m_pendingNetConnect = true; // the console's own screen to connect (or test)
+    });
+    m_network->setCornerRadius(m_theme.cellCornerRadius);
+    m_network->setForceLiquidGlass(true);
+    m_network->setBlurEnabled(false);
+    m_network->setVisible(false); // until the top bar shows (placeNetworkPill)
 
     m_profileLock = std::make_shared<ProfileLockButton>();
     m_profileLock->setSize(kProfileLockWidth, kProfileLockHeight);
@@ -9463,6 +9529,7 @@ void WiiUMenuApp::buildGrid() {
         m_contentLayer->addChild(m_musicChip);
     if (m_orientationBtn)
         m_contentLayer->addChild(m_orientationBtn);
+    m_contentLayer->addChild(m_network);
     m_contentLayer->addChild(m_titlePill);
     m_contentLayer->addChild(m_pageIndicator);
 
@@ -13928,6 +13995,8 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                 i18n.tr("hint.switch_orientation", "Switch orientation"));
         if (m_battery && m_battery.get() == cur)
             add(buttonGlyph(nxui::Button::A), i18n.tr("quick_settings.title", "Quick Settings"));
+        if (m_network && m_network.get() == cur)
+            add(buttonGlyph(nxui::Button::A), i18n.tr("settings.tabs.internet", "Internet"));
     }
 
     if (pageMenuAvailable())

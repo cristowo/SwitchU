@@ -546,6 +546,7 @@ private:
     PageArrowAnim m_arrowAnimLeft, m_arrowAnimRight;
     bool m_touchArrowLeft = false, m_touchArrowRight = false;
     bool m_touchBattery = false;
+    bool m_touchNetwork = false;
     bool m_touchLayoutFlip = false;
     bool m_touchOrientationBtn = false;
 
@@ -846,6 +847,8 @@ private:
     void cycleHomeOrientation();
     void syncOrientationButtonState();
     void placeOrientationButton();
+    void placeNetworkPill();
+    void wireNetworkPillNavigation();
     void placeTitlePill();
     void wireOrientationButtonNavigation();
     // Tall Poster tiles + icon loader preference for single-row only.
@@ -966,6 +969,8 @@ private:
     std::shared_ptr<LayoutFlipButton>  m_layoutFlip;
     std::shared_ptr<OrientationButton> m_orientationBtn;
     std::shared_ptr<BatteryWidget>     m_battery;
+    std::shared_ptr<NetworkWidget>     m_network; // Wi-Fi's own pill, left of the battery
+    int m_netBars = -2;
     std::shared_ptr<TitlePillWidget>   m_titlePill;
     std::shared_ptr<PageIndicator>     m_pageIndicator;
     std::shared_ptr<LaunchAnimation>   m_launchAnim;
@@ -1334,6 +1339,13 @@ private:
     // it the Wi-Fi drops when nothing else wants it, and is not taken back.
     NetworkHold m_networkHold;
     float m_networkPollIn = 0.f; // the battery pill's Wi-Fi bars
+    // nifm can say Connected while nothing gets through (seen after the screen
+    // went off: Spotify and YouTube failing DNS and connects). A real connect,
+    // now and then, tells; two misses and the pill shows no connection.
+    std::future<void> m_netProbe;
+    std::shared_ptr<std::atomic<int>> m_netProbeResult; // -1 running, 0 failed, 1 ok, 2 could not test
+    float m_netProbeIn = 0.f;
+    int m_netProbeMisses = 0;
     bool m_spotifyWasPlaying = false;
     bool m_youtubeWasPlaying = false;
     bool m_musicChipSong = false; // the top bar's chip shows the song, not the note

@@ -4785,6 +4785,12 @@ void WiiUMenuApp::applyHomeChrome() {
         m_battery->setHighlightColor(chipHighlight);
         m_battery->setTextColor(chrome.textPrimary);
     }
+    if (m_network) {
+        m_network->setBaseColor(chrome.panelBase);
+        m_network->setBorderColor(chipBorder);
+        m_network->setHighlightColor(chipHighlight);
+        m_network->setTextColor(chrome.textPrimary);
+    }
 
     if (m_titlePill) {
         m_titlePill->setBaseColor(chrome.panelBase.withAlpha(
