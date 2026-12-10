@@ -680,9 +680,12 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
     m_music.currentIndex = next.currentIndex;
     m_music.spotify = next.spotify;
     m_music.source = next.source;
+    m_music.playingSource = next.playingSource;
     m_music.playlistHeader = std::move(next.playlistHeader);
+    m_music.listStatus = std::move(next.listStatus);
     m_music.title = std::move(next.title);
     m_music.subtitle = std::move(next.subtitle);
+    m_music.canGoBack = next.canGoBack;
     if (listChanged) {
         m_music.hasAlbumFolders = next.hasAlbumFolders;
         m_music.playlistTitles = std::move(next.playlistTitles);
@@ -1492,7 +1495,7 @@ bool QuickSettingsOverlay::wantsFastNavRepeat() const {
     if (!m_active)
         return false;
     if (m_player)
-        return m_playerZone == PlayerVolume || m_playerZone == PlayerList;
+        return true; // the list (seek and volume repeat too)
     return m_selectedItem == ItemIndex::Brightness
         || m_selectedItem == ItemIndex::BgmVolume
         || m_selectedItem == ItemIndex::SfxVolume;
@@ -1501,7 +1504,7 @@ bool QuickSettingsOverlay::wantsFastNavRepeat() const {
 void QuickSettingsOverlay::setupNavigationActions() {
     addDirectionAction(nxui::FocusDirection::UP, [this]() {
         if (!m_active) return;
-        if (m_player) { playerNavigate(0, -1); return; }
+        if (m_player) { if (!playerRightStick()) playerNavigate(0, -1); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen && m_coverFsPlaylistFocused) {
                 if (playlistVisibleCount() <= 0) return;
@@ -1595,7 +1598,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
         if (!m_active) return;
-        if (m_player) { playerNavigate(0, 1); return; }
+        if (m_player) { if (!playerRightStick()) playerNavigate(0, 1); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistOpen && m_coverFsPlaylistFocused) {
                 if (playlistVisibleCount() <= 0) return;
@@ -1674,7 +1677,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::LEFT, [this]() {
         if (!m_active) return;
-        if (m_player) { playerNavigate(-1, 0); return; }
+        if (m_player) { if (!playerRightStick()) playerNavigate(-1, 0); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistFocused) {
                 m_coverFsPlaylistFocused = false;
@@ -1767,7 +1770,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addDirectionAction(nxui::FocusDirection::RIGHT, [this]() {
         if (!m_active) return;
-        if (m_player) { playerNavigate(1, 0); return; }
+        if (m_player) { if (!playerRightStick()) playerNavigate(1, 0); return; }
         if (m_coverFullscreen) {
             if (m_coverFsPlaylistFocused) {
                 m_coverFsPlaylistFocused = false;
@@ -1905,19 +1908,10 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     addAction(static_cast<uint64_t>(nxui::Button::B), [this]() {
         if (!m_active) return;
-        // The player: back through a streaming source's pages, then close.
-        if (m_player && m_playerZone == PlayerList && m_callbacks.onMusicBrowseBack &&
-            m_callbacks.onMusicBrowseBack()) {
-            syncMusicFromCallbacks();
-            m_playerRow = 0;
-            m_playerScroll = 0.f;
-            m_playerManualScroll = false;
-            playerCursor(0.f);
-            if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
-            return;
-        }
+        // The player: its filter, then back through a streaming source's
+        // pages, then close.
         if (m_player) {
-            if (m_callbacks.onClose) m_callbacks.onClose(); else hide();
+            playerBack();
             return;
         }
         if (m_coverFullscreen) {
@@ -1968,7 +1962,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
     addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
         if (!m_active || m_coverFullscreen) return;
         if (m_player) {
-            if (m_music.spotify && m_callbacks.onMusicSearch) m_callbacks.onMusicSearch();
+            if (m_callbacks.onMusicSearch) m_callbacks.onMusicSearch();
             return;
         }
         if (!m_playlistOpen || m_playlistFocusParked || m_playlistReorderMode) return;
@@ -1976,50 +1970,25 @@ void QuickSettingsOverlay::setupNavigationActions() {
         togglePlaylistArtVisible();
     });
 
-    addAction(static_cast<uint64_t>(nxui::Button::L), [this]() {
-        if (!m_active) return;
-        if (m_player) { playerSetSource((m_music.source + 2) % 3); return; }
-        if (m_coverFullscreen) {
-            closeCoverFullscreen();
-            return;
-        }
-        if (m_playlistReorderMode) {
-            cancelPlaylistReorder();
-            return;
-        }
-        if (m_playlistOpen) {
-            closePlaylist();
-            return;
-        }
-        if (m_callbacks.onClose) {
-            m_callbacks.onClose();
-        } else {
-            hide();
-        }
-    });
-
-    // Media shortcuts while Quick Settings is open (home ZL/ZR/R stay page/sort).
-    addAction(static_cast<uint64_t>(nxui::Button::ZL), [this]() {
+    // The music's buttons, the same as on the lock screen: L previous, R next,
+    // ZR play/pause. (HOME's own ZL/ZR/R stay its pages and sort.)
+    const auto step = [this](bool next) {
         if (!m_active || m_playlistReorderMode) return;
-        if (m_callbacks.onMusicPrev) m_callbacks.onMusicPrev();
+        const auto& go = next ? m_callbacks.onMusicNext : m_callbacks.onMusicPrev;
+        if (go) go();
         if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
         syncMusicFromCallbacks();
         if (m_playlistOpen)
             syncPlaylistToPlayingTrack(true);
         updateCursorTarget();
+    };
+    addAction(static_cast<uint64_t>(nxui::Button::L), [this, step]() {
+        if (m_active && m_playlistReorderMode) { cancelPlaylistReorder(); return; }
+        step(false);
     });
+    addAction(static_cast<uint64_t>(nxui::Button::R), [step]() { step(true); });
     addAction(static_cast<uint64_t>(nxui::Button::ZR), [this]() {
         if (!m_active || m_playlistReorderMode) return;
-        if (m_callbacks.onMusicNext) m_callbacks.onMusicNext();
-        if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
-        syncMusicFromCallbacks();
-        if (m_playlistOpen)
-            syncPlaylistToPlayingTrack(true);
-        updateCursorTarget();
-    });
-    addAction(static_cast<uint64_t>(nxui::Button::R), [this]() {
-        if (!m_active || m_playlistReorderMode) return;
-        if (m_player) { playerSetSource((m_music.source + 1) % 3); return; }
         if (m_callbacks.onMusicPlayPause) m_callbacks.onMusicPlayPause();
         if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
         syncMusicFromCallbacks();
@@ -2028,6 +1997,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
 
     // + / Start toggles playlist (side sheet, or fullscreen sheet when in cover FS).
     addAction(static_cast<uint64_t>(nxui::Button::Plus), [this]() {
+        if (m_active && m_player) { playerLegendAction(5); return; }
         if (!m_active || m_player) return;
         if (m_coverFullscreen) {
             toggleCoverFsPlaylist();
@@ -2057,6 +2027,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
     // (Plus still toggles the playlist sheet). Home layout toggle is blocked
     // while QS is active.
     addAction(static_cast<uint64_t>(nxui::Button::Minus), [this]() {
+        if (m_active && m_player) { playerLegendAction(4); return; }
         if (!m_active || m_player) return;
         if (m_coverFullscreen) {
             closeCoverFullscreen();

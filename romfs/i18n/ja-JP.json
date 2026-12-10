@@ -526,6 +526,7 @@
     "move_title": "ソフトを移動",
     "move_desc": "ソフトのグリッド位置を移動します。",
     "move_prefix": "移動: ",
+    "size": "サイズ",
     "version": "バージョン",
     "version_unknown": "不明",
     "publisher_unknown": "発売元不明",

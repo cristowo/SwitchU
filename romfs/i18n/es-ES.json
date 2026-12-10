@@ -216,8 +216,6 @@
       "lock_cascade": "Iconos en cascada al desbloquear",
       "lock_cascade_desc": "La pantalla de bloqueo muestra solo el fondo del tema y los iconos caen a su lugar al desbloquear.",
       "music_section": "Música",
-      "source_none": "Desactivado",
-      "source_all": "Todas",
       "music_chip": "Icono de la canción en HOME",
       "music_chip_desc": "Arriba a la izquierda en HOME, junto al perfil: la carátula y las barras de la canción que suena.",
       "lock_music": "Música en el bloqueo",
@@ -226,8 +224,6 @@
       "screen_off_music_desc": "En HOME y en modo portátil: mientras suena música, el botón de encendido solo apaga la pantalla. La consola sigue activa y gasta más batería que suspendida.",
       "music_keeps_awake": "Sin suspensión automática con música",
       "music_keeps_awake_desc": "En HOME y en la pantalla de bloqueo: mientras suena música, la consola no se suspende sola. Con el botón de encendido sí.",
-      "source_songs": "Canciones del menú",
-      "source_spotify": "Spotify",
       "lock_album": "Carátula en la pantalla de bloqueo",
       "lock_album_desc": "Mientras suena, la carátula de la canción ocupa el centro de la pantalla de bloqueo, con un disco girando y las barras debajo. No con contraseña, que necesita el centro.",
       "lock_more": "Pantalla de bloqueo",
@@ -385,6 +381,7 @@
     "information": "Información",
     "move_title": "Mover software",
     "move_desc": "Mueve la posición en la cuadrícula.",
+    "size": "Tamaño",
     "version": "Versión",
     "version_unknown": "Desconocida",
     "publisher_unknown": "Editor desconocido",
@@ -688,6 +685,7 @@
       "toggle_actions": "A para cambiar. Izquierda vuelve a las pestañas.",
       "slider_actions": "Izquierda o derecha para ajustar. B vuelve a las pestañas.",
       "selector_actions": "A o derecha abre la lista. B vuelve a las pestañas.",
+      "checks_actions": "Izquierda y derecha eligen una casilla. A la marca o desmarca.",
       "action_actions": "A ejecuta la acción. B vuelve a las pestañas.",
       "action_secondary_actions": "Izquierda y derecha eligen Seleccionar o borrar. A para activar. B para volver a las pestañas.",
       "companion_actions": "A para activar. Derecha para la lista. B para cerrar."
@@ -1107,6 +1105,9 @@
     "first_weekday": "1"
   },
   "music": {
+    "legend": {"search": "Buscar", "back": "Volver", "close": "Cerrar"},
+    "search_songs": "Buscar canciones",
+    "filter_empty": "Ninguna canción coincide",
     "title": "Música",
     "search_hint": "X Buscar"
   },

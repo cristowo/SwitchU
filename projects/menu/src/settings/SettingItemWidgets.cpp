@@ -1,6 +1,7 @@
 #include "SettingItemWidgets.hpp"
 #include "widgets/ActionButton.hpp"
 #include "widgets/LoadingCube.hpp"
+#include "widgets/MaterialIcon.hpp"
 
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Font.hpp>
@@ -404,7 +405,7 @@ constexpr float kLabelLineSpacing = 1.15f;
 float preferredRightWidth(const Item& item, float rowWidth) {
     switch (item.type) {
         case IT::Info:     return item.infoText.empty() ? 0.f : std::max(120.f, rowWidth * 0.42f);
-        case IT::Toggle:   return std::max(120.f, rowWidth * 0.42f);
+        case IT::Toggle:   return item.isChecks() ? 0.f : std::max(120.f, rowWidth * 0.42f);
         case IT::Slider:
         case IT::Progress: return std::max(170.f, rowWidth * 0.42f);
         case IT::Selector: return std::max(170.f, rowWidth * 0.38f);
@@ -427,6 +428,45 @@ void drawToggle(nxui::Renderer& ren, const Item& item, const nxui::Rect& rr,
     const float travel = 64.f - 8.f - 24.f;
     drawGlass(ren, {track.x + 4.f + travel * t, track.y + 4.f, 24.f, 24.f}, 12.f,
               nxui::Color::white(), contentOp);
+}
+
+// One chip per box: [check] icon label. The focused one is item.primaryHit,
+// where the overlay puts its cursor.
+void drawChecks(nxui::Renderer& ren, Item& item, const nxui::Rect& rr,
+                const SettingWidgetContext& ctx, float op) {
+    const nxui::Theme* theme = ctx.theme;
+    if (!theme)
+        return;
+    const int n = static_cast<int>(item.checkGlyphs.size());
+    constexpr float kGap = 8.f, kH = 46.f, kBox = 22.f;
+    const float w = (rr.width - kGap * static_cast<float>(n - 1)) / static_cast<float>(n);
+    item.checkHits.resize(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) {
+        const nxui::Rect chip = {rr.x + static_cast<float>(i) * (w + kGap),
+                                 rr.y + (rr.height - kH) * 0.5f, w, kH};
+        item.checkHits[static_cast<std::size_t>(i)] = chip;
+        if (item.contentFocused && item.actionButtonFocus == i)
+            item.primaryHit = chip;
+        const bool on = (item.intVal >> i) & 1;
+        drawGlass(ren, chip, 12.f, nxui::Color(1.f, 1.f, 1.f, on ? 0.14f : 0.05f), op);
+        const nxui::Rect box = {chip.x + 10.f, chip.y + (kH - kBox) * 0.5f, kBox, kBox};
+        if (on) {
+            ren.drawRoundedRect(box, theme->cursorNormal.withAlpha(op), 6.f);
+            switchu::material::drawCentered(ren, ctx.iconFont, 0xE5CA, box.center(),
+                                            nxui::Color::white().withAlpha(op), 18.f);
+        } else {
+            ren.drawRoundedRectOutline(box, theme->textSecondary.withAlpha(op), 6.f, 2.f);
+        }
+        const nxui::Color ink = on ? theme->textPrimary : theme->textSecondary;
+        switchu::material::drawCentered(ren, ctx.iconFont, item.checkGlyphs[static_cast<std::size_t>(i)],
+                                        {box.right() + 18.f, chip.y + kH * 0.5f}, ink.withAlpha(op), 22.f);
+        const float textX = box.right() + 34.f;
+        const nxui::Rect text = {textX, chip.y, std::max(0.f, chip.right() - 8.f - textX), kH};
+        if (static_cast<std::size_t>(i) < item.options.size())
+            drawLine(ren, ctx.smallFont,
+                     fitTextToWidth(ctx.smallFont, trText(item.options[static_cast<std::size_t>(i)]), 0.72f, text.width),
+                     0.72f, text, HA::Left, ink, op);
+    }
 }
 
 void drawBar(nxui::Renderer& ren, const nxui::Rect& track, float fillW, float fillH,
@@ -625,7 +665,9 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     const float totalTextH = labelH + (showDesc ? kLabelGap + descH : 0.f);
     // Keep a little air above/below the title+subtitle stack inside the row.
     const float vPad = showDesc ? kTextPadY : 0.f;
-    const float textTop = row.y + vPad + std::max(0.f, (row.height - vPad * 2.f - totalTextH) * 0.5f);
+    // Checkbox rows keep their boxes in a strip under the text (extraHeight).
+    const float textRowH = row.height - (item.isChecks() ? item.extraHeight : 0.f);
+    const float textTop = row.y + vPad + std::max(0.f, (textRowH - vPad * 2.f - totalTextH) * 0.5f);
 
     const nxui::Theme* theme = ctx.theme;
     const nxui::Color labelCol = !theme ? nxui::Color::white()
@@ -648,7 +690,11 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
                 drawLine(ren, small, fitTextToWidth(small, trText(item.infoText), 0.84f, rightRect.width),
                          0.84f, rightRect, HA::Right, theme->textSecondary, op);
             break;
-        case IT::Toggle:   drawToggle(ren, item, rightRect, theme, contentOp); break;
+        case IT::Toggle:
+            if (item.isChecks())
+                drawChecks(ren, item, {innerX, row.y + textRowH - 6.f, innerW, item.extraHeight}, ctx, contentOp);
+            else drawToggle(ren, item, rightRect, theme, contentOp);
+            break;
         case IT::Slider:   drawSlider(ren, item, rightRect, ctx, op); break;
         case IT::Progress: drawProgress(ren, item, rightRect, ctx, op); break;
         case IT::Selector: drawSelector(ren, item, rightRect, row.height, ctx, op); break;

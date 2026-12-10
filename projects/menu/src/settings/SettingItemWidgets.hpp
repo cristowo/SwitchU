@@ -7,6 +7,7 @@ namespace settings::widgets {
 struct SettingWidgetContext {
     nxui::Font* font = nullptr;
     nxui::Font* smallFont = nullptr;
+    nxui::Font* iconFont = nullptr; // Material Icons (checkbox rows)
     const nxui::Theme* theme = nullptr;
     float time = 0.f; // drives the loading cube / spinner
 };

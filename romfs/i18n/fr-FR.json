@@ -73,6 +73,7 @@
       "toggle_actions": "A pour changer. Gauche pour revenir aux onglets.",
       "slider_actions": "Gauche ou droite pour ajuster. B pour revenir aux onglets.",
       "selector_actions": "A ou droite pour ouvrir la liste. B pour revenir aux onglets.",
+      "checks_actions": "Gauche et droite choisissent une case. A la coche ou la décoche.",
       "action_actions": "A pour lancer l'action. B pour revenir aux onglets.",
       "companion_actions": "A pour activer. Droite pour la liste. B pour fermer."
     },
@@ -418,8 +419,6 @@
       "lock_cascade": "Icônes en cascade au déverrouillage",
       "lock_cascade_desc": "L'écran de verrouillage n'affiche que le fond du thème, et les icônes tombent à leur place au déverrouillage.",
       "music_section": "Musique",
-      "source_none": "Désactivé",
-      "source_all": "Toutes",
       "music_chip": "Vignette du morceau dans HOME",
       "music_chip_desc": "En haut à gauche de HOME, à côté du profil : la pochette et les barres du morceau en cours.",
       "lock_music": "Musique sur l'écran verrouillé",
@@ -430,8 +429,6 @@
       "lock_shapes_desc": "Affiche les formes animées du thème, comme ses lucioles, sur l'écran verrouillé. Consomme un peu plus de batterie.",
       "music_keeps_awake": "Pas de veille auto avec la musique",
       "music_keeps_awake_desc": "Dans HOME et sur l'écran de verrouillage : tant que la musique joue, la console ne se met pas en veille d'elle-même. Elle le fait toujours avec le bouton POWER.",
-      "source_songs": "Musiques du menu",
-      "source_spotify": "Spotify",
       "lock_album": "Pochette sur l'écran de verrouillage",
       "lock_album_desc": "Pendant la lecture, la pochette du morceau occupe le centre de l'écran de verrouillage, avec un disque qui tourne et les barres en dessous. Pas avec un mot de passe, qui a besoin du centre.",
       "lock_more": "Écran de verrouillage"
@@ -531,6 +528,7 @@
     "move_title": "Déplacer le logiciel",
     "move_desc": "Déplacer la position sur la grille.",
     "move_prefix": "Déplacer : ",
+    "size": "Taille",
     "version": "Version",
     "version_unknown": "Inconnue",
     "publisher_unknown": "Éditeur inconnu",
@@ -972,6 +970,9 @@
     "hint": "A pour le lecteur de musique."
   },
   "music": {
+    "legend": {"search": "Rechercher", "back": "Retour", "close": "Fermer"},
+    "search_songs": "Rechercher des morceaux",
+    "filter_empty": "Aucun morceau ne correspond",
     "title": "Musique",
     "search_hint": "X Rechercher"
   },

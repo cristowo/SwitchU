@@ -526,6 +526,7 @@
     "move_title": "移动软件",
     "move_desc": "移动软件的网格位置。",
     "move_prefix": "移动：",
+    "size": "大小",
     "version": "版本",
     "version_unknown": "未知",
     "publisher_unknown": "未知发行商",

@@ -2,6 +2,13 @@
 // bars) in Quick Settings' colours, cursor and icons. It is a mode of Quick
 // Settings so it shares its input, focus and music callbacks; the music icon
 // in the top bar opens it.
+//
+// The controller: the list is the only focus (up/down), left/right its source
+// tabs, and every other job has its own button, drawn beside the control it
+// works. The music's buttons are the lock screen's: L previous, R next, ZR
+// play/pause; - shuffle, + repeat, the right stick the volume, A play the
+// row, X search, B back or close. A tab only looks: the song keeps playing
+// until one from another tab starts.
 #include "QuickSettingsOverlay.hpp"
 #include "MaterialIcon.hpp"
 
@@ -26,6 +33,20 @@ constexpr QuickSettingsOverlay::MusicControl kButtons[5] = {
     QuickSettingsOverlay::MusicControl::Shuffle, QuickSettingsOverlay::MusicControl::Prev,
     QuickSettingsOverlay::MusicControl::PlayPause, QuickSettingsOverlay::MusicControl::Next,
     QuickSettingsOverlay::MusicControl::Repeat};
+enum LegendAction { kShuffle = 4, kRepeat = 5 }; // - and +
+// The controller's glyphs (the system font's, as in the hint bar).
+constexpr std::uint32_t kGlyphA = 0xE0E0, kGlyphB = 0xE0E1, kGlyphX = 0xE0E2, kGlyphL = 0xE0E4,
+                        kGlyphR = 0xE0E5, kGlyphZR = 0xE0E7, kGlyphPlus = 0xE0F1, kGlyphMinus = 0xE0F2,
+                        kGlyphRStick = 0xE0C5;
+constexpr std::uint32_t kButtonGlyphs[5] = {kGlyphMinus, kGlyphL, kGlyphZR, kGlyphR, kGlyphPlus};
+
+// ASCII lower case, for the song filter.
+// ponytail: accents are compared as they are ("canción" needs its "ó").
+std::string lower(std::string text) {
+    for (char& ch : text)
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    return text;
+}
 
 float easeOut(float t) { return 1.f - (1.f - t) * (1.f - t) * (1.f - t); }
 
@@ -71,13 +92,104 @@ void QuickSettingsOverlay::drawLoadingComet(nxui::Renderer& ren, nxui::Vec2 c, f
 void QuickSettingsOverlay::showPlayer() {
     m_player = true;
     m_playerDrag = PlayerDrag::None;
-    m_playerZone = PlayerButtons;
-    m_playerCol = 2;
-    m_playerRow = std::max(0, m_music.currentIndex);
+    m_playerZone = PlayerList;
+    m_playerFilter.clear();
+    const auto rows = playerRows();
+    const auto at = std::find(rows.begin(), rows.end(), m_music.currentIndex);
+    m_playerRow = at == rows.end() ? 0 : static_cast<int>(at - rows.begin());
     m_playerScroll = 0.f;
     m_playerManualScroll = false;
-    m_playerDrag = PlayerDrag::None;
     playerCursor(0.f);
+}
+
+void QuickSettingsOverlay::setPlayerFilter(const std::string& filter) {
+    m_playerFilter = filter;
+    m_playerRow = 0;
+    m_playerScroll = 0.f;
+    m_playerManualScroll = false;
+    playerCursor(0.f);
+}
+
+std::vector<int> QuickSettingsOverlay::playerRows() const {
+    std::vector<int> rows;
+    const std::string want = lower(m_playerFilter);
+    for (std::size_t i = 0; i < m_music.playlistTitles.size(); ++i)
+        if (want.empty() || lower(m_music.playlistTitles[i]).find(want) != std::string::npos)
+            rows.push_back(static_cast<int>(i));
+    return rows;
+}
+
+bool QuickSettingsOverlay::playerRightStick() const {
+    if (!m_input) return false;
+    using B = nxui::Button;
+    const bool right = m_input->isHeld(B::RStickU) || m_input->isHeld(B::RStickD)
+        || m_input->isHeld(B::RStickL) || m_input->isHeld(B::RStickR);
+    const bool other = m_input->isHeld(B::DUp) || m_input->isHeld(B::DDown)
+        || m_input->isHeld(B::DLeft) || m_input->isHeld(B::DRight)
+        || m_input->isHeld(B::LStickU) || m_input->isHeld(B::LStickD)
+        || m_input->isHeld(B::LStickL) || m_input->isHeld(B::LStickR);
+    return right && !other;
+}
+
+void QuickSettingsOverlay::playerPlayPause() {
+    m_nowPlayingFocused = false;
+    m_selectedMusicControl = MusicControl::PlayPause;
+    activateMusicControl();
+}
+
+void QuickSettingsOverlay::playerBack() {
+    if (!m_playerFilter.empty()) {
+        setPlayerFilter({});
+    } else if (m_callbacks.onMusicBrowseBack && m_callbacks.onMusicBrowseBack()) {
+        syncMusicFromCallbacks();
+        setPlayerFilter({});
+    } else {
+        if (m_callbacks.onClose) m_callbacks.onClose(); else hide();
+        return;
+    }
+    if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
+}
+
+nxui::Color QuickSettingsOverlay::sourceColor(int source) const {
+    switch (source) {
+        case 1: return {0.118f, 0.843f, 0.376f, 1.f}; // Spotify green
+        case 2: return {1.f, 0.f, 0.2f, 1.f};         // YouTube red
+        default: return m_theme ? m_theme->cursorNormal : nxui::Color(0.38f, 0.62f, 1.f, 1.f);
+    }
+}
+
+// The source's mark, size wide, centred on c: a note in the theme's colour,
+// Spotify's three arcs, YouTube's play button. (Drawn, so no image files.)
+void QuickSettingsOverlay::drawSourceLogo(nxui::Renderer& ren, int source, nxui::Vec2 c,
+                                          float size, float alpha) const {
+    const nxui::Color mark = sourceColor(source).withAlpha(alpha);
+    const float r = size * 0.5f;
+    if (source == 2) {
+        const float h = size * 0.7f;
+        ren.drawRoundedRect({c.x - r, c.y - h * 0.5f, size, h}, mark, h * 0.28f);
+        ren.drawTriangle({c.x - r * 0.28f, c.y - h * 0.24f}, {c.x - r * 0.28f, c.y + h * 0.24f},
+                         {c.x + r * 0.36f, c.y}, nxui::Color(1.f, 1.f, 1.f, alpha));
+        return;
+    }
+    ren.drawCircle(c, r, mark, 32);
+    if (source == 0) {
+        switchu::material::drawCentered(ren, m_iconFont, 0xE405, c, nxui::Color(1.f, 1.f, 1.f, alpha), size * 0.72f);
+        return;
+    }
+    // Three arcs, the widest on top, bowing down.
+    const nxui::Color ink(0.07f, 0.07f, 0.07f, alpha);
+    const float widths[3] = {0.62f, 0.52f, 0.42f}, rises[3] = {-0.30f, 0.02f, 0.30f};
+    for (int k = 0; k < 3; ++k) {
+        const float w = widths[k] * r, y = c.y + rises[k] * r;
+        constexpr int kSteps = 8;
+        nxui::Vec2 prev{};
+        for (int i = 0; i <= kSteps; ++i) {
+            const float t = static_cast<float>(i) / kSteps * 2.f - 1.f; // -1..1
+            const nxui::Vec2 pt{c.x + t * w, y - (1.f - t * t) * r * 0.16f + t * r * 0.05f};
+            if (i) ren.drawLine(prev, pt, ink, std::max(1.5f, size * (0.10f - 0.012f * k)));
+            prev = pt;
+        }
+    }
 }
 
 nxui::Rect QuickSettingsOverlay::playerCard() const {
@@ -118,40 +230,24 @@ nxui::Rect QuickSettingsOverlay::playerRowRect(int row) const {
 
 nxui::Rect QuickSettingsOverlay::playerSourceRect(int segment) const {
     const nxui::Rect card = playerCard();
-    const nxui::Rect whole{card.x + card.width - 32.f - 300.f, card.y + 28.f, 300.f, 36.f};
+    constexpr float kTabW = 150.f, kGap = 6.f;
+    const nxui::Rect whole{card.x + card.width - 70.f - (kTabW * 3.f + kGap * 2.f), card.y + 26.f,
+                           kTabW * 3.f + kGap * 2.f, 40.f};
     if (segment < 0) return whole;
-    const float third = whole.width / 3.f;
-    return {whole.x + third * static_cast<float>(segment), whole.y, third, whole.height};
+    return {whole.x + (kTabW + kGap) * static_cast<float>(segment), whole.y, kTabW, whole.height};
 }
 
 void QuickSettingsOverlay::playerCursor(float duration) {
-    m_cursor.setVisible(true);
-    switch (m_playerZone) {
-        case PlayerButtons: {
-            const nxui::Rect b = playerButtonRect(m_playerCol);
-            m_cursor.moveTo({b.x - 5.f, b.y - 5.f, b.width + 10.f, b.height + 10.f},
-                            b.width * 0.5f + 5.f, duration);
-            return;
-        }
-        case PlayerVolume:
-        case PlayerProgress: {
-            const nxui::Rect bar = m_playerZone == PlayerVolume ? playerVolumeRect() : playerProgressRect();
-            m_cursor.moveTo({bar.x - 12.f, bar.y - 14.f, bar.width + 24.f, bar.height + 28.f},
-                            (bar.height + 28.f) * 0.5f, duration);
-            return;
-        }
-        case PlayerList:
-            m_cursor.moveTo(playerRowRect(m_playerRow), 12.f, duration);
-            return;
-        case PlayerSource:
-            m_cursor.moveTo(playerSourceRect(m_music.source), 18.f, duration);
-            return;
-    }
+    const int rows = static_cast<int>(playerRows().size());
+    m_cursor.setVisible(rows > 0);
+    if (rows > 0)
+        m_cursor.moveTo(playerRowRect(std::clamp(m_playerRow, 0, rows - 1)), 12.f, duration);
 }
 
 void QuickSettingsOverlay::playerSetSource(int source) {
     if (source < 0 || source > 2 || source == m_music.source) return;
     setMusicSource(source);
+    m_playerFilter.clear();
     m_playerRow = std::max(0, m_music.currentIndex);
     m_playerScroll = 0.f;
     m_playerManualScroll = false;
@@ -159,86 +255,58 @@ void QuickSettingsOverlay::playerSetSource(int source) {
 }
 
 void QuickSettingsOverlay::playerNavigate(int dx, int dy) {
-    const int rows = static_cast<int>(m_music.playlistTitles.size());
-    const int before = m_playerZone * 1000 + m_playerCol * 100 + m_playerRow;
-    switch (m_playerZone) {
-        case PlayerButtons:
-            if (dx > 0 && m_playerCol == 4 && rows > 0) {
-                m_playerZone = PlayerList;
-                m_playerRow = std::clamp(m_playerRow, 0, rows - 1);
-                m_playerManualScroll = false;
-            } else if (dx != 0) {
-                m_playerCol = std::clamp(m_playerCol + dx, 0, 4);
-            } else if (dy < 0) {
-                m_playerZone = m_music.durationSeconds > 0.05f ? PlayerProgress : PlayerSource;
-            } else {
-                m_playerZone = PlayerVolume;
-            }
-            break;
-        case PlayerVolume:
-            if (dx != 0) {
-                adjustSlider(ItemIndex::BgmVolume, 0.05f * static_cast<float>(dx));
-                return; // (its own sound)
-            }
-            if (dy < 0) m_playerZone = PlayerButtons;
-            break;
-        case PlayerList:
-            if (dx < 0) {
-                m_playerZone = PlayerButtons;
-                m_playerCol = 4;
-            } else if (dy != 0 && rows > 0) {
-                m_playerRow = std::clamp(m_playerRow + dy, 0, rows - 1);
-                m_playerManualScroll = false;
-            }
-            break;
-        case PlayerProgress:
-            if (dx != 0) {
-                const float to = std::clamp(m_music.positionSeconds + 10.f * static_cast<float>(dx),
-                                            0.f, m_music.durationSeconds);
-                m_music.positionSeconds = to;
-                if (m_callbacks.onMusicSeek) m_callbacks.onMusicSeek(to);
-                if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
-                return;
-            }
-            m_playerZone = dy < 0 ? PlayerSource : PlayerButtons;
-            break;
-        case PlayerSource:
-            if (dx != 0) {
-                playerSetSource(m_music.source + dx);
-                return;
-            }
-            if (dy > 0)
-                m_playerZone = m_music.durationSeconds > 0.05f ? PlayerProgress : PlayerButtons;
-            break;
+    if (dx != 0) { // the tabs, one step at a time (held, it walks slowly)
+        if (m_playerTabWait > 0.f) return;
+        m_playerTabWait = 0.20f;
+        playerSetSource(std::clamp(m_music.source + dx, 0, 2));
+        return;
     }
-    if (m_playerZone * 1000 + m_playerCol * 100 + m_playerRow != before && m_callbacks.onNavigateSfx)
-        m_callbacks.onNavigateSfx();
+    const int rows = static_cast<int>(playerRows().size());
+    if (rows == 0) return;
+    const int before = m_playerRow;
+    m_playerRow = std::clamp(m_playerRow + dy, 0, rows - 1);
+    m_playerManualScroll = false;
+    if (m_playerRow != before && m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
     playerCursor(0.15f);
 }
 
 void QuickSettingsOverlay::playerActivate() {
-    switch (m_playerZone) {
-        case PlayerButtons:
-            m_nowPlayingFocused = false;
-            m_selectedMusicControl = kButtons[m_playerCol];
-            activateMusicControl();
-            return;
-        case PlayerList:
-            if (m_playerRow < 0 || m_playerRow >= static_cast<int>(m_music.playlistTitles.size()))
-                return;
-            if (m_callbacks.onMusicSelectTrack) m_callbacks.onMusicSelectTrack(m_playerRow);
-            if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
-            syncMusicFromCallbacks();
-            return;
-        case PlayerSource:
-            playerSetSource((m_music.source + 1) % 3);
-            return;
-        default:
-            return;
+    const auto rows = playerRows();
+    // A service with no pages yet (not started, signing in): A starts it.
+    if (rows.empty() && m_music.spotify && m_playerFilter.empty()) {
+        if (m_callbacks.onMusicSelectTrack) m_callbacks.onMusicSelectTrack(-1);
+        if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
+        return;
     }
+    if (m_playerRow < 0 || m_playerRow >= static_cast<int>(rows.size()))
+        return;
+    const int index = rows[static_cast<std::size_t>(m_playerRow)];
+    // The song that is playing: A pauses it instead of starting it again.
+    if (index == m_music.currentIndex && m_music.durationSeconds > 0.05f) {
+        playerPlayPause();
+        return;
+    }
+    if (m_callbacks.onMusicSelectTrack) m_callbacks.onMusicSelectTrack(index);
+    if (m_callbacks.onActivateSfx) m_callbacks.onActivateSfx();
+    syncMusicFromCallbacks();
+}
+
+void QuickSettingsOverlay::drawButtonGlyph(nxui::Renderer& ren, std::uint32_t glyph, nxui::Vec2 c,
+                                           float scale, const nxui::Color& color) const {
+    if (!m_buttonFont) return;
+    const std::string text = switchu::material::utf8(glyph);
+    const nxui::Vec2 size = m_buttonFont->measure(text);
+    ren.drawText(text, {c.x - size.x * scale * 0.5f, c.y - size.y * scale * 0.5f}, m_buttonFont, color, scale);
+}
+
+void QuickSettingsOverlay::playerLegendAction(int action) {
+    m_nowPlayingFocused = false;
+    m_selectedMusicControl = action == kShuffle ? MusicControl::Shuffle : MusicControl::Repeat;
+    activateMusicControl();
 }
 
 void QuickSettingsOverlay::playerUpdate(float dt) {
+    m_playerTabWait = std::max(0.f, m_playerTabWait - dt);
     if (m_music.playing) m_playerSpin = std::fmod(m_playerSpin + dt * 1.9f, 6.2831853f);
     m_playerLoad += ((m_music.loading ? 1.f : 0.f) - m_playerLoad) * std::min(1.f, dt * 8.f);
     m_playerPulse += dt;
@@ -247,8 +315,16 @@ void QuickSettingsOverlay::playerUpdate(float dt) {
         for (int i = 0; i < 8; ++i) bass += bars[i] / 8.f;
     m_playerBass += (bass - m_playerBass) * std::min(1.f, dt * 15.f);
 
+    // The right stick: the volume, smoothly.
+    if (m_input && m_active && std::fabs(m_input->rightStickY()) > 0.3f) {
+        m_bgmVolume = std::clamp(m_bgmVolume + m_input->rightStickY() * dt * 0.6f, 0.f, 1.f);
+        m_music.volume = m_bgmVolume;
+        if (m_callbacks.onBgmVolumeChanged) m_callbacks.onBgmVolumeChanged(m_bgmVolume);
+    }
+
     // The list follows the cursor, unless a finger moved it.
-    const int rows = static_cast<int>(m_music.playlistTitles.size());
+    const int rows = static_cast<int>(playerRows().size());
+    if (m_playerRow >= rows) m_playerRow = std::max(0, rows - 1); // the list got shorter
     const float listH = kListBottom - kListTop;
     const float maxScroll = std::max(0.f, rows * kRowH - listH);
     if (!m_playerManualScroll) {
@@ -256,7 +332,7 @@ void QuickSettingsOverlay::playerUpdate(float dt) {
         m_playerScroll += (want - m_playerScroll) * std::min(1.f, dt * 15.f);
     }
     m_playerScroll = std::clamp(m_playerScroll, 0.f, maxScroll);
-    if (m_playerZone == PlayerList) playerCursor(0.f);
+    playerCursor(0.f);
 }
 
 void QuickSettingsOverlay::playerTouch(nxui::Input& input) {
@@ -278,30 +354,25 @@ void QuickSettingsOverlay::playerTouch(nxui::Input& input) {
         }
         for (int segment = 0; segment < 3; ++segment)
             if (playerSourceRect(segment).contains(x, y)) {
-                m_playerZone = PlayerSource;
                 playerSetSource(segment);
-                playerCursor(0.15f);
                 return;
             }
+        // The buttons, the time and the volume are for the finger only.
         for (int col = 0; col < 5; ++col)
             if (playerButtonRect(col).contains(x, y)) {
-                m_playerZone = PlayerButtons;
-                m_playerCol = col;
-                playerActivate();
+                m_nowPlayingFocused = false;
+                m_selectedMusicControl = kButtons[col];
+                activateMusicControl();
                 return;
             }
         if (padded(playerProgressRect()).contains(x, y) && m_music.durationSeconds > 0.05f) {
-            m_playerZone = PlayerProgress;
             m_playerDrag = PlayerDrag::Seek;
             seekFromProgressX(x, playerProgressRect());
-            playerCursor(0.15f);
             return;
         }
         if (padded(playerVolumeRect()).contains(x, y)) {
-            m_playerZone = PlayerVolume;
             m_playerDrag = PlayerDrag::Volume;
             setVolume(x);
-            playerCursor(0.15f);
             return;
         }
         if (playerListRect().contains(x, y)) {
@@ -325,8 +396,7 @@ void QuickSettingsOverlay::playerTouch(nxui::Input& input) {
         if (m_playerDrag == PlayerDrag::List && std::fabs(input.touchDeltaY()) <= 12.f) {
             const nxui::Rect list = playerListRect();
             const int row = static_cast<int>((input.touchStartY() - list.y + m_playerScroll) / kRowH);
-            if (row >= 0 && row < static_cast<int>(m_music.playlistTitles.size())) {
-                m_playerZone = PlayerList;
+            if (row >= 0 && row < static_cast<int>(playerRows().size())) {
                 m_playerRow = row;
                 playerActivate();
                 playerCursor(0.15f);
@@ -343,7 +413,9 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
     const nxui::Color ink = m_theme ? m_theme->textPrimary.withAlpha(a) : nxui::Color(0.96f, 0.97f, 0.99f, a);
     const nxui::Color quiet = m_theme ? m_theme->textSecondary.withAlpha(0.85f * a)
                                       : nxui::Color(0.70f, 0.73f, 0.80f, 0.85f * a);
-    const nxui::Color accent = m_theme ? m_theme->cursorNormal : nxui::Color(0.38f, 0.62f, 1.f, 1.f);
+    // The colour of the source whose song plays: Spotify green, YouTube red,
+    // the theme's for songs (the tabs keep their own).
+    const nxui::Color accent = sourceColor(m_music.playingSource);
     const nxui::Color border = m_theme ? m_theme->panelBorder.withAlpha(m_theme->panelBorder.a * a)
                                        : nxui::Color(1.f, 1.f, 1.f, 0.14f * a);
     const nxui::Color tile = m_theme
@@ -369,25 +441,45 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
     textMid(ren, m_font ? m_font : m_smallFont, i18n.tr("music.title", "Music"),
             card.x + 72.f, card.y + 46.f, ink, 0.9f);
     {
-        const nxui::Rect whole = playerSourceRect(-1);
-        ren.drawRoundedRect(whole, tile, whole.height * 0.5f);
-        ren.drawRoundedRectOutline(whole, border, whole.height * 0.5f, 1.f);
-        const nxui::Rect active = playerSourceRect(m_music.source).shrunk(3.f);
-        ren.drawRoundedRect(active, hue(0.30f * a), active.height * 0.5f);
+        // The sources as tabs, each with its mark; the d-pad's left and right
+        // either side. The one whose song plays has little bars.
         const std::string labels[3] = {
             i18n.tr("quicksettings.source_local", "Songs"),
             i18n.tr("quicksettings.source_spotify", "Spotify"),
             i18n.tr("quicksettings.source_youtube", "YouTube"),
         };
+        const nxui::Rect whole = playerSourceRect(-1);
+        const float mid = whole.y + whole.height * 0.5f;
+        switchu::material::drawCentered(ren, m_iconFont, 0xE5CB, {whole.x - 18.f, mid},
+                                        m_music.source > 0 ? ink : quiet.withAlpha(0.3f * a), 26.f);
+        switchu::material::drawCentered(ren, m_iconFont, 0xE5CC, {whole.right() + 18.f, mid},
+                                        m_music.source < 2 ? ink : quiet.withAlpha(0.3f * a), 26.f);
+        const float* tabBars = m_callbacks.onMusicBars ? m_callbacks.onMusicBars() : nullptr;
         for (int segment = 0; segment < 3; ++segment) {
             const nxui::Rect r = playerSourceRect(segment);
-            const std::string text = fit(m_smallFont, labels[segment], r.width - 12.f, 0.7f);
-            const float w = m_smallFont ? m_smallFont->measure(text).x * 0.7f : 0.f;
-            textMid(ren, m_smallFont, text, r.x + (r.width - w) * 0.5f, r.y + r.height * 0.5f,
-                    segment == m_music.source ? ink : quiet, 0.7f);
+            const bool on = segment == m_music.source;
+            ren.drawRoundedRect(r, on ? sourceColor(segment).withAlpha(0.22f * a) : tile, 12.f);
+            ren.drawRoundedRectOutline(r, on ? sourceColor(segment).withAlpha(a) : border, 12.f, on ? 2.f : 1.f);
+            drawSourceLogo(ren, segment, {r.x + 24.f, mid}, 24.f, on ? a : 0.75f * a);
+            const bool playsHere = segment == m_music.playingSource && m_music.playing;
+            const std::string text = fit(m_smallFont, labels[segment], r.width - (playsHere ? 74.f : 52.f), 0.72f);
+            textMid(ren, m_smallFont, text, r.x + 44.f, mid, on ? ink : quiet, 0.72f);
+            if (playsHere)
+                for (int k = 0; k < 3; ++k) {
+                    const float level = tabBars ? tabBars[4 + k * 9] : 0.3f;
+                    const float h = 5.f + 11.f * level;
+                    ren.drawRoundedRect({r.right() - 24.f + k * 6.f, mid + 7.f - h, 4.f, h},
+                                        sourceColor(segment).withAlpha(a), 2.f);
+                }
         }
-        textMid(ren, m_smallFont, "L / R", whole.x - 14.f - (m_smallFont ? m_smallFont->measure("L / R").x * 0.62f : 0.f),
-                whole.y + whole.height * 0.5f, quiet, 0.62f);
+        // B beside the title: back through the pages, or close.
+        const float titleW = (m_font ? m_font : m_smallFont)
+            ? (m_font ? m_font : m_smallFont)->measure(i18n.tr("music.title", "Music")).x * 0.9f : 80.f;
+        const float bx = card.x + 72.f + titleW + 26.f;
+        drawButtonGlyph(ren, kGlyphB, {bx, card.y + 46.f}, 0.62f, quiet);
+        textMid(ren, m_smallFont, playerCanGoBack() ? i18n.tr("music.legend.back", "Back")
+                                                    : i18n.tr("music.legend.close", "Close"),
+                bx + 16.f, card.y + 46.f, quiet, 0.66f);
     }
 
     // The record: it turns while the music plays, its glow beats with the bass.
@@ -454,6 +546,8 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
         drawMusicControlIcon(ren, kButtons[col], m_music, b.shrunk(col == 2 ? 10.f : 6.f), glyph);
         if (col == 4 && m_music.repeat == MusicRepeatMode::One)
             textMid(ren, m_smallFont, "1", b.x + b.width - 12.f, b.y + 12.f, hue(a), 0.55f);
+        // Its controller button under it.
+        drawButtonGlyph(ren, kButtonGlyphs[col], {centre.x, b.y + b.height + 16.f}, 0.55f, quiet);
     }
 
     // The volume.
@@ -462,43 +556,55 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
                                     {card.x + kInfoX + 14.f, vol.y + 4.f}, ink, 24.f);
     ren.drawRoundedRect(vol, track, 4.f);
     ren.drawRoundedRect({vol.x, vol.y, vol.width * m_bgmVolume, vol.height}, hue(a), 4.f);
-    ren.drawCircle({vol.x + vol.width * m_bgmVolume, vol.y + 4.f}, m_playerZone == PlayerVolume ? 11.f : 9.f, ink, 24);
+    ren.drawCircle({vol.x + vol.width * m_bgmVolume, vol.y + 4.f}, 9.f, ink, 24);
     textMid(ren, m_smallFont, std::to_string(static_cast<int>(m_bgmVolume * 100.f + 0.5f)) + "%",
             vol.x + vol.width + 18.f, vol.y + 4.f, quiet, 0.7f);
+    drawButtonGlyph(ren, kGlyphRStick, {vol.x + vol.width + 74.f, vol.y + 4.f}, 0.55f, quiet);
 
     // The list beside it: the songs, or the streaming source's pages.
     const float* bars = m_callbacks.onMusicBars ? m_callbacks.onMusicBars() : nullptr;
     const nxui::Rect list = playerListRect();
     ren.drawRect({list.x - 22.f, card.y + 84.f, 1.f, kListBottom - 84.f}, border);
-    switchu::material::drawCentered(ren, m_iconFont, 0xE03D, {list.x + 10.f, card.y + 96.f}, quiet, 22.f);
-    const std::string heading = m_music.playlistHeader.empty()
-        ? i18n.tr("quicksettings.playlist", "Playlist") : m_music.playlistHeader;
-    textMid(ren, m_smallFont, fit(m_smallFont, heading, list.width - 120.f, 0.78f), list.x + 30.f,
+    // Its heading: the page, or what the songs were narrowed to.
+    const bool filtered = !m_playerFilter.empty();
+    switchu::material::drawCentered(ren, m_iconFont, filtered ? 0xE8B6 : 0xE03D,
+                                    {list.x + 10.f, card.y + 96.f}, filtered ? hue(a) : quiet, 22.f);
+    const std::string heading = filtered ? "\"" + m_playerFilter + "\""
+        : m_music.playlistHeader.empty() ? i18n.tr("quicksettings.playlist", "Playlist") : m_music.playlistHeader;
+    // X search, at the list's top right.
+    const std::string searchLabel = i18n.tr("music.legend.search", "Search");
+    const float searchW = m_smallFont ? m_smallFont->measure(searchLabel).x * 0.66f : 50.f;
+    textMid(ren, m_smallFont, searchLabel, list.right() - searchW, card.y + 96.f, quiet, 0.66f);
+    drawButtonGlyph(ren, kGlyphX, {list.right() - searchW - 14.f, card.y + 96.f}, 0.55f, quiet);
+    textMid(ren, m_smallFont, fit(m_smallFont, heading, list.width - 64.f - searchW, 0.78f), list.x + 30.f,
             card.y + 96.f, ink, 0.78f);
-    if (m_music.spotify) {
-        const std::string search = i18n.tr("music.search_hint", "X Search");
-        textMid(ren, m_smallFont, search, list.x + list.width - (m_smallFont ? m_smallFont->measure(search).x * 0.66f : 0.f),
-                card.y + 96.f, hue(a), 0.66f);
-    }
-    const int rows = static_cast<int>(m_music.playlistTitles.size());
-    if (rows == 0)
-        textMid(ren, m_smallFont, fit(m_smallFont, m_music.spotify ? m_music.nowPlaying
+    const std::vector<int> shown = playerRows();
+    const int rows = static_cast<int>(shown.size());
+    if (rows == 0 && m_music.spotify && !filtered) { // A starts the service
+        drawButtonGlyph(ren, kGlyphA, {list.x + 18.f, list.y + 20.f}, 0.6f, ink);
+        textMid(ren, m_smallFont, fit(m_smallFont, m_music.listStatus, list.width - 40.f, 0.7f),
+                list.x + 38.f, list.y + 20.f, ink, 0.7f);
+    } else if (rows == 0)
+        textMid(ren, m_smallFont, fit(m_smallFont, filtered ? i18n.tr("music.filter_empty", "No songs match")
                                           : i18n.tr("quicksettings.playlist_empty", "No tracks"), list.width, 0.7f),
                 list.x + 8.f, list.y + 20.f, quiet, 0.7f);
     ren.pushClipRect({list.x - 6.f, list.y, list.width + 12.f, list.height});
     for (int i = 0; i < rows; ++i) {
         const nxui::Rect row = playerRowRect(i);
         if (row.y + row.height < list.y || row.y > list.bottom()) continue;
-        const bool current = i == m_music.currentIndex;
-        const bool chosen = m_playerZone == PlayerList && m_playerRow == i;
+        const int index = shown[static_cast<std::size_t>(i)];
+        const bool current = index == m_music.currentIndex;
+        const bool chosen = m_playerRow == i;
         if (current || chosen)
             ren.drawRoundedRect(row, light ? nxui::Color(0.f, 0.f, 0.f, (chosen ? 0.08f : 0.04f) * a)
                                            : nxui::Color(1.f, 1.f, 1.f, (chosen ? 0.12f : 0.06f) * a), 12.f);
         const float cy = row.y + row.height * 0.5f;
-        textMid(ren, m_smallFont, std::to_string(i + 1), row.x + 8.f, cy, quiet.withAlpha(0.7f * a), 0.6f);
-        textMid(ren, m_smallFont, fit(m_smallFont, m_music.playlistTitles[static_cast<std::size_t>(i)],
+        textMid(ren, m_smallFont, std::to_string(index + 1), row.x + 8.f, cy, quiet.withAlpha(0.7f * a), 0.6f);
+        textMid(ren, m_smallFont, fit(m_smallFont, m_music.playlistTitles[static_cast<std::size_t>(index)],
                                       row.width - (current ? 80.f : 50.f), 0.72f),
                 row.x + 36.f, cy, current ? hue(a) : ink, 0.72f);
+        if (chosen && !current) // A plays it
+            drawButtonGlyph(ren, kGlyphA, {row.x + row.width - 18.f, cy}, 0.55f, quiet);
         if (current) // little bars that move with it
             for (int k = 0; k < 3; ++k) {
                 const float level = bars && m_music.playing ? bars[4 + k * 9] : 0.15f;
@@ -520,8 +626,8 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
         ren.drawRoundedRect({b.x, baseY + 6.f, bw, h * 0.28f}, col.withAlpha(0.14f * a), std::min(bw * 0.5f, 4.f));
     }
 
-    // The cursor last; on the list, only inside it.
-    if (m_playerZone == PlayerList) ren.pushClipRect({list.x - 6.f, list.y - 4.f, list.width + 12.f, list.height + 8.f});
+    // The cursor last, only inside the list.
+    ren.pushClipRect({list.x - 6.f, list.y - 4.f, list.width + 12.f, list.height + 8.f});
     if (m_active) m_cursor.render(ren);
-    if (m_playerZone == PlayerList) ren.popClipRect();
+    ren.popClipRect();
 }
