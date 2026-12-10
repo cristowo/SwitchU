@@ -1,5 +1,6 @@
 #include "switube_service.hpp"
 #include <switchu/time_budget.hpp>
+#include <switchu/network_hold.hpp>
 #include "yt_music_client.hpp"
 #include "yt_audio_player.hpp"
 #include "pcm_output.hpp"
@@ -111,6 +112,7 @@ class Music {
     bool autoAdvance = false;
     u32 repeat = SwitubeRepeatMode_Off;
     std::atomic<bool> completed{false};
+    NetworkHold network; // the Wi-Fi stays up while it plays, in a game too
 
     bool sdMounted = false;
     bool networkReady = false;
@@ -395,6 +397,7 @@ public:
                                                              : SwitubePlaybackState_Buffering)
                                    : SwitubePlaybackState_Stopped,
                 player.getPositionMs(), player.getDurationMs(), milliseconds());
+            network.want(player.isPlaying());
             svcSleepThread(100000000);
         }
     }
