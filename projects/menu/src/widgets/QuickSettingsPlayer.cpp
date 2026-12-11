@@ -64,6 +64,9 @@ std::string lower(const std::string& text) {
     return out;
 }
 
+// A long row title scrolls once the cursor has rested on it this long.
+constexpr float kMarqueeDelay = 1.f, kMarqueeSpeed = 50.f, kMarqueeGap = 32.f;
+
 float easeOut(float t) { return 1.f - (1.f - t) * (1.f - t) * (1.f - t); }
 
 std::string clock(float seconds) {
@@ -401,8 +404,19 @@ void QuickSettingsOverlay::playerUpdate(float dt) {
     }
 
     // The list follows the cursor, unless a finger moved it.
-    const int rows = static_cast<int>(playerRows().size());
+    const std::vector<int> shown = playerRows();
+    const int rows = static_cast<int>(shown.size());
     if (m_playerRow >= rows) m_playerRow = std::max(0, rows - 1); // the list got shorter
+    // Resting on a row (same title, not carrying it) runs its marquee clock.
+    const int restIndex = rows > 0 ? shown[static_cast<std::size_t>(m_playerRow)] : -1;
+    const std::string& restTitle = restIndex >= 0 && restIndex < static_cast<int>(m_music.playlistTitles.size())
+        ? m_music.playlistTitles[static_cast<std::size_t>(restIndex)] : std::string{};
+    if (m_playerMoving || restTitle != m_playerMarqueeTitle) {
+        m_playerMarqueeTitle = restTitle;
+        m_playerMarqueeTime = 0.f;
+    } else {
+        m_playerMarqueeTime += dt;
+    }
     const float listH = kListBottom - kListTop;
     const float maxScroll = std::max(0.f, rows * kRowH - listH);
     if (!m_playerManualScroll) {
@@ -696,9 +710,22 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             ren.drawRoundedRectOutline(row, lHue(a), 12.f, 2.f);
         const float cy = row.y + row.height * 0.5f;
         textMid(ren, m_smallFont, std::to_string(index + 1), row.x + 8.f, cy, lQuiet.withAlpha(0.7f * a), 0.6f);
-        textMid(ren, m_smallFont, fit(m_smallFont, m_music.playlistTitles[static_cast<std::size_t>(index)],
-                                      row.width - (current || chosen ? 84.f : 50.f), 0.72f),
-                row.x + 36.f, cy, current ? lHue(a) : lInk, 0.72f);
+        const std::string& title = m_music.playlistTitles[static_cast<std::size_t>(index)];
+        const float titleW = row.width - (current || chosen ? 84.f : 50.f);
+        const nxui::Color titleInk = current ? lHue(a) : lInk;
+        const float scrolled = chosen && !m_playerMoving && m_smallFont
+            ? std::max(0.f, m_playerMarqueeTime - kMarqueeDelay) * kMarqueeSpeed : 0.f;
+        const float fullW = scrolled > 0.f ? m_smallFont->measure(title).x * 0.72f : 0.f;
+        if (fullW > titleW) { // the whole title goes by, then comes around again
+            const float cycle = fullW + kMarqueeGap;
+            const float x = row.x + 36.f - std::fmod(scrolled, cycle);
+            ren.pushClipRect({row.x + 36.f, row.y, titleW, row.height});
+            textMid(ren, m_smallFont, title, x, cy, titleInk, 0.72f);
+            textMid(ren, m_smallFont, title, x + cycle, cy, titleInk, 0.72f);
+            ren.popClipRect();
+        } else {
+            textMid(ren, m_smallFont, fit(m_smallFont, title, titleW, 0.72f), row.x + 36.f, cy, titleInk, 0.72f);
+        }
         if (chosen && m_playerMoving)
             switchu::material::drawCentered(ren, m_iconFont, 0xE8D5, {row.right() - 18.f, cy}, lHue(a), 24.f);
         else if (chosen) { // A plays it, Y moves it
