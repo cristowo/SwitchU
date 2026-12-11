@@ -184,6 +184,10 @@
       "reboot_title": "Console herstarten",
       "music_keeps_awake": "Geen automatische slaapstand met muziek",
       "music_keeps_awake_desc": "In HOME en op het vergrendelscherm: zolang er muziek speelt, gaat de console niet vanzelf in slaapstand. Met de POWER-knop nog wel.",
+      "restart_spotify": "Spotify herstarten",
+      "restart_youtube": "YouTube Music herstarten",
+      "restart_music_desc": "Als het niet meer reageert: de achtergronddienst sluit en start opnieuw. Het nummer stopt.",
+      "restart": "Herstarten",
       "lock_album": "Hoes op het vergrendelscherm",
       "lock_album_desc": "Tijdens het afspelen neemt de hoes van het nummer het midden van het vergrendelscherm in, met een draaiende plaat en de balken eronder. Niet met een wachtwoord, dat het midden nodig heeft.",
       "lock_more": "Vergrendelscherm"

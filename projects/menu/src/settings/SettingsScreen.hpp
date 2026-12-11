@@ -58,6 +58,8 @@ public:
     void onLockShapesChange(BoolCb cb) { m_lockShapesCb = std::move(cb); }
     void onScreenOffMusicChange(IntCb cb) { m_screenOffMusicCb = std::move(cb); }
     void onMusicKeepsAwakeChange(BoolCb cb) { m_musicKeepsAwakeCb = std::move(cb); }
+    // 1 Spotify, 2 YouTube: stop its service and start it again.
+    void onRestartMusicService(IntCb cb) { m_restartMusicServiceCb = std::move(cb); }
     void onLockStyleChange(IntCb cb) { m_lockStyleCb = std::move(cb); }
     void onMusicChipChange(IntCb cb) { m_musicChipCb = std::move(cb); }
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
@@ -243,6 +245,7 @@ private:
     BoolCb m_lockShapesCb;
     IntCb m_screenOffMusicCb;
     BoolCb m_musicKeepsAwakeCb;
+    IntCb m_restartMusicServiceCb;
     IntCb m_lockStyleCb;
     IntCb m_musicChipCb;
     BoolCb m_glassEffectsCb;

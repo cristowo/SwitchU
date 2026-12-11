@@ -184,6 +184,10 @@
       "reboot_title": "Reiniciar o console",
       "music_keeps_awake": "Sem suspensão automática com música",
       "music_keeps_awake_desc": "No HOME e na tela de bloqueio: enquanto a música toca, o console não entra em suspensão sozinho. Com o botão POWER, sim.",
+      "restart_spotify": "Reiniciar Spotify",
+      "restart_youtube": "Reiniciar YouTube Music",
+      "restart_music_desc": "Se parar de responder: o serviço em segundo plano fecha e abre de novo. A música para.",
+      "restart": "Reiniciar",
       "lock_album": "Capa na tela de bloqueio",
       "lock_album_desc": "Enquanto toca, a capa da música ocupa o centro da tela de bloqueio, com um disco girando e as barras embaixo. Não com senha, que precisa do centro.",
       "lock_more": "Tela de bloqueio"

@@ -233,6 +233,12 @@ void Client::launchService() {
     queue(std::move(request));
 }
 
+void Client::restartService() {
+    Request request;
+    request.isRestart = true;
+    queue(std::move(request));
+}
+
 bool Client::connect() {
     if (m_connected) return true;
     if (!serviceRegistered(m_target.serviceName)) return false;
@@ -252,6 +258,22 @@ void Client::disconnect() {
 }
 
 void Client::execute(const Request& request) {
+    if (request.isRestart) {
+        disconnect();
+        Result rc = pmshellInitialize();
+        if (R_SUCCEEDED(rc)) {
+            rc = pmshellTerminateProgram(m_target.programId);
+            pmshellExit();
+        }
+        // Its service name goes with the process; wait for that (2 s at most).
+        for (int i = 0; i < 40 && serviceRegistered(m_target.serviceName); ++i)
+            svcSleepThread(50'000'000);
+        DebugLog::log("%s terminate rc=0x%X", m_target.tag, static_cast<unsigned>(rc));
+        Request launch;
+        launch.isLaunch = true;
+        execute(launch);
+        return;
+    }
     if (request.isLaunch) {
         if (m_connected || serviceRegistered(m_target.serviceName)) return;
         Result rc = pmshellInitialize();

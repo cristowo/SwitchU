@@ -468,6 +468,11 @@ void WiiUMenuApp::createSettings() {
     m_settings->onMusicKeepsAwakeChange([this](bool enabled) {
         m_config.musicKeepsAwake = enabled;
     });
+    m_settings->onRestartMusicService([this](int source) {
+        DebugLog::log("[music] restart %s", source == 1 ? "spotify" : "youtube");
+        (source == 1 ? m_switify : m_youtube).restartService();
+        m_musicLinkPollIn = 0.f;
+    });
     m_settings->onLockStyleChange([this](int sources) {
         m_config.lockAlbumSources = sources;
     });
