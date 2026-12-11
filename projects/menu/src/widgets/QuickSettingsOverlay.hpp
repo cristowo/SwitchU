@@ -236,6 +236,10 @@ private:
     int m_playerCol = 2;
     int m_playerRow = 0;
     float m_playerScroll = 0.f;
+    // The chosen row's title and how long the cursor has rested on it: a long
+    // one scrolls after kMarqueeDelay (QuickSettingsPlayer.cpp).
+    std::string m_playerMarqueeTitle;
+    float m_playerMarqueeTime = 0.f;
     bool m_playerManualScroll = false;
     float m_playerSpin = 0.f;
     float m_playerLoad = 0.f; // 0..1: the record into its sleeve while a song loads
