@@ -184,6 +184,10 @@
       "reboot_title": "Riavvia la console",
       "music_keeps_awake": "Niente riposo automatico con la musica",
       "music_keeps_awake_desc": "In HOME e nella schermata di blocco: mentre la musica suona, la console non va in riposo da sola. Lo fa comunque con il tasto POWER.",
+      "restart_spotify": "Riavvia Spotify",
+      "restart_youtube": "Riavvia YouTube Music",
+      "restart_music_desc": "Se smette di rispondere: il suo servizio in background si chiude e riparte. Il brano si ferma.",
+      "restart": "Riavvia",
       "lock_album": "Copertina nella schermata di blocco",
       "lock_album_desc": "Durante la riproduzione, la copertina del brano occupa il centro della schermata di blocco, con un disco che gira e le barre sotto. Non con una password, che ha bisogno del centro.",
       "lock_more": "Schermata di blocco"

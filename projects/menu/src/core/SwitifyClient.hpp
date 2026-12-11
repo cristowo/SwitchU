@@ -145,6 +145,8 @@ public:
     void browse(IpcCommand command, std::uint64_t generation = 0,
                 std::uint32_t index = 0, std::string query = {});
     void launchService();
+    // Stops the service's process and starts it again (when it hangs).
+    void restartService();
 
     // A pinned playlist (album, artist). Needs our Switify build.
     void playUri(const std::string& uri, const std::string& name);
@@ -162,6 +164,7 @@ private:
         std::string query;
         bool isBrowse = false;
         bool isLaunch = false;
+        bool isRestart = false;
         bool isFetch = false; // query: URL, path: the file
         std::string path;
     };

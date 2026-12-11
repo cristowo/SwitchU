@@ -429,6 +429,10 @@
       "lock_shapes_desc": "Affiche les formes animées du thème, comme ses lucioles, sur l'écran verrouillé. Consomme un peu plus de batterie.",
       "music_keeps_awake": "Pas de veille auto avec la musique",
       "music_keeps_awake_desc": "Dans HOME et sur l'écran de verrouillage : tant que la musique joue, la console ne se met pas en veille d'elle-même. Elle le fait toujours avec le bouton POWER.",
+      "restart_spotify": "Redémarrer Spotify",
+      "restart_youtube": "Redémarrer YouTube Music",
+      "restart_music_desc": "S'il ne répond plus : son service en arrière-plan se ferme et redémarre. La chanson s'arrête.",
+      "restart": "Redémarrer",
       "lock_album": "Pochette sur l'écran de verrouillage",
       "lock_album_desc": "Pendant la lecture, la pochette du morceau occupe le centre de l'écran de verrouillage, avec un disque qui tourne et les barres en dessous. Pas avec un mot de passe, qui a besoin du centre.",
       "lock_more": "Écran de verrouillage"

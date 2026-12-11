@@ -279,6 +279,22 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    // When Spotify or YouTube stops answering: its service starts over.
+    for (const int source : {1, 2}) {
+        SettingItem it;
+        it.label = source == 1 ? i18n.tr("settings.sleep.restart_spotify", "Restart Spotify")
+                               : i18n.tr("settings.sleep.restart_youtube", "Restart YouTube Music");
+        it.description = i18n.tr("settings.sleep.restart_music_desc",
+            "If it stops responding: its background service closes and starts again. The song stops.");
+        it.type = ItemType::Action;
+        it.buttonLabel = i18n.tr("settings.sleep.restart", "Restart");
+        it.onChange = [&screen, source](SettingItem&) {
+            if (screen.m_restartMusicServiceCb)
+                screen.m_restartMusicServiceCb(source);
+        };
+        t.items.push_back(std::move(it));
+    }
+
     {
         SettingItem it; it.label = i18n.tr("settings.sleep.auto_sleep", "Auto-Sleep");
         it.type = ItemType::Section;

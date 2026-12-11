@@ -184,6 +184,10 @@
       "reboot_title": "Konsole neu starten",
       "music_keeps_awake": "Kein Auto-Standby bei Musik",
       "music_keeps_awake_desc": "Im HOME-Menü und auf dem Sperrbildschirm: Solange Musik läuft, geht die Konsole nicht von selbst in den Standby. Mit der POWER-Taste schon.",
+      "restart_spotify": "Spotify neu starten",
+      "restart_youtube": "YouTube Music neu starten",
+      "restart_music_desc": "Wenn es nicht mehr reagiert: Sein Hintergrunddienst wird beendet und neu gestartet. Der Song stoppt.",
+      "restart": "Neu starten",
       "lock_album": "Cover auf dem Sperrbildschirm",
       "lock_album_desc": "Während der Wiedergabe nimmt das Cover des Songs die Mitte des Sperrbildschirms ein, mit drehender Schallplatte und den Balken darunter. Nicht mit Passwort, das die Mitte braucht.",
       "lock_more": "Sperrbildschirm"

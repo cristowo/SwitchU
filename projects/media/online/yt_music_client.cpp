@@ -50,6 +50,22 @@ size_t CurlWriteCallback(void* contents, size_t size, size_t nmemb, void* userp)
   return totalSize;
 }
 
+// A playlist page (up to 2 MB) as a full DOM does not fit the module's 8 MB
+// heap. Parse it without what no reader here looks at (each row's menu, the
+// accessibility labels, tracking), and let the text go first.
+json parseLean(std::string& text) {
+  static const json::parser_callback_t skip = [](int, json::parse_event_t event, json& parsed) {
+    if (event != json::parse_event_t::key) return true;
+    const auto& key = parsed.get_ref<const std::string&>();
+    return key != "menu" && key != "trackingParams" && key != "clickTrackingParams" &&
+           key != "accessibility" && key != "accessibilityData" && key != "frameworkUpdates" &&
+           key != "responseContext" && key != "loggingDirectives";
+  };
+  json parsed = json::parse(text, skip);
+  std::string().swap(text);
+  return parsed;
+}
+
 // Búsqueda recursiva robusta de videoId en cualquier nivel del JSON
 std::string findVideoId(const json& j, int depth = 0) {
   if (depth > 8) return "";
@@ -744,7 +760,7 @@ bool YtMusicClient::getPlaylistTracks(const std::string& browseId,
     std::string resp = postInnerTube(endpoint, payload.dump());
     if (!resp.empty()) {
       try {
-        auto j = json::parse(resp);
+        auto j = parseLean(resp);
 
         std::string nextTok = findContinuationToken(j);
         if (!nextTok.empty() && nextTok != rawWrTok) {
@@ -911,7 +927,7 @@ bool YtMusicClient::getPlaylistTracks(const std::string& browseId,
     std::string tvResp = postInnerTube("browse", tvPayload.dump());
     if (!tvResp.empty()) {
       try {
-        auto tj = json::parse(tvResp);
+        auto tj = parseLean(tvResp);
         std::string nextTok = findContinuationToken(tj);
         if (!nextTok.empty() && nextTok != rawTvTok) {
           outContinuationToken = "TV:" + nextTok;
