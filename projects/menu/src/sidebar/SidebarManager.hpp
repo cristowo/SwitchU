@@ -99,6 +99,7 @@ private:
     bool m_colourContrastAdapt = true;
     switchu::icons::HslAdjust m_hslAdjust;
     struct Predecoded {
+        const char* file = nullptr; // kSidebarIconFiles entry
         std::string path;
         switchu::icons::HslAdjust hsl;
         switchu::icons::DecodedAdaptiveIcon icon;

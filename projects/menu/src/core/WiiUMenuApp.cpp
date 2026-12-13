@@ -625,6 +625,10 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
     m_youtube.start();
     // Ahead of the rest: onCreate() waits for this one first.
     m_startupData = m_threadPool.submit([this]() { loadStartupData(); });
+    m_presetsPrefetch = m_threadPool.submit([this]() {
+        m_prefetchedUserPresets = ThemePreset::loadUserPresets();
+        m_prefetchedPackages = ThemePreset::loadInstalledPackages();
+    });
     {
         std::ifstream memo(kGlyphMemoPath);
         std::getline(memo, m_glyphMemo[0]);
@@ -1305,6 +1309,19 @@ void WiiUMenuApp::loadStartupData() {
     m_folderStore.setHomeGrid(m_config.gridColumns, m_config.gridRows);
     if (!m_folderStore.load())
         DebugLog::log("[folders] store unavailable; continuing with an empty folder list");
+    // Decode logo faces here, off the UI thread (~80ms each on the return path).
+    for (const auto& folder : m_folderStore.all()) {
+        if (!folder.logoFace)
+            continue;
+        const std::string path = SteamGridDbManager::logoPath(folderTitleId(folder.id));
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec))
+            continue;
+        DecodedLogo logo;
+        logo.rgba = nxui::image::decodeFile(path.c_str(), 384, logo.w, logo.h);
+        if (logo.rgba)
+            m_folderLogoPixels[folder.id] = logo;
+    }
     if (!m_giftStore.load())
         DebugLog::log("[gifts] store unavailable; continuing with an empty gift list");
     if (!m_widgetStore.load())
@@ -1312,7 +1329,7 @@ void WiiUMenuApp::loadStartupData() {
     normalizeWidgetPlacements();
     if (m_widgetStore.recentActivity().titleId != 0) {
         refreshRecentActivityDuration();
-        m_threadPool.submit(m_widgetStore.saveTask());
+        m_saveWidgetsWhenShown = true; // an SD write: not while HOME is loading
     }
     loadCustomNames();
     m_lockPasswordSet = switchu::lockpw::length() > 0;
@@ -1430,12 +1447,8 @@ bool WiiUMenuApp::onCreate() {
     DebugLog::log("[ft-light] capture remount %s (FT up at onCreate=%d)",
                   m_ftCaptureRemountNeeded ? "armed (boot-before-mitm)" : "not needed",
                   m_frameTapStatus.available() ? 1 : 0);
-    {
-        if (FILE* f = std::fopen("sdmc:/config/SwitchU/ft_capture_remount.txt", "w")) {
-            std::fputs(m_ftCaptureRemountNeeded ? "armed\n" : "skip\n", f);
-            std::fclose(f);
-        }
-    }
+    // ponytail: no per-start ft_capture_remount.txt write (nothing reads it;
+    // the line above logs the same). The rare "fired-*" write stays.
     if (m_frameTapStatus.needsHeadroom()) {
         const bool covered = frameTapHeadroomCoveredWithoutReclaim(
             m_frameTapStatus.headroomNeedMb());
@@ -7848,11 +7861,21 @@ nxui::Texture* WiiUMenuApp::folderLogoTexture(std::uint32_t folderId) {
     auto it = m_folderLogos.find(folderId);
     if (it == m_folderLogos.end()) {
         auto tex = std::make_unique<nxui::Texture>();
-        const std::string path = SteamGridDbManager::logoPath(folderTitleId(folderId));
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(path, ec)
-            || !tex->loadFromFile(app().gpu(), app().renderer(), path, 384))
-            tex.reset();
+        auto pre = m_folderLogoPixels.find(folderId);
+        if (pre != m_folderLogoPixels.end()) {
+            const bool ok = tex->loadFromPixels(app().gpu(), app().renderer(),
+                                                pre->second.rgba, pre->second.w, pre->second.h);
+            std::free(pre->second.rgba);
+            m_folderLogoPixels.erase(pre);
+            if (!ok)
+                tex.reset();
+        } else {
+            const std::string path = SteamGridDbManager::logoPath(folderTitleId(folderId));
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(path, ec)
+                || !tex->loadFromFile(app().gpu(), app().renderer(), path, 384))
+                tex.reset();
+        }
         it = m_folderLogos.emplace(folderId, std::move(tex)).first;
     }
     return it->second.get();
@@ -7861,6 +7884,10 @@ nxui::Texture* WiiUMenuApp::folderLogoTexture(std::uint32_t folderId) {
 // Logo downloaded / cleared or the option toggled: reload and repaint the tile.
 void WiiUMenuApp::refreshFolderLogo(std::uint32_t folderId) {
     m_folderLogos.erase(folderId);
+    if (auto pre = m_folderLogoPixels.find(folderId); pre != m_folderLogoPixels.end()) {
+        std::free(pre->second.rgba); // stale: the file just changed
+        m_folderLogoPixels.erase(pre);
+    }
     if (!m_grid)
         return;
     const int index = findTitleIndex(folderTitleId(folderId));
@@ -13087,6 +13114,10 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // The rest of the alphabet, a letter a frame once HOME is up.
     if (m_profFrames >= 5 && !leaveSplashActive() && !m_lockScreenActive)
         warmNextGlyph();
+    if (m_saveWidgetsWhenShown && m_profFrames >= 5 && !leaveSplashActive()) {
+        m_saveWidgetsWhenShown = false;
+        m_threadPool.submit(m_widgetStore.saveTask());
+    }
 
     // Warm the poster-presence cache off-thread once the first frames are out,
     // so the first grid<->row switch doesn't stat every title on the UI thread.

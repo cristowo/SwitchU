@@ -2592,10 +2592,7 @@ void WiiUMenuApp::createThemeShop() {
         m_loadedRegularFontPath.empty()
             ? std::string(SD_ASSETS) + "/fonts/DejaVuSans.ttf"
             : m_loadedRegularFontPath);
-    {
-        PerfProbe probeFonts("themeshop.refreshState lockClockFonts", 8);
-        refreshLockClockFontEntries();
-    }
+    // Lock clock fonts: refreshThemeShopState fills them when the shop opens.
     m_themeShop->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_themeShop->setIconContrastAdaptState(m_config.iconContrastAdapt);
     m_themeShop->setLockScreenTransitionState(m_config.lockScreenTransition);
@@ -3023,11 +3020,22 @@ void WiiUMenuApp::createThemeShop() {
 
 void WiiUMenuApp::reloadThemePresets() {
     m_allPresets = ThemePreset::builtInPresets();
-    auto userPresets = ThemePreset::loadUserPresets();
-    auto installedPackages = ThemePreset::loadInstalledPackages();
+    std::vector<ThemePreset> userPresets;
+    std::vector<ThemePreset> installedPackages;
+    if (m_presetsPrefetch.valid()) {
+        try { m_presetsPrefetch.get(); } catch (...) {}
+        userPresets = std::move(m_prefetchedUserPresets);
+        installedPackages = std::move(m_prefetchedPackages);
+    } else {
+        userPresets = ThemePreset::loadUserPresets();
+        installedPackages = ThemePreset::loadInstalledPackages();
+    }
     m_allPresets.insert(m_allPresets.end(), userPresets.begin(), userPresets.end());
     m_allPresets.insert(m_allPresets.end(), installedPackages.begin(), installedPackages.end());
-    refreshLockClockFontEntries();
+    // The font list walks every theme folder (140-190ms of SD). Only the Theme
+    // Shop shows it and opening it refreshes the list, so skip it at startup.
+    if (m_themeShop)
+        refreshLockClockFontEntries();
 }
 
 void WiiUMenuApp::startThemePackageTransfer(const ThemeCatalogClient::Entry& entry, bool installMode) {
