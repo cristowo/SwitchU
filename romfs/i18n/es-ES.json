@@ -1112,6 +1112,9 @@
     "legend": {"search": "Buscar", "back": "Volver", "close": "Cerrar"},
     "search_songs": "Buscar canciones",
     "filter_empty": "Ninguna canción coincide",
+    "page": "Página",
+    "page_prev": "Anterior",
+    "page_next": "Siguiente",
     "title": "Música",
     "search_hint": "X Buscar"
   },

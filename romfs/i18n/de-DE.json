@@ -691,6 +691,9 @@
     "legend": {"search": "Suchen", "back": "Zurück", "close": "Schließen"},
     "search_songs": "Songs suchen",
     "filter_empty": "Keine passenden Songs",
+    "page": "Seite",
+    "page_prev": "Zurück",
+    "page_next": "Weiter",
     "title": "Musik",
     "search_hint": "X Suchen"
   },

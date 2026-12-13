@@ -977,6 +977,9 @@
     "legend": {"search": "Rechercher", "back": "Retour", "close": "Fermer"},
     "search_songs": "Rechercher des morceaux",
     "filter_empty": "Aucun morceau ne correspond",
+    "page": "Page",
+    "page_prev": "Précédente",
+    "page_next": "Suivante",
     "title": "Musique",
     "search_hint": "X Rechercher"
   },

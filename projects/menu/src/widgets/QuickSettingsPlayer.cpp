@@ -28,6 +28,7 @@ constexpr float kLabelR = 56.f;
 constexpr float kInfoX = 360.f, kInfoW = 340.f; // from the card's left
 constexpr float kListX = 742.f, kListW = 290.f, kListTop = 120.f, kListBottom = 430.f;
 constexpr float kRowH = 46.f;
+constexpr float kPageBarH = 34.f; // under the list, when it has pages
 constexpr int kBands = 32;
 constexpr QuickSettingsOverlay::MusicControl kButtons[5] = {
     QuickSettingsOverlay::MusicControl::Shuffle, QuickSettingsOverlay::MusicControl::Prev,
@@ -138,7 +139,8 @@ std::vector<int> QuickSettingsOverlay::playerRows() const {
     std::vector<int> rows;
     const std::string want = lower(m_playerFilter);
     for (std::size_t i = 0; i < m_music.playlistTitles.size(); ++i)
-        if (want.empty() || lower(m_music.playlistTitles[i]).find(want) != std::string::npos)
+        if (static_cast<int>(i) != m_music.pagePrev && static_cast<int>(i) != m_music.pageNext &&
+            (want.empty() || lower(m_music.playlistTitles[i]).find(want) != std::string::npos))
             rows.push_back(static_cast<int>(i));
     return rows;
 }
@@ -280,7 +282,9 @@ nxui::Rect QuickSettingsOverlay::playerVolumeRect() const {
 nxui::Rect QuickSettingsOverlay::playerListRect() const {
     const nxui::Rect card = playerCard();
     const float slide = 44.f * m_playerTabSlide * std::fabs(m_playerTabSlide); // eases in
-    return {card.x + kListX + slide, card.y + kListTop, kListW, kListBottom - kListTop};
+    const bool pages = m_playerFilter.empty() && (m_music.pagePrev >= 0 || m_music.pageNext >= 0);
+    return {card.x + kListX + slide, card.y + kListTop, kListW,
+            kListBottom - kListTop - (pages ? kPageBarH : 0.f)};
 }
 
 nxui::Rect QuickSettingsOverlay::playerRowRect(int row) const {
@@ -336,6 +340,17 @@ void QuickSettingsOverlay::playerNavigate(int dx, int dy) {
     const int rows = static_cast<int>(playerRows().size());
     if (rows == 0 || m_playerTabWait > 0.f) return;
     m_playerTabWait = 0.15f; // held, it walks row by row (it shot past)
+    // Past the first or last song: the page before or after, no link to press.
+    const int link = dy > 0 ? m_music.pageNext : m_music.pagePrev;
+    const int want = m_playerRow + dy;
+    if ((want < 0 || want >= rows) && link >= 0 && m_playerFilter.empty() &&
+        m_callbacks.onMusicSelectTrack) {
+        m_playerPageTurn = dy;
+        m_callbacks.onMusicSelectTrack(link);
+        if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
+        syncMusicFromCallbacks();
+        return;
+    }
     const int before = m_playerRow;
     m_playerRow = std::clamp(m_playerRow + dy, 0, rows - 1);
     m_playerManualScroll = false;
@@ -417,7 +432,7 @@ void QuickSettingsOverlay::playerUpdate(float dt) {
     } else {
         m_playerMarqueeTime += dt;
     }
-    const float listH = kListBottom - kListTop;
+    const float listH = playerListRect().height;
     const float maxScroll = std::max(0.f, rows * kRowH - listH);
     if (!m_playerManualScroll) {
         const float want = std::clamp(m_playerRow * kRowH - listH * 0.5f + kRowH * 0.5f, 0.f, maxScroll);
@@ -741,11 +756,36 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
             }
     }
     ren.popClipRect();
+    // The page bar: which page this is, and the ones each side. Past the
+    // first or last song turns to them; the side that would is lit.
+    if (!filtered && (m_music.pagePrev >= 0 || m_music.pageNext >= 0)) {
+        const float y = list.bottom() + kPageBarH * 0.5f + 2.f;
+        ren.drawRect({list.x, list.bottom() + 2.f, list.width, 1.f}, border.withAlpha(border.a * fade));
+        constexpr float kScale = 0.6f;
+        if (m_music.pagePrev >= 0) {
+            const nxui::Color c = rows > 0 && m_playerRow == 0 ? lHue(a) : lQuiet;
+            switchu::material::drawCentered(ren, m_iconFont, 0xE5CE, {list.x + 10.f, y}, c, 22.f);
+            textMid(ren, m_smallFont, i18n.tr("music.page_prev", "Previous"), list.x + 22.f, y, c, kScale);
+        }
+        if (m_music.pageNext >= 0) {
+            const nxui::Color c = rows > 0 && m_playerRow == rows - 1 ? lHue(a) : lQuiet;
+            const std::string next = i18n.tr("music.page_next", "Next");
+            const float w = m_smallFont ? m_smallFont->measure(next).x * kScale : 40.f;
+            textMid(ren, m_smallFont, next, list.right() - 22.f - w, y, c, kScale);
+            switchu::material::drawCentered(ren, m_iconFont, 0xE5CF, {list.right() - 10.f, y}, c, 22.f);
+        }
+        if (!m_music.pageLabel.empty() && m_smallFont) {
+            const std::string label = i18n.tr("music.page", "Page") + " " + m_music.pageLabel;
+            const float w = m_smallFont->measure(label).x * kScale;
+            textMid(ren, m_smallFont, label, list.x + (list.width - w) * 0.5f, y, lInk, kScale);
+        }
+    }
     // What Y does here (YouTube: save a playlist, edit yours), under the list.
     if (!m_music.rowAction.empty() && rows > 0) {
-        drawButtonGlyph(ren, kGlyphY, {list.x + 12.f, list.bottom() + 16.f}, 0.55f, lQuiet);
+        const float y = card.y + kListBottom + 16.f;
+        drawButtonGlyph(ren, kGlyphY, {list.x + 12.f, y}, 0.55f, lQuiet);
         textMid(ren, m_smallFont, fit(m_smallFont, m_music.rowAction, list.width - 30.f, 0.66f),
-                list.x + 28.f, list.bottom() + 16.f, lQuiet, 0.66f);
+                list.x + 28.f, y, lQuiet, 0.66f);
     }
 
     // The music's bars, along the bottom (and their reflection).

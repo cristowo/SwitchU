@@ -29,6 +29,27 @@ namespace sw = switchu::switify;
 
 namespace {
 
+// "2/8" from a page's range ("Songs 26-50 of 200", "31-60 / 200+"); "3/3+"
+// when more are still to come. ponytail: the services' page sizes, fixed
+// (YouTube 30, Switify 25); a total they do not say counts what is loaded.
+std::string musicPageLabel(const std::string& range, int pageSize) {
+    int n[3] = {};
+    int count = 0;
+    for (std::size_t i = 0; i < range.size() && count < 3; ++i) {
+        if (range[i] < '0' || range[i] > '9') continue;
+        int value = 0;
+        for (; i < range.size() && range[i] >= '0' && range[i] <= '9'; ++i)
+            value = value * 10 + (range[i] - '0');
+        n[count++] = value;
+    }
+    if (count < 2 || n[0] < 1) return {};
+    const int known = count == 3 ? n[2] : n[1];
+    const int page = (n[0] - 1) / pageSize + 1;
+    const int pages = std::max(page, (known + pageSize - 1) / pageSize);
+    return std::to_string(page) + "/" + std::to_string(pages) +
+           (range.find('+') != std::string::npos ? "+" : "");
+}
+
 constexpr float kMusicLinkPeriod = 0.25f;
 
 // A name looked up and a connection opened, 3 s at most: what Spotify and
@@ -391,6 +412,11 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
         for (std::size_t i = 0; i < page.items.size(); ++i) {
             const auto& item = page.items[i];
             if (item.current) state.currentIndex = static_cast<int>(i);
+            // Both services name their page links so (Switify: "Next Songs").
+            if (!item.track && item.kind == sw::kBrowseKindSection) {
+                if (item.name.rfind("Next ", 0) == 0) state.pageNext = static_cast<int>(i);
+                if (item.name.rfind("Previous ", 0) == 0) state.pagePrev = static_cast<int>(i);
+            }
             std::string title;
             if (item.track) {
                 title = item.subtitle.empty() ? item.name : item.name + " - " + item.subtitle;
@@ -400,6 +426,17 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
                 else if (!item.subtitle.empty()) title += "  (" + item.subtitle + ")";
             }
             addRow(std::move(title), generation + ":" + std::to_string(i));
+        }
+        // Where in the list this page is: YouTube's title ends in it
+        // ("Mix · 31-60 / 200+"), Spotify's subtitle is it ("Songs 26-50 of 200").
+        if (state.pageNext >= 0 || state.pagePrev >= 0) {
+            std::string range = page.subtitle;
+            if (youtube) {
+                const auto dot = state.playlistHeader.rfind(" \u00B7 ");
+                range = dot == std::string::npos ? std::string() : state.playlistHeader.substr(dot);
+                if (dot != std::string::npos) state.playlistHeader.resize(dot);
+            }
+            state.pageLabel = musicPageLabel(range, youtube ? 30 : 25);
         }
     }
     return state;
@@ -1708,6 +1745,8 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     m_musicLinkPollIn -= dt;
     if (m_musicLinkPollIn > 0.f) return;
     m_musicLinkPollIn = kMusicLinkPeriod;
+    m_switify.watchdog();
+    m_youtube.watchdog();
 
     // Linked sources: Spotify or YouTube starting (from here, or Spotify from
     // the Switify overlay) takes over, so nothing else plays on top of it.

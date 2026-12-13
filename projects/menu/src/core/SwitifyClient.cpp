@@ -28,6 +28,26 @@ constexpr auto kCoverRetry = std::chrono::seconds(20);
 constexpr std::size_t kMaxCoverBytes = 512 * 1024;
 constexpr std::uint32_t kMaxBrowseItems = 64;
 constexpr auto kBrowseAcceptTimeout = std::chrono::seconds(5);
+// ponytail: tuning knobs. A call to the service answers in milliseconds; the
+// longest honest wait for YouTube's worker is a playlist page (2 requests of
+// at most 15 s each, plus a song's stream).
+constexpr std::int64_t kIpcHungMs = 30'000;
+constexpr auto kBeatHung = std::chrono::seconds(60);
+constexpr std::int64_t kAutoRestartGapMs = 120'000; // a broken service never loops
+
+std::int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        Clock::now().time_since_epoch()).count();
+}
+
+// The worker is inside a call to the service while one of these lives.
+struct IpcScope {
+    std::atomic<std::int64_t>& since;
+    bool owner;
+    explicit IpcScope(std::atomic<std::int64_t>& value)
+        : since(value), owner(value.load() == 0) { if (owner) since = nowMs(); }
+    ~IpcScope() { if (owner) since = 0; }
+};
 
 // Only each client's worker thread touches its session.
 Service g_services[2]{};
@@ -128,6 +148,7 @@ void Client::levels(float* out) const {
 
 void Client::pollLevels() {
     if (!m_connected) return;
+    IpcScope inCall(m_ipcSince);
     std::array<std::uint8_t, kLevelBands> levels{};
     static bool firstRequest = true;
     if (firstRequest) DebugLog::log("%s first audio levels request", m_target.tag);
@@ -234,9 +255,29 @@ void Client::launchService() {
 }
 
 void Client::restartService() {
+    if (R_SUCCEEDED(pmshellInitialize())) {
+        const Result rc = pmshellTerminateProgram(m_target.programId);
+        pmshellExit();
+        DebugLog::log("%s terminate rc=0x%X", m_target.tag, static_cast<unsigned>(rc));
+    }
     Request request;
     request.isRestart = true;
     queue(std::move(request));
+}
+
+bool Client::claimAutoRestart() {
+    const std::int64_t now = nowMs();
+    std::int64_t last = m_autoRestartAt.load();
+    return (last == 0 || now - last >= kAutoRestartGapMs) &&
+           m_autoRestartAt.compare_exchange_strong(last, now);
+}
+
+void Client::watchdog() {
+    const std::int64_t since = m_ipcSince.load();
+    if (since == 0 || nowMs() - since < kIpcHungMs || !claimAutoRestart()) return;
+    DebugLog::log("%s no answer for %lld ms: restarting it", m_target.tag,
+                  static_cast<long long>(nowMs() - since));
+    restartService();
 }
 
 bool Client::connect() {
@@ -244,6 +285,7 @@ bool Client::connect() {
     if (!serviceRegistered(m_target.serviceName)) return false;
     if (R_FAILED(smGetService(sessionOf(m_target), m_target.serviceName))) return false;
     m_connected = true;
+    m_beatAt = Clock::now();
     m_levelsAvailable.store(true);
     m_coverQueueKey = ~0ull;
     DebugLog::log("%s connected", m_target.tag);
@@ -259,16 +301,11 @@ void Client::disconnect() {
 
 void Client::execute(const Request& request) {
     if (request.isRestart) {
+        // restartService() already stopped it; this waits for its service
+        // name to go with the process (2 s at most), then starts it again.
         disconnect();
-        Result rc = pmshellInitialize();
-        if (R_SUCCEEDED(rc)) {
-            rc = pmshellTerminateProgram(m_target.programId);
-            pmshellExit();
-        }
-        // Its service name goes with the process; wait for that (2 s at most).
         for (int i = 0; i < 40 && serviceRegistered(m_target.serviceName); ++i)
             svcSleepThread(50'000'000);
-        DebugLog::log("%s terminate rc=0x%X", m_target.tag, static_cast<unsigned>(rc));
         Request launch;
         launch.isLaunch = true;
         execute(launch);
@@ -314,6 +351,7 @@ void Client::execute(const Request& request) {
     }
 
     if (!connect()) return;
+    IpcScope inCall(m_ipcSince);
     Result rc = 0;
     auto id = static_cast<std::uint32_t>(request.command);
     if (m_target.youtube) {
@@ -376,6 +414,7 @@ void Client::execute(const Request& request) {
 }
 
 void Client::pollStatus() {
+    IpcScope inCall(m_ipcSince);
     NowPlaying now;
     IpcStatus status{};
     const bool ok = connect() &&
@@ -392,6 +431,17 @@ void Client::pollStatus() {
             now.state = m_installed ? ServiceState::NotRunning : ServiceState::NotInstalled;
     } else {
         m_launchPending = false;
+        if (m_target.youtube) {
+            if (status.monotonicMs != m_beat) {
+                m_beat = status.monotonicMs;
+                m_beatAt = Clock::now();
+            } else if (Clock::now() - m_beatAt > kBeatHung && claimAutoRestart()) {
+                // It answers, but its worker stopped: what it says is old.
+                DebugLog::log("%s status frozen: restarting it", m_target.tag);
+                restartService();
+                return;
+            }
+        }
         switch (status.serviceState) {
             case 1: case 2: now.state = ServiceState::WaitingForCredentials; break;
             case 4: now.state = ServiceState::Ready; break;
@@ -436,6 +486,7 @@ void Client::pollStatus() {
 
 void Client::pollBrowse() {
     if (!m_connected) return;
+    IpcScope inCall(m_ipcSince);
     if (m_queuePage) {
         pollQueuePage();
         return;
@@ -468,6 +519,9 @@ void Client::pollBrowse() {
     page.title = boundedString(header.title);
     page.subtitle = boundedString(header.subtitle);
     page.message = boundedString(header.message);
+    if (header.state == kBrowseError)
+        DebugLog::log("%s page error: \"%s\" (%s): %s", m_target.tag, page.title.c_str(),
+                      page.subtitle.c_str(), page.message.c_str());
     if (header.state == kBrowseReady) {
         const std::uint32_t count = std::min(header.itemCount, kMaxBrowseItems);
         page.items.reserve(count);
@@ -552,6 +606,7 @@ void Client::pollQueuePage() {
 std::string Client::youtubeCoverUrl() {
     const std::uint64_t key = (static_cast<std::uint64_t>(m_queueRevision) << 32) | m_queueIndex;
     if (key == m_coverQueueKey) return m_youtubeCoverUrl;
+    IpcScope inCall(m_ipcSince);
     IpcBrowseItem item{};
     if (R_FAILED(serviceDispatchInOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetQueueItem), m_queueIndex, item)) ||
@@ -566,6 +621,7 @@ std::string Client::youtubeCoverUrl() {
 
 void Client::pollPin() {
     if (!m_connected || !m_pinCommands) return;
+    IpcScope inCall(m_ipcSince);
     const auto ask = [this](std::uint32_t what, IpcBrowseText& text) {
         const Result rc = serviceDispatchInOut(sessionOf(m_target),
             static_cast<std::uint32_t>(IpcCommand::GetPinInfo), what, text);

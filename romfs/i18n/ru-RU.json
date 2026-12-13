@@ -691,6 +691,9 @@
     "legend": {"search": "Поиск", "back": "Назад", "close": "Закрыть"},
     "search_songs": "Поиск песен",
     "filter_empty": "Нет подходящих песен",
+    "page": "Стр.",
+    "page_prev": "Назад",
+    "page_next": "Далее",
     "title": "Музыка",
     "search_hint": "X Поиск"
   },

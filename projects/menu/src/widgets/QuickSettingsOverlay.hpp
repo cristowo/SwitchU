@@ -83,6 +83,10 @@ public:
         std::string rowAction;       // what Y does to the chosen row (YouTube), empty: nothing
         std::vector<bool> rowActionRows; // the rows it does it to; empty: the page (no row glyph)
         bool canMove = false;        // YouTube's queue: Y moves its songs
+        // A streaming page's links to its neighbours ("Next ...", "Previous ..."):
+        // the player hides them and turns the page past its ends. -1: none.
+        int pagePrev = -1, pageNext = -1;
+        std::string pageLabel; // which page of how many: "2/8", "3/4+" (more to come)
         // The playlist vectors were left empty because the list did not change.
         bool listUnchanged = false;
     };
@@ -205,6 +209,7 @@ private:
     void drawSourceLogo(nxui::Renderer& ren, int source, nxui::Vec2 c, float size, float alpha) const;
     nxui::Color sourceColor(int source) const;
     std::string m_playerFilter;
+    int m_playerPageTurn = 0; // 1 / -1: a page asked for from an end; where the cursor lands
     float m_playerTabWait = 0.f; // the list repeats fast; the tabs wait between steps
     bool m_playerFromPanel = false; // opened from the panel: B goes back to it
     bool m_playerMoving = false;    // Y: up/down carries the chosen song

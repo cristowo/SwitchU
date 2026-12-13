@@ -691,6 +691,9 @@
     "legend": {"search": "Cerca", "back": "Indietro", "close": "Chiudi"},
     "search_songs": "Cerca brani",
     "filter_empty": "Nessun brano corrisponde",
+    "page": "Pagina",
+    "page_prev": "Precedente",
+    "page_next": "Successiva",
     "title": "Musica",
     "search_hint": "X Cerca"
   },
