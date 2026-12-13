@@ -77,14 +77,14 @@ inline void format_line_timestamp(char* buffer, size_t size) {
     }
 
     std::snprintf(buffer, size,
-                  "%04d-%02d-%02d %02d:%02d:%02d.%01ld",
+                  "%04d-%02d-%02d %02d:%02d:%02d.%03ld",
                   local_time.tm_year + 1900,
                   local_time.tm_mon + 1,
                   local_time.tm_mday,
                   local_time.tm_hour,
                   local_time.tm_min,
                   local_time.tm_sec,
-                  tenths);
+                  milliseconds); // ms: startup steps are tens of ms apart
 }
 
 inline void build_current_log_path(char* path, size_t size, const char* log_dir, const char* base_name, const char* extension) {

@@ -104,6 +104,10 @@ private:
         switchu::icons::DecodedAdaptiveIcon icon;
     };
     std::vector<Predecoded> m_predecoded;
+    // The WebP animations' paths, looked up on the worker too: each missing
+    // one cost ~13 ms of SD lookups on the first frame. Key: custom + pack.
+    std::string m_preAnimKey;
+    std::vector<std::string> m_preAnimPaths;
     std::vector<std::shared_ptr<AppletButton>> m_leftButtons;
     std::vector<std::shared_ptr<AppletButton>> m_rightButtons;
     AppletButton*  m_albumButton    = nullptr;
