@@ -84,8 +84,8 @@ bool Application::applyPendingActivity() {
 
     m_activity = std::move(m_pendingActivity);
     m_navHeldMask = 0;
-    m_navHeldFrames = 0;
-    m_navRepeatCountdown = 0;
+    m_navHeldTime = 0.f;
+    m_navRepeatIn = 0.f;
 
     if (m_activity) {
         m_activity->m_rootBox->setRect({0, 0, (float)m_gpu.width(), (float)m_gpu.height()});
@@ -181,55 +181,57 @@ void Application::dispatchInput() {
     // Circling the stick changes the held direction every few frames and each
     // change used to be an immediate step. For the stick alone, a direction
     // change only moves again after a short gap since the last step.
-    constexpr int kStickMinStepFrames = 10;
-    if (m_navSinceStepFrames < 1000) ++m_navSinceStepFrames;
+    constexpr float kStickMinStep = 0.16f;
+    const uint64_t tick = armGetSystemTick();
+    const float dt = m_navLastTick == 0 ? 0.f
+        : std::min(0.1f, static_cast<float>(tick - m_navLastTick) /
+                             static_cast<float>(armGetSystemTickFreq()));
+    m_navLastTick = tick;
+    if (m_navSinceStep < 10.f) m_navSinceStep += dt;
     const bool stickOnly = heldMask != 0 && (heldMask & ~kStickMask) == 0;
 
     bool dispatchNavigation = false;
     if (heldMask == 0) {
         m_navHeldMask = 0;
-        m_navHeldFrames = 0;
-        m_navRepeatCountdown = 0;
+        m_navHeldTime = 0.f;
+        m_navRepeatIn = 0.f;
     } else if ((pressedMask != 0 || heldMask != m_navHeldMask) && stickOnly &&
-               m_navSinceStepFrames < kStickMinStepFrames) {
+               m_navSinceStep < kStickMinStep) {
         m_navHeldMask = heldMask;
     } else if (pressedMask != 0 || heldMask != m_navHeldMask) {
         // The first step is immediate, followed by a deliberate pause. This
         // keeps a normal press precise and makes the start of a hold calmer.
         m_navHeldMask = heldMask;
-        m_navHeldFrames = 0;
+        m_navHeldTime = 0.f;
         {
             Widget* cur = fm.current();
             const bool fast = cur && cur->wantsFastNavRepeat();
-            // Sliders: short pause then snappy ticks. Lists keep the calmer cadence.
-            m_navRepeatCountdown = fast ? 8 : 28;
+            // Sliders: short pause then snappy ticks. Lists: a held press
+            // starts repeating after 0.3 s (the console's own HOME feel).
+            m_navRepeatIn = fast ? 0.13f : 0.30f;
         }
         dispatchNavigation = true;
     } else {
-        ++m_navHeldFrames;
-        if (m_navRepeatCountdown > 0)
-            --m_navRepeatCountdown;
-        if (m_navRepeatCountdown == 0) {
+        m_navHeldTime += dt;
+        m_navRepeatIn -= dt;
+        if (m_navRepeatIn <= 0.f) {
             dispatchNavigation = true;
             Widget* cur = fm.current();
             const bool fast = cur && cur->wantsFastNavRepeat();
-            if (fast) {
-                // ~12→30 Hz (D-pad) / ~8→20 Hz (stick) while a slider owns focus.
-                m_navRepeatCountdown = (heldMask & ~kStickMask) == 0
-                    ? std::clamp(8 - m_navHeldFrames / 40, 3, 8)
-                    : std::clamp(5 - m_navHeldFrames / 40, 2, 5);
-            } else {
-                // Accelerate one step per second from ~5 moves/s to ~10 moves/s.
-                // A held analog stick repeats about 1.6x slower (~4 to ~7 moves/s).
-                m_navRepeatCountdown = (heldMask & ~kStickMask) == 0
-                    ? std::clamp(19 - m_navHeldFrames / 60, 10, 19)
-                    : std::clamp(12 - m_navHeldFrames / 60, 6, 12);
-            }
+            const bool dpad = (heldMask & ~kStickMask) != 0;
+            // ponytail: tuning knobs, felt on the console.
+            if (fast) // a slider: ~8 to ~20 steps/s (D-pad), ~12 to ~30 (stick)
+                m_navRepeatIn += dpad ? std::clamp(0.13f - m_navHeldTime * 0.025f, 0.05f, 0.13f)
+                                      : std::clamp(0.08f - m_navHeldTime * 0.025f, 0.033f, 0.08f);
+            else // lists: ~8 to ~12 moves/s held on the D-pad, ~5 to ~9 on the stick
+                m_navRepeatIn += dpad ? std::clamp(0.125f - m_navHeldTime * 0.03f, 0.08f, 0.125f)
+                                      : std::clamp(0.2f - m_navHeldTime * 0.05f, 0.11f, 0.2f);
+            if (m_navRepeatIn < 0.f) m_navRepeatIn = 0.f; // a long stall: one step, not a burst
         }
     }
 
     if (dispatchNavigation) {
-        m_navSinceStepFrames = 0;
+        m_navSinceStep = 0.f;
 
         Widget* cur = fm.current();
 
