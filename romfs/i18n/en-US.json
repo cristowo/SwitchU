@@ -1314,6 +1314,9 @@
     "legend": {"search": "Search", "back": "Back", "close": "Close"},
     "search_songs": "Search songs",
     "filter_empty": "No songs match",
+    "page": "Page",
+    "page_prev": "Previous",
+    "page_next": "Next",
     "title": "Music",
     "search_hint": "X Search"
   },

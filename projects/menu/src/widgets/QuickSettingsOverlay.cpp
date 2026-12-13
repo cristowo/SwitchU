@@ -689,6 +689,9 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
     m_music.rowAction = std::move(next.rowAction);
     m_music.rowActionRows = std::move(next.rowActionRows);
     m_music.canMove = next.canMove;
+    m_music.pagePrev = next.pagePrev;
+    m_music.pageNext = next.pageNext;
+    m_music.pageLabel = std::move(next.pageLabel);
     if (listChanged) {
         m_music.hasAlbumFolders = next.hasAlbumFolders;
         m_music.playlistTitles = std::move(next.playlistTitles);
@@ -705,6 +708,15 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
             m_playerRow = std::max(0, m_music.currentIndex);
             m_playerScroll = 0.f;
             m_playerManualScroll = false;
+        }
+        // A page turned from an end: the cursor lands on its first song
+        // (going down) or its last (going up) once it has loaded.
+        if (m_playerPageTurn != 0 && !m_music.playlistOrderKeys.empty() &&
+            m_music.playlistOrderKeys[0].rfind("loading:", 0) != 0) {
+            m_playerRow = m_playerPageTurn > 0 ? 0
+                : std::max(0, static_cast<int>(playerRows().size()) - 1);
+            m_playerPageTurn = 0;
+            if (m_player) playerCursor(0.f);
         }
         rebuildPlaylistRows();
         if (m_music.spotify) {

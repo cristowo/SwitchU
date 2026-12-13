@@ -691,6 +691,9 @@
     "legend": {"search": "Zoeken", "back": "Terug", "close": "Sluiten"},
     "search_songs": "Nummers zoeken",
     "filter_empty": "Geen nummers gevonden",
+    "page": "Pagina",
+    "page_prev": "Vorige",
+    "page_next": "Volgende",
     "title": "Muziek",
     "search_hint": "X Zoeken"
   },

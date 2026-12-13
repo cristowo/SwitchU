@@ -169,7 +169,27 @@ class Music {
     // "playlists" (yours), "found" (a playlist search), "online" (one open).
     std::string context;
     std::string openId; // the online playlist that is open
+    std::string moreToken; // where its next songs start (empty: all of them are here)
     size_t offset = 0;
+
+    // ponytail: 1000 songs at most (about 300 KB); a page more if anyone has more.
+    static constexpr size_t kMaxResults = 1000;
+    // The open online playlist's next songs, about 100 (none: it has no more).
+    bool fetchMore() {
+        if (moreToken.empty() || results.size() >= kMaxResults) return false;
+        std::vector<YtTrack> tracks;
+        std::string next;
+        if (!client.getPlaylistTracks(openId, tracks, next, moreToken)) return false;
+        moreToken = std::move(next);
+        std::erase_if(tracks, [](const auto& t) { return !validTrackId(t.id); });
+        const size_t before = results.size();
+        for (auto& track : tracks) {
+            if (results.size() >= kMaxResults) break;
+            results.push_back(std::move(track));
+        }
+        if (results.size() >= kMaxResults) moreToken.clear();
+        return results.size() > before;
+    }
     void browse(const std::string& query, bool downloads = false, bool playlists = false) {
         generation = core.beginBrowse("YouTube Music", query, 0, milliseconds());
         context = playlists ? "found" : "";
@@ -207,23 +227,21 @@ class Music {
         offset = 0;
         context.clear();
         openId.clear();
+        moreToken.clear();
         if (item.id.empty()) {
             ensureStorage();
             results = playlists::load(playlistDir, item.title);
         } else {
             ensureNetwork();
+            // Its first songs (about 100) show at once; the rest come as the
+            // pages get near them (fetchMore).
             std::vector<YtTrack> tracks;
-            std::string continuation, next;
-            // ponytail: its first 200 songs (the queue holds 256).
-            do {
-                if (!client.getPlaylistTracks(item.id, tracks, next, continuation))
-                    throw std::runtime_error("Could not open this playlist");
-                continuation = std::move(next);
-                next.clear();
-            } while (!continuation.empty() && tracks.size() < 200);
+            std::string next;
+            if (!client.getPlaylistTracks(item.id, tracks, next, ""))
+                throw std::runtime_error("Could not open this playlist");
             std::erase_if(tracks, [](const auto& t) { return !validTrackId(t.id); });
-            if (tracks.size() > 200) tracks.resize(200);
             results = std::move(tracks);
+            moreToken = std::move(next);
             // Already one of yours: nothing to save (Y offers it only when not).
             ensureStorage();
             const auto saved = playlists::list(playlistDir);
@@ -240,6 +258,7 @@ class Music {
         pageTitle = "Playlists";
         context = "playlists";
         openId.clear();
+        moreToken.clear();
         offset = 0;
         results.clear();
         ensureStorage();
@@ -271,9 +290,14 @@ class Music {
             items.back().kind = SwitubeBrowseItemKind_Section;
             std::snprintf(items.back().name, sizeof(items.back().name), "%s", label);
         };
-        if (offset + count < results.size()) link("Next page");
+        if (offset + count < results.size() || !moreToken.empty()) link("Next page");
         if (offset) link("Previous page");
-        core.publishBrowse(generation, pageTitle, context, items.data(), items.size(), 0, milliseconds());
+        // Where in the list this page is: "31-60 / 200" ("+": more to come).
+        std::string title = pageTitle;
+        if (offset || !moreToken.empty() || results.size() > count)
+            title += " \u00B7 " + std::to_string(offset + 1) + "-" + std::to_string(offset + count) +
+                     " / " + std::to_string(results.size()) + (moreToken.empty() ? "" : "+");
+        core.publishBrowse(generation, title, context, items.data(), items.size(), 0, milliseconds());
     }
 
     void publishQueue(unsigned selected) {
@@ -300,7 +324,11 @@ class Music {
         completed = false;
         releasedAt = 0;
         if (&tracks != &queue) {
-            queue = tracks;
+            // The queue holds 256: those around the chosen one, of a longer list.
+            const size_t start = tracks.size() <= 256 ? 0
+                : std::min<size_t>(selected > 128 ? selected - 128 : 0, tracks.size() - 256);
+            queue.assign(tracks.begin() + start, tracks.begin() + std::min<size_t>(start + 256, tracks.size()));
+            selected -= start;
             publishQueue(selected);
         }
         index = selected;
@@ -430,12 +458,17 @@ class Music {
         case SwitubeIpcCommand_BrowseOpen: {
             if (msg.generation != generation) break;
             const size_t count = std::min<size_t>(30, results.size()-offset);
-            const bool more = offset + count < results.size();
+            const bool more = offset + count < results.size() || !moreToken.empty();
             if (msg.value < count && results[offset + msg.value].isPlaylist) {
                 openPlaylist(results[offset + msg.value]);
                 break;
             }
-            if (more && msg.value == count) offset += count;
+            if (more && msg.value == count) {
+                // The page after this one ends near what is here: fetch more first.
+                if (offset + count + 30 > results.size()) fetchMore();
+                // None after all (or no connection): the same page, answered.
+                if (offset + count < results.size()) offset += count;
+            }
             else if (offset && msg.value == count + more) offset -= 30;
             else break;
             generation = core.beginBrowse("Music", "", 0, milliseconds());

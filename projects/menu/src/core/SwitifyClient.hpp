@@ -145,8 +145,12 @@ public:
     void browse(IpcCommand command, std::uint64_t generation = 0,
                 std::uint32_t index = 0, std::string query = {});
     void launchService();
-    // Stops the service's process and starts it again (when it hangs).
+    // Stops the service's process and starts it again (when it hangs). The
+    // stop happens on the calling thread: a worker stuck in a call to the
+    // service gets its answer (an error) once the process is gone.
     void restartService();
+    // From the UI thread, often: restarts a service that stopped answering.
+    void watchdog();
 
     // A pinned playlist (album, artist). Needs our Switify build.
     void playUri(const std::string& uri, const std::string& name);
@@ -182,6 +186,7 @@ private:
     void pollPin();
     void pollQueuePage();
     std::string youtubeCoverUrl();
+    bool claimAutoRestart();
 
     const Target m_target;
     mutable std::mutex m_mutex;
@@ -201,12 +206,18 @@ private:
     bool m_awaitingBrowse = false;
     std::uint64_t m_staleGeneration = 0;
     std::chrono::steady_clock::time_point m_awaitingBrowseSince{};
+    // When the worker went into a call to the service (ms, 0: not in one).
+    std::atomic<std::int64_t> m_ipcSince{0};
+    std::atomic<std::int64_t> m_autoRestartAt{0};
 
     // Worker-only state.
     bool m_connected = false;
     bool m_installed = false;
     std::chrono::steady_clock::time_point m_launchedAt{};
     bool m_launchPending = false;
+    // YouTube's status time moves every 100 ms while its worker runs.
+    std::uint64_t m_beat = 0;
+    std::chrono::steady_clock::time_point m_beatAt{};
     bool m_pinCommands; // false once Switify says it does not know them
     // YouTube only: its queue (the status' index, count and revision), shown as
     // a browse page of our own, and the cover of what plays.

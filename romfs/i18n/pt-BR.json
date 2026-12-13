@@ -691,6 +691,9 @@
     "legend": {"search": "Buscar", "back": "Voltar", "close": "Fechar"},
     "search_songs": "Buscar músicas",
     "filter_empty": "Nenhuma música corresponde",
+    "page": "Página",
+    "page_prev": "Anterior",
+    "page_next": "Próxima",
     "title": "Música",
     "search_hint": "X Buscar"
   },
