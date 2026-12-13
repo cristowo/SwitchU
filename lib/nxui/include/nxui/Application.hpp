@@ -117,9 +117,11 @@ private:
     unsigned m_idlePresentStride = 0;
     std::function<void(const FrameTiming&)> m_frameObserver;
     uint64_t m_navHeldMask = 0;
-    int m_navHeldFrames = 0;
-    int m_navRepeatCountdown = 0;
-    int m_navSinceStepFrames = 1000;
+    // In seconds, so a slow frame does not stretch the repeat.
+    float m_navHeldTime = 0.f;
+    float m_navRepeatIn = 0.f;
+    float m_navSinceStep = 10.f;
+    uint64_t m_navLastTick = 0;
 };
 
 } // namespace nxui

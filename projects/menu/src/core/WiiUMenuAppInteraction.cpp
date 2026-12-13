@@ -699,7 +699,18 @@ void WiiUMenuApp::bindEditActions(GlossyIcon* icon) {
         if (m_openFolderId != 0) {
             closeFolder(true);
         } else {
+            // Cancel: the ring goes back to the held game, not the hovered cell.
+            const std::uint64_t held = m_editHeldTitleId;
             exitEditMode();
+            const int index = held != 0 ? findTitleIndex(held) : -1;
+            if (m_grid && index >= 0 && m_grid->focusGlobalIndex(index)) {
+                if (auto* cur = m_grid->focusManager().current()) {
+                    focusManager().setFocus(cur);
+                    if (isEditableIcon(cur))
+                        m_titlePill->setText(static_cast<GlossyIcon*>(cur)->title());
+                }
+                updateCursor();
+            }
             m_audio.playSfx(Sfx::ModalHide);
         }
     });
@@ -3481,7 +3492,9 @@ void WiiUMenuApp::updateCursor() {
         const bool snap = m_snapHomeFocus || m_leaveCaptureLockCursor
                        || m_forceCursorTeleport
                        || carouselScrolling || morphJustEnded;
-        const float dur = snap ? 0.f : 0.2f;
+        // ponytail: 0.1 s (scaled up to ~2.8x for far jumps) is the console
+        // HOME's snap; 0.2 s read as lag behind every press.
+        const float dur = snap ? 0.f : 0.1f;
         if (outsideFitCursor) {
             // Card rect only — SelectionCursor expands outward like the green
             // suspended ring (no pre-pad that insets into poster/wide art).

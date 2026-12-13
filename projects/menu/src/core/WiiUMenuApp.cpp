@@ -97,7 +97,9 @@ std::optional<std::uint64_t> queryApplicationPlaytimeSeconds(std::uint64_t title
 
 static constexpr const char* kLayoutPath = "sdmc:/config/SwitchU/layout.json";
 static constexpr int kMinHomePages = 1;
-static constexpr int kMaxHomePages = switchu::folders::kMaxFolderPages;
+// HOME's own pages (ZR on the last one adds one). Not the folders' 8: a
+// library spread over 10 pages already had no way to add a blank one.
+static constexpr int kMaxHomePages = 20;
 static constexpr const char* kBuiltInSoundPreset = "wiiu";
 
 static constexpr float kGridRectX = 0.f;
