@@ -659,8 +659,19 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
                       static_cast<unsigned long>(
                           armTicksToNs(armGetSystemTick() - started) / 1'000'000ULL));
     };
-    m_fontPreload = m_threadPool.submit([warmFont]() { warmFont(0, 24, true); });
-    m_fontPreload2 = m_threadPool.submit([warmFont]() { warmFont(1, 18, false); });
+    // HOME's text uses the console's shared fonts; DejaVu is only their
+    // fallback when those fail. Warming DejaVu here cost ~1.1 s that
+    // loadResources() waited on before closing it unused: open only the icons.
+    if (nxui::shared_fonts::ensureLoaded()) {
+        m_fontPreload = m_threadPool.submit([this]() {
+            std::lock_guard lock(m_fontOpenMutex);
+            m_preFonts[2] = TTF_OpenFont(
+                (std::string(SD_ASSETS) + "/fonts/switch_icons.ttf").c_str(), 24);
+        });
+    } else {
+        m_fontPreload = m_threadPool.submit([warmFont]() { warmFont(0, 24, true); });
+        m_fontPreload2 = m_threadPool.submit([warmFont]() { warmFont(1, 18, false); });
+    }
 
     {
         std::ifstream memo(kSidebarMemoPath);

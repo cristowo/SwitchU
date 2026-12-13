@@ -377,6 +377,23 @@ void SidebarManager::predecodeAssets(const std::string& assetsBase,
         out.push_back(std::move(pre));
     }
     m_predecoded = std::move(out);
+    // Same order as loadAssets()'s animDefs: the icon files, as .webp.
+    std::vector<std::string> anims;
+    for (const char* fileName : kSidebarIconFiles) {
+        std::string webp(fileName);
+        webp.replace(webp.size() - 4, 4, ".webp");
+        std::string path;
+        if (!customIconsBase.empty()) {
+            const std::string customPath = joinPath(customIconsBase, webp.c_str());
+            if (pathExists(customPath))
+                path = customPath;
+        }
+        if (path.empty())
+            path = switchu::icons::resolveGlyphPath(assetsBase, packId, webp);
+        anims.push_back(std::move(path));
+    }
+    m_preAnimPaths = std::move(anims);
+    m_preAnimKey = customIconsBase + "\n" + packId;
 }
 
 void SidebarManager::invalidateAssetsCache() {
@@ -515,10 +532,16 @@ void SidebarManager::loadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
         }
 
         nxui::Texture* idleTex = def.useFirstFrame ? nullptr : staticTex;
-        tryLoadAnimation(gpu, ren, resolveAsset(def.webpFile), btn, idleTex);
+        const bool preResolved = m_preAnimKey == customIconsBase + "\n" + packId
+            && idx < m_preAnimPaths.size();
+        const std::string webpPath = preResolved ? m_preAnimPaths[idx]
+                                                 : resolveAsset(def.webpFile);
+        if (!webpPath.empty())
+            tryLoadAnimation(gpu, ren, webpPath, btn, idleTex);
         btn->setIcon(idleTex ? idleTex : staticTex);
     }
 
+    m_preAnimKey.clear(); // one use: a later reload looks again
     m_loadedAssetsBase = assetsBase;
     m_loadedCustomIconsBase = customIconsBase;
     m_loadedIconPackId = packId;
