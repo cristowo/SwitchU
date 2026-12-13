@@ -184,6 +184,9 @@ bool I18n::setLanguage(const std::string& tag) {
     if (normalized.empty() || normalized == "auto") {
         normalized = detectSystemLanguageTag();
     }
+    // Already loaded (initialize() then applyUiLanguage() at every start).
+    if (normalized == m_activeTag && !m_activeMap.empty())
+        return true;
 
     std::unordered_map<std::string, std::string> nextMap;
     if (!loadJsonMapFromFile(buildLanguagePath(normalized), nextMap)) {

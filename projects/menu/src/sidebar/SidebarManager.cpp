@@ -372,6 +372,7 @@ void SidebarManager::predecodeAssets(const std::string& assetsBase,
         if (path.empty() || !switchu::icons::decodeMaybeAdaptiveIcon(
                 path, pre.icon, 128, hsl.enabled ? &hsl : nullptr, true))
             continue;
+        pre.file = fileName;
         pre.path = std::move(path);
         pre.hsl = hsl;
         out.push_back(std::move(pre));
@@ -456,6 +457,16 @@ void SidebarManager::loadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
             return true;
         };
 
+        // Same custom dir and pack as the worker: its resolved path, no SD lookups.
+        if (m_preAnimKey == customIconsBase + "\n" + packId) {
+            for (const auto& pre : m_predecoded) {
+                if (pre.file == fileName && !pre.path.empty()) {
+                    if (tryPath(pre.path))
+                        return;
+                    break;
+                }
+            }
+        }
         if (useCustomStaticIcons) {
             std::string customPath = joinPath(customIconsBase, fileName);
             if (pathExists(customPath)) {

@@ -962,6 +962,12 @@ private:
     ThemeColorSet            m_activeColors;
     nxui::ThemeMode          m_activeMode = nxui::ThemeMode::Light;
     std::vector<ThemePreset> m_allPresets;
+    // Installed themes read on a worker as HOME starts over a title; the
+    // first reloadThemePresets() takes them (~95 ms of SD reads off the UI).
+    std::future<void> m_presetsPrefetch;
+    bool m_saveWidgetsWhenShown = false;
+    std::vector<ThemePreset> m_prefetchedUserPresets;
+    std::vector<ThemePreset> m_prefetchedPackages;
     ThemePreset              m_effectivePreset;
 
     std::shared_ptr<WaraWaraBackground> m_background;
@@ -1286,6 +1292,9 @@ private:
     std::unordered_map<std::uint64_t, FolderCoverCacheEntry> m_folderCoverCache;
     // ponytail: a handful of 384px logos, never evicted; null caches "none".
     std::unordered_map<std::uint32_t, std::unique_ptr<nxui::Texture>> m_folderLogos;
+    // Logos decoded by loadStartupData's worker; folderLogoTexture only uploads.
+    struct DecodedLogo { std::uint8_t* rgba = nullptr; int w = 0, h = 0; };
+    std::unordered_map<std::uint32_t, DecodedLogo> m_folderLogoPixels;
     // Custom folder posters decoded on a worker so the one-folder-per-frame
     // fill only has the GPU upload left to do on the main thread.
     struct FolderCoverPrefetch {
