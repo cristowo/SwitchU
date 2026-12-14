@@ -1069,6 +1069,9 @@ private:
     nxui::Rect m_folderHeaderRest{410.f, 78.f, 460.f, 58.f};
 
     AudioManager m_audio;
+    // ponytail: a preset change while this still runs could race it; chain it
+    // through m_audioFuture if that ever shows up.
+    std::future<void> m_sfxLoad; // startup sound effects, beside the music
     AccessibilityManager m_accessibility;
     std::future<void>    m_audioFuture;
     std::future<void>    m_configSaveFuture;

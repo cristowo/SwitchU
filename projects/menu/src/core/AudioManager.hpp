@@ -9,6 +9,7 @@
 #include <thread>
 #include <condition_variable>
 #include <deque>
+#include <chrono>
 
 enum class Sfx {
     Navigate,
@@ -143,6 +144,7 @@ public:
     void loadSfx(Sfx id, const std::string& path);
     void clearSfx();
     void playSfx(Sfx id);
+    void setSfxLoading(bool loading);
     void loadNamedSfx(const std::string& id, const std::string& path, float volumeScale = 1.f);
     void playNamedSfx(const std::string& id);
     void setSfxVolume(float vol);
@@ -210,8 +212,14 @@ private:
     std::thread m_sfxThread;
     std::mutex m_sfxQueueMutex;
     std::condition_variable m_sfxQueueCv;
-    std::deque<std::pair<int, std::string>> m_sfxQueue; // id, or -1 and a name
+    struct QueuedSfx {
+        int id; // or -1 and a name
+        std::string name;
+        std::chrono::steady_clock::time_point queuedAt;
+    };
+    std::deque<QueuedSfx> m_sfxQueue;
     bool m_sfxThreadStop = false;
+    bool m_sfxLoading = false; // presses wait for their sound meanwhile
     std::unordered_map<int, Mix_Chunk*> m_sfx;
     std::unordered_map<std::string, Mix_Chunk*> m_namedSfx;
     std::unordered_map<std::string, float> m_namedSfxVolumeScales;
