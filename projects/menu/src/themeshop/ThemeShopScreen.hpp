@@ -70,9 +70,6 @@ public:
     ThemeShopScreen();
     ~ThemeShopScreen() override = default;
 
-    void onMusicEnabledChange(BoolCb cb) { m_musicEnabledCb = std::move(cb); }
-    void onMusicVolumeChange(FloatCb cb) { m_musicVolumeCb = std::move(cb); }
-    void onSfxVolumeChange(FloatCb cb)   { m_sfxVolumeCb = std::move(cb); }
     void onGridPickerOpen(VoidCb cb)     { m_gridPickerOpenCb = std::move(cb); }
     void onActionHintStyleChange(IntCb cb) { m_actionHintStyleCb = std::move(cb); }
     void onSortLargeTilesChange(BoolCb cb) { m_sortLargeTilesCb = std::move(cb); }
@@ -99,7 +96,6 @@ public:
     void onThemeMusicOverrideChange(BoolCb cb) { m_themeMusicOverrideCb = std::move(cb); }
     void onThemeMusicAddToPlaylistChange(BoolCb cb) { m_themeMusicAddToPlaylistCb = std::move(cb); }
     void onThemeMusicPlayOnApplyChange(BoolCb cb) { m_themeMusicPlayOnApplyCb = std::move(cb); }
-    void onMusicResumePositionChange(BoolCb cb) { m_musicResumePositionCb = std::move(cb); }
     struct IconPackTintState {
         bool enabled = false;
         bool flatten = false;
@@ -138,11 +134,6 @@ public:
     CatalogSortMode catalogSortMode() const { return m_catalogSortMode; }
     void cycleCatalogSortMode();
 
-    void setMusicState(bool enabled, float musicVol, float sfxVol) {
-        m_musicEnabled = enabled;
-        m_musicVolume = musicVol;
-        m_sfxVolume = sfxVol;
-    }
     void setGridLayoutState(int columns, int rows) {
         m_gridColumns = std::clamp(columns, 1, 8);
         m_gridRows = std::clamp(rows, 1, 5);
@@ -187,7 +178,6 @@ public:
     void setThemeMusicOverrideState(bool enabled) { m_themeMusicOverride = enabled; }
     void setThemeMusicAddToPlaylistState(bool enabled) { m_themeMusicAddToPlaylist = enabled; }
     void setThemeMusicPlayOnApplyState(bool enabled) { m_themeMusicPlayOnApply = enabled; }
-    void setMusicResumePositionState(bool enabled) { m_musicResumePosition = enabled; }
     void setIconPackTintState(const std::unordered_map<std::string, IconPackTintState>& tints) {
         m_iconPackTints = tints;
     }
@@ -490,9 +480,6 @@ private:
     void trimCommunityPreviewCache(bool pressure = false);
     int previewUploadsBudgetThisFrame() const;
 
-    BoolCb m_musicEnabledCb;
-    FloatCb m_musicVolumeCb;
-    FloatCb m_sfxVolumeCb;
     VoidCb m_gridPickerOpenCb;
     IntCb m_actionHintStyleCb;
     BoolCb m_sortLargeTilesCb;
@@ -513,7 +500,6 @@ private:
     BoolCb m_themeMusicOverrideCb;
     BoolCb m_themeMusicAddToPlaylistCb;
     BoolCb m_themeMusicPlayOnApplyCb;
-    BoolCb m_musicResumePositionCb;
     IconPackTintCb m_iconPackTintCb;
     VoidCb m_autoThemeOpenCb;
     IntCb m_cursorMotionModeCb;
@@ -533,9 +519,6 @@ private:
     VoidCb m_netConnectCb;
     StringCb m_searchRequestCb;
 
-    bool m_musicEnabled = true;
-    float m_musicVolume = 0.4f;
-    float m_sfxVolume = 0.7f;
     int m_gridColumns = 5;
     int m_gridRows = 3;
     int m_actionHintStyle = 1;
@@ -561,7 +544,6 @@ private:
     bool m_themeMusicOverride = true;
     bool m_themeMusicAddToPlaylist = true;
     bool m_themeMusicPlayOnApply = true;
-    bool m_musicResumePosition = true;
     bool m_themeMatchAccentValid = false;
     float m_themeMatchAccentH = 0.f;
     float m_themeMatchAccentS = 0.55f;

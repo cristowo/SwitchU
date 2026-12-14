@@ -273,6 +273,7 @@
       "speak_position_desc": "可能な場合、行・列・項目の位置を読み上げます。"
     },
     "audio": {
+      "console_section": "本体",
       "speaker_auto_mute": "スピーカー自動ミュート",
       "speaker_auto_mute_desc": "ヘッドホン接続時にスピーカーを自動でミュートします。",
       "headphone_warning": "ヘッドホン音量の警告",

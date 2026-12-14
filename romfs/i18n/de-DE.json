@@ -57,6 +57,7 @@
       "clock_12h_desc": "Zeit im 12-Stunden-Format anzeigen."
     },
     "audio": {
+      "console_section": "Konsole",
       "speaker_auto_mute": "Konsolenlautsprecher stummschalten",
       "speaker_auto_mute_desc": "Lautsprecher automatisch stummschalten, wenn Kopfhörer angeschlossen werden.",
       "headphone_warning": "Kopfhörerlautstärke-Warnung",

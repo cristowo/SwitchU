@@ -3,13 +3,17 @@
 #include "core/DebugLog.hpp"
 #include "icons/IconPackManager.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
+#include <switchu/control_cache.hpp>
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Input.hpp>
 #include <nxui/core/Animation.hpp>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <system_error>
+#include <algorithm>
 #include <array>
 
 namespace {
@@ -92,37 +96,30 @@ void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
         return btn;
     };
 
-    {
-        auto album = makeBtn(&m_icons[0], "sidebar.album", "Album", actions.onAlbum);
-        m_albumButton = album.get();
-        album->setRect({leftX, startY + 0.f * (btnSize + gap), btnSize, btnSize});
-        m_leftButtons.push_back(std::move(album));
-
-        auto miiEditor = makeBtn(&m_icons[1], "sidebar.mii_editor", "Mii Editor", actions.onMiiEditor);
-        miiEditor->setRect({leftX, startY + 1.f * (btnSize + gap), btnSize, btnSize});
-        m_leftButtons.push_back(std::move(miiEditor));
-
-        auto settings = makeBtn(&m_icons[5], "sidebar.settings", "Settings", actions.onSettings);
-        m_settingsButton = settings.get();
-        settings->setRect({leftX, startY + 2.f * (btnSize + gap), btnSize, btnSize});
-        m_leftButtons.push_back(std::move(settings));
+    // By icon index (kSidebarIconFiles): album, mii, controllers, sleep, themes, settings.
+    m_onStartMove = actions.onStartMove;
+    m_builtins[0] = makeBtn(&m_icons[0], "sidebar.album", "Album", actions.onAlbum);
+    m_builtins[1] = makeBtn(&m_icons[1], "sidebar.mii_editor", "Mii Editor", actions.onMiiEditor);
+    m_builtins[2] = makeBtn(&m_icons[2], "sidebar.controllers", "Controllers", actions.onControllers);
+    m_builtins[3] = makeBtn(&m_icons[3], "sidebar.sleep", "Sleep", actions.onSleep);
+    m_builtins[4] = makeBtn(&m_icons[4], "sidebar.theme_shop", "Theme Shop", actions.onMiiverse);
+    m_builtins[5] = makeBtn(&m_icons[5], "sidebar.settings", "Settings", actions.onSettings);
+    m_albumButton = m_builtins[0].get();
+    m_themeShopButton = m_builtins[4].get();
+    m_settingsButton = m_builtins[5].get();
+    for (auto& btn : m_builtins) {
+        AppletButton* raw = btn.get();
+        btn->addAction(static_cast<uint64_t>(nxui::Button::Y),
+                       [this, raw]() { if (m_onStartMove) m_onStartMove(raw); });
     }
-
-    {
-        auto ctrl = makeBtn(&m_icons[2], "sidebar.controllers", "Controllers", actions.onControllers);
-        ctrl->setRect({rightX, startY + 0.f * (btnSize + gap), btnSize, btnSize});
-        m_rightButtons.push_back(std::move(ctrl));
-
-        // Theme Shop middle / Power (Sleep) bottom — matches left stack rhythm
-        // (utility → destination → system action).
-        auto themeShop = makeBtn(&m_icons[4], "sidebar.theme_shop", "Theme Shop", actions.onMiiverse);
-        m_themeShopButton = themeShop.get();
-        themeShop->setRect({rightX, startY + 1.f * (btnSize + gap), btnSize, btnSize});
-        m_rightButtons.push_back(std::move(themeShop));
-
-        auto sleep = makeBtn(&m_icons[3], "sidebar.sleep", "Sleep", actions.onSleep);
-        sleep->setRect({rightX, startY + 2.f * (btnSize + gap), btnSize, btnSize});
-        m_rightButtons.push_back(std::move(sleep));
+    m_apps.clear();
+    // Left: utility, destination, settings. Right: controllers, Theme Shop,
+    // power (Sleep), the same rhythm.
+    m_leftButtons = {m_builtins[0], m_builtins[1], m_builtins[5]};
+    m_rightButtons = {m_builtins[2], m_builtins[4], m_builtins[3]};
+    for (std::size_t i = 0; i < 3; ++i) {
+        m_leftButtons[i]->setRect({leftX, startY + static_cast<float>(i) * (btnSize + gap), btnSize, btnSize});
+        m_rightButtons[i]->setRect({rightX, startY + static_cast<float>(i) * (btnSize + gap), btnSize, btnSize});
     }
 
     if (!m_leftButtons.empty()) {
@@ -137,6 +134,147 @@ void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
     (void)gpu;
     (void)ren;
     (void)assetsBase;
+}
+
+namespace {
+constexpr const char* kBuiltinIds[] = {"album", "mii", "controllers", "sleep", "themes", "settings"};
+constexpr bool kBuiltinLeft[] = {true, true, false, false, false, true};
+} // namespace
+
+void SidebarManager::setApps(nxui::GpuDevice& gpu, nxui::Renderer& ren,
+                             const std::vector<AppSlot>& apps,
+                             const std::function<void(std::uint64_t, AppletButton*)>& onApp) {
+    const auto isApp = [this](const std::shared_ptr<AppletButton>& b) {
+        for (const auto& [id, app] : m_apps)
+            if (app == b) return true;
+        return false;
+    };
+    std::erase_if(m_leftButtons, isApp);
+    std::erase_if(m_rightButtons, isApp);
+    std::erase_if(m_buttonGlides, [&](const ButtonGlide& g) {
+        for (const auto& [id, app] : m_apps)
+            if (app.get() == g.button) return true;
+        return false;
+    });
+    m_apps.clear();
+    gpu.waitIdle(); // the old icons may still be drawing
+
+    for (std::size_t i = 0; i < apps.size() && i < m_appIcons.size(); ++i) {
+        const std::uint64_t titleId = apps[i].titleId;
+        m_appIcons[i].loadFromFile(gpu, ren, switchu::control_cache::iconPath(titleId), 128);
+        auto btn = std::make_shared<AppletButton>();
+        AppletButton* raw = btn.get();
+        btn->setIcon(&m_appIcons[i]);
+        btn->setIconUsesColorArtwork(true);
+        btn->setLabelKey("", apps[i].name);
+        btn->setAccessibilityLabel(apps[i].name);
+        btn->setAccessibilityRole(nxui::I18n::instance().tr("accessibility.roles.button", "button"));
+        btn->setAccessibilityHint(nxui::I18n::instance().tr("accessibility.hints.open", "A to open."));
+        btn->setOnActivate([onApp, titleId, raw]() { if (onApp) onApp(titleId, raw); });
+        btn->addAction(static_cast<uint64_t>(nxui::Button::Y),
+                       [this, raw]() { if (m_onStartMove) m_onStartMove(raw); });
+        btn->setFocusable(true);
+        m_apps.emplace_back(titleId, std::move(btn));
+    }
+}
+
+std::string SidebarManager::idOf(const AppletButton* button) const {
+    for (std::size_t i = 0; i < m_builtins.size(); ++i)
+        if (m_builtins[i].get() == button) return kBuiltinIds[i];
+    for (const auto& [id, app] : m_apps) {
+        if (app.get() != button) continue;
+        char hex[17];
+        std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
+        return hex;
+    }
+    return {};
+}
+
+void SidebarManager::arrange(const std::vector<std::string>& left,
+                             const std::vector<std::string>& right) {
+    const auto find = [this](const std::string& id) -> std::shared_ptr<AppletButton> {
+        for (std::size_t i = 0; i < m_builtins.size(); ++i)
+            if (id == kBuiltinIds[i]) return m_builtins[i];
+        const std::uint64_t titleId = std::strtoull(id.c_str(), nullptr, 16);
+        for (const auto& [appId, app] : m_apps)
+            if (appId == titleId) return app;
+        return nullptr;
+    };
+    std::vector<std::shared_ptr<AppletButton>> l, r;
+    const auto placed = [&](const std::shared_ptr<AppletButton>& b) {
+        return std::find(l.begin(), l.end(), b) != l.end()
+            || std::find(r.begin(), r.end(), b) != r.end();
+    };
+    const auto put = [&](const std::shared_ptr<AppletButton>& b, bool preferLeft) {
+        if (!b || placed(b)) return;
+        auto& first = preferLeft ? l : r;
+        auto& second = preferLeft ? r : l;
+        if (first.size() < kMaxPerColumn) first.push_back(b);
+        else if (second.size() < kMaxPerColumn) second.push_back(b);
+    };
+    for (const auto& id : left) put(find(id), true);
+    for (const auto& id : right) put(find(id), false);
+    for (std::size_t i = 0; i < m_builtins.size(); ++i) put(m_builtins[i], kBuiltinLeft[i]);
+    for (const auto& [id, app] : m_apps) put(app, l.size() <= r.size());
+    // A side left empty has nothing to navigate or hang icons on: keep one.
+    if (l.empty() && r.size() > 1) { l.push_back(r.back()); r.pop_back(); }
+    if (r.empty() && l.size() > 1) { r.push_back(l.back()); l.pop_back(); }
+    m_leftButtons = std::move(l);
+    m_rightButtons = std::move(r);
+    std::erase_if(m_buttonGlides, [this](const ButtonGlide& g) { return !g.button || !isPanelButton(g.button); });
+}
+
+std::pair<std::vector<std::string>, std::vector<std::string>> SidebarManager::orderIds() const {
+    std::pair<std::vector<std::string>, std::vector<std::string>> out;
+    for (const auto& b : m_leftButtons) out.first.push_back(idOf(b.get()));
+    for (const auto& b : m_rightButtons) out.second.push_back(idOf(b.get()));
+    return out;
+}
+
+bool SidebarManager::isPanelButton(const nxui::Widget* widget) const {
+    for (const auto& b : m_leftButtons) if (b.get() == widget) return true;
+    for (const auto& b : m_rightButtons) if (b.get() == widget) return true;
+    return false;
+}
+
+std::uint64_t SidebarManager::appTitleId(const nxui::Widget* widget) const {
+    for (const auto& [id, app] : m_apps)
+        if (app.get() == widget) return id;
+    return 0;
+}
+
+void SidebarManager::markSuspended(std::uint64_t titleId) {
+    for (const auto& [id, app] : m_apps)
+        app->setSuspended(titleId != 0 && id == titleId);
+}
+
+bool SidebarManager::moveButton(AppletButton* button, int step) {
+    // One line: left top..bottom, then right top..bottom.
+    std::vector<std::shared_ptr<AppletButton>> line(m_leftButtons);
+    line.insert(line.end(), m_rightButtons.begin(), m_rightButtons.end());
+    std::size_t leftCount = m_leftButtons.size();
+    std::size_t at = line.size();
+    for (std::size_t i = 0; i < line.size(); ++i)
+        if (line[i].get() == button) at = i;
+    if (at == line.size() || step == 0) return false;
+    const bool down = step > 0;
+    if (down && at + 1 == leftCount) {
+        // Bottom of the left side: to the top of the right one.
+        if (m_rightButtons.size() >= kMaxPerColumn || leftCount == 1) return false;
+        --leftCount;
+    } else if (!down && at == leftCount) {
+        // Top of the right side: to the bottom of the left one.
+        if (leftCount >= kMaxPerColumn || line.size() - leftCount == 1) return false;
+        ++leftCount;
+    } else {
+        const std::size_t to = down ? at + 1 : at - 1;
+        if (!down && at == 0) return false;
+        if (down && to >= line.size()) return false;
+        std::swap(line[at], line[to]);
+    }
+    m_leftButtons.assign(line.begin(), line.begin() + static_cast<std::ptrdiff_t>(leftCount));
+    m_rightButtons.assign(line.begin() + static_cast<std::ptrdiff_t>(leftCount), line.end());
+    return true;
 }
 
 void SidebarManager::glideButtonTo(AppletButton* button, const nxui::Rect& target,
@@ -209,7 +347,7 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
     const bool doAnimate = animate && m_layoutArranged;
     m_layoutArranged = true;
     const auto place = [&](AppletButton* button, const nxui::Rect& target, int order) {
-        if (!doAnimate) {
+        if (!doAnimate || button->rect().width < 1.f) { // new buttons snap in
             button->setRect(target);
             for (auto& glide : m_buttonGlides)
                 if (glide.button == button)
@@ -233,8 +371,8 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
         if (portrait) {
             // Pin groups to the side margins on the tall canvas.
             leftGroupX = kSidebarMarginX;
-            rightGroupX = m_canvasW - kSidebarMarginX
-                - (3.f * btn + 2.f * gap);
+            const float n = static_cast<float>(m_rightButtons.size());
+            rightGroupX = m_canvasW - kSidebarMarginX - (n * btn + (n - 1.f) * gap);
         } else {
             const float scaleX = m_canvasW / 1280.f;
             leftGroupX *= scaleX;
@@ -257,8 +395,10 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
         return;
     }
 
-    // Grid (portrait + landscape): classic vertical side columns, centred.
-    const float totalH = 3.f * kSidebarButtonSize + 2.f * kSidebarColumnGap;
+    // Grid (portrait + landscape): classic vertical side columns, centred on
+    // the taller one so both start level.
+    const float rows = static_cast<float>(std::max(m_leftButtons.size(), m_rightButtons.size()));
+    const float totalH = rows * kSidebarButtonSize + (rows - 1.f) * kSidebarColumnGap;
     const float startY = m_canvasH * 0.5f - totalH * 0.5f;
     const float rightX = m_canvasW - kSidebarMarginX - kSidebarButtonSize;
     for (std::size_t i = 0; i < m_leftButtons.size(); ++i) {
@@ -518,12 +658,7 @@ void SidebarManager::loadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
         AppletButton* btn = nullptr;
         // Map by glyph meaning (not old slot order): Theme Shop is middle,
         // Sleep/Power is bottom on the right stack.
-        if (def.iconIdx == 0) btn = m_leftButtons[0].get();
-        else if (def.iconIdx == 1) btn = m_leftButtons[1].get();
-        else if (def.iconIdx == 2) btn = m_rightButtons[0].get();
-        else if (def.iconIdx == 3) btn = m_rightButtons[2].get(); // power → Sleep
-        else if (def.iconIdx == 4) btn = m_rightButtons[1].get(); // themes → Theme Shop
-        else if (def.iconIdx == 5) btn = m_leftButtons[2].get();
+        btn = m_builtins[static_cast<std::size_t>(def.iconIdx)].get();
         if (!btn)
             continue;
 

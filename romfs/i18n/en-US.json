@@ -1,5 +1,5 @@
 {
-  "page_tools": {"grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
+  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -159,7 +159,7 @@
       "skip_all": "Skip all"
     }
   },
-  "sidebar": {
+  "sidebar": {
     "album": "Album",
     "mii_editor": "Mii Editor",
     "settings": "Settings",
@@ -211,7 +211,7 @@
     "tabs": {
       "system": "System",
       "accessibility": "Accessibility",
-      "audio": "Audio",
+      "audio": "Sound",
       "display": "Display",
       "internet": "Internet",
       "steamgriddb": "SteamGridDB",
@@ -303,6 +303,7 @@
       "speak_position_desc": "Announce row, column, and item position when available."
     },
     "audio": {
+      "console_section": "Console",
       "speaker_auto_mute": "Speaker Auto-Mute",
       "speaker_auto_mute_desc": "Mute speakers automatically when headphones are connected.",
       "headphone_warning": "Headphone Volume Warning",
@@ -615,6 +616,13 @@
     "set_default": "Set as default"
   },
   "game": {
+    "sidebar_add_title": "Put on the panel",
+    "sidebar_add_desc": "A button for it on the side panel, under the others.",
+    "sidebar_remove_title": "Remove from the panel",
+    "sidebar_remove_desc": "Take its button off the side panel.",
+    "sidebar_full_desc": "The panel holds four. Remove one first.",
+    "hide_title": "Hide from HOME",
+    "hide_desc": "It leaves HOME, still installed. Hold + on HOME to bring it back.",
     "tile_grid": "Your grid",
     "tile_square": "Square",
     "tile_wide": "Wide",
@@ -896,6 +904,8 @@
     "cannot_launch": "This game cannot be launched."
   },
   "button": {
+    "add": "Add",
+    "hide": "Hide",
     "ok": "OK",
     "cancel": "Cancel",
     "save": "Save",

@@ -7,9 +7,12 @@
 #include <nxui/core/Renderer.hpp>
 #include <nxui/Theme.hpp>
 #include <nxui/widgets/Widget.hpp>
+#include <array>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 class SidebarManager {
@@ -21,6 +24,8 @@ public:
         std::function<void()> onSleep;
         std::function<void()> onSettings;
         std::function<void()> onMiiverse;
+        // Y on any panel button: the caller starts moving it (moveButton).
+        std::function<void(AppletButton*)> onStartMove;
     };
 
     void build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
@@ -42,6 +47,27 @@ public:
     // horizontal control strip between the profile bar and the applications.
     // Pass animate=false to snap (e.g. splash handoff / return from title).
     void setDynamicLineLayout(bool enabled, bool animate = true);
+    // The panel's buttons in order: the built-in six by name ("album", "mii",
+    // "controllers", "sleep", "themes", "settings") and software by title ID
+    // (16 hex digits). At most kMaxPerColumn a side. Software icons come from
+    // the control cache. Call setDynamicLineLayout after arrange/moveButton.
+    static constexpr std::size_t kMaxPerColumn = 5;
+    static constexpr std::size_t kMaxApps = 4; // 2 x 5 rows minus the six
+    struct AppSlot { std::uint64_t titleId = 0; std::string name; };
+    void setApps(nxui::GpuDevice& gpu, nxui::Renderer& ren, const std::vector<AppSlot>& apps,
+                 const std::function<void(std::uint64_t, AppletButton*)>& onApp);
+    // Lays the buttons out in this order; anything missing goes back to its
+    // usual side (software: the shorter one).
+    void arrange(const std::vector<std::string>& left, const std::vector<std::string>& right);
+    std::pair<std::vector<std::string>, std::vector<std::string>> orderIds() const;
+    // One step along left top..bottom, then right top..bottom. False at an
+    // end, into a full side, or when it would empty one.
+    bool moveButton(AppletButton* button, int step);
+    bool isPanelButton(const nxui::Widget* widget) const;
+    // The software behind a panel button (0: a built-in one).
+    std::uint64_t appTitleId(const nxui::Widget* widget) const;
+    // Marks the panel button of the suspended software, if any.
+    void markSuspended(std::uint64_t titleId);
     void setDynamicLineDownAction(std::function<void()> action);
     void setDynamicLineUpTarget(nxui::Widget* target);
     void setDynamicLineProfileTarget(nxui::Widget* profile);
@@ -111,6 +137,11 @@ private:
     std::vector<std::string> m_preAnimPaths;
     std::vector<std::shared_ptr<AppletButton>> m_leftButtons;
     std::vector<std::shared_ptr<AppletButton>> m_rightButtons;
+    std::array<std::shared_ptr<AppletButton>, 6> m_builtins; // by icon index
+    std::array<nxui::Texture, kMaxApps> m_appIcons;
+    std::vector<std::pair<std::uint64_t, std::shared_ptr<AppletButton>>> m_apps;
+    std::function<void(AppletButton*)> m_onStartMove;
+    std::string idOf(const AppletButton* button) const;
     AppletButton*  m_albumButton    = nullptr;
     nxui::Widget*  m_settingsButton = nullptr;
     nxui::Widget*  m_themeShopButton = nullptr;

@@ -108,6 +108,31 @@ void GameOptionsScreen::buildTabs() {
     }
 
 
+    {
+        SettingItem panel;
+        panel.label = m_game.onSidebar ? i18n.tr("game.sidebar_remove_title", "Remove from the panel")
+                                       : i18n.tr("game.sidebar_add_title", "Put on the panel");
+        panel.description = m_game.onSidebar
+            ? i18n.tr("game.sidebar_remove_desc", "Take its button off the side panel.")
+            : m_game.sidebarFull
+                ? i18n.tr("game.sidebar_full_desc", "The panel holds four. Remove one first.")
+                : i18n.tr("game.sidebar_add_desc", "A button for it on the side panel, under the others.");
+        panel.buttonLabel = m_game.onSidebar ? i18n.tr("button.remove", "Remove") : i18n.tr("button.add", "Add");
+        panel.type = (!m_game.onSidebar && m_game.sidebarFull) ? ItemType::Info : ItemType::Action;
+        panel.onChange = [this](SettingItem&) { if (m_toggleSidebarCb) m_toggleSidebarCb(); };
+        data.items.push_back(std::move(panel));
+    }
+
+    if (m_game.canMove) { // on HOME's pages, not in a folder
+        SettingItem hide;
+        hide.label = i18n.tr("game.hide_title", "Hide from HOME");
+        hide.description = i18n.tr("game.hide_desc", "It leaves HOME, still installed. Hold + on HOME to bring it back.");
+        hide.buttonLabel = i18n.tr("button.hide", "Hide");
+        hide.type = ItemType::Action;
+        hide.onChange = [this](SettingItem&) { if (m_hideCb) m_hideCb(); };
+        data.items.push_back(std::move(hide));
+    }
+
     if (m_game.suspended) {
         SettingItem close;
         close.label = i18n.tr("game.close_title", "Close software");

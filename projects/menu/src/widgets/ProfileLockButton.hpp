@@ -17,6 +17,8 @@ public:
     void setTheme(const nxui::Theme* theme);
     void setLockedProfile(std::shared_ptr<nxui::Texture> avatar, const std::string& nickname);
     void clearLockedProfile();
+    // Shown when no profile is locked (the last player), instead of the silhouette.
+    void setFallbackAvatar(std::shared_ptr<nxui::Texture> avatar) { m_fallback = std::move(avatar); }
 
     bool hasLockedProfile() const { return m_locked; }
     // Text for the title pill and screen reader.
@@ -30,6 +32,7 @@ private:
 
     const nxui::Theme* m_theme = nullptr;
     std::shared_ptr<nxui::Texture> m_avatar;
+    std::shared_ptr<nxui::Texture> m_fallback;
     std::string m_nickname;
     std::string m_statusText;
     bool m_locked = false;

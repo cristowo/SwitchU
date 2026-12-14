@@ -65,8 +65,9 @@ void ProfileLockButton::onContentRender(nxui::Renderer& ren) {
     avatarRect.height = side;
     const float radius = std::max(0.f, cornerRadius() - padding().top);
 
-    if (m_locked && m_avatar && m_avatar->valid()) {
-        ren.drawTextureRounded(m_avatar.get(), avatarRect, radius,
+    const nxui::Texture* pic = m_locked ? m_avatar.get() : m_fallback.get();
+    if (pic && pic->valid()) {
+        ren.drawTextureRounded(pic, avatarRect, radius,
                                nxui::Color::white().withAlpha(alpha));
     } else {
         const nxui::Color fill = m_theme

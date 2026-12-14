@@ -5,9 +5,7 @@
 #include "settings/tabs/TabBuilders.hpp" // queryApplicationSize
 #include "screen_fit.hpp"
 #include "steamgriddb/ArtworkCache.hpp"
-#ifdef SWITCHU_MENU
 #include <switchu/control_cache.hpp>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -1868,6 +1866,7 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
     if (m_dialog && m_dialog->isActive()) return m_dialog.get();
     if (m_contextMenu && m_contextMenu->isActive()) return m_contextMenu.get();
     if (m_pageMoveMode && m_pageMoveKeys) return m_pageMoveKeys.get();
+    if (m_sidebarMoving && m_sidebarMoveKeys) return m_sidebarMoveKeys.get();
     if (m_quickSettings && m_quickSettings->isActive()) return m_quickSettings.get();
     if (m_userSelect && m_userSelect->isActive()) return m_userSelect.get();
     if (m_heroCustomize && m_heroCustomize->isActive())
@@ -2405,19 +2404,23 @@ void WiiUMenuApp::wireGlobalActions() {
     root.addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
         if (m_editMode) return;
         auto* cur = focusManager().current();
-        const bool onSuspended = m_launcher.suspendedTitleId() != 0 && cur &&
-            cur->tag() == "glossy_icon" &&
-            m_launcher.isAppSuspended(static_cast<GlossyIcon*>(cur)->titleId());
-        if (!onSuspended)
+        if (!cur || m_launcher.suspendedTitleId() == 0) return;
+        // A HOME tile or a panel button of the suspended software.
+        std::uint64_t titleId = m_sidebar.appTitleId(cur);
+        std::string title = titleId ? static_cast<AppletButton*>(cur)->label() : std::string();
+        if (!titleId && cur->tag() == "glossy_icon") {
+            titleId = static_cast<GlossyIcon*>(cur)->titleId();
+            title = static_cast<GlossyIcon*>(cur)->title();
+        }
+        if (!titleId || !m_launcher.isAppSuspended(titleId))
             return;
-        auto* icon = static_cast<GlossyIcon*>(cur);
 
         m_audio.playSfx(Sfx::ModalShow);
         m_dialogReturnFocus = cur;
         auto& i18n = nxui::I18n::instance();
         m_dialog->show(
             i18n.tr("game.close_title", "Close game"),
-            i18n.tr("game.close_prefix", "Close") + std::string(" ") + icon->title()
+            i18n.tr("game.close_prefix", "Close") + std::string(" ") + title
                 + i18n.tr("game.close_suffix", "?\nUnsaved progress will be lost."),
             {
                 {i18n.tr("button.cancel", "Cancel"), [this]() {}, true},
@@ -2434,6 +2437,117 @@ void WiiUMenuApp::wireGlobalActions() {
         focusManager().setFocus(m_dialog.get());
     });
 #endif
+}
+
+namespace {
+// The software on the panel: the hex entries of its two lists.
+std::vector<std::uint64_t> panelTitleIds(const AppConfig& config) {
+    std::vector<std::uint64_t> ids;
+    for (const auto* side : {&config.sidebarLeft, &config.sidebarRight})
+        for (const auto& id : *side)
+            if (id.size() == 16)
+                ids.push_back(std::strtoull(id.c_str(), nullptr, 16));
+    return ids;
+}
+} // namespace
+
+void WiiUMenuApp::refreshSidebarApps(bool relayout) {
+    std::vector<SidebarManager::AppSlot> slots;
+    for (const std::uint64_t titleId : panelTitleIds(m_config)) {
+        switchu::control_cache::Meta meta{};
+        if (!switchu::control_cache::readMeta(titleId, meta))
+            continue; // uninstalled
+        const auto custom = m_customNames.find(titleId);
+        slots.push_back({titleId, custom != m_customNames.end() ? custom->second : std::string(meta.name)});
+    }
+    m_sidebar.setApps(app().gpu(), app().renderer(), slots,
+                      [this](std::uint64_t titleId, AppletButton* button) {
+                          launchFromSidebar(titleId, button);
+                      });
+    m_sidebar.arrange(m_config.sidebarLeft, m_config.sidebarRight);
+    if (!relayout || !m_leftSidebar || !m_rightSidebar)
+        return; // buildGrid() adds the buttons and lays them out
+    syncSidebarColumns(true);
+}
+
+void WiiUMenuApp::syncSidebarColumns(bool animate) {
+    m_leftSidebar->clearChildren();
+    for (auto& btn : m_sidebar.leftButtons())
+        m_leftSidebar->addChild(btn);
+    m_rightSidebar->clearChildren();
+    for (auto& btn : m_sidebar.rightButtons())
+        m_rightSidebar->addChild(btn);
+    m_sidebar.applyTheme(m_homeChrome);
+    configureDynamicLineNavigation(animate);
+}
+
+void WiiUMenuApp::launchFromSidebar(std::uint64_t titleId, AppletButton* button) {
+    // The launch zooms out of the panel button: a stand-in tile there with
+    // its icon, so hidden software opens too.
+    if (!m_sidebarLaunchIcon)
+        m_sidebarLaunchIcon = std::make_shared<GlossyIcon>();
+    m_sidebarLaunchIcon->setTitleId(titleId);
+    m_sidebarLaunchIcon->setTexture(button ? button->icon() : nullptr);
+    if (button)
+        m_sidebarLaunchIcon->setRect(button->rect());
+    auto entry = std::find_if(m_allApps.begin(), m_allApps.end(),
+                              [titleId](const AppEntry& e) { return e.titleId == titleId; });
+    const std::string title = entry != m_allApps.end() ? entry->title : std::string();
+    m_sidebarLaunchIcon->setTitle(title);
+    activateApplication(m_sidebarLaunchIcon.get(), entry != m_allApps.end() ? &*entry : nullptr,
+                        titleId, title);
+    // A dialog it opened (close the suspended game?, can't launch) returns
+    // to the panel button, not to the stand-in outside the widget tree.
+    if (m_dialogReturnFocus == m_sidebarLaunchIcon.get())
+        m_dialogReturnFocus = button;
+}
+
+// Y on a panel button: up/down (left/right in the single row) carry it along
+// the panel, A or Y keep it there, B puts it back.
+void WiiUMenuApp::startSidebarMove(AppletButton* button) {
+    if (!button || m_sidebarMoving || m_openFolderId != 0) return;
+    m_sidebarMoving = button;
+    button->setJiggle(true);
+    m_sidebarMoveOriginal = m_sidebar.orderIds();
+    if (!m_sidebarMoveKeys) {
+        m_sidebarMoveKeys = std::make_shared<nxui::Widget>();
+        m_sidebarMoveKeys->setFocusable(true);
+        const auto step = [this](int dir) {
+            if (m_sidebarMoving && m_sidebar.moveButton(m_sidebarMoving, dir)) {
+                m_audio.playSfx(Sfx::Navigate);
+                syncSidebarColumns(false);
+                updateCursor();
+            }
+        };
+        m_sidebarMoveKeys->addDirectionAction(nxui::FocusDirection::UP, [step]() { step(-1); });
+        m_sidebarMoveKeys->addDirectionAction(nxui::FocusDirection::LEFT, [step]() { step(-1); });
+        m_sidebarMoveKeys->addDirectionAction(nxui::FocusDirection::DOWN, [step]() { step(+1); });
+        m_sidebarMoveKeys->addDirectionAction(nxui::FocusDirection::RIGHT, [step]() { step(+1); });
+        m_sidebarMoveKeys->addAction(static_cast<uint64_t>(nxui::Button::A), [this]() { finishSidebarMove(true); });
+        m_sidebarMoveKeys->addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() { finishSidebarMove(true); });
+        m_sidebarMoveKeys->addAction(static_cast<uint64_t>(nxui::Button::B), [this]() { finishSidebarMove(false); });
+    }
+    focusManager().setFocus(m_sidebarMoveKeys.get());
+    updateCursor();
+    m_audio.playSfx(Sfx::Activate);
+}
+
+void WiiUMenuApp::finishSidebarMove(bool keep) {
+    AppletButton* button = m_sidebarMoving;
+    if (!button) return;
+    m_sidebarMoving = nullptr;
+    button->setJiggle(false);
+    if (keep) {
+        std::tie(m_config.sidebarLeft, m_config.sidebarRight) = m_sidebar.orderIds();
+        m_config.save();
+        m_audio.playSfx(Sfx::ConfirmPositive);
+    } else {
+        m_sidebar.arrange(m_sidebarMoveOriginal.first, m_sidebarMoveOriginal.second);
+        m_audio.playSfx(Sfx::ToggleOff);
+    }
+    syncSidebarColumns(true);
+    focusManager().setFocus(button);
+    updateCursor();
 }
 
 #ifdef SWITCHU_MENU
@@ -2462,6 +2576,11 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     game.suspended = m_launcher.isAppSuspended(titleId);
     game.canMove = m_openFolderId == 0;
     game.canResize = m_openFolderId == 0;
+    {
+        const auto onPanel = panelTitleIds(m_config);
+        game.onSidebar = std::find(onPanel.begin(), onPanel.end(), titleId) != onPanel.end();
+        game.sidebarFull = onPanel.size() >= SidebarManager::kMaxApps;
+    }
     const auto currentSize = gameGridSize(titleId, AppLayoutMode::Grid);
     const auto sizes = gameTileSizesForGrid();
     game.sizes = sizes;
@@ -2563,6 +2682,30 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
                 m_refreshQueued = true;
                 m_deferredRefreshFrames = std::max(m_deferredRefreshFrames, 2);
             });
+    });
+    m_gameOptions->onToggleSidebar([this, titleId]() {
+        // Start from the panel as it is (the usual six when never arranged).
+        auto [left, right] = m_sidebar.orderIds();
+        char hex[17];
+        std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(titleId));
+        const auto erased = std::erase(left, hex) + std::erase(right, hex);
+        if (erased == 0 && panelTitleIds(m_config).size() < SidebarManager::kMaxApps) {
+            auto& side = left.size() <= right.size() ? left : right; // under the others
+            if (side.size() < SidebarManager::kMaxPerColumn) side.push_back(hex);
+        }
+        m_config.sidebarLeft = std::move(left);
+        m_config.sidebarRight = std::move(right);
+        m_config.save();
+        if (m_gameOptions)
+            m_gameOptions->hide();
+        m_audio.playSfx(Sfx::ConfirmPositive);
+        refreshSidebarApps();
+    });
+    m_gameOptions->onHide([this, titleId]() {
+        m_audio.playSfx(Sfx::ConfirmPositive);
+        hideApp(titleId); // the ring goes to a neighbour; closing focuses it
+        if (m_gameOptions)
+            m_gameOptions->hide();
     });
     m_gameOptions->onCloseSoftware([this]() { m_launcher.terminateApplication(); });
     m_gameOptions->onDeleteSoftware([this, titleId, title]() {
@@ -3421,7 +3564,7 @@ void WiiUMenuApp::updateCursor() {
         (m_userSelect && m_userSelect->isActive()))
         return;
 
-    auto* cur = focusManager().current();
+    nxui::Widget* cur = m_sidebarMoving ? m_sidebarMoving : focusManager().current();
     if (cur) {
         const bool morphing = m_grid && m_grid->isLayoutMorphing();
         const bool morphJustEnded = m_wasLayoutMorphing && !morphing;

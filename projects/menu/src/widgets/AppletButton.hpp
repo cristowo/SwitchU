@@ -54,8 +54,15 @@ public:
 
     bool hitTest(float sx, float sy) const { return m_rect.contains(sx, sy); }
 
+    // Being moved (Y): the same wobble as a carried HOME tile.
+    void setJiggle(bool on) { m_jiggle = on; m_jigglePhase = 0.f; }
+    // Software suspended in the background: the green ring and play badge.
+    void setSuspended(bool on) { m_suspended = on; }
+    void render(nxui::Renderer& ren) override;
+
 protected:
     void onContentRender(nxui::Renderer& ren) override;
+    void onContentUpdate(float dt) override;
 
 private:
     void refreshLocalizedLabel();
@@ -79,4 +86,8 @@ private:
     std::string    m_labelFallback;
     bool           m_useLabelKey = false;
     int            m_i18nListenerId = -1;
+    bool           m_jiggle = false;
+    bool           m_suspended = false;
+    float          m_jigglePhase = 0.f;
+    float          m_pulse = 0.f;
 };

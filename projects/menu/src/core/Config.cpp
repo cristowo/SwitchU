@@ -103,6 +103,18 @@ bool AppConfig::load() {
     readJsonOpt(j, "soundPreset", soundPreset);
     readJsonOpt(j, "defaultProfileEnabled", defaultProfileEnabled);
     readJsonOpt(j, "defaultProfileUid", defaultProfileUid);
+    readJsonOpt(j, "lastUserUid", lastUserUid);
+    for (auto [key, list] : {std::pair{"sidebarLeft", &sidebarLeft}, std::pair{"sidebarRight", &sidebarRight}}) {
+        list->clear();
+        if (auto it = j.find(key); it != j.end() && it->is_array())
+            for (const auto& item : *it)
+                if (item.is_string()) list->push_back(item.get<std::string>());
+    }
+    hiddenApps.clear();
+    if (auto it = j.find("hiddenApps"); it != j.end() && it->is_array())
+        for (const auto& item : *it)
+            if (item.is_string())
+                hiddenApps.push_back(std::strtoull(item.get<std::string>().c_str(), nullptr, 16));
     readJsonOpt(j, "tutorialCompleted", tutorialCompleted);
     readJsonOpt(j, "clockUse12Hour", clockUse12Hour);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
@@ -386,6 +398,18 @@ bool AppConfig::save() const {
     j["soundPreset"] = soundPreset;
     j["defaultProfileEnabled"] = defaultProfileEnabled;
     j["defaultProfileUid"] = defaultProfileEnabled ? defaultProfileUid : std::string();
+    j["lastUserUid"] = lastUserUid;
+    j["sidebarLeft"] = sidebarLeft;
+    j["sidebarRight"] = sidebarRight;
+    {
+        auto arr = nlohmann::json::array();
+        for (const std::uint64_t id : hiddenApps) {
+            char hex[17];
+            std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
+            arr.push_back(hex);
+        }
+        j["hiddenApps"] = std::move(arr);
+    }
     j["tutorialCompleted"] = tutorialCompleted;
     j["clockUse12Hour"] = clockUse12Hour;
     j["lockScreenEnabled"] = lockScreenEnabled;

@@ -58,6 +58,10 @@ public:
     void onLockShapesChange(BoolCb cb) { m_lockShapesCb = std::move(cb); }
     void onScreenOffMusicChange(IntCb cb) { m_screenOffMusicCb = std::move(cb); }
     void onMusicKeepsAwakeChange(BoolCb cb) { m_musicKeepsAwakeCb = std::move(cb); }
+    void onMusicEnabledChange(BoolCb cb) { m_musicEnabledCb = std::move(cb); }
+    void onMusicVolumeChange(FloatCb cb) { m_musicVolumeCb = std::move(cb); }
+    void onSfxVolumeChange(FloatCb cb) { m_sfxVolumeCb = std::move(cb); }
+    void onMusicResumePositionChange(BoolCb cb) { m_musicResumePositionCb = std::move(cb); }
     // 1 Spotify, 2 YouTube: stop its service and start it again.
     void onRestartMusicService(IntCb cb) { m_restartMusicServiceCb = std::move(cb); }
     void onLockStyleChange(IntCb cb) { m_lockStyleCb = std::move(cb); }
@@ -150,6 +154,9 @@ public:
     void setLockShapesState(bool enabled) { m_lockShapes = enabled; }
     void setScreenOffMusicState(int sources) { m_screenOffMusic = sources; }
     void setMusicKeepsAwakeState(bool enabled) { m_musicKeepsAwake = enabled; }
+    void setMusicState(bool enabled, float musicVol, float sfxVol, bool resume) {
+        m_musicEnabled = enabled; m_musicVolume = musicVol; m_sfxVolume = sfxVol; m_musicResumePosition = resume;
+    }
     void setLockStyleState(int style) { m_lockStyle = style; }
     void setMusicChipState(int sources) { m_musicChip = sources; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
@@ -245,6 +252,10 @@ private:
     BoolCb m_lockShapesCb;
     IntCb m_screenOffMusicCb;
     BoolCb m_musicKeepsAwakeCb;
+    BoolCb m_musicEnabledCb;
+    FloatCb m_musicVolumeCb;
+    FloatCb m_sfxVolumeCb;
+    BoolCb m_musicResumePositionCb;
     IntCb m_restartMusicServiceCb;
     IntCb m_lockStyleCb;
     IntCb m_musicChipCb;
@@ -298,6 +309,10 @@ private:
     bool m_lockShapes = false;
     int m_screenOffMusic = 0;
     bool m_musicKeepsAwake = true;
+    bool m_musicEnabled = true;
+    float m_musicVolume = 0.4f;
+    float m_sfxVolume = 0.7f;
+    bool m_musicResumePosition = true;
     int m_lockStyle = 0;
     int m_musicChip = 3;
     bool m_glassEffects = true;
