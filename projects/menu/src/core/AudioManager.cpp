@@ -1,6 +1,9 @@
 #include "AudioManager.hpp"
 #include <SDL2/SDL.h>
 #include "SpectrumAnalyzer.hpp"
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -176,7 +179,8 @@ Mp3DurationEstimate estimateMp3Duration(const std::string& path, int id3TagBytes
 }
 
 // Let Mix_PlayMusic settle a few frames before jumping into the stream.
-constexpr int kDeferredSeekWarmupFrames = 20;
+// The music is silent until the jump lands: 20 frames was a third of a second.
+constexpr int kDeferredSeekWarmupFrames = 4;
 
 void extractApicCover(const char* payload, int frameSize, std::vector<uint8_t>& out) {
     out.clear();
@@ -216,8 +220,153 @@ namespace {
 std::atomic<bool> g_spectrumEnabled{false};
 SpectrumAnalyzer g_spectrum;
 
+std::atomic<std::thread::id> s_mixThread{}; // SDL's audio thread
+
+// SDL_mixer decodes the MP3 inside the audio callback, under the audio lock.
+// Reading it straight from the SD stalled that callback for up to 0.9 s while
+// the SD was busy (startup loads, a title's save data), and every Mix_* call on
+// the UI thread waited with it. Once the callback reads a track, a reader thread
+// keeps up to 2 MB (about a minute) of it ahead in memory; a track nobody read
+// for 5 s gives its memory back.
+class PrefetchRW {
+public:
+    static SDL_RWops* open(const char* path) {
+        FILE* f = std::fopen(path, "rb");
+        if (!f) return nullptr;
+        SDL_RWops* rw = SDL_AllocRW();
+        if (!rw) { std::fclose(f); return nullptr; }
+        auto* p = new PrefetchRW;
+        p->m_file = f;
+        std::fseek(f, 0, SEEK_END);
+        p->m_size = std::ftell(f);
+        std::fseek(f, 0, SEEK_SET);
+        rw->type = SDL_RWOPS_UNKNOWN;
+        rw->hidden.unknown.data1 = p;
+        rw->size = [](SDL_RWops* r) -> Sint64 { return get(r)->m_size; };
+        rw->seek = [](SDL_RWops* r, Sint64 off, int whence) { return get(r)->seek(off, whence); };
+        rw->read = [](SDL_RWops* r, void* out, size_t sz, size_t n) { return get(r)->read(out, sz, n); };
+        rw->write = [](SDL_RWops*, const void*, size_t, size_t) -> size_t { return 0; };
+        rw->close = [](SDL_RWops* r) -> int { delete get(r); SDL_FreeRW(r); return 0; };
+        return rw;
+    }
+    ~PrefetchRW() {
+        {
+            std::lock_guard<std::mutex> lk(m_mutex);
+            m_stop = true;
+        }
+        m_cv.notify_all();
+        if (m_reader.joinable()) m_reader.join();
+        std::fclose(m_file);
+    }
+
+private:
+    static constexpr Sint64 kAhead = 2 << 20;
+    static constexpr Sint64 kChunk = 128 << 10;
+    static constexpr Sint64 kKeepBehind = 256 << 10;
+    static constexpr auto kIdle = std::chrono::seconds(5);
+
+    static PrefetchRW* get(SDL_RWops* r) { return static_cast<PrefetchRW*>(r->hidden.unknown.data1); }
+    Sint64 end() const { return m_base + static_cast<Sint64>(m_data.size()); }
+
+    Sint64 seek(Sint64 off, int whence) {
+        std::lock_guard<std::mutex> lk(m_mutex);
+        const Sint64 to = whence == RW_SEEK_SET ? off : whence == RW_SEEK_CUR ? m_pos + off : m_size + off;
+        if (to < 0) return -1;
+        m_pos = to;
+        m_cv.notify_all();
+        return to;
+    }
+
+    size_t read(void* out, size_t sz, size_t n) {
+        if (sz == 0 || n == 0) return 0;
+        std::unique_lock<std::mutex> lk(m_mutex);
+        const Sint64 want = std::min<Sint64>(static_cast<Sint64>(sz * n), std::max<Sint64>(0, m_size - m_pos));
+        if (want == 0) return 0;
+        if (!m_started && std::this_thread::get_id() == s_mixThread.load(std::memory_order_relaxed))
+            start();
+        Sint64 got = 0;
+        if (!m_started) { // loading, a seek off the audio thread, or not playing
+            if (m_filePos != m_pos) std::fseek(m_file, m_pos, SEEK_SET);
+            got = static_cast<Sint64>(std::fread(out, 1, static_cast<size_t>(want), m_file));
+            m_filePos = m_pos + got;
+        } else {
+            m_lastRead = std::chrono::steady_clock::now();
+            if (m_pos < m_base || m_pos > end()) { // a seek out of the window
+                m_base = m_pos;
+                m_data.clear();
+                ++m_gen;
+            }
+            m_cv.notify_all();
+            m_cv.wait(lk, [&]() { return m_stop || m_failed || end() >= m_pos + want; });
+            got = std::min(want, end() - m_pos);
+            std::memcpy(out, m_data.data() + (m_pos - m_base), static_cast<size_t>(got));
+        }
+        m_pos += got;
+        if (m_started && m_pos - m_base > 4 * kKeepBehind) {
+            const Sint64 drop = m_pos - m_base - kKeepBehind;
+            m_data.erase(m_data.begin(), m_data.begin() + drop);
+            m_base += drop;
+        }
+        m_cv.notify_all();
+        return static_cast<size_t>(got) / sz;
+    }
+
+    void start() { // m_mutex held
+        if (m_reader.joinable()) m_reader.join(); // an idle reader that already left
+        m_started = true;
+        m_failed = false;
+        m_base = m_pos;
+        m_data.clear();
+        m_filePos = -1;
+        ++m_gen;
+        m_lastRead = std::chrono::steady_clock::now();
+        m_reader = std::thread([this]() { run(); });
+    }
+
+    void run() {
+        std::vector<std::uint8_t> chunk(static_cast<size_t>(kChunk));
+        std::unique_lock<std::mutex> lk(m_mutex);
+        for (;;) {
+            const bool work = m_cv.wait_for(lk, kIdle, [&]() {
+                return m_stop || (!m_failed && end() < m_size && end() < m_pos + kAhead);
+            });
+            if (m_stop) return;
+            if (!work) {
+                if (std::chrono::steady_clock::now() - m_lastRead < kIdle) continue;
+                m_started = false;
+                m_data.clear();
+                m_data.shrink_to_fit();
+                return;
+            }
+            const std::uint64_t gen = m_gen;
+            const Sint64 at = end();
+            const Sint64 len = std::min(kChunk, m_size - at);
+            lk.unlock();
+            std::fseek(m_file, at, SEEK_SET);
+            const size_t got = std::fread(chunk.data(), 1, static_cast<size_t>(len), m_file);
+            lk.lock();
+            if (got == 0)
+                m_failed = true; // readers get what is there; the decoder sees an end
+            else if (gen == m_gen && at == end())
+                m_data.insert(m_data.end(), chunk.begin(), chunk.begin() + got);
+            m_cv.notify_all();
+        }
+    }
+
+    FILE* m_file = nullptr;
+    Sint64 m_size = 0, m_pos = 0, m_filePos = 0, m_base = 0;
+    std::vector<std::uint8_t> m_data; // [m_base, end()) of the file
+    std::uint64_t m_gen = 0;
+    bool m_started = false, m_failed = false, m_stop = false;
+    std::chrono::steady_clock::time_point m_lastRead{};
+    std::mutex m_mutex;
+    std::condition_variable m_cv;
+    std::thread m_reader;
+};
+
 // SDL's audio thread.
 void onMixed(void*, Uint8* stream, int len) {
+    s_mixThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
     if (g_spectrumEnabled.load(std::memory_order_relaxed))
         g_spectrum.analyze(reinterpret_cast<const std::int16_t*>(stream), len / 4, 44100);
 }
@@ -244,7 +393,10 @@ bool AudioManager::initialize() {
         return false;
     }
     Mix_AllocateChannels(8);
+    m_appliedMusicVolume = MIX_MAX_VOLUME; // what Mix_OpenAudio starts with
     Mix_SetPostMix(onMixed, nullptr);
+    m_sfxThreadStop = false;
+    m_sfxThread = std::thread([this]() { sfxThreadMain(); });
     m_initialized = true;
     setVolume(m_volume);
     return true;
@@ -253,6 +405,13 @@ bool AudioManager::initialize() {
 void AudioManager::shutdown() {
     if (!m_initialized) return;
 
+    {
+        std::lock_guard<std::mutex> lk(m_sfxQueueMutex);
+        m_sfxThreadStop = true;
+    }
+    m_sfxQueueCv.notify_one();
+    if (m_sfxThread.joinable())
+        m_sfxThread.join();
     Mix_SetPostMix(nullptr, nullptr);
     Mix_HookMusicFinished(nullptr);
     s_instance.store(nullptr);
@@ -458,7 +617,9 @@ bool AudioManager::loadTrack(const std::string& path, const std::string& albumFo
         return false;
     }
 
-    Mix_Music* music = Mix_LoadMUS(path.c_str());
+    SDL_RWops* rw = PrefetchRW::open(path.c_str());
+    Mix_Music* music = rw ? Mix_LoadMUSType_RW(rw, pathLooksLikeMp3(path) ? MUS_MP3 : MUS_NONE, 1)
+                          : nullptr;
     if (!music) {
         std::fprintf(stderr, "[Audio] Failed to load %s: %s\n", path.c_str(), Mix_GetError());
         return false;
@@ -833,7 +994,12 @@ bool AudioManager::moveTrack(int from, int to) {
 }
 
 void AudioManager::applyMusicVolume() {
-    Mix_VolumeMusic((int)(m_volume * m_musicFade * MIX_MAX_VOLUME));
+    // Mix_VolumeMusic takes the audio lock, held by the callback while it reads
+    // the MP3 from a busy SD: an unchanged volume froze HOME for up to 1.2 s.
+    const int volume = (int)(m_volume * m_musicFade * MIX_MAX_VOLUME);
+    if (volume == m_appliedMusicVolume.exchange(volume))
+        return;
+    Mix_VolumeMusic(volume);
 }
 
 void AudioManager::setVolume(float vol) {
@@ -1256,10 +1422,41 @@ void AudioManager::clearSfx() {
 }
 
 void AudioManager::playSfx(Sfx id) {
-    std::lock_guard<std::mutex> lk(m_sfxMutex);
-    auto it = m_sfx.find(static_cast<int>(id));
-    if (it != m_sfx.end()) {
-        Mix_PlayChannel(-1, it->second, 0);
+    queueSfx(static_cast<int>(id), {});
+}
+
+void AudioManager::queueSfx(int id, std::string name) {
+    if (!m_initialized) return;
+    {
+        std::lock_guard<std::mutex> lk(m_sfxQueueMutex);
+        if (m_sfxQueue.size() >= 8) return; // a stalled callback: drop, do not pile up
+        m_sfxQueue.emplace_back(id, std::move(name));
+    }
+    m_sfxQueueCv.notify_one();
+}
+
+void AudioManager::sfxThreadMain() {
+    for (;;) {
+        std::pair<int, std::string> item;
+        {
+            std::unique_lock<std::mutex> lk(m_sfxQueueMutex);
+            m_sfxQueueCv.wait(lk, [this]() { return m_sfxThreadStop || !m_sfxQueue.empty(); });
+            if (m_sfxThreadStop) return;
+            item = std::move(m_sfxQueue.front());
+            m_sfxQueue.pop_front();
+        }
+        // Looked up here, not when queued: a preset change may have freed it.
+        std::lock_guard<std::mutex> lk(m_sfxMutex);
+        Mix_Chunk* chunk = nullptr;
+        if (item.first >= 0) {
+            auto it = m_sfx.find(item.first);
+            if (it != m_sfx.end()) chunk = it->second;
+        } else {
+            auto it = m_namedSfx.find(item.second);
+            if (it != m_namedSfx.end()) chunk = it->second;
+        }
+        if (!chunk) continue;
+        Mix_PlayChannel(-1, chunk, 0);
     }
 }
 
@@ -1282,11 +1479,7 @@ void AudioManager::loadNamedSfx(const std::string& id, const std::string& path, 
 }
 
 void AudioManager::playNamedSfx(const std::string& id) {
-    std::lock_guard<std::mutex> lk(m_sfxMutex);
-    auto it = m_namedSfx.find(id);
-    if (it != m_namedSfx.end()) {
-        Mix_PlayChannel(-1, it->second, 0);
-    }
+    queueSfx(-1, id);
 }
 
 void AudioManager::setSfxVolume(float vol) {
