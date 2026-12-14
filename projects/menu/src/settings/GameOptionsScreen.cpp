@@ -1,4 +1,5 @@
 #include "GameOptionsScreen.hpp"
+#include "AchievementsScreen.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -193,6 +194,22 @@ void GameOptionsScreen::buildTabs() {
     titleId.infoText = id;
     info.items.push_back(std::move(titleId));
     m_tabs.push_back(std::move(info));
+
+    if (m_game.playSeconds) { // the HOME user's time in it, from the console
+        Tab medals;
+        medals.name = i18n.tr("medals.tab_overall", "Medals");
+        medals.glyph = TabGlyph::About;
+        SettingItem played;
+        played.type = ItemType::Info;
+        played.label = i18n.tr("medals.played", "Time played");
+        played.infoText = std::to_string(*m_game.playSeconds / 3600) + " h "
+            + std::to_string(*m_game.playSeconds / 60 % 60) + " min";
+        medals.items.push_back(std::move(played));
+        for (const auto& medal : switchu::medals::kPerGame)
+            medals.items.push_back(AchievementsScreen::medalRow(
+                medal, switchu::medals::hours(*m_game.playSeconds)));
+        m_tabs.push_back(std::move(medals));
+    }
 
     Tab artwork;
     artwork.name = "SteamGridDB";

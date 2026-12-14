@@ -42,6 +42,7 @@
 #include "settings/HeroCustomizeScreen.hpp"
 #include "settings/FolderOptionsScreen.hpp"
 #include "settings/AutoThemeScreen.hpp"
+#include "settings/AchievementsScreen.hpp"
 #include "settings/ControllerTestScreen.hpp"
 #include "settings/TextEntryScreen.hpp"
 #include "themeshop/ThemeShopScreen.hpp"
@@ -84,6 +85,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <future>
+#include <map>
 #include <utility>
 #include <functional>
 #include <unordered_map>
@@ -883,6 +885,19 @@ private:
     void handleSystemAction(SysAction a);
     void showGameContextMenu(GlossyIcon* icon);
     void showHiddenAppsMenu();
+    // Play medals (core/PlayMedals.hpp): each profile's, counted off the UI
+    // thread the first time the profile view asks (null until then).
+    const switchu::medals::Summary* playStatsFor(AccountUid uid);
+    std::optional<AccountUid> homeUser() const; // whose avatar HOME shows
+    std::optional<std::uint64_t> homeUserPlaySeconds(std::uint64_t titleId) const;
+    std::string softwareName(std::uint64_t titleId) const;
+    void openAchievements(AccountUid uid);
+    struct PlayStatsJob {
+        std::future<switchu::medals::Summary> job;
+        std::optional<switchu::medals::Summary> ready;
+    };
+    std::map<std::pair<std::uint64_t, std::uint64_t>, PlayStatsJob> m_playStats;
+    std::shared_ptr<AchievementsScreen> m_achievements;
     bool isHiddenApp(std::uint64_t titleId) const;
     void hideApp(std::uint64_t titleId);
     void unhideApps(std::vector<std::uint64_t> titleIds);

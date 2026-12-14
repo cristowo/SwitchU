@@ -46,6 +46,7 @@ enum class SystemMessage : uint32_t {
     LaunchUserPage        = 14,
     LaunchControllerRemapping = 15,
     LaunchUserCreator     = 16,
+    LaunchAddFriend       = 17, // the user page, on Add Friend (UserArgs)
 
     EnterSleep            = 20,
     Shutdown              = 21,

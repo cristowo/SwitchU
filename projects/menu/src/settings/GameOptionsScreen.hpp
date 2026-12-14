@@ -5,6 +5,7 @@
 #include "TabbedOverlayScreen.hpp"
 #include <nxui/core/Texture.hpp>
 #include <cstdint>
+#include <optional>
 
 class GameOptionsScreen final : public TabbedOverlayScreen {
 public:
@@ -22,6 +23,7 @@ public:
         bool canResize = true;
         bool onSidebar = false;             // one of the side panel's buttons
         bool sidebarFull = false;           // the panel has no room for another
+        std::optional<std::uint64_t> playSeconds; // the HOME user's (no tab without)
         int sizeIndex = 0;                  // into sizes: the current one
         std::vector<switchu::widgets::WidgetSize> sizes{{1, 1}}; // what fits the grid
         int gridColumns = 5;

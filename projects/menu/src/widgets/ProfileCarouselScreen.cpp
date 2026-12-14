@@ -126,6 +126,7 @@ void ProfileCarouselScreen::show() {
     m_animatingOut = false;
     m_touchHitTile = -1;
     m_selected = lockedTileIndex();
+    m_onButtons = false;
     m_rowScroll.setImmediate(rowScrollTarget(m_selected));
     m_focusPop.setImmediate(1.f);
     m_alpha.setImmediate(0.f);
@@ -155,14 +156,33 @@ void ProfileCarouselScreen::setupActions() {
     clearActions();
     addDirectionAction(nxui::FocusDirection::LEFT, [this]() { moveHorizontal(-1); });
     addDirectionAction(nxui::FocusDirection::RIGHT, [this]() { moveHorizontal(1); });
+    addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
+        if (!isOpen() || m_onButtons || !tileProfile(m_selected)) return;
+        m_onButtons = true;
+        m_button = 0;
+        if (m_navSfxCb) m_navSfxCb();
+    });
+    addDirectionAction(nxui::FocusDirection::UP, [this]() {
+        if (!isOpen() || !m_onButtons) return;
+        m_onButtons = false;
+        if (m_navSfxCb) m_navSfxCb();
+    });
     addAction(static_cast<uint64_t>(nxui::Button::A), [this]() {
-        if (isOpen()) activateSelected();
+        if (!isOpen()) return;
+        if (m_onButtons) pressButton(m_button);
+        else activateSelected();
     });
     addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
-        if (isOpen()) lockSelected();
+        if (isOpen() && !m_onButtons) lockSelected();
     });
     addAction(static_cast<uint64_t>(nxui::Button::B), [this]() {
-        if (isOpen()) hide();
+        if (!isOpen()) return;
+        if (m_onButtons) { // back up to the profiles first
+            m_onButtons = false;
+            if (m_navSfxCb) m_navSfxCb();
+            return;
+        }
+        hide();
     });
 }
 
@@ -171,6 +191,7 @@ void ProfileCarouselScreen::selectTile(int index, bool announce) {
     if (index == m_selected)
         return;
     m_selected = index;
+    m_onButtons = false;
     m_rowScroll.set(rowScrollTarget(index), 0.24f, nxui::Easing::outCubic);
     m_focusPop.setImmediate(0.f);
     m_focusPop.set(1.f, 0.20f, nxui::Easing::outCubic);
@@ -182,7 +203,18 @@ void ProfileCarouselScreen::selectTile(int index, bool announce) {
 void ProfileCarouselScreen::moveHorizontal(int direction) {
     if (!isOpen())
         return;
+    if (m_onButtons) {
+        const int next = std::clamp(m_button + direction, 0, kButtonCount - 1);
+        if (next != m_button && m_navSfxCb) m_navSfxCb();
+        m_button = next;
+        return;
+    }
     selectTile(m_selected + direction);
+}
+
+void ProfileCarouselScreen::pressButton(int index) {
+    if (const HomeProfile* p = tileProfile(m_selected))
+        if (m_buttonCb) m_buttonCb(p->uid, index);
 }
 
 void ProfileCarouselScreen::activateSelected() {
@@ -243,6 +275,16 @@ void ProfileCarouselScreen::handleTouch(nxui::Input& input) {
         m_touchHitTile = hitTile(input.touchX(), input.touchY());
     }
 
+    if (input.touchUp() && tileProfile(m_selected)) {
+        for (int i = 0; i < kButtonCount; ++i)
+            if (m_buttonHits[(size_t)i].contains(input.touchX(), input.touchY())) {
+                m_onButtons = true;
+                m_button = i;
+                pressButton(i);
+                m_touchHitTile = -1;
+                return;
+            }
+    }
     if (input.touchUp()) {
         const float dx = input.touchDeltaX();
         const float dy = input.touchDeltaY();
@@ -385,40 +427,124 @@ void ProfileCarouselScreen::drawDetails(nxui::Renderer& ren, float alpha) {
     if (!profile)
         return;
 
-    // Landscape: avatar left + name column. Portrait: centered stack under the row.
+    // Landscape: avatar left, then name, play and buttons beside it.
+    // Portrait: one centered stack under the row.
+    const bool portrait = isPortraitCanvas();
     const float dy = detailY();
-    const float avatarSize = isPortraitCanvas() ? kPortraitDetailAvatarSize : kDetailAvatarSize;
-    const float avatarX = isPortraitCanvas()
-        ? (screenW() - avatarSize) * 0.5f
-        : kDetailAvatarX;
+    const float avatarSize = portrait ? kPortraitDetailAvatarSize : kDetailAvatarSize;
+    const float avatarX = portrait ? (screenW() - avatarSize) * 0.5f : kDetailAvatarX;
     const nxui::Rect avatar{avatarX, dy, avatarSize, avatarSize};
     ren.drawRoundedRect(avatar.expanded(6.f), m_theme->panelBase.withAlpha(0.70f * alpha), 30.f);
     drawAvatar(ren, m_selected, avatar, 26.f, alpha);
 
-    const float nameScale = isPortraitCanvas() ? 1.15f : 1.4f;
+    const float nameScale = portrait ? 1.15f : 1.3f;
     const nxui::Vec2 nameSize = m_font->measure(profile->nickname);
-    const float nameX = isPortraitCanvas()
-        ? (screenW() - nameSize.x * nameScale) * 0.5f
-        : kDetailColumnX;
-    const float nameY = isPortraitCanvas()
-        ? avatar.bottom() + 28.f
-        : dy + 40.f;
+    const float nameW = nameSize.x * nameScale;
+    const float nameH = nameSize.y * nameScale;
+    const float nameX = portrait ? (screenW() - nameW) * 0.5f : kDetailColumnX;
+    const float nameY = portrait ? avatar.bottom() + 24.f : dy - 4.f;
     ren.drawText(profile->nickname, {nameX, nameY}, m_font,
                  m_theme->textPrimary.withAlpha(alpha), nameScale);
 
-    if (!isLockedTile(m_selected))
-        return;
+    float below = nameY + nameH;
+    if (isLockedTile(m_selected)) {
+        nxui::Font* small = m_smallFont ? m_smallFont : m_font;
+        const std::string tag = nxui::I18n::instance().tr("profilelock.default_badge", "Default");
+        const nxui::Vec2 tagSize = small->measure(tag);
+        const float padX = 16.f;
+        const float padY = 6.f;
+        const float pillW = tagSize.x + padX * 2.f;
+        const float pillH = tagSize.y + padY * 2.f;
+        // Landscape: beside the name; portrait: under it.
+        const nxui::Rect pill = portrait
+            ? nxui::Rect{(screenW() - pillW) * 0.5f, below + 10.f, pillW, pillH}
+            : nxui::Rect{nameX + nameW + 18.f, nameY + (nameH - pillH) * 0.5f, pillW, pillH};
+        ren.drawRoundedRect(pill, m_theme->cursorNormal.withAlpha(alpha), pill.height * 0.5f);
+        ren.drawText(tag, {pill.x + padX, pill.y + padY}, small, nxui::Color::white().withAlpha(alpha));
+        if (portrait) below = pill.bottom();
+    }
+
+    const float playY = portrait ? below + 18.f : dy + 58.f;
+    drawPlay(ren, *profile, portrait ? screenW() * 0.5f : kDetailColumnX, playY, portrait, alpha);
+    drawButtons(ren, portrait ? screenW() * 0.5f : kDetailColumnX,
+                portrait ? playY + 92.f : dy + avatarSize - 50.f, portrait, alpha);
+}
+
+void ProfileCarouselScreen::drawPlay(nxui::Renderer& ren, const HomeProfile& profile, float x,
+                                     float y, bool centered, float alpha) {
+    auto& i18n = nxui::I18n::instance();
     nxui::Font* small = m_smallFont ? m_smallFont : m_font;
-    const std::string tag = nxui::I18n::instance().tr("profilelock.default_badge", "Default");
-    const nxui::Vec2 tagSize = small->measure(tag);
-    const float padX = 16.f;
-    const float padY = 6.f;
-    const float pillW = tagSize.x + padX * 2.f;
-    const float pillX = isPortraitCanvas()
-        ? (screenW() - pillW) * 0.5f
-        : kDetailColumnX;
-    const nxui::Rect pill{pillX, nameY + nameSize.y * nameScale + 18.f,
-                          pillW, tagSize.y + padY * 2.f};
-    ren.drawRoundedRect(pill, m_theme->cursorNormal.withAlpha(alpha), pill.height * 0.5f);
-    ren.drawText(tag, {pill.x + padX, pill.y + padY}, small, nxui::Color::white().withAlpha(alpha));
+    const switchu::medals::Summary* s = m_stats ? m_stats(profile.uid) : nullptr;
+    const auto put = [&](const std::string& text, float atY, const nxui::Color& color) {
+        const float w = small->measure(text).x;
+        ren.drawText(text, {centered ? x - w * 0.5f : x, atY}, small, color);
+    };
+    if (!s) {
+        put(i18n.tr("profile.counting", "Counting your play..."), y,
+            m_theme->textSecondary.withAlpha(alpha));
+        return;
+    }
+    const std::string line = i18n.tr("profile.level", "Level") + " " + std::to_string(s->level())
+        + "  \xC2\xB7  " + std::to_string(switchu::medals::hours(s->totalSeconds)) + " h"
+        + "  \xC2\xB7  " + std::to_string(s->games.size()) + " "
+        + i18n.tr("profile.games", "games");
+    put(line, y, m_theme->textPrimary.withAlpha(alpha));
+
+    // Gold, silver, bronze: a coin and how many.
+    static const nxui::Color kTier[3] = {
+        {0.80f, 0.50f, 0.25f, 1.f}, {0.78f, 0.80f, 0.84f, 1.f}, {1.00f, 0.80f, 0.22f, 1.f}};
+    constexpr float kCoin = 15.f;
+    std::string counts[3];
+    float width = 0.f;
+    for (int t = 2; t >= 0; --t) {
+        counts[t] = std::to_string(s->medals[(size_t)t]);
+        width += kCoin * 2.f + 8.f + small->measure(counts[t]).x + (t ? 26.f : 0.f);
+    }
+    float cx = centered ? x - width * 0.5f : x;
+    const float cy = y + 50.f;
+    for (int t = 2; t >= 0; --t) {
+        const nxui::Vec2 c{cx + kCoin, cy};
+        ren.drawCircle(c, kCoin + 2.f, m_theme->panelBase.withAlpha(0.8f * alpha), 24);
+        ren.drawCircle(c, kCoin, kTier[t].withAlpha(alpha), 24);
+        ren.drawCircle(c, kCoin * 0.55f, kTier[t].withAlpha(0.6f * alpha), 20);
+        const float tx = cx + kCoin * 2.f + 8.f;
+        ren.drawText(counts[t], {tx, cy - small->measure(counts[t]).y * 0.5f}, small,
+                     m_theme->textPrimary.withAlpha(alpha));
+        cx = tx + small->measure(counts[t]).x + 26.f;
+    }
+}
+
+void ProfileCarouselScreen::drawButtons(nxui::Renderer& ren, float x, float y, bool centered,
+                                        float alpha) {
+    auto& i18n = nxui::I18n::instance();
+    nxui::Font* small = m_smallFont ? m_smallFont : m_font;
+    const std::string labels[kButtonCount] = {
+        i18n.tr("profile.achievements", "Achievements"),
+        i18n.tr("profile.add_friend", "Add friend"),
+        i18n.tr("profile.user_page", "User page"),
+    };
+    constexpr float kH = 50.f, kPad = 26.f, kGap = 14.f;
+    float total = 0.f;
+    float widths[kButtonCount];
+    for (int i = 0; i < kButtonCount; ++i) {
+        widths[i] = small->measure(labels[i]).x + kPad * 2.f;
+        total += widths[i] + (i ? kGap : 0.f);
+    }
+    float bx = centered ? x - total * 0.5f : x;
+    const bool dark = m_theme->mode == nxui::ThemeMode::Dark;
+    for (int i = 0; i < kButtonCount; ++i) {
+        const nxui::Rect r{bx, y, widths[i], kH};
+        m_buttonHits[(size_t)i] = r;
+        const bool focused = m_onButtons && m_button == i;
+        ren.drawFrostedInset(r, m_theme->panelBase.withAlpha(dark ? 0.90f : 0.80f),
+                             m_theme->panelBorder.withAlpha(0.40f),
+                             m_theme->panelHighlight.withAlpha(0.22f), kH * 0.5f, alpha);
+        if (focused)
+            ren.drawRoundedRectOutline(r.expanded(4.f), m_theme->cursorNormal.withAlpha(alpha),
+                                       kH * 0.5f + 4.f, 5.f);
+        const nxui::Vec2 ts = small->measure(labels[i]);
+        ren.drawText(labels[i], {r.x + kPad, r.y + (kH - ts.y) * 0.5f}, small,
+                     m_theme->textPrimary.withAlpha(alpha));
+        bx += widths[i] + kGap;
+    }
 }

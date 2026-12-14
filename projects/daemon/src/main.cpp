@@ -2194,9 +2194,10 @@ static Result launchControllerRemapping() {
     return rc;
 }
 
-static Result launchUserProfile(AccountUid uid) {
+static Result launchUserProfile(AccountUid uid, bool addFriend) {
     FriendsLaArg current{};
-    current.hdr.type = FriendsLaArgType_ShowMyProfile;
+    current.hdr.type = addFriend ? FriendsLaArgType_ShowMethodsOfSendingFriendRequest
+                                 : FriendsLaArgType_ShowMyProfile;
     current.hdr.uid = uid;
 
     FriendsLaArgV1 legacy{};
@@ -2390,10 +2391,12 @@ static void handleMenuCommand() {
         switchu::FileLog::log("[smi] queued NetConnect launch (actions=%zu)", g_actionQueue.size());
         break;
 
-    case smi::SystemMessage::LaunchUserPage: {
+    case smi::SystemMessage::LaunchUserPage:
+    case smi::SystemMessage::LaunchAddFriend: {
         auto args = reader.pop<smi::UserArgs>();
         daemon::SystemAction action{};
         action.type = daemon::SystemActionType::OpenUserPage;
+        action.addFriend = msg == smi::SystemMessage::LaunchAddFriend;
         action.requestId = requestId;
         std::memcpy(&action.uid, args.user_uid, sizeof(action.uid));
         result = g_actionQueue.enqueue(action);
@@ -2779,7 +2782,7 @@ static bool handleAction(daemon::SystemAction& action) {
         }
 
         case daemon::SystemActionType::OpenUserPage: {
-            Result rc = launchUserProfile(action.uid);
+            Result rc = launchUserProfile(action.uid, action.addFriend);
             recordOperationResult(action.requestId, smi::SystemMessage::LaunchUserPage, rc);
             if (R_FAILED(rc))
                 switchu::FileLog::log("[action] User Page FAIL: 0x%X", rc);

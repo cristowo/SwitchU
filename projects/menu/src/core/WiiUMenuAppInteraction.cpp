@@ -1888,6 +1888,8 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
             return m_profileCarousel ? m_profileCarousel.get() : &rootBox();
         case switchu::navigation::Route::AutoTheme:
             return m_autoThemeScreen ? m_autoThemeScreen.get() : &rootBox();
+        case switchu::navigation::Route::Achievements:
+            return m_achievements ? m_achievements.get() : &rootBox();
         case switchu::navigation::Route::Home:
             break;
     }
@@ -2576,6 +2578,7 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     game.suspended = m_launcher.isAppSuspended(titleId);
     game.canMove = m_openFolderId == 0;
     game.canResize = m_openFolderId == 0;
+    game.playSeconds = homeUserPlaySeconds(titleId);
     {
         const auto onPanel = panelTitleIds(m_config);
         game.onSidebar = std::find(onPanel.begin(), onPanel.end(), titleId) != onPanel.end();

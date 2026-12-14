@@ -18,7 +18,7 @@ public:
     void launchControllerPairing();
     void launchControllerRemapping();
     void launchNetConnect();
-    void launchUserPage(AccountUid uid);
+    void launchUserPage(AccountUid uid, bool addFriend = false);
     void launchUserCreator();
     void enterSleep();
     void shutdown();

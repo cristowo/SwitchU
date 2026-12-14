@@ -96,6 +96,36 @@ std::optional<std::uint64_t> queryApplicationPlaytimeSeconds(std::uint64_t title
     constexpr std::uint64_t kNanosecondsPerSecond = 1000000000ULL;
     return statistics.playtime / kNanosecondsPerSecond;
 }
+
+// One user's time in one software (the console's count).
+std::optional<std::uint64_t> queryUserPlaySeconds(std::uint64_t titleId, AccountUid uid) {
+    std::optional<std::uint64_t> seconds;
+    if (titleId == 0 || R_FAILED(pdmqryInitialize())) return seconds;
+    PdmPlayStatistics stats{};
+    if (R_SUCCEEDED(pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(titleId, uid, false, &stats)))
+        seconds = stats.playtime / 1000000000ULL;
+    pdmqryExit();
+    return seconds;
+}
+
+// Every software a user has played, with their time in it.
+std::vector<switchu::medals::GameTime> queryUserPlay(AccountUid uid) {
+    std::vector<switchu::medals::GameTime> out;
+    if (R_FAILED(pdmqryInitialize())) return out;
+    std::vector<u64> ids(1024);
+    s32 total = 0;
+    if (R_SUCCEEDED(pdmqryQueryRecentlyPlayedApplication(uid, false, ids.data(),
+                                                         static_cast<s32>(ids.size()), &total))) {
+        for (s32 i = 0; i < total && i < static_cast<s32>(ids.size()); ++i) {
+            PdmPlayStatistics stats{};
+            if (R_SUCCEEDED(pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(
+                    ids[static_cast<std::size_t>(i)], uid, false, &stats)))
+                out.push_back({ids[static_cast<std::size_t>(i)], stats.playtime / 1000000000ULL});
+        }
+    }
+    pdmqryExit();
+    return out;
+}
 #endif
 
 static constexpr const char* kLayoutPath = "sdmc:/config/SwitchU/layout.json";
@@ -13643,7 +13673,10 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         m_controllerTest && m_controllerTest->isActive())
         m_controllerTest->handleTouch(app().input());
 
-    if (!debugTouchBlocked && !textEntryActive &&
+    const bool achievementsActive = m_achievements && m_achievements->isActive();
+    if (!debugTouchBlocked && !textEntryActive && achievementsActive)
+        m_achievements->handleTouch(app().input());
+    else if (!debugTouchBlocked && !textEntryActive &&
         m_profileCarousel && m_profileCarousel->isActive())
         m_profileCarousel->handleTouch(app().input());
 
@@ -13685,6 +13718,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 focusManager().setFocus(m_themeShop.get());
             } else if (m_controllerTest && m_controllerTest->isActive()) {
                 focusManager().setFocus(m_controllerTest.get());
+            } else if (m_achievements && m_achievements->isActive()) {
+                focusManager().setFocus(m_achievements.get());
             } else if (m_profileCarousel && m_profileCarousel->isOpen()) {
                 focusManager().setFocus(m_profileCarousel.get());
             } else if (m_gameOptions && m_gameOptions->isActive()) {
@@ -13952,9 +13987,20 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
     }
 
+    if (m_achievements && m_achievements->isActive()) {
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
     if (m_profileCarousel && m_profileCarousel->isActive()) {
         using Kind = ProfileCarouselScreen::CardKind;
         const Kind kind = m_profileCarousel->selectedKind();
+        if (m_profileCarousel->onButtons()) {
+            add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
+            add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+            addVoiceControls();
+            return hints;
+        }
         if (kind == Kind::Profile)
             add(buttonGlyph(nxui::Button::A), i18n.tr("profilelock.open_profile", "View profile"));
         else if (kind == Kind::AddUser)
@@ -14945,6 +14991,113 @@ void WiiUMenuApp::showHiddenAppsMenu() {
                         i18n.tr("page_tools.hidden", "Hidden from HOME"), std::move(items));
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
+}
+
+const switchu::medals::Summary* WiiUMenuApp::playStatsFor(AccountUid uid) {
+    auto& entry = m_playStats[{uid.uid[0], uid.uid[1]}];
+    if (entry.ready) return &*entry.ready;
+    if (!entry.job.valid()) {
+        entry.job = std::async(std::launch::async, [uid]() {
+            const auto start = std::chrono::steady_clock::now();
+#ifdef SWITCHU_MENU
+            auto summary = switchu::medals::summarize(queryUserPlay(uid));
+#else
+            (void)uid;
+            auto summary = switchu::medals::summarize({});
+#endif
+            DebugLog::log("[medals] %zu games, %llu h, level %d in %lld ms", summary.games.size(),
+                          static_cast<unsigned long long>(summary.totalSeconds / 3600), summary.level(),
+                          static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - start).count()));
+            return summary;
+        });
+        return nullptr;
+    }
+    if (entry.job.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return nullptr;
+    entry.ready = entry.job.get();
+    return &*entry.ready;
+}
+
+std::optional<AccountUid> WiiUMenuApp::homeUser() const {
+    AccountUid uid{};
+    for (const std::string* hex : {m_config.defaultProfileEnabled ? &m_config.defaultProfileUid : nullptr,
+                                   &m_config.lastUserUid}) {
+        if (!hex || !hexToAccountUid(*hex, uid)) continue;
+        for (const auto& profile : m_profiles)
+            if (profile.uid.uid[0] == uid.uid[0] && profile.uid.uid[1] == uid.uid[1])
+                return uid;
+    }
+    if (!m_profiles.empty()) return m_profiles.front().uid;
+    return std::nullopt;
+}
+
+std::optional<std::uint64_t> WiiUMenuApp::homeUserPlaySeconds(std::uint64_t titleId) const {
+#ifdef SWITCHU_MENU
+    if (const auto uid = homeUser())
+        return queryUserPlaySeconds(titleId, *uid);
+#else
+    (void)titleId;
+#endif
+    return std::nullopt;
+}
+
+std::string WiiUMenuApp::softwareName(std::uint64_t titleId) const {
+    if (const auto custom = m_customNames.find(titleId); custom != m_customNames.end())
+        return custom->second;
+    for (const auto& app : m_allApps)
+        if (app.titleId == titleId) return app.title;
+    if (switchu::control_cache::Meta meta{}; switchu::control_cache::readMeta(titleId, meta))
+        return meta.name;
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(titleId));
+    return hex; // not installed any more
+}
+
+void WiiUMenuApp::openAchievements(AccountUid uid) {
+    const auto* summary = playStatsFor(uid);
+    if (!summary) return; // still counting: the profile view says so
+    if (!m_achievements) {
+        m_achievements = std::make_shared<AchievementsScreen>();
+        if (m_overlayLayer) m_overlayLayer->addChild(m_achievements);
+        m_achievements->setFont(&m_fontNormal);
+        m_achievements->setIconFont(&m_fontMaterial);
+        m_achievements->setSmallFont(&m_fontSmall);
+        m_achievements->setTheme(&m_theme);
+        m_achievements->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
+        m_achievements->setAccessibilityVoiceEnabled(m_config.accessibilityEnabled);
+        m_achievements->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
+                                                          m_config.accessibilitySpeakPosition);
+        m_achievements->onNavigateSfx([this]() { m_audio.playSfx(Sfx::Navigate); });
+        m_achievements->onActivateSfx([this]() { m_audio.playSfx(Sfx::Activate); });
+        m_achievements->onCloseSfx([this]() { m_audio.playSfx(Sfx::ModalHide); });
+        m_achievements->onAccessibilityAnnouncement([this](const std::string& text) {
+            m_accessibility.announce(text);
+        });
+        m_achievements->onClosed([this]() {
+            // Back to the profile view it was opened from.
+            if (m_profileCarousel && m_profileCarousel->isActive()) {
+                m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
+                focusManager().setFocus(m_profileCarousel.get());
+            } else {
+                m_navigator.routeDidClose(switchu::navigation::Route::Achievements);
+            }
+        });
+    }
+    std::string name;
+    std::shared_ptr<nxui::Texture> avatar;
+    for (const auto& profile : m_profiles)
+        if (profile.uid.uid[0] == uid.uid[0] && profile.uid.uid[1] == uid.uid[1]) {
+            name = profile.nickname;
+            avatar = profile.avatar;
+        }
+    m_achievements->setTheme(&m_theme);
+    m_achievements->setProfile(name, avatar, *summary,
+                               [this](std::uint64_t titleId) { return softwareName(titleId); });
+    m_navigator.navigate(switchu::navigation::Route::Achievements);
+    m_achievements->show();
+    focusManager().setFocus(m_achievements.get());
+    m_audio.playSfx(Sfx::ModalShow);
 }
 
 bool WiiUMenuApp::isHiddenApp(std::uint64_t titleId) const {

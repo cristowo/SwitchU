@@ -2470,6 +2470,22 @@ void WiiUMenuApp::createProfileCarousel() {
         (void)uid;
 #endif
     });
+    m_profileCarousel->setStatsProvider([this](AccountUid uid) { return playStatsFor(uid); });
+    m_profileCarousel->onProfileButton([this](AccountUid uid, int button) {
+        if (button == ProfileCarouselScreen::kAchievements) {
+            m_audio.playSfx(Sfx::Activate);
+            openAchievements(uid);
+            return;
+        }
+        m_audio.playSfx(Sfx::Activate);
+        m_profileCarousel->hide();
+#ifdef SWITCHU_MENU
+        const bool addFriend = button == ProfileCarouselScreen::kAddFriend;
+        leaveToNative([this, uid, addFriend]() { m_launcher.launchUserPage(uid, addFriend); });
+#else
+        (void)uid;
+#endif
+    });
     m_profileCarousel->onAddUser([this]() {
         m_audio.playSfx(Sfx::Activate);
         m_profileCarousel->hide();
@@ -2491,6 +2507,7 @@ void WiiUMenuApp::openProfileCarousel() {
     if (!m_profileCarousel || m_profileCarousel->isActive())
         return;
     refreshProfileLockButton();
+    m_playStats.clear(); // counted again: games were played since
     m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
     m_profileCarousel->show();
     focusManager().setFocus(m_profileCarousel.get());
