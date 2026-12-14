@@ -1,83 +1,57 @@
 <!-- Bloque compartido: es el mismo en cristowo/SwitchU y cristowo/Switify. -->
 # SwitchU + Switify (fork de cristowo)
 
-Un menú HOME estilo Wii U para Switch, con tus juegos, carpetas, temas y música
-de tres fuentes: canciones propias, **Spotify** y **YouTube Music**.
+Un menú HOME estilo Wii U para Switch con **música de tres fuentes**: tus canciones,
+**Spotify** y **YouTube Music**, que suenan mientras navegas, en la pantalla de bloqueo y dentro de los juegos.
 
 | Repositorio | Fork de | Rama | Qué es |
 | --- | --- | --- | --- |
 | [cristowo/SwitchU](https://github.com/cristowo/SwitchU) | [PoloNX/SwitchU](https://github.com/PoloNX/SwitchU) | `master` | El menú HOME |
 | [cristowo/Switify](https://github.com/cristowo/Switify) | [DomazinUS/Switify](https://github.com/DomazinUS/Switify) | `switchu` | El servicio que trae Spotify |
 
-![HOME con el tema Luciérnagas](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home.jpg)
-
-## HOME
-
-Iconos de **1x1 a 5x2**: cuadrados, horizontales y verticales, mezclados en la misma página.
-
-| Iconos de varios tamaños | Elegir el tamaño de cada juego |
-| --- | --- |
-| ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![El selector de tamaño del icono](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/icon-size.jpg) |
-| **Cuadrícula a tu medida** | **Mover páginas** |
-| ![Elegir columnas y filas de la cuadrícula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/grid-size.jpg) | ![Cambiar una página de lugar](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/page-move.jpg) |
-| **Rellenar una página con una forma** | |
-| ![Formas para rellenar una página](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-layouts.jpg) | |
-
-- Cada tamaño de cuadrícula guarda su propio orden ("Mi orden").
-- Con **+** mantenido se editan las páginas: moverlas, rellenarlas, cambiar la cuadrícula.
-
-### Carpetas
-
-| Una carpeta con su logo y color | Sus opciones |
-| --- | --- |
-| ![Carpeta de Metal Slug en HOME](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-folder.jpg) | ![Color, cuadrícula y estilo de la carpeta](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/folder-options.jpg) |
-
-Color a elección, el logo como portada y una cuadrícula propia dentro de cada carpeta.
-
-## Música
-
-Tres fuentes, una sola suena a la vez. **L / R** cambia de fuente en el reproductor.
+## 🎵 Música
 
 | Canciones del menú | Spotify | YouTube Music |
 | --- | --- | --- |
 | ![Reproductor con las canciones del menú](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-songs.jpg) | ![Reproductor con Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-spotify.jpg) | ![Reproductor con YouTube Music](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-youtube.jpg) |
 
-- El disco gira con la carátula. Al cambiar de canción, unos puntos giran hasta que la nueva suena.
-- Barras de espectro reales con Spotify y YouTube.
-- Buscar, playlists, cola y éxitos del momento. **Y** mueve canciones en la cola.
-- YouTube Music sin cuenta: busca playlists públicas, guarda las que te gusten (**Y**), renómbralas,
-  y añade las tuyas pegando su enlace en `config/SwitchU/ytmusic/links.txt` de la SD.
+- **L / R** cambia de fuente. Buscar, playlists, cola (**Y** mueve canciones) y barras de espectro reales.
+- **YouTube Music sin cuenta**: guarda playlists públicas o pega tus enlaces en `config/SwitchU/ytmusic/links.txt`.
+- Suena también en la pantalla de bloqueo. Spotify y YouTube siguen dentro de los juegos y retoman la canción al despertar.
+- La canción está siempre a mano: el icono de arriba a la izquierda y los ajustes rápidos (**L**).
 
-| La cola | La música en cada lugar (Ajustes → Suspender) |
-| --- | --- |
-| ![La cola de Spotify en el reproductor](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-queue.jpg) | ![Icono, bloqueo y carátula para cada fuente](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/settings-music.jpg) |
+| La cola | Ajustes rápidos | Pantalla de bloqueo |
+| --- | --- | --- |
+| ![La cola de Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-queue.jpg) | ![Ajustes rápidos con la música](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/quick-settings.jpg) | ![Pantalla de bloqueo con la carátula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-album.jpg) |
 
-| La canción siempre a mano | Ajustes rápidos (L) |
-| --- | --- |
-| ![El icono de la canción arriba a la izquierda](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-music-tile.jpg) | ![Ajustes rápidos con la música y los botones de energía](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/quick-settings.jpg) |
+## ⚡ Más rápido
 
-El icono de arriba a la izquierda abre el reproductor. En los ajustes rápidos están
-la cola, los controles y **Suspender / Reiniciar / Apagar / Hekate**.
+Medido en la consola, antes y después de este fork:
 
-## Pantalla de bloqueo
+| | Antes | Ahora |
+| --- | --- | --- |
+| Congelón al cerrar un juego | 0,25–0,6 s (hasta 1,2 s) | ninguno |
+| Congelón al abrir un juego | 0,24–0,55 s | ninguno |
+| Volver a HOME desde un juego | 1,9–2,2 s | 1,7–2,0 s |
+| La música al volver a HOME | ~1,5 s | ~0,75 s |
+| Iconos de la barra lateral | 90–470 ms | 5–7 ms |
 
-| Al despertar | Con música y la carátula |
-| --- | --- |
-| ![Pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock.jpg) | ![Pantalla de bloqueo con la carátula del álbum](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-album.jpg) |
-
-- Contraseña opcional.
-- Con música: **L / R** cambia de canción y **ZR** pausa. La carátula y el disco giratorio son opcionales.
-- Cada fuente se configura aparte (Ajustes → Suspensión → Música).
+Lo lento (la SD, la red, los avisos al sistema) ya no frena la pantalla, y la música se lee por adelantado.
 
 ## Y además
 
+| HOME | Carpetas | Bloqueo |
+| --- | --- | --- |
+| ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![Carpeta de Metal Slug en HOME](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-folder.jpg) | ![Pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock.jpg) |
+
 | | |
 | --- | --- |
-| **Temas** | Cinco propios (Luciérnagas, Pantano, Lluvia, Nieve, Luciérnagas verdes), con lluvia y nieve animadas y rotación al azar o por hora. |
-| **Menús del sistema** | Álbum, Mii, mandos, internet y usuarios se abren y se cierran con un fundido. |
-| **Fluidez** | Las carátulas cargan en segundo plano y volver a HOME desde un juego es más rápido. |
-| **Música y sueño** | La consola no se suspende sola mientras suena música. YouTube y Spotify retoman la canción al despertar. |
-| **Cerrar juego** | Pide confirmación y cierra al instante. |
+| **Iconos** | De 1x1 a 5x2 en la misma página. Cuadrícula a tu medida, y con **+** mantenido mueves y rellenas páginas. |
+| **Carpetas** | Con su color, el logo como portada y su propia cuadrícula. |
+| **Animaciones** | Elige cómo vuelven los iconos al desbloquear y al cambiar de página: cascada, aparición, fundido o ninguna. |
+| **Bloqueo** | Contraseña opcional, y la música se controla desde ahí (**L / R** y **ZR**). |
+| **Temas** | Cinco propios, con lluvia y nieve animadas, y rotación al azar o por hora. |
+| **Sistema** | Los menús del sistema se abren con un fundido, cerrar un juego pide confirmación, y los botones de energía incluyen Hekate. |
 
 ## Créditos
 
