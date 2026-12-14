@@ -3202,7 +3202,7 @@ void WiiUMenuApp::reflowHomeGrid() {
     const int viewCols = activeGridColumns();
     const int viewRows = activeGridRows();
     GridLayoutMetrics gridMetrics = computeGridLayoutMetrics(viewCols, viewRows);
-    m_grid->setSlideTransition(m_config.pageTransitionMode == 0);
+    m_grid->setPageTransition(m_config.pageTransitionMode);
     m_grid->setup(std::move(icons), viewCols, viewRows,
                   gridMetrics.cellW, gridMetrics.cellH,
                   gridMetrics.padX, gridMetrics.padY);
@@ -4300,7 +4300,7 @@ void WiiUMenuApp::completeDisplayModelApply(
     // pages — leave edge actions off or Grid→line morph keeps stale DRight.
     const bool inFolder = (m_openFolderId != 0);
     m_grid->setEdgePaging(inFolder && m_appLayoutMode == AppLayoutMode::Grid);
-    m_grid->setSlideTransition(m_config.pageTransitionMode == 0);
+    m_grid->setPageTransition(m_config.pageTransitionMode);
     m_grid->setLayoutMode(m_appLayoutMode, morphLayout);
     m_grid->setRect(homeGridRect());
     m_grid->setup(std::move(icons), columns, rows, metrics.cellW, metrics.cellH,
@@ -8953,7 +8953,7 @@ void WiiUMenuApp::buildGrid() {
     // The grid starts from IconGrid's own default (teleport), so the configured
     // mode has to be applied here too: without it the first page changes after
     // boot ignored the Translate setting until a rebuild happened to fix it.
-    m_grid->setSlideTransition(m_config.pageTransitionMode == 0);
+    m_grid->setPageTransition(m_config.pageTransitionMode);
     m_grid->setup(std::move(icons),
                   activeGridColumns(),
                   activeGridRows(),
@@ -10742,9 +10742,15 @@ void WiiUMenuApp::unlockLockScreen() {
         m_audio.play();
     m_musicWasPlayingBeforeSleep = false;
 
-    if (realUnlock && m_config.lockCascade && m_grid && !hasActiveMenuOverlay()
-        && m_layoutTransition.kind == LayoutTransitionKind::Idle)
-        m_grid->startCascadeAnimation();
+    if (realUnlock && m_config.unlockAnimation != 0 && m_grid && !hasActiveMenuOverlay()
+        && m_layoutTransition.kind == LayoutTransitionKind::Idle) {
+        if (m_config.unlockAnimation == 1)
+            m_grid->startCascadeAnimation();
+        else if (m_config.unlockAnimation == 2)
+            m_grid->startAppearAnimation();
+        else
+            m_grid->startFadeAnimation();
+    }
 }
 
 void WiiUMenuApp::renderLockScreen(nxui::Renderer& ren) {
@@ -10781,7 +10787,7 @@ void WiiUMenuApp::renderLockScreen(nxui::Renderer& ren) {
         } else if (ren.gpu().offscreenReady()) {
             // Painted over HOME rather than hiding its widgets, so nothing has
             // to be restored. Not during the unlock fade: the tiles fall under it.
-            if (m_config.lockCascade && m_lockScreenActive && m_background)
+            if (m_config.unlockAnimation != 0 && m_lockScreenActive && m_background)
                 m_background->render(ren);
             ren.captureToOffscreen(false);
             ren.applyBlur(3.f, 3);

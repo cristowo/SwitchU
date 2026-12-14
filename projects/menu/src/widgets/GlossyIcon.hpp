@@ -213,7 +213,8 @@ public:
     int gridSpanColumns() const { return m_widgetColumns; }
     int gridSpanRows() const { return m_widgetRows; }
 
-    void startAppear(float delay);
+    // fadeSeconds: how long the opacity takes once the delay is over.
+    void startAppear(float delay, float fadeSeconds = 0.3f);
     // Reverse of a tile appear: fly back into `target` while shrinking out.
     void startDisappear(const nxui::Rect& target, float delay, float dur);
     // Travel into the laid-out slot from `from` without scaling or fading.
@@ -304,6 +305,7 @@ private:
     float         m_giftFlash = 0.f;
     float         m_appearDelay = 0.f;
     float         m_appearTimer = 0.f;
+    float         m_appearFadeSeconds = 0.3f;
     bool          m_appearing   = false;
     nxui::Rect    m_appearOrigin{};
     bool          m_hasAppearOrigin = false;

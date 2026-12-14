@@ -46,7 +46,8 @@ struct AppConfig {
     std::string actionHintStyle = "capsules";
     // 0 = animated translation, 1 = immediate jump.
     int cursorMotionMode = 0;
-    // 0 = pages slide sideways, 1 = pages swap instantly.
+    // 0 = pages slide sideways, 1 = the icons pop in, 2 = fade in, 3 = no animation,
+    // 4 = fall in.
     int pageTransitionMode = 0;
     std::string uiLanguageOverride = "auto";
     std::string soundPreset = "wiiu";
@@ -58,8 +59,9 @@ struct AppConfig {
     bool  lockScreenEnabled = true;
     // A once instead of the same button three times.
     bool  lockSinglePress = false;
-    // Lock screen frosts only the theme's background; icons fall in on unlock.
-    bool  lockCascade = false;
+    // How the icons come back on unlock: 0 none (the lock frosts HOME as it is),
+    // 1 fall in, 2 pop in, 3 fade in. With one, the lock frosts only the theme.
+    int   unlockAnimation = 0;
     // Music keeps playing on the lock screen, with a card and controls.
     // Per source: bit 0 HOME's own songs, bit 1 Spotify, bit 2 YouTube (kMusicSource*).
     int   lockMusicSources = 0;

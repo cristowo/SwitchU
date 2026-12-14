@@ -133,15 +133,20 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
     }
 
     {
-        SettingItem it; it.label = i18n.tr("settings.sleep.lock_cascade", "Icons Fall In On Unlock"); it.type = ItemType::Toggle;
-        it.description = i18n.tr("settings.sleep.lock_cascade_desc",
-            "The lock screen shows only the theme's background, and the icons drop into place when you unlock.");
-        it.boolVal = screen.m_lockCascade;
-        it.anim01 = it.boolVal ? 1.f : 0.f;
+        SettingItem it; it.label = i18n.tr("settings.sleep.unlock_animation", "Unlock Animation"); it.type = ItemType::Selector;
+        it.description = i18n.tr("settings.sleep.unlock_animation_desc",
+            "How the icons come back when you unlock. With an animation, the lock screen shows only the theme's background.");
+        it.options = {
+            i18n.tr("settings.display.anim_none", "None"),
+            i18n.tr("settings.display.anim_fall", "Fall"),
+            i18n.tr("settings.display.anim_pop", "Pop In"),
+            i18n.tr("settings.display.anim_fade", "Fade"),
+        };
+        it.intVal = std::clamp(screen.m_unlockAnimation, 0, 3);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_lockCascade = self.boolVal;
-            if (screen.m_lockCascadeCb)
-                screen.m_lockCascadeCb(self.boolVal);
+            screen.m_unlockAnimation = std::clamp(self.intVal, 0, 3);
+            if (screen.m_unlockAnimationCb)
+                screen.m_unlockAnimationCb(screen.m_unlockAnimation);
         };
         t.items.push_back(std::move(it));
     }

@@ -871,8 +871,9 @@ void GlossyIcon::onFocusLost() {
     m_focusGlow.set(0.f, 0.16f, nxui::Easing::outCubic);
 }
 
-void GlossyIcon::startAppear(float delay) {
+void GlossyIcon::startAppear(float delay, float fadeSeconds) {
     m_appearDelay = delay;
+    m_appearFadeSeconds = fadeSeconds;
     m_appearTimer = 0.f;
     m_appearing   = true;
     m_disappearing = false;
@@ -976,7 +977,9 @@ void GlossyIcon::onContentUpdate(float dt) {
         if (m_appearTimer >= m_appearDelay) {
             m_appearing = false;
             m_animScale.set(1.f, 0.4f, nxui::Easing::outExpo);
-            m_appearOpacity.set(1.f, 0.3f, nxui::Easing::outExpo);
+            m_appearOpacity.set(1.f, m_appearFadeSeconds,
+                                m_appearFadeSeconds > 0.3f ? nxui::Easing::outCubic
+                                                           : nxui::Easing::outExpo);
         }
     }
     if (!m_motionPaused)

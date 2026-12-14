@@ -819,6 +819,23 @@ void IconGrid::startCascadeAnimation() {
     }
 }
 
+void IconGrid::startFadeAnimation() {
+    constexpr float kStagger = 0.2f;
+    constexpr float kFadeSeconds = 0.65f;
+    const bool line = m_layoutMode == AppLayoutMode::DynamicLine;
+    const int start = line ? 0 : m_page * iconsPerPage();
+    const int end = line ? static_cast<int>(m_allIcons.size())
+                         : std::min(start + iconsPerPage(), (int)m_allIcons.size());
+    const int maxDist = std::max(1, (m_cols - 1) + (m_rows - 1));
+    for (int i = start; i < end; ++i) {
+        const int local = i - start;
+        const float t = line ? 0.f : (float)(local % m_cols + local / m_cols) / maxDist;
+        // An origin on its own slot: full size, only the opacity moves.
+        m_allIcons[i]->setAppearOrigin(m_allIcons[i]->rect());
+        m_allIcons[i]->startAppear(t * kStagger, kFadeSeconds);
+    }
+}
+
 void IconGrid::startPageTransition(int targetPage) {
     if (m_layoutMode == AppLayoutMode::DynamicLine) return;
 
@@ -867,9 +884,20 @@ void IconGrid::startPageTransition(int targetPage) {
     if (best >= 0)
         m_focus.setFocus(m_allIcons[static_cast<std::size_t>(best)].get());
 
-    if (!m_slideTransition) {
+    if (m_pageTransition != 0) {
         m_sliding = false;
-        startAppearAnimation();
+        if (m_pageTransition == 2) {
+            startFadeAnimation();
+        } else if (m_pageTransition == 4) {
+            startCascadeAnimation();
+        } else if (m_pageTransition == 3) {
+            const int start = m_page * iconsPerPage();
+            const int end = std::min(start + iconsPerPage(), (int)m_allIcons.size());
+            for (int i = start; i < end; ++i)
+                m_allIcons[i]->forceVisible();
+        } else {
+            startAppearAnimation();
+        }
         if (m_onPageSwitched) m_onPageSwitched();
         return;
     }

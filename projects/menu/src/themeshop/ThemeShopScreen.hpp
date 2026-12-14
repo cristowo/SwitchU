@@ -222,7 +222,7 @@ public:
         m_giftWrapNewInstalls = enabled;
     }
     void setPageTransitionModeState(int mode) {
-        m_pageTransitionMode = std::clamp(mode, 0, 1);
+        m_pageTransitionMode = std::clamp(mode, 0, 4);
     }
 
     void setThreadPool(nxui::ThreadPool* pool);

@@ -106,6 +106,8 @@ public:
     void startDisappearAnimation(const IconAppearOptions& opt, float dur);
     // The page's tiles drop in from above the screen, lowest first.
     void startCascadeAnimation();
+    // The page's icons fade in where they stand.
+    void startFadeAnimation();
 
     // Move-mode swap effect. Glides the tile that a placement displaced from
     // (displacedPrevious) into the slot it ended up in (displacedCurrent).
@@ -121,7 +123,8 @@ public:
 
     void bumpEdge(int dir);
 
-    void setSlideTransition(bool enabled) { m_slideTransition = enabled; }
+    // Config::pageTransitionMode: 0 slide, 1 pop in, 2 fade in, 3 none, 4 fall in.
+    void setPageTransition(int mode) { m_pageTransition = mode; }
     void setEdgePaging(bool enabled) { m_edgePaging = enabled; }
     void onEdgePage(std::function<void(int dir)> cb) { m_onEdgePage = std::move(cb); }
 
@@ -212,7 +215,7 @@ private:
     // Slide is what the grid starts with: a build path that forgets to apply
     // the user's Page Transition setting should fall back to the usual slide,
     // never to the teleport cascade.
-    bool  m_slideTransition = true;
+    int   m_pageTransition = 0;
     bool  m_edgePaging      = false;
     bool  m_sliding         = false;
     int   m_slidePrevPage   = 0;

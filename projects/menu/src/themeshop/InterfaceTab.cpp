@@ -223,14 +223,17 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.type = ItemType::Selector;
         it.description = i18n.tr(
             "settings.display.page_transition_desc",
-            "Choose whether switching pages slides the grid or swaps it instantly.");
+            "How the grid changes when you switch pages.");
         it.options = {
             i18n.tr("settings.display.page_translate", "Translate"),
-            i18n.tr("settings.display.page_teleport", "Teleport")
+            i18n.tr("settings.display.anim_pop", "Pop In"),
+            i18n.tr("settings.display.anim_fade", "Fade"),
+            i18n.tr("settings.display.anim_none", "None"),
+            i18n.tr("settings.display.anim_fall", "Fall"),
         };
-        it.intVal = std::clamp(screen.m_pageTransitionMode, 0, 1);
+        it.intVal = std::clamp(screen.m_pageTransitionMode, 0, 4);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_pageTransitionMode = std::clamp(self.intVal, 0, 1);
+            screen.m_pageTransitionMode = std::clamp(self.intVal, 0, 4);
             if (screen.m_pageTransitionModeCb)
                 screen.m_pageTransitionModeCb(screen.m_pageTransitionMode);
         };

@@ -320,7 +320,7 @@ void WiiUMenuApp::createSettings() {
     m_settings->setLockScreenState(m_config.lockScreenEnabled);
     m_settings->setLockPasswordState(m_lockPasswordSet);
     m_settings->setLockSinglePressState(m_config.lockSinglePress);
-    m_settings->setLockCascadeState(m_config.lockCascade);
+    m_settings->setUnlockAnimationState(m_config.unlockAnimation);
     m_settings->setLockMusicState(m_config.lockMusicSources);
     m_settings->setLockShapesState(m_config.lockShapes);
     m_settings->setScreenOffMusicState(m_config.screenOffMusicSources);
@@ -453,8 +453,8 @@ void WiiUMenuApp::createSettings() {
     m_settings->onLockSinglePressChange([this](bool enabled) {
         m_config.lockSinglePress = enabled;
     });
-    m_settings->onLockCascadeChange([this](bool enabled) {
-        m_config.lockCascade = enabled;
+    m_settings->onUnlockAnimationChange([this](int mode) {
+        m_config.unlockAnimation = std::clamp(mode, 0, 3);
     });
     m_settings->onLockMusicChange([this](int sources) {
         m_config.lockMusicSources = sources;
@@ -2764,9 +2764,9 @@ void WiiUMenuApp::createThemeShop() {
         updateCursor();
     });
     m_themeShop->onPageTransitionModeChange([this](int mode) {
-        m_config.pageTransitionMode = std::clamp(mode, 0, 1);
+        m_config.pageTransitionMode = std::clamp(mode, 0, 4);
         if (m_grid)
-            m_grid->setSlideTransition(m_config.pageTransitionMode == 0);
+            m_grid->setPageTransition(m_config.pageTransitionMode);
         m_config.save();
     });
     m_themeShop->onNextTrack([this]() {
