@@ -1084,9 +1084,7 @@ void WiiUMenuApp::onAfterPresent(nxui::Renderer& ren) {
         m_leaveCaptureAfter = {};
         after();
     }
-    // A native leave writes it at the launch (the pool finishes it before exit).
-    if (m_leaveSaveJob && m_nativeLeaveT < 0.f)
-        m_threadPool.submit(std::exchange(m_leaveSaveJob, {}), true);
+    // Written from onUpdate (after the launch fade); a native leave at the launch.
 }
 
 void WiiUMenuApp::restoreLeaveSession() {
@@ -9866,7 +9864,7 @@ std::string WiiUMenuApp::resolveSoundPresetId(const std::string& preset) const {
     return kBuiltInSoundPreset;
 }
 
-void WiiUMenuApp::loadSoundPreset(const std::string& preset) {
+void WiiUMenuApp::loadSoundPreset(const std::string& preset, bool sfx, bool music) {
     std::string effectivePreset = preset;
     const bool useBuiltInBase = (effectivePreset == kBuiltInSoundPreset);
     const std::string builtInBase = std::string(SD_ASSETS) + "/sounds/" + kBuiltInSoundPreset;
@@ -9916,6 +9914,7 @@ void WiiUMenuApp::loadSoundPreset(const std::string& preset) {
                       kBuiltInSoundPreset);
     }
 
+    if (sfx) {
     m_audio.loadSfx(Sfx::Navigate,        sfxPath("sfx/navigation.wav"));
     m_audio.loadSfx(Sfx::Activate,        sfxPath("sfx/activation.wav"));
     m_audio.loadSfx(Sfx::PageChange,      sfxPath("sfx/tab_transition.wav"));
@@ -9929,6 +9928,9 @@ void WiiUMenuApp::loadSoundPreset(const std::string& preset) {
     m_audio.loadSfx(Sfx::ConfirmPositive, sfxPath("sfx/confirm.wav"));
     m_audio.loadSfx(Sfx::Volume,          sfxPath("sfx/volume.wav"));
     m_audio.loadSfx(Sfx::GiftUnwrap,      sfxPath("sfx/gift.wav"));
+    }
+    if (!music)
+        return;
 
     // Seed the user drop folder so it shows up on the SD even before anyone
     // copies tracks in. Preset music under sounds/<preset>/music still loads.
@@ -10018,34 +10020,6 @@ void WiiUMenuApp::changeSoundPreset(const std::string& preset) {
     m_audioFuture = m_threadPool.submit([this, effectivePreset]() {
         loadSoundPreset(effectivePreset);
     });
-}
-
-std::vector<std::string> WiiUMenuApp::scanAvailablePresets() {
-    std::vector<std::string> presets;
-    std::string soundsDir = std::string(SD_ASSETS) + "/sounds";
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(soundsDir, ec)) {
-        if (ec)
-            break;
-
-        std::string name = entry.path().filename().string();
-        if (name != kBuiltInSoundPreset) continue;
-
-        std::string sub = entry.path().string();
-        if (!entry.is_directory(ec)) {
-            ec.clear();
-            continue;
-        }
-
-        std::string sfxSub = sub + "/sfx";
-        std::string musicSub = sub + "/music";
-        bool hasSfx = directoryExists(sfxSub);
-        bool hasMusic = directoryExists(musicSub);
-        if (hasSfx || hasMusic)
-            presets.push_back(name);
-    }
-    std::sort(presets.begin(), presets.end());
-    return presets;
 }
 
 #ifdef SWITCHU_MENU
@@ -13064,6 +13038,13 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         m_musicFadeActive = false;
         m_audio.setMusicFade(1.f);
     }
+    // The leave frame (~900 KB) is written once the launch fade has paused the
+    // music: the write stalled SDL_mixer's streamed SD reads inside the audio
+    // callback, and every frame's Mix_VolumeMusic waited on it (200-550 ms
+    // freezes). The pool still finishes it before HOME exits.
+    if (m_leaveSaveJob && m_nativeLeaveT < 0.f
+        && !(m_launchAnim && m_launchAnim->isPlaying() && m_audio.isPlaying()))
+        m_threadPool.submit(std::exchange(m_leaveSaveJob, {}), true);
 
     if (m_audioStarted) {
         g_uiStage.store("audio");
@@ -13277,16 +13258,18 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         } else {
             m_audioInitPending = false;
             DebugLog::log("[audio] no foreground application; starting audio subsystem");
-            m_audioFuture = m_threadPool.submit([this]() {
+            // Its own thread: in the pool it queued 0.4-0.6 s behind the
+            // startup loads, and the music came that much later.
+            m_audioFuture = std::async(std::launch::async, [this]() {
                 m_audio.initialize();
-                m_availablePresets = scanAvailablePresets();
                 if (!isPackageSoundPreset(m_config.soundPreset) &&
                     m_config.soundPreset != kBuiltInSoundPreset) {
                     DebugLog::log("[audio] preset '%s' is no longer shipped, falling back to '%s'",
                                   m_config.soundPreset.c_str(), kBuiltInSoundPreset);
                     m_config.soundPreset = kBuiltInSoundPreset;
                 }
-                loadSoundPreset(resolveSoundPresetId(m_config.soundPreset));
+                // Music first: the sound effects load after playback starts.
+                loadSoundPreset(resolveSoundPresetId(m_config.soundPreset), /*sfx=*/false);
             });
         }
     }
@@ -13305,6 +13288,11 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         if (!m_config.musicPlaylistOrder.empty())
             m_audio.applyPlaylistOrder(m_config.musicPlaylistOrder);
         m_loadedSoundPreset = resolveSoundPresetId(m_config.soundPreset);
+        // ponytail: a preset change in the first second could race this load;
+        // chain it through m_audioFuture if that ever shows up.
+        m_threadPool.submit([this, preset = m_loadedSoundPreset]() {
+            loadSoundPreset(preset, /*sfx=*/true, /*music=*/false);
+        });
         m_audioStarted = true;
         m_audioPlaybackRestorePending = true;
         // Music was never the deferred spike — resume as soon as splash clears.
@@ -13404,7 +13392,12 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     }
 
 #ifdef SWITCHU_MENU
-    {
+    // Pop only when AM's event says there is data: the pop is an IPC into AM,
+    // and every frame's empty pop waited out AM terminating a title (the
+    // 250-800 ms freeze after "Close game"). eventWait(0) is a kernel check.
+    if (!m_notifyEventReady)
+        m_notifyEventReady = R_SUCCEEDED(appletGetPopInteractiveInDataEvent(&m_notifyEvent));
+    if (!m_notifyEventReady || R_SUCCEEDED(eventWait(&m_notifyEvent, 0))) {
         AppletStorage notifySt;
         while (R_SUCCEEDED(appletPopInteractiveInData(&notifySt))) {
             switchu::smi::DaemonNotification notif{};

@@ -7,6 +7,8 @@
 #include <atomic>
 #include <cstdint>
 #include <thread>
+#include <condition_variable>
+#include <deque>
 
 enum class Sfx {
     Navigate,
@@ -151,6 +153,7 @@ private:
     static void onTrackFinished();
     void handleTrackFinished();
     std::atomic<bool> m_trackFinishedPending{false};
+    std::atomic<int> m_appliedMusicVolume{-1}; // last Mix_VolumeMusic value
 
     void applyMusicVolume();
     void playCurrentInternal(bool fromStart);
@@ -200,6 +203,15 @@ private:
     bool  m_suppressFinishedHook = false;
 
     std::mutex m_sfxMutex;
+    // Mix_PlayChannel takes the audio lock, which the callback holds while it
+    // reads the MP3 from the SD: presses play through this thread instead.
+    void sfxThreadMain();
+    void queueSfx(int id, std::string name);
+    std::thread m_sfxThread;
+    std::mutex m_sfxQueueMutex;
+    std::condition_variable m_sfxQueueCv;
+    std::deque<std::pair<int, std::string>> m_sfxQueue; // id, or -1 and a name
+    bool m_sfxThreadStop = false;
     std::unordered_map<int, Mix_Chunk*> m_sfx;
     std::unordered_map<std::string, Mix_Chunk*> m_namedSfx;
     std::unordered_map<std::string, float> m_namedSfxVolumeScales;

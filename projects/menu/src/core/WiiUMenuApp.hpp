@@ -807,9 +807,8 @@ private:
     void maybeFetchGeoLocation();
     void pollGeoLocationFetch();
     std::string resolveSoundPresetId(const std::string& preset) const;
-    void loadSoundPreset(const std::string& preset);
+    void loadSoundPreset(const std::string& preset, bool sfx = true, bool music = true);
     void changeSoundPreset(const std::string& preset);
-    std::vector<std::string> scanAvailablePresets();
     void loadMenuLayout();
     void saveMenuLayout();
     bool quiesceWritersForPowerAction();
@@ -966,6 +965,10 @@ private:
     // first reloadThemePresets() takes them (~95 ms of SD reads off the UI).
     std::future<void> m_presetsPrefetch;
     bool m_saveWidgetsWhenShown = false;
+#ifdef SWITCHU_MENU
+    Event m_notifyEvent{};
+    bool m_notifyEventReady = false;
+#endif
     std::vector<ThemePreset> m_prefetchedUserPresets;
     std::vector<ThemePreset> m_prefetchedPackages;
     ThemePreset              m_effectivePreset;
@@ -1076,7 +1079,6 @@ private:
     bool  m_audioSeekAfterHoldoff = false;
     int   m_audioPlaybackRestoreDelayFrames = 0;
     bool                 m_musicFadeActive = false;
-    std::vector<std::string> m_availablePresets;
     bool                 m_presetChangePending = false;
     std::string          m_loadedSoundPreset;
     std::string          m_pendingSoundPreset;
@@ -1350,6 +1352,15 @@ private:
     // it the Wi-Fi drops when nothing else wants it, and is not taken back.
     NetworkHold m_networkHold;
     float m_networkPollIn = 0.f; // the battery pill's Wi-Fi bars
+    struct NetPollResult {
+        bool ok = false;
+        NifmInternetConnectionType type{};
+        NifmInternetConnectionStatus status{};
+        u32 strength = 0;
+    };
+    std::future<void> m_netPoll;
+    std::future<void> m_powerJob; // AM power/link calls, off the UI thread
+    NetPollResult m_netPollResult;
     // nifm can say Connected while nothing gets through (seen after the screen
     // went off: Spotify and YouTube failing DNS and connects). A real connect,
     // now and then, tells; two misses and the pill shows no connection.

@@ -1700,15 +1700,24 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     m_youtube.setDemand(browsing && musicView() == 2
         ? sw::Client::Demand::Active : sw::Client::Demand::Background);
 
-    m_networkHold.want(true); // asks again by itself if the console lets go
+    // nifm is IPC: on the UI thread it waited out a title closing (0.4-0.6 s
+    // freezes after "Close game"). Ask on a worker, use the answer when ready.
     m_networkPollIn -= dt;
-    if (m_networkPollIn <= 0.f && m_battery) {
+    if (m_networkPollIn <= 0.f && m_battery && !m_netPoll.valid()) {
         m_networkPollIn = 2.f;
-        NifmInternetConnectionType type{};
-        NifmInternetConnectionStatus status{};
-        u32 strength = 0;
-        bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
-            && status == NifmInternetConnectionStatus_Connected;
+        m_netPoll = m_threadPool.submit([this]() {
+            m_networkHold.want(true); // asks again by itself if the console lets go
+            auto& r = m_netPollResult;
+            r.ok = R_SUCCEEDED(nifmGetInternetConnectionStatus(&r.type, &r.strength, &r.status));
+        });
+    }
+    if (m_netPoll.valid() && m_battery
+        && m_netPoll.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        m_netPoll.get();
+        const NifmInternetConnectionType type = m_netPollResult.type;
+        const u32 strength = m_netPollResult.strength;
+        bool online = m_netPollResult.ok
+            && m_netPollResult.status == NifmInternetConnectionStatus_Connected;
         if (m_netProbe.valid()
             && m_netProbe.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             m_netProbe.get();
@@ -1736,8 +1745,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
         const int bars = !online ? -1
             : type == NifmInternetConnectionType_Ethernet ? 3 : static_cast<int>(std::min<u32>(strength, 3));
         if (m_battery->offline() != (bars < 0))
-            DebugLog::log("[network] %s (request state %d)", bars < 0 ? "offline" : "online",
-                          m_networkHold.state());
+            DebugLog::log("[network] %s", bars < 0 ? "offline" : "online");
         m_battery->setNetwork(bars);
         if (m_network) m_network->setNetwork(m_netBars = bars);
     }
@@ -1791,21 +1799,32 @@ void WiiUMenuApp::pollMusicLink(float dt) {
         && ((remotePlaying() && (m_config.screenOffMusicSources & activeMusicSource())) ||
             (m_audio.isPlaying() && (m_config.screenOffMusicSources & kMusicSourceSongs)));
     const int linkState = (screenOffWanted ? 1 : 0) | (remotePlaying() ? 2 : 0);
-    if (linkState != m_screenOffWantedSent) {
-        m_screenOffWantedSent = linkState;
-        switchu::menu::smi_cmd::setScreenOffMusic(screenOffWanted, remotePlaying());
-    }
     // The system's own auto-sleep (Settings, Sleep) waits while music plays.
     // It belongs to this applet: it ends with HOME, and a game keeps its own.
     const bool keepAwake = m_config.musicKeepsAwake &&
         (remotePlaying() || m_switify.status().reloading || m_audio.isPlaying());
-    if (keepAwake != m_autoSleepDisabled) {
+    // These are IPC into AM. Music starting as a title closes flipped them, and
+    // the UI thread waited out the close (250-600 ms). One job at a time keeps
+    // them in order; a change while one runs is sent on the next poll.
+    const bool powerJobBusy = m_powerJob.valid()
+        && m_powerJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+    if (!powerJobBusy && (linkState != m_screenOffWantedSent || keepAwake != m_autoSleepDisabled)) {
+        const bool sendLink = linkState != m_screenOffWantedSent;
+        const bool sendAwake = keepAwake != m_autoSleepDisabled;
+        const bool remote = remotePlaying();
+        m_screenOffWantedSent = linkState;
         m_autoSleepDisabled = keepAwake;
-        const Result rc = appletSetAutoSleepDisabled(keepAwake);
-        // Media playback also keeps the system from dimming the screen.
-        const Result rcMedia = appletSetMediaPlaybackState(keepAwake);
-        DebugLog::log("[power] auto-sleep %s rc=0x%X media=0x%X", keepAwake ? "off (music)" : "on",
-                      rc, rcMedia);
+        m_powerJob = m_threadPool.submit([sendLink, sendAwake, screenOffWanted, remote, keepAwake]() {
+            if (sendLink)
+                switchu::menu::smi_cmd::setScreenOffMusic(screenOffWanted, remote);
+            if (sendAwake) {
+                const Result rc = appletSetAutoSleepDisabled(keepAwake);
+                // Media playback also keeps the system from dimming the screen.
+                const Result rcMedia = appletSetMediaPlaybackState(keepAwake);
+                DebugLog::log("[power] auto-sleep %s rc=0x%X media=0x%X",
+                              keepAwake ? "off (music)" : "on", rc, rcMedia);
+            }
+        });
     }
     // Dark and silent is the worst of both: a short grace for a skip, then real sleep.
     constexpr float kDarkSilenceSeconds = 20.f;
