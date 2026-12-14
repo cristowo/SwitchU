@@ -27,6 +27,7 @@ struct SystemAction {
     std::uint64_t titleId = 0;
     AccountUid uid{};
     std::uint8_t parentalAuthMode = 0; // ParentalAuthMode
+    bool addFriend = false;            // OpenUserPage: on Add Friend
 };
 
 // The menu is an all-foreground applet: accepting multiple navigation actions

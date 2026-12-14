@@ -65,13 +65,14 @@ inline Result launchApplication(uint64_t titleId, AccountUid uid) {
     return pushOutStorage(buf, sizeof(buf));
 }
 
-inline Result launchUserPage(AccountUid uid) {
+inline Result launchUserPage(AccountUid uid, bool addFriend = false) {
     uint8_t buf[sizeof(smi::CommandHeader) + sizeof(smi::UserArgs)]{};
     auto* hdr = reinterpret_cast<smi::CommandHeader*>(buf);
     auto* args = reinterpret_cast<smi::UserArgs*>(buf + sizeof(smi::CommandHeader));
 
     hdr->magic    = smi::kCommandMagic;
-    hdr->message  = static_cast<uint32_t>(smi::SystemMessage::LaunchUserPage);
+    hdr->message  = static_cast<uint32_t>(addFriend ? smi::SystemMessage::LaunchAddFriend
+                                                    : smi::SystemMessage::LaunchUserPage);
     hdr->request_id = nextRequestId();
     std::memcpy(args->user_uid, &uid, sizeof(uid));
 

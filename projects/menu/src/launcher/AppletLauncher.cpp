@@ -94,9 +94,9 @@ void AppletLauncher::launchNetConnect() {
     }
 }
 
-void AppletLauncher::launchUserPage(AccountUid uid) {
-    DebugLog::log("[launcher] requesting User Page launch via daemon");
-    Result rc = switchu::menu::smi_cmd::launchUserPage(uid);
+void AppletLauncher::launchUserPage(AccountUid uid, bool addFriend) {
+    DebugLog::log("[launcher] requesting User Page launch via daemon (addFriend=%d)", addFriend);
+    Result rc = switchu::menu::smi_cmd::launchUserPage(uid, addFriend);
     DebugLog::log("[launcher] User Page rc=0x%X", rc);
     if (R_SUCCEEDED(rc)) {
         if (m_cb.playSfxModalHide) m_cb.playSfxModalHide();
@@ -228,7 +228,7 @@ void AppletLauncher::launchMiiEditor()         {}
 void AppletLauncher::launchControllerPairing() {}
 void AppletLauncher::launchControllerRemapping() {}
 void AppletLauncher::launchNetConnect()        {}
-void AppletLauncher::launchUserPage(AccountUid) {}
+void AppletLauncher::launchUserPage(AccountUid, bool) {}
 void AppletLauncher::launchUserCreator()       {}
 void AppletLauncher::enterSleep()              {}
 void AppletLauncher::shutdown()                {}

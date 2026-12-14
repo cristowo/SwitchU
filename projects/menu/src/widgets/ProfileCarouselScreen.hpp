@@ -8,7 +8,10 @@
 #include <nxui/Theme.hpp>
 #include <switch.h>
 
+#include "core/PlayMedals.hpp"
+
 #include <functional>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,6 +46,13 @@ public:
     void setLockedUid(std::optional<AccountUid> uid) { m_lockedUid = uid; }
 
     void onOpenProfile(UidCb cb) { m_openProfileCb = std::move(cb); }
+    // A profile's play: level, hours, medals (null while it is being counted).
+    void setStatsProvider(std::function<const switchu::medals::Summary*(AccountUid)> fn) {
+        m_stats = std::move(fn);
+    }
+    // The buttons under a profile (Down): kAchievements, kAddFriend, kUserPage.
+    enum ProfileButton { kAchievements, kAddFriend, kUserPage, kButtonCount };
+    void onProfileButton(std::function<void(AccountUid, int)> cb) { m_buttonCb = std::move(cb); }
     void onLockProfile(LockCb cb) { m_lockProfileCb = std::move(cb); }
     void onAddUser(VoidCb cb) { m_addUserCb = std::move(cb); }
     void onClosed(VoidCb cb) { m_closedCb = std::move(cb); }
@@ -58,6 +68,7 @@ public:
     // Logical canvas (1280×720 landscape, 720×1280 portrait).
     void setCanvasSize(float width, float height);
     CardKind selectedKind() const { return tileKind(m_selected); }
+    bool onButtons() const { return m_onButtons; }
     bool selectedIsLocked() const {
         return tileKind(m_selected) == CardKind::Profile && isLockedTile(m_selected);
     }
@@ -115,6 +126,16 @@ private:
     void drawCheckBadge(nxui::Renderer& ren, const nxui::Rect& tile, float alpha);
     void drawBubble(nxui::Renderer& ren, float alpha);
     void drawDetails(nxui::Renderer& ren, float alpha);
+    void drawPlay(nxui::Renderer& ren, const HomeProfile& profile, float x, float y,
+                  bool centered, float alpha);
+    void drawButtons(nxui::Renderer& ren, float x, float y, bool centered, float alpha);
+    void pressButton(int index);
+
+    std::function<const switchu::medals::Summary*(AccountUid)> m_stats;
+    std::function<void(AccountUid, int)> m_buttonCb;
+    bool m_onButtons = false;  // Down from a profile: its buttons have focus
+    int m_button = 0;
+    std::array<nxui::Rect, kButtonCount> m_buttonHits{};
 
     nxui::Font* m_font = nullptr;
     nxui::Font* m_smallFont = nullptr;
