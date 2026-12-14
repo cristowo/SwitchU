@@ -53,7 +53,7 @@ public:
     void onClockUse12HourChange(BoolCb cb) { m_clockUse12HourCb = std::move(cb); }
     void onLockScreenChange(BoolCb cb) { m_lockScreenCb = std::move(cb); }
     void onLockSinglePressChange(BoolCb cb) { m_lockSinglePressCb = std::move(cb); }
-    void onLockCascadeChange(BoolCb cb) { m_lockCascadeCb = std::move(cb); }
+    void onUnlockAnimationChange(IntCb cb) { m_unlockAnimationCb = std::move(cb); }
     void onLockMusicChange(IntCb cb) { m_lockMusicCb = std::move(cb); }
     void onLockShapesChange(BoolCb cb) { m_lockShapesCb = std::move(cb); }
     void onScreenOffMusicChange(IntCb cb) { m_screenOffMusicCb = std::move(cb); }
@@ -144,7 +144,7 @@ public:
     }
     void setLockPasswordState(bool set) { m_lockPasswordSet = set; }
     void setLockSinglePressState(bool enabled) { m_lockSinglePress = enabled; }
-    void setLockCascadeState(bool enabled) { m_lockCascade = enabled; }
+    void setUnlockAnimationState(int mode) { m_unlockAnimation = mode; }
     // Source masks (kMusicSource*): HOME's songs, Spotify, YouTube.
     void setLockMusicState(int sources) { m_lockMusic = sources; }
     void setLockShapesState(bool enabled) { m_lockShapes = enabled; }
@@ -240,7 +240,7 @@ private:
     BoolCb m_clockUse12HourCb;
     BoolCb m_lockScreenCb;
     BoolCb m_lockSinglePressCb;
-    BoolCb m_lockCascadeCb;
+    IntCb m_unlockAnimationCb;
     IntCb m_lockMusicCb;
     BoolCb m_lockShapesCb;
     IntCb m_screenOffMusicCb;
@@ -293,7 +293,7 @@ private:
     bool m_lockScreenEnabled = true;
     bool m_lockPasswordSet = false;
     bool m_lockSinglePress = false;
-    bool m_lockCascade = false;
+    int m_unlockAnimation = 0;
     int m_lockMusic = 0;
     bool m_lockShapes = false;
     int m_screenOffMusic = 0;

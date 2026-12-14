@@ -107,7 +107,13 @@ bool AppConfig::load() {
     readJsonOpt(j, "clockUse12Hour", clockUse12Hour);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
     readJsonOpt(j, "lockSinglePress", lockSinglePress);
-    readJsonOpt(j, "lockCascade", lockCascade);
+    if (j.contains("unlockAnimation")) {
+        readJsonOpt(j, "unlockAnimation", unlockAnimation);
+    } else {
+        bool lockCascade = false; // the old on/off switch for the fall
+        readJsonOpt(j, "lockCascade", lockCascade);
+        unlockAnimation = lockCascade ? 1 : 0;
+    }
     // Older settings had one switch for both sources.
     const auto sourcesOf = [&j](const char* key, const char* legacyKey, int& out) {
         bool legacy = false;
@@ -296,7 +302,8 @@ bool AppConfig::load() {
     if (actionHintStyle != "panel" && actionHintStyle != "capsules")
         actionHintStyle = "capsules";
     cursorMotionMode = std::clamp(cursorMotionMode, 0, 1);
-    pageTransitionMode = std::clamp(pageTransitionMode, 0, 1);
+    pageTransitionMode = std::clamp(pageTransitionMode, 0, 4);
+    unlockAnimation = std::clamp(unlockAnimation, 0, 3);
     if (uiLanguageOverride.empty()) uiLanguageOverride = "auto";
     if (soundPreset.empty()) soundPreset = "wiiu";
     if (!defaultProfileEnabled) defaultProfileUid.clear();
@@ -374,7 +381,7 @@ bool AppConfig::save() const {
     j["separatePortraitLayout"] = separatePortraitLayout;
     j["actionHintStyle"] = actionHintStyle == "panel" ? "panel" : "capsules";
     j["cursorMotionMode"] = std::clamp(cursorMotionMode, 0, 1);
-    j["pageTransitionMode"] = std::clamp(pageTransitionMode, 0, 1);
+    j["pageTransitionMode"] = std::clamp(pageTransitionMode, 0, 4);
     j["uiLanguageOverride"] = uiLanguageOverride;
     j["soundPreset"] = soundPreset;
     j["defaultProfileEnabled"] = defaultProfileEnabled;
@@ -383,7 +390,7 @@ bool AppConfig::save() const {
     j["clockUse12Hour"] = clockUse12Hour;
     j["lockScreenEnabled"] = lockScreenEnabled;
     j["lockSinglePress"] = lockSinglePress;
-    j["lockCascade"] = lockCascade;
+    j["unlockAnimation"] = std::clamp(unlockAnimation, 0, 3);
     j["lockMusicSources"] = lockMusicSources;
     j["lockShapes"] = lockShapes;
     j["screenOffMusicSources"] = screenOffMusicSources;
