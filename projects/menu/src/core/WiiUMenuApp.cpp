@@ -13268,8 +13268,15 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                                   m_config.soundPreset.c_str(), kBuiltInSoundPreset);
                     m_config.soundPreset = kBuiltInSoundPreset;
                 }
-                // Music first: the sound effects load after playback starts.
-                loadSoundPreset(resolveSoundPresetId(m_config.soundPreset), /*sfx=*/false);
+                // The sound effects load beside the music, not after it: a
+                // game closed right away still gets its sounds.
+                const std::string preset = resolveSoundPresetId(m_config.soundPreset);
+                m_audio.setSfxLoading(true);
+                m_sfxLoad = std::async(std::launch::async, [this, preset]() {
+                    loadSoundPreset(preset, /*sfx=*/true, /*music=*/false);
+                    m_audio.setSfxLoading(false);
+                });
+                loadSoundPreset(preset, /*sfx=*/false);
             });
         }
     }
@@ -13288,11 +13295,6 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         if (!m_config.musicPlaylistOrder.empty())
             m_audio.applyPlaylistOrder(m_config.musicPlaylistOrder);
         m_loadedSoundPreset = resolveSoundPresetId(m_config.soundPreset);
-        // ponytail: a preset change in the first second could race this load;
-        // chain it through m_audioFuture if that ever shows up.
-        m_threadPool.submit([this, preset = m_loadedSoundPreset]() {
-            loadSoundPreset(preset, /*sfx=*/true, /*music=*/false);
-        });
         m_audioStarted = true;
         m_audioPlaybackRestorePending = true;
         // Music was never the deferred spike — resume as soon as splash clears.

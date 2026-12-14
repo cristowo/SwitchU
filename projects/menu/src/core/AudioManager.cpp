@@ -1409,6 +1409,7 @@ void AudioManager::loadSfx(Sfx id, const std::string& path) {
     } else {
         m_sfx[static_cast<int>(id)] = chunk;
     }
+    m_sfxQueueCv.notify_one(); // a press may be waiting for this sound
 }
 
 void AudioManager::clearSfx() {
@@ -1430,33 +1431,50 @@ void AudioManager::queueSfx(int id, std::string name) {
     {
         std::lock_guard<std::mutex> lk(m_sfxQueueMutex);
         if (m_sfxQueue.size() >= 8) return; // a stalled callback: drop, do not pile up
-        m_sfxQueue.emplace_back(id, std::move(name));
+        m_sfxQueue.push_back({id, std::move(name), std::chrono::steady_clock::now()});
+    }
+    m_sfxQueueCv.notify_one();
+}
+
+void AudioManager::setSfxLoading(bool loading) {
+    {
+        std::lock_guard<std::mutex> lk(m_sfxQueueMutex);
+        m_sfxLoading = loading;
     }
     m_sfxQueueCv.notify_one();
 }
 
 void AudioManager::sfxThreadMain() {
+    // A press while the sounds still load waits for its sound this long, then
+    // drops it: later than this it would not belong to the press any more.
+    constexpr auto kWaitForLoad = std::chrono::milliseconds(1500);
+    std::unique_lock<std::mutex> qlk(m_sfxQueueMutex);
     for (;;) {
-        std::pair<int, std::string> item;
-        {
-            std::unique_lock<std::mutex> lk(m_sfxQueueMutex);
-            m_sfxQueueCv.wait(lk, [this]() { return m_sfxThreadStop || !m_sfxQueue.empty(); });
-            if (m_sfxThreadStop) return;
-            item = std::move(m_sfxQueue.front());
-            m_sfxQueue.pop_front();
-        }
-        // Looked up here, not when queued: a preset change may have freed it.
-        std::lock_guard<std::mutex> lk(m_sfxMutex);
+        m_sfxQueueCv.wait(qlk, [this]() { return m_sfxThreadStop || !m_sfxQueue.empty(); });
+        if (m_sfxThreadStop) return;
+        const auto [id, name, queuedAt] = m_sfxQueue.front();
+        qlk.unlock();
         Mix_Chunk* chunk = nullptr;
-        if (item.first >= 0) {
-            auto it = m_sfx.find(item.first);
-            if (it != m_sfx.end()) chunk = it->second;
-        } else {
-            auto it = m_namedSfx.find(item.second);
-            if (it != m_namedSfx.end()) chunk = it->second;
+        {
+            // Looked up here, not when queued: a preset change may have freed it.
+            std::lock_guard<std::mutex> lk(m_sfxMutex);
+            if (id >= 0) {
+                auto it = m_sfx.find(id);
+                if (it != m_sfx.end()) chunk = it->second;
+            } else {
+                auto it = m_namedSfx.find(name);
+                if (it != m_namedSfx.end()) chunk = it->second;
+            }
+            if (chunk) Mix_PlayChannel(-1, chunk, 0);
         }
-        if (!chunk) continue;
-        Mix_PlayChannel(-1, chunk, 0);
+        qlk.lock();
+        const auto deadline = queuedAt + kWaitForLoad;
+        if (!chunk && m_sfxLoading && std::chrono::steady_clock::now() < deadline) {
+            // loadSfx() wakes this; try the same sound again.
+            m_sfxQueueCv.wait_until(qlk, deadline);
+            continue;
+        }
+        m_sfxQueue.pop_front();
     }
 }
 
