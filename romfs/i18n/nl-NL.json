@@ -57,6 +57,7 @@
       "clock_12h_desc": "Toon de tijd in 12-uursformaat."
     },
     "audio": {
+      "console_section": "Console",
       "speaker_auto_mute": "Automatisch dempen speakers",
       "speaker_auto_mute_desc": "Dempt speakers automatisch bij aansluiten hoofdtelefoon.",
       "headphone_warning": "Waarschuwing hoofdtelefoonvolume",

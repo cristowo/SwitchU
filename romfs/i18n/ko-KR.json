@@ -273,6 +273,7 @@
       "speak_position_desc": "가능한 경우 행, 열, 항목 위치를 안내합니다."
     },
     "audio": {
+      "console_section": "본체",
       "speaker_auto_mute": "스피커 자동 음소거",
       "speaker_auto_mute_desc": "헤드폰이 연결되면 스피커를 자동으로 음소거합니다.",
       "headphone_warning": "헤드폰 볼륨 경고",

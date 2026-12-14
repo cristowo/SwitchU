@@ -882,6 +882,21 @@ private:
     void finalizeRefresh();
     void handleSystemAction(SysAction a);
     void showGameContextMenu(GlossyIcon* icon);
+    void showHiddenAppsMenu();
+    bool isHiddenApp(std::uint64_t titleId) const;
+    void hideApp(std::uint64_t titleId);
+    void unhideApps(std::vector<std::uint64_t> titleIds);
+    // The software chosen for the side panel (Config::sidebarApps): their buttons.
+    // relayout: HOME is up (re-add them to the columns and wire navigation).
+    void refreshSidebarApps(bool relayout = true);
+    void launchFromSidebar(std::uint64_t titleId, AppletButton* button);
+    void syncSidebarColumns(bool animate);
+    void startSidebarMove(AppletButton* button);
+    void finishSidebarMove(bool keep);
+    std::shared_ptr<GlossyIcon> m_sidebarLaunchIcon; // the zoom's start on the panel
+    AppletButton* m_sidebarMoving = nullptr;          // Y: being carried along the panel
+    std::shared_ptr<nxui::Widget> m_sidebarMoveKeys;  // input root while carrying
+    std::pair<std::vector<std::string>, std::vector<std::string>> m_sidebarMoveOriginal;
 #endif
 
     nxui::Font  m_fontNormal;

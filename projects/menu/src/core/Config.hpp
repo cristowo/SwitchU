@@ -53,6 +53,14 @@ struct AppConfig {
     std::string soundPreset = "wiiu";
     bool  defaultProfileEnabled = false;
     std::string defaultProfileUid;
+    // Who started the last game: HOME shows their picture when no profile is locked.
+    std::string lastUserUid;
+    // The side panel's buttons, top to bottom per side: the built-in ones by
+    // name, software by title ID in hex (SidebarManager::arrange). Empty: the
+    // usual six. hiddenApps: software kept off HOME.
+    std::vector<std::string> sidebarLeft;
+    std::vector<std::string> sidebarRight;
+    std::vector<std::uint64_t> hiddenApps;
     bool  tutorialCompleted = false;
     bool  clockUse12Hour = false;
     // Show the lock screen when the console wakes from sleep.

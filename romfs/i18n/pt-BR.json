@@ -57,6 +57,7 @@
       "clock_12h_desc": "Mostra a hora no formato de 12 horas."
     },
     "audio": {
+      "console_section": "Console",
       "speaker_auto_mute": "Mudo Automático dos Alto Falantes",
       "speaker_auto_mute_desc": "Silencia os alto-falantes automaticamente quando fones de ouvido são conectados.",
       "headphone_warning": "Aviso de Volume dos Fones",

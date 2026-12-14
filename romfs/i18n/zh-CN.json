@@ -273,6 +273,7 @@
       "speak_position_desc": "在可用时播报行、列和项目位置。"
     },
     "audio": {
+      "console_section": "主机",
       "speaker_auto_mute": "扬声器自动静音",
       "speaker_auto_mute_desc": "连接耳机时自动将扬声器静音。",
       "headphone_warning": "耳机音量警告",

@@ -277,6 +277,7 @@
       "speak_position_desc": "A sor, oszlop és elem pozíciójának felolvasása, ha elérhető."
     },
     "audio": {
+      "console_section": "Konzol",
       "speaker_auto_mute": "Hangszóró automatikus némítása",
       "speaker_auto_mute_desc": "A hangszórók automatikus némítása fejhallgató csatlakoztatásakor.",
       "headphone_warning": "Fejhallgató hangerőfigyelmeztetése",

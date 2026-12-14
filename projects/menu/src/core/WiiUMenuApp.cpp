@@ -57,7 +57,7 @@ namespace {
 // cells also hold 0). Returns slots.size() when none is free.
 template <typename SpanOf>
 std::size_t firstFreeSlot(const std::vector<std::uint64_t>& slots, int columns,
-                          int perPage, bool grid, SpanOf spanOf) {
+                          int perPage, bool grid, SpanOf spanOf, std::size_t from = 0) {
     const int rows = std::max(1, perPage / std::max(1, columns));
     std::vector<bool> covered(slots.size(), false);
     if (grid) {
@@ -75,8 +75,11 @@ std::size_t firstFreeSlot(const std::vector<std::uint64_t>& slots, int columns,
                 }
         }
     }
-    for (std::size_t index = 0; index < slots.size(); ++index)
+    // From `from` on (a page's first slot), then the slots before it.
+    for (std::size_t n = 0; n < slots.size(); ++n) {
+        const std::size_t index = (from + n) % slots.size();
         if (slots[index] == 0 && !covered[index]) return index;
+    }
     return slots.size();
 }
 
@@ -2027,6 +2030,15 @@ void WiiUMenuApp::refreshProfileLockButton() {
             m_profileLock->setLockedProfile(match->avatar, match->nickname);
         else
             m_profileLock->clearLockedProfile();
+        // Not locked: the picture of whoever started the last game, else the
+        // console's first user (the silhouette only before profiles load).
+        AccountUid lastUid{};
+        const HomeProfile* shown = m_profiles.empty() ? nullptr : &m_profiles.front();
+        if (hexToAccountUid(m_config.lastUserUid, lastUid))
+            for (const auto& profile : m_profiles)
+                if (profile.uid.uid[0] == lastUid.uid[0] && profile.uid.uid[1] == lastUid.uid[1])
+                    shown = &profile;
+        m_profileLock->setFallbackAvatar(shown ? shown->avatar : nullptr);
     }
 
     if (m_profileCarousel) {
@@ -3477,7 +3489,8 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
     std::vector<uint64_t> itemOrder;
     itemOrder.reserve(apps.size() + m_folderStore.all().size() + m_widgetStore.all().size());
     for (auto& app : apps) {
-        if (app.titleId != 0 && m_folderStore.folderForTitle(app.titleId) == 0) {
+        if (app.titleId != 0 && m_folderStore.folderForTitle(app.titleId) == 0
+            && !isHiddenApp(app.titleId)) {
             const auto gameSize = switchu::widgets::demoteGameTileToFit(
                 gameGridSize(app.titleId, m_appLayoutMode), cols, rows);
             app.widgetColumns = gameSize.columns;
@@ -3753,7 +3766,7 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
     const bool derivedPortrait = portraitLayoutDerived();
     std::unordered_map<std::uint64_t, AppEntry> entries;
     for (const auto& app : m_allApps) {
-        if (m_folderStore.folderForTitle(app.titleId) == 0) {
+        if (m_folderStore.folderForTitle(app.titleId) == 0 && !isHiddenApp(app.titleId)) {
             AppEntry effective = app;
             const auto size = switchu::widgets::demoteGameTileToFit(
                 gameGridSize(app.titleId, m_appLayoutMode), columns, rows);
@@ -7526,8 +7539,9 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
                 {i18n.tr("button.close", "Close"), [this, source, titleId, launchTitle]() {
                     // The grid may have been rebuilt while the dialog was up:
                     // re-resolve both the icon and the catalogue entry.
-                    GlossyIcon* live = nullptr;
-                    if (m_grid) {
+                    // The panel's stand-in stays put (it is not a grid tile).
+                    GlossyIcon* live = source == m_sidebarLaunchIcon.get() ? source : nullptr;
+                    if (!live && m_grid) {
                         for (const auto& icon : m_grid->allIcons()) {
                             if (icon.get() == source) { live = icon.get(); break; }
                             if (!live && icon->titleId() == titleId) live = icon.get();
@@ -7623,7 +7637,10 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
             m_launchAnim->start(frame, texture, radius, base, border, titleId, uid,
                 [this, launchTitle](std::uint64_t id, AccountUid selectedUid) {
                     m_config.noteOpened(id);
+                    if (accountUidIsValid(&selectedUid))
+                        m_config.lastUserUid = accountUidToHex(selectedUid);
                     m_config.save();
+                    refreshProfileLockButton();
                     m_widgetStore.recordLaunch(id, launchTitle,
                         static_cast<std::int64_t>(std::time(nullptr)));
                     m_threadPool.submit(m_widgetStore.saveTask(), true);
@@ -9400,6 +9417,8 @@ void WiiUMenuApp::buildGrid() {
             if (m_themeShop && m_themeShop->isActive())
                 m_themeShop->hide();
             m_settings->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
+            m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
+                                      m_config.musicResumePosition);
             // Show what is already built; the open tab refreshes off-thread.
             m_settings->markTabsStale();
             m_settings->show();
@@ -9475,7 +9494,9 @@ void WiiUMenuApp::buildGrid() {
         focusManager().setFocus(m_themeShop.get());
     };
 
+    sidebarActions.onStartMove = [this](AppletButton* button) { startSidebarMove(button); };
     m_sidebar.build(app().gpu(), app().renderer(), SD_ASSETS, sidebarActions);
+    refreshSidebarApps(false);
     configureDynamicLineNavigation();
     if (!fastReturn)
         reloadSidebarIcons();
@@ -13681,6 +13702,9 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     }
 
     m_sidebar.update(dt, focusManager().current());
+#ifdef SWITCHU_MENU
+    m_sidebar.markSuspended(m_launcher.suspendedTitleId());
+#endif
 
     nxui::AnimationManager::instance().update(motionDt);
 
@@ -13963,6 +13987,13 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
     }
 
+    if (m_sidebarMoving) {
+        add(dpadGlyph(), i18n.tr("hint.move", "Move"));
+        add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.cancel", "Cancel"));
+        return hints;
+    }
+
     if (m_pageMoveMode) {
         add(dpadGlyph(), i18n.tr("page_tools.carry", "Move page"));
         add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
@@ -13987,6 +14018,15 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             i18n.tr("quicksettings.hint_shortcut", "Quick Settings"));
 
     nxui::Widget* cur = focusManager().current();
+    if (m_sidebar.isPanelButton(cur)) {
+#ifdef SWITCHU_MENU
+        if (const auto id = m_sidebar.appTitleId(cur); id && m_launcher.isAppSuspended(id)) {
+            add(buttonGlyph(nxui::Button::A), i18n.tr("hint.resume", "Resume"));
+            add(buttonGlyph(nxui::Button::X), i18n.tr("hint.close", "Close"));
+        }
+#endif
+        add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
+    }
     if (cur && cur->tag() == "glossy_icon") {
         auto* icon = static_cast<GlossyIcon*>(cur);
         if (icon->titleId() != 0) {
@@ -14862,6 +14902,10 @@ void WiiUMenuApp::showPageMenu() {
     if (m_pageFillUndo.page == page)
         items.push_back({i18n.tr("page_tools.undo_fill", "Undo the resize"),
             [this]() { undoPageFill(); }});
+    if (!m_config.hiddenApps.empty())
+        items.push_back({i18n.tr("page_tools.hidden", "Hidden from HOME") + " (" +
+                             std::to_string(m_config.hiddenApps.size()) + ")",
+            [this]() { showHiddenAppsMenu(); }});
     if (!personal)
         items.push_back({i18n.tr("page_tools.needs_personal",
                                  "Only with your own order") + " " +
@@ -14872,6 +14916,89 @@ void WiiUMenuApp::showPageMenu() {
         std::move(items));
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
+}
+
+// + held > Hidden from HOME: each one, A brings it back; or all at once.
+void WiiUMenuApp::showHiddenAppsMenu() {
+    if (!m_contextMenu || !m_grid || m_config.hiddenApps.empty()) return;
+    auto& i18n = nxui::I18n::instance();
+    const auto unhide = [this](std::optional<std::uint64_t> titleId) {
+        unhideApps(titleId ? std::vector<std::uint64_t>{*titleId} : m_config.hiddenApps);
+        m_contextMenu->hide(); // closing focuses the tile that came back
+    };
+    std::vector<ContextMenu::Item> items;
+    for (const std::uint64_t titleId : m_config.hiddenApps) {
+        std::string name;
+        if (const auto custom = m_customNames.find(titleId); custom != m_customNames.end())
+            name = custom->second;
+        else if (switchu::control_cache::Meta meta{}; switchu::control_cache::readMeta(titleId, meta))
+            name = meta.name;
+        else
+            continue; // uninstalled since
+        items.push_back({name, [unhide, titleId]() { unhide(titleId); }});
+    }
+    if (items.size() > 1)
+        items.push_back({i18n.tr("page_tools.show_all_hidden", "Show them all"),
+            [unhide]() { unhide(std::nullopt); }});
+    const nxui::Rect content = m_grid->contentRect();
+    m_contextMenu->show({content.x, content.y + content.height * 0.5f, 1.f, 1.f},
+                        i18n.tr("page_tools.hidden", "Hidden from HOME"), std::move(items));
+    m_audio.playSfx(Sfx::ModalShow);
+    focusManager().setFocus(m_contextMenu.get());
+}
+
+bool WiiUMenuApp::isHiddenApp(std::uint64_t titleId) const {
+    return std::find(m_config.hiddenApps.begin(), m_config.hiddenApps.end(), titleId)
+        != m_config.hiddenApps.end();
+}
+
+// Off HOME at once (no list reload): its slot and size are let go, and the
+// ring stays where it was, on the now-empty 1x1 cell.
+void WiiUMenuApp::hideApp(std::uint64_t titleId) {
+    if (titleId == 0 || isHiddenApp(titleId) || !m_grid) return;
+    const int cell = findTitleIndex(titleId);
+    std::replace(m_layoutSlots.begin(), m_layoutSlots.end(), titleId, std::uint64_t{0});
+    std::replace(m_portraitLayoutSlots.begin(), m_portraitLayoutSlots.end(), titleId, std::uint64_t{0});
+    m_gameSizes.erase(titleId);
+    m_layoutDirty = true;
+    m_config.hiddenApps.push_back(titleId);
+    m_config.save();
+    applyDisplayModel(buildRootFolderModel(), 0, false);
+    if (m_layoutDirty) saveMenuLayout();
+    if (cell >= 0 && m_grid->focusGlobalIndex(std::min(cell, m_model.count() - 1), true))
+        if (auto* at = m_grid->focusManager().current())
+            focusManager().setFocus(at);
+    updateCursor();
+    DebugLog::log("[hide] %016lX hidden", static_cast<unsigned long>(titleId));
+}
+
+// Back on HOME as 1x1: the first free slot from the page on screen on (the
+// pages after, then before), and HOME goes to it.
+void WiiUMenuApp::unhideApps(std::vector<std::uint64_t> titleIds) {
+    if (!m_grid || titleIds.empty()) return;
+    const int landCols = landscapeGridColumns();
+    const int landPerPage = std::max(1, landCols * landscapeGridRows());
+    const std::size_t from = static_cast<std::size_t>(std::max(0, m_grid->currentPage()))
+        * static_cast<std::size_t>(landPerPage);
+    for (const std::uint64_t titleId : titleIds) {
+        std::erase(m_config.hiddenApps, titleId);
+        m_gameSizes.erase(titleId);
+        const std::size_t free = firstFreeSlot(m_layoutSlots, landCols, landPerPage,
+            m_appLayoutMode == AppLayoutMode::Grid,
+            [&](std::uint64_t id) {
+                const auto size = gameGridSize(id, m_appLayoutMode);
+                return std::pair<int, int>{std::max(1, size.columns), std::max(1, size.rows)};
+            }, from);
+        if (free < m_layoutSlots.size()) m_layoutSlots[free] = titleId;
+        else m_layoutSlots.push_back(titleId);
+    }
+    m_layoutDirty = true;
+    m_config.save();
+    m_audio.playSfx(Sfx::ConfirmPositive);
+    applyDisplayModel(buildRootFolderModel(), titleIds.back(), false);
+    if (m_layoutDirty) saveMenuLayout();
+    // The menu closing hands focus back: to the rebuilt tile, not a freed one.
+    m_contextMenuReturnFocus = m_grid->focusManager().current();
 }
 
 // One grid size picker for the page menu and Theme Shop > Interface. Each

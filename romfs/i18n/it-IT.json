@@ -57,6 +57,7 @@
       "clock_12h_desc": "Mostra l’ora in formato 12 ore."
     },
     "audio": {
+      "console_section": "Console",
       "speaker_auto_mute": "Auto-mute altoparlanti",
       "speaker_auto_mute_desc": "Disattiva automaticamente gli altoparlanti quando sono collegati gli auricolari.",
       "headphone_warning": "Avviso volume auricolari",

@@ -20,6 +20,8 @@ public:
         bool suspended = false;
         bool canMove = true;
         bool canResize = true;
+        bool onSidebar = false;             // one of the side panel's buttons
+        bool sidebarFull = false;           // the panel has no room for another
         int sizeIndex = 0;                  // into sizes: the current one
         std::vector<switchu::widgets::WidgetSize> sizes{{1, 1}}; // what fits the grid
         int gridColumns = 5;
@@ -63,6 +65,8 @@ public:
                                 bool hasSquareCover = false);
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
+    void onToggleSidebar(VoidCb cb) { m_toggleSidebarCb = std::move(cb); }
+    void onHide(VoidCb cb) { m_hideCb = std::move(cb); }
     void onResize(IntCb cb) { m_resizeCb = std::move(cb); }
     void onCloseSoftware(VoidCb cb) { m_closeSoftwareCb = std::move(cb); }
     void onDeleteSoftware(VoidCb cb) { m_deleteSoftwareCb = std::move(cb); }
@@ -103,6 +107,8 @@ private:
     GameInfo m_game;
     VoidCb m_moveCb;
     VoidCb m_renameCb;
+    VoidCb m_toggleSidebarCb;
+    VoidCb m_hideCb;
     IntCb m_resizeCb;
     VoidCb m_closeSoftwareCb;
     VoidCb m_deleteSoftwareCb;

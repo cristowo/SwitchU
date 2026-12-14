@@ -273,6 +273,7 @@
       "speak_position_desc": "在可用時播報列、欄與項目位置。"
     },
     "audio": {
+      "console_section": "主機",
       "speaker_auto_mute": "喇叭自動靜音",
       "speaker_auto_mute_desc": "連接耳機時自動將喇叭靜音。",
       "headphone_warning": "耳機音量警告",

@@ -1,5 +1,5 @@
 {
-  "page_tools": {"grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
+  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -8,7 +8,7 @@
     "loading": "Cargando",
     "none": "Ninguno"
   },
-  "sidebar": {
+  "sidebar": {
     "album": "Álbum",
     "mii_editor": "Editor Mii",
     "settings": "Ajustes",
@@ -20,7 +20,7 @@
   "settings": {
     "tabs": {
       "system": "Sistema",
-      "audio": "Audio",
+      "audio": "Sonido",
       "display": "Pantalla",
       "internet": "Internet",
       "controllers": "Mandos",
@@ -78,6 +78,7 @@
       "minute": "Minuto"
     },
     "audio": {
+      "console_section": "Consola",
       "speaker_auto_mute": "Auto-mute de altavoces",
       "speaker_auto_mute_desc": "Silencia automáticamente los altavoces al conectar auriculares.",
       "headphone_warning": "Advertencia de volumen de auriculares",
@@ -361,6 +362,13 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "sidebar_add_title": "Poner en el panel",
+    "sidebar_add_desc": "Un botón para abrirlo en el panel lateral, debajo de los demás.",
+    "sidebar_remove_title": "Quitar del panel",
+    "sidebar_remove_desc": "Quita su botón del panel lateral.",
+    "sidebar_full_desc": "En el panel caben cuatro. Quita uno primero.",
+    "hide_title": "Ocultar de HOME",
+    "hide_desc": "Sale de HOME pero sigue instalado. Mantén + en HOME para recuperarlo.",
     "tile_grid": "Tu cuadrícula",
     "tile_square": "Cuadrada",
     "tile_wide": "Horizontal",
@@ -458,6 +466,8 @@
     "operation_failed": "La operación falló"
   },
   "button": {
+    "add": "Añadir",
+    "hide": "Ocultar",
     "ok": "OK",
     "cancel": "Cancelar",
     "delete": "Eliminar",

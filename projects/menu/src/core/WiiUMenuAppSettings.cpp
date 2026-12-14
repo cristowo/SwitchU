@@ -325,6 +325,8 @@ void WiiUMenuApp::createSettings() {
     m_settings->setLockShapesState(m_config.lockShapes);
     m_settings->setScreenOffMusicState(m_config.screenOffMusicSources);
     m_settings->setMusicKeepsAwakeState(m_config.musicKeepsAwake);
+    m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
+                              m_config.musicResumePosition);
     m_settings->setLockStyleState(m_config.lockAlbumSources);
     m_settings->setMusicChipState(m_config.musicChipSources);
     m_settings->setGlassEffectsState(m_config.glassEffects);
@@ -467,6 +469,30 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onMusicKeepsAwakeChange([this](bool enabled) {
         m_config.musicKeepsAwake = enabled;
+    });
+    m_settings->onMusicEnabledChange([this](bool enabled) {
+        m_config.musicEnabled = enabled;
+        if (enabled)
+            m_audio.play();
+        else
+            m_audio.pause();
+        persistMusicPlaybackState(false);
+        m_config.save();
+    });
+    m_settings->onMusicVolumeChange([this](float v) {
+        m_audio.setVolume(v);
+        m_config.musicVolume = v;
+    });
+    m_settings->onSfxVolumeChange([this](float v) {
+        m_audio.setSfxVolume(v);
+        m_config.sfxVolume = v;
+    });
+    m_settings->onMusicResumePositionChange([this](bool enabled) {
+        if (m_config.musicResumePosition == enabled)
+            return;
+        m_config.musicResumePosition = enabled;
+        m_audio.setResumePositionEnabled(enabled);
+        m_config.save();
     });
     m_settings->onRestartMusicService([this](int source) {
         DebugLog::log("[music] restart %s", source == 1 ? "spotify" : "youtube");
@@ -2579,7 +2605,6 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setInstantCursorMotion(m_config.cursorMotionMode == 1);
     m_themeShop->setThreadPool(&m_threadPool);
     m_themeShop->setRenderContext(&app().gpu(), &app().renderer());
-    m_themeShop->setMusicState(m_audio.isPlaying(), m_audio.volume(), m_audio.sfxVolume());
     m_themeShop->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
@@ -2607,7 +2632,6 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setThemeMusicOverrideState(m_config.themeMusicOverride);
     m_themeShop->setThemeMusicAddToPlaylistState(m_config.themeMusicAddToPlaylist);
     m_themeShop->setThemeMusicPlayOnApplyState(m_config.themeMusicPlayOnApply);
-    m_themeShop->setMusicResumePositionState(m_config.musicResumePosition);
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,
                                      m_activeColors.accentS,
                                      m_activeColors.accentL);
@@ -2643,23 +2667,6 @@ void WiiUMenuApp::createThemeShop() {
             });
     });
 
-    m_themeShop->onMusicEnabledChange([this](bool enabled) {
-        m_config.musicEnabled = enabled;
-        if (enabled)
-            m_audio.play();
-        else
-            m_audio.pause();
-        persistMusicPlaybackState(false);
-        m_config.save();
-    });
-    m_themeShop->onMusicVolumeChange([this](float v) {
-        m_audio.setVolume(v);
-        m_config.musicVolume = v;
-    });
-    m_themeShop->onSfxVolumeChange([this](float v) {
-        m_audio.setSfxVolume(v);
-        m_config.sfxVolume = v;
-    });
     m_themeShop->onGridPickerOpen([this]() { openGridPicker(); });
     m_themeShop->onActionHintStyleChange([this](int style) {
         m_config.actionHintStyle = style == 0 ? "panel" : "capsules";
@@ -2859,13 +2866,6 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.themeMusicPlayOnApply == enabled)
             return;
         m_config.themeMusicPlayOnApply = enabled;
-        m_config.save();
-    });
-    m_themeShop->onMusicResumePositionChange([this](bool enabled) {
-        if (m_config.musicResumePosition == enabled)
-            return;
-        m_config.musicResumePosition = enabled;
-        m_audio.setResumePositionEnabled(enabled);
         m_config.save();
     });
     m_themeShop->onIconPackTintChange([this](const std::string& packId,
@@ -3932,7 +3932,6 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
         PerfProbe probeTheme("themeshop.refreshState setTheme", 8);
         m_themeShop->setTheme(&m_theme);
     }
-    m_themeShop->setMusicState(m_audio.isPlaying(), m_audio.volume(), m_audio.sfxVolume());
     m_themeShop->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
@@ -3963,7 +3962,6 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setThemeMusicOverrideState(m_config.themeMusicOverride);
     m_themeShop->setThemeMusicAddToPlaylistState(m_config.themeMusicAddToPlaylist);
     m_themeShop->setThemeMusicPlayOnApplyState(m_config.themeMusicPlayOnApply);
-    m_themeShop->setMusicResumePositionState(m_config.musicResumePosition);
     m_themeShop->setCursorMotionModeState(m_config.cursorMotionMode);
     m_themeShop->setShowPageArrowsState(m_config.showPageArrows);
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
