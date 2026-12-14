@@ -3443,9 +3443,12 @@ void WiiUMenuApp::updateCursor() {
             auto* icon = static_cast<GlossyIcon*>(cur);
             const int cols = icon->gridSpanColumns();
             const int rows = icon->gridSpanRows();
+            // 2x2 too: its 7.5% focus growth is more than the 4 px pad, so
+            // the ring landed on the cover art instead of the frame.
             outsideFitCursor =
                 switchu::widgets::isTallPosterGameTile(cols, rows)
-                || switchu::widgets::isLandscapeWideGameTile(cols, rows);
+                || switchu::widgets::isLandscapeWideGameTile(cols, rows)
+                || (cols >= 2 && rows >= 2);
         }
         if (m_editMode && m_editGhostIcon && m_grid) {
             const int folderAnchor = resolveEditFolderDropAnchor(m_editTargetIndex);
