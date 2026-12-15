@@ -1,4 +1,5 @@
 #include "TabbedOverlayScreen.hpp"
+#include "icons/PackGlyphs.hpp"
 #include "SettingItemWidgets.hpp"
 #include "core/DebugLog.hpp"
 #include <nxui/core/I18n.hpp>
@@ -316,6 +317,32 @@ void TabbedOverlayScreen::drawTabGlyph(nxui::Renderer& ren,
     using Glyph = TabGlyph;
     if (glyph == Glyph::None)
         return;
+
+    // The icon pack's own Settings glyph, when it brings one.
+    {
+        using switchu::icons::PackSlot;
+        PackSlot slot = PackSlot::Count;
+        switch (glyph) {
+        case Glyph::System:        slot = PackSlot::SettingsSystem; break;
+        case Glyph::Accessibility: slot = PackSlot::SettingsAccessibility; break;
+        case Glyph::Storage:       slot = PackSlot::SettingsStorage; break;
+        case Glyph::Audio:         slot = PackSlot::SettingsAudio; break;
+        case Glyph::Display:       slot = PackSlot::SettingsDisplay; break;
+        case Glyph::Internet:      slot = PackSlot::SettingsInternet; break;
+        case Glyph::SteamGridDb:   slot = PackSlot::SettingsSteamGridDb; break;
+        case Glyph::Controllers:   slot = PackSlot::SettingsControllers; break;
+        case Glyph::Bluetooth:     slot = PackSlot::SettingsBluetooth; break;
+        case Glyph::Sleep:         slot = PackSlot::SettingsSleep; break;
+        case Glyph::About:         slot = PackSlot::SettingsAbout; break;
+        default: break;
+        }
+        if (const auto* g = slot == PackSlot::Count ? nullptr : switchu::icons::packGlyph(slot)) {
+            const float side = 30.f * scale; // artwork reads smaller than a font glyph
+            switchu::icons::drawPackGlyph(ren, *g, {c.x - side * 0.5f, c.y - side * 0.5f, side, side},
+                                          color);
+            return;
+        }
+    }
 
     if (iconFont && iconFont->valid()) {
         const std::uint32_t cp = tabGlyphCodepoint(glyph);
@@ -1387,6 +1414,38 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
 
     ren.pushClipRect(cr);
     m_tabContent->render(ren); // content sheet only; rows are drawn below
+
+    // CardsNX-style groups: the rows under each section title sit in one box,
+    // split by the hairlines below. A run of list rows is one group.
+    {
+        const bool dark = m_theme->mode == nxui::ThemeMode::Dark;
+        const nxui::Color fill = nxui::Color::lerp(
+            m_theme->panelBase, dark ? nxui::Color::white() : nxui::Color(0.52f, 0.55f, 0.62f, 1.f),
+            dark ? 0.05f : 0.07f).withAlpha(0.9f * reveal * chrome);
+        const nxui::Color edge = m_theme->panelBorder.withAlpha((dark ? 0.22f : 0.16f) * reveal * chrome);
+        const float w = std::max(0.f, cr.width - kContentCardInsetX * 2.f);
+        float gy = cr.y + 16.f - m_scrollY, top = -1.f, bottom = 0.f;
+        auto flush = [&]() {
+            if (top >= 0.f && bottom > top && bottom >= cr.y && top <= cr.bottom() && fill.a > 0.002f) {
+                const nxui::Rect box{cr.x + kContentCardInsetX, top - 3.f, w, bottom - top + 6.f};
+                ren.drawRoundedRect(box, fill, 16.f);
+                ren.drawRoundedRectOutline(box, edge, 16.f, 1.f);
+            }
+            top = -1.f;
+        };
+        for (const auto& item : m_tabs[m_tabIndex].items) {
+            const float h = itemHeight(item, cr.width);
+            if (item.hidden || h <= 0.f) continue;
+            if (isListChromeFree(item.type)) {
+                flush();
+            } else {
+                if (top < 0.f) top = gy + contentRowInsetY(item.type);
+                bottom = gy + contentRowInsetY(item.type) + std::max(0.f, h - contentRowShrink(item.type));
+            }
+            gy += h;
+        }
+        flush();
+    }
 
     float y = cr.y + 16.f - m_scrollY;
     float x = cr.x;

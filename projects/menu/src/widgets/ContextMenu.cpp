@@ -59,6 +59,7 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
                        VoidCallback onCancel) {
     m_title = std::move(title);
     m_items = std::move(items);
+    m_touchSeen = false;
     m_selected = firstEnabled(selected);
     m_scroll = 0;
     m_visibleItems = std::min(kMaximumVisibleItems,
@@ -81,6 +82,7 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
                                  int columns, int rows,
                                  std::function<void(int, int)> onChange) {
     m_title = std::move(title);
+    m_touchSeen = false;
     m_items.clear();
     m_selected = -1;
     m_scroll = 0;
@@ -243,6 +245,11 @@ nxui::Rect ContextMenu::itemRect(int visibleIndex) const {
 
 void ContextMenu::handleTouch(nxui::Input& input) {
     if (!m_active) return;
+    // A release with no press seen is the touch that opened the menu (a
+    // long press, a tap on the item that led here): not a tap on it.
+    if (input.touchDown()) m_touchSeen = true;
+    if (input.touchUp() && !m_touchSeen) return;
+    if (input.touchUp()) m_touchSeen = false;
     if (m_gridPicker) {
         // Tap an arrow to step, the mini screen or outside the panel to keep.
         if (!input.touchUp()) return;

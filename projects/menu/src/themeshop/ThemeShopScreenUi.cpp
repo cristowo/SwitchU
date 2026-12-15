@@ -188,6 +188,8 @@ std::vector<nxui::Rect> detailButtonRects(const nxui::Rect& dialog, int count) {
 
     float gap = 14.f;
     float width = count == 1 ? 258.f : 246.f;
+    // Three (an editable icon pack) still fit a narrow sheet.
+    width = std::min(width, (dialog.width - 60.f - (count - 1) * gap) / count);
     float totalWidth = count * width + (count - 1) * gap;
     float x = dialog.right() - 30.f - totalWidth;
     float y = dialog.bottom() - 68.f;
@@ -1476,7 +1478,7 @@ int ThemeShopScreen::detailButtonCount() const {
     if (isIconsTab()) {
         if (!entry->installed)
             return 2; // Install / Download + Apply
-        return entry->removable ? 2 : 1; // Apply [/ Remove]
+        return entry->removable ? 3 : 1; // Apply [/ Remove / Edit icons]
     }
     return entry->removable ? 2 : 1;
 }
@@ -1563,6 +1565,8 @@ void ThemeShopScreen::activateDetailButton(int buttonIndex) {
         } else if (buttonIndex == 1 && removable && m_iconPackDeleteCb) {
             // App callback already shows a Remove confirm.
             m_iconPackDeleteCb(themeId);
+        } else if (buttonIndex == 2 && removable && m_iconPackEditCb) {
+            m_iconPackEditCb(themeId);
         }
         return;
     }
@@ -4135,8 +4139,10 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
             buttonLabels.push_back(i18n.tr("themeshop.community.download_apply", "Download + Apply"));
         } else {
             buttonLabels.push_back(i18n.tr("themeshop.icons.apply", "Apply Icon Pack"));
-            if (entry && entry->removable)
+            if (entry && entry->removable) {
                 buttonLabels.push_back(i18n.tr("themeshop.icons.remove", "Remove Icon Pack"));
+                buttonLabels.push_back(i18n.tr("themeshop.icons.edit", "Edit icons"));
+            }
         }
     } else {
         buttonLabels.push_back(i18n.tr("themeshop.installed.apply", "Apply Theme"));

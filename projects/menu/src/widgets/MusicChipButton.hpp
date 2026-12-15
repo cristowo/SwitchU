@@ -4,6 +4,7 @@
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/Theme.hpp>
+#include "icons/PackGlyphs.hpp"
 
 #include <string>
 
@@ -21,6 +22,8 @@ public:
     void setCover(const nxui::Texture* cover) { m_cover = cover; }
     void setBars(const float* levels, int count) { m_bars = levels; m_barCount = count; }
     void setTrack(const std::string& title, const std::string& artist, bool playing);
+    // The pack glyph shown with no cover: the music's source (songs, Spotify, YouTube).
+    void setSourceSlot(switchu::icons::PackSlot slot) { m_sourceSlot = slot; }
     const std::string& statusText() const { return m_statusText; }
 
 protected:
@@ -33,5 +36,6 @@ private:
     int m_barCount = 0;
     bool m_playing = false;
     bool m_idle = true; // no song: no pause badge
+    switchu::icons::PackSlot m_sourceSlot = switchu::icons::PackSlot::Music;
     std::string m_statusText;
 };

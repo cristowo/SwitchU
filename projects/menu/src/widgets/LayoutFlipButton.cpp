@@ -1,5 +1,6 @@
 #include "LayoutFlipButton.hpp"
 #include "MaterialIcon.hpp"
+#include "icons/PackGlyphs.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
@@ -178,6 +179,14 @@ void LayoutFlipButton::onContentRender(nxui::Renderer& ren) {
     const float cx = c.x + c.width * 0.5f;
     const float cy = c.y + c.height * 0.5f;
     // Target mode: cover art when in grid (switch to cover), grid when in cover.
+    // A pack's own pair wins over the Material glyphs.
+    using switchu::icons::PackSlot;
+    if (const auto* g = switchu::icons::packGlyph(m_singleRow ? PackSlot::ViewGrid
+                                                              : PackSlot::ViewCover)) {
+        switchu::icons::drawPackGlyph(ren, *g, {cx - edge * 0.5f, cy - edge * 0.5f, edge, edge},
+                                      ink, true);
+        return;
+    }
     const std::uint32_t cp = m_singleRow
         ? 0xE8F0  // view_module → switch to grid
         : 0xE3F4; // image → switch to cover / single-row

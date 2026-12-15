@@ -81,6 +81,7 @@ private:
     int m_visibleItems = 0;
     bool m_active = false;
     int m_touchItem = -1;
+    bool m_touchSeen = false; // the press began with the menu up
     bool m_touchWasSelected = false;
     VoidCallback m_onCancel;
     VoidCallback m_onNavigate;

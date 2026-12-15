@@ -10,6 +10,7 @@
 // row, X search, B back or close. A tab only looks: the song keeps playing
 // until one from another tab starts.
 #include "QuickSettingsOverlay.hpp"
+#include "icons/PackGlyphs.hpp"
 #include "MaterialIcon.hpp"
 
 #include <nxui/core/I18n.hpp>
@@ -223,6 +224,18 @@ nxui::Color QuickSettingsOverlay::sourceColor(int source) const {
 // Spotify's three arcs, YouTube's play button. (Drawn, so no image files.)
 void QuickSettingsOverlay::drawSourceLogo(nxui::Renderer& ren, int source, nxui::Vec2 c,
                                           float size, float alpha) const {
+    // The icon pack's own marks, when it brings them.
+    {
+        using switchu::icons::PackSlot;
+        const PackSlot slot = source == 1 ? PackSlot::Spotify
+                            : source == 2 ? PackSlot::YouTube : PackSlot::Music;
+        if (const auto* g = switchu::icons::packGlyph(slot)) {
+            const float side = size * 1.25f; // artwork carries its own margin
+            switchu::icons::drawPackGlyph(ren, *g, {c.x - side * 0.5f, c.y - side * 0.5f, side, side},
+                                          sourceColor(source).withAlpha(alpha));
+            return;
+        }
+    }
     const nxui::Color mark = sourceColor(source).withAlpha(alpha);
     const float r = size * 0.5f;
     if (source == 2) {

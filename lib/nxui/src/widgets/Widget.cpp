@@ -29,9 +29,10 @@ void Widget::removeChild(Widget* child) {
     }
     m_children.erase(
         std::remove_if(m_children.begin(), m_children.end(),
-            [child](const auto& c) {
-                if (c.get() == child) { c->m_parent = nullptr; return true; }
-                return false;
+            [this, child](const auto& c) {
+                if (c.get() != child) return false;
+                if (c->m_parent == this) c->m_parent = nullptr; // not if it moved on to another
+                return true;
             }),
         m_children.end());
 }
@@ -41,7 +42,11 @@ void Widget::clearChildren() {
         m_childMutations.push_back({ChildMutationType::Clear, {}, nullptr});
         return;
     }
-    for (auto& c : m_children) c->m_parent = nullptr;
+    // A child already added to another parent keeps that one: emptying this
+    // box must not cut it off the tree (focus would be thrown to the first
+    // widget, as a side panel button moved between columns once was).
+    for (auto& c : m_children)
+        if (c->m_parent == this) c->m_parent = nullptr;
     m_children.clear();
 }
 

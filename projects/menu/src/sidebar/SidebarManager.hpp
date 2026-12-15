@@ -53,7 +53,10 @@ public:
     // the control cache. Call setDynamicLineLayout after arrange/moveButton.
     static constexpr std::size_t kMaxPerColumn = 5;
     static constexpr std::size_t kMaxApps = 4; // 2 x 5 rows minus the six
-    struct AppSlot { std::uint64_t titleId = 0; std::string name; };
+    struct AppSlot { std::uint64_t titleId = 0; std::string name; std::string iconPath; }; // iconPath: a chosen picture
+    // The apps' chosen pictures again, with the current tint (in place: the
+    // buttons and focus stay).
+    void reloadAppIcons(nxui::GpuDevice& gpu, nxui::Renderer& ren);
     void setApps(nxui::GpuDevice& gpu, nxui::Renderer& ren, const std::vector<AppSlot>& apps,
                  const std::function<void(std::uint64_t, AppletButton*)>& onApp);
     // Lays the buttons out in this order; anything missing goes back to its
@@ -64,13 +67,17 @@ public:
     // end, into a full side, or when it would empty one.
     bool moveButton(AppletButton* button, int step);
     bool isPanelButton(const nxui::Widget* widget) const;
+    // This button is on its way to a new place (arrange / layout flip).
+    bool isGliding(const nxui::Widget* widget) const {
+        for (const auto& g : m_buttonGlides)
+            if (g.active && g.button == widget) return true;
+        return false;
+    }
     // The software behind a panel button (0: a built-in one).
     std::uint64_t appTitleId(const nxui::Widget* widget) const;
     // Marks the panel button of the suspended software, if any.
     void markSuspended(std::uint64_t titleId);
     void setDynamicLineDownAction(std::function<void()> action);
-    void setDynamicLineUpTarget(nxui::Widget* target);
-    void setDynamicLineProfileTarget(nxui::Widget* profile);
 
     void applyTheme(const nxui::Theme& theme);
     // Colour icon contrast adapt: follow HOME chrome while a single-row hero
@@ -139,6 +146,7 @@ private:
     std::vector<std::shared_ptr<AppletButton>> m_rightButtons;
     std::array<std::shared_ptr<AppletButton>, 6> m_builtins; // by icon index
     std::array<nxui::Texture, kMaxApps> m_appIcons;
+    std::array<std::string, kMaxApps> m_appIconPaths; // chosen pictures; empty = the software's
     std::vector<std::pair<std::uint64_t, std::shared_ptr<AppletButton>>> m_apps;
     std::function<void(AppletButton*)> m_onStartMove;
     std::string idOf(const AppletButton* button) const;

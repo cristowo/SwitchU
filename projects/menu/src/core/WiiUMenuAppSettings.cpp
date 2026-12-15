@@ -1,6 +1,7 @@
 #include "WiiUMenuApp.hpp"
 #include "icons/IconPackInstaller.hpp"
 #include "icons/IconPackManager.hpp"
+#include "icons/PackGlyphs.hpp"
 #include "themeshop/InstallStamp.hpp"
 #include "themeshop/ThemePackageInstaller.hpp"
 #include "themeshop/ThemeHttp.hpp"
@@ -2460,38 +2461,21 @@ void WiiUMenuApp::createProfileCarousel() {
     m_profileCarousel->onLockProfile([this](std::optional<AccountUid> uid) {
         setLockedProfile(uid);
     });
-    m_profileCarousel->onOpenProfile([this](AccountUid uid) {
-        m_audio.playSfx(Sfx::Activate);
-        m_profileCarousel->hide();
-#ifdef SWITCHU_MENU
-        // The leave capture waits for the carousel to finish fading out.
-        leaveToNative([this, uid]() { m_launcher.launchUserPage(uid); });
-#else
-        (void)uid;
-#endif
-    });
     m_profileCarousel->setStatsProvider([this](AccountUid uid) { return playStatsFor(uid); });
+    m_profileCarousel->setHomeUser([this]() { return homeUser(); });
+    m_profileCarousel->setGameNames([this](std::uint64_t titleId) { return softwareName(titleId); });
+    // Each button opens its own screen over the card (never Nintendo's applets).
     m_profileCarousel->onProfileButton([this](AccountUid uid, int button) {
-        if (button == ProfileCarouselScreen::kAchievements) {
-            m_audio.playSfx(Sfx::Activate);
-            openAchievements(uid);
-            return;
+        m_audio.playSfx(Sfx::Activate);
+        switch (button) {
+            case ProfileCarouselScreen::kAchievements: openAchievements(uid); break;
+            case ProfileCarouselScreen::kAddFriend:
+                openSocial(uid);
+                if (m_social) m_social->showAddFriend();
+                break;
+            case ProfileCarouselScreen::kManageUsers: showManageUsers(); break;
+            default: openSocial(uid); break;
         }
-        m_audio.playSfx(Sfx::Activate);
-        m_profileCarousel->hide();
-#ifdef SWITCHU_MENU
-        const bool addFriend = button == ProfileCarouselScreen::kAddFriend;
-        leaveToNative([this, uid, addFriend]() { m_launcher.launchUserPage(uid, addFriend); });
-#else
-        (void)uid;
-#endif
-    });
-    m_profileCarousel->onAddUser([this]() {
-        m_audio.playSfx(Sfx::Activate);
-        m_profileCarousel->hide();
-#ifdef SWITCHU_MENU
-        leaveToNative([this]() { m_launcher.launchUserCreator(); });
-#endif
     });
     m_profileCarousel->onClosed([this]() {
         if (m_navigator.route() != switchu::navigation::Route::ProfileSelect)
@@ -2507,7 +2491,9 @@ void WiiUMenuApp::openProfileCarousel() {
     if (!m_profileCarousel || m_profileCarousel->isActive())
         return;
     refreshProfileLockButton();
-    m_playStats.clear(); // counted again: games were played since
+    // Counted again (games were played since); one still counting finishes
+    // instead: dropping its future would wait for it here.
+    std::erase_if(m_playStats, [](const auto& entry) { return !entry.second.job.valid(); });
     m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
     m_profileCarousel->show();
     focusManager().setFocus(m_profileCarousel.get());
@@ -2927,6 +2913,7 @@ void WiiUMenuApp::createThemeShop() {
             return;
         startIconPackTransfer(*entry, true);
     });
+    m_themeShop->onIconPackEdit([this](const std::string& packId) { openPackIconEditor(packId); });
     m_themeShop->onIconPackDelete([this](const std::string& packId) {
         auto& i18n = nxui::I18n::instance();
         if (!m_dialog) return;
@@ -3883,6 +3870,9 @@ void WiiUMenuApp::reloadSidebarIcons() {
     }
     m_sidebar.invalidateAssetsCache();
     m_sidebar.reloadAssets(app().gpu(), app().renderer(), SD_ASSETS, customIconsBase, fallbackPackId);
+    m_sidebar.reloadAppIcons(app().gpu(), app().renderer());
+    switchu::icons::loadPackGlyphs(app().gpu(), app().renderer(), SD_ASSETS, packId,
+                                   m_sidebar.iconHslAdjust());
     // The layout-flip chrome button uses the same pack, so refresh it too.
     if (m_layoutFlip) {
         m_layoutFlip->setIconHslAdjust(m_sidebar.iconHslAdjust());

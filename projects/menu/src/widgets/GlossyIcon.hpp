@@ -236,6 +236,7 @@ public:
     bool isFocusable() const override { return m_focusable; }
     void onFocusGained() override;
     void onFocusLost() override;
+    bool isFocusShown() const { return m_focused; }
     /// Live focus pop applied at draw time (SelectionCursor must match this).
     float focusScaleValue() const { return m_focusScale.value(); }
     float focusScaleTarget() const { return m_focusScale.target(); }
