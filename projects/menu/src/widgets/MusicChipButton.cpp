@@ -51,8 +51,15 @@ void MusicChipButton::onContentRender(nxui::Renderer& ren) {
     art.height = side;
     const float radius = std::max(0.f, cornerRadius() - padding().top);
 
+    // Its source's glyph, else the pack's note.
+    const auto* packGlyph = switchu::icons::packGlyph(m_sourceSlot);
+    if (!packGlyph) packGlyph = switchu::icons::packGlyph(switchu::icons::PackSlot::Music);
     if (m_cover && m_cover->valid()) {
         ren.drawTextureRounded(m_cover, art, radius, nxui::Color::white().withAlpha(alpha));
+    } else if (packGlyph) {
+        switchu::icons::drawPackGlyph(ren, *packGlyph, art,
+            m_theme ? m_theme->textPrimary.withAlpha(0.92f * alpha)
+                    : nxui::Color::white().withAlpha(0.92f * alpha), true);
     } else {
         ren.drawRoundedRect(art, m_theme ? m_theme->panelBase.withAlpha(0.55f * alpha)
                                          : nxui::Color(0.42f, 0.42f, 0.50f, 0.42f * alpha),

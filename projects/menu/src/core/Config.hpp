@@ -5,6 +5,7 @@
 #include <cmath>
 #include <unordered_map>
 #include <limits>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -60,6 +61,9 @@ struct AppConfig {
     // usual six. hiddenApps: software kept off HOME.
     std::vector<std::string> sidebarLeft;
     std::vector<std::string> sidebarRight;
+    // Software on the panel shown with a picture of the icon packs instead of
+    // its own: title ID in hex -> the picture's path.
+    std::map<std::string, std::string> sidebarIcons;
     std::vector<std::uint64_t> hiddenApps;
     bool  tutorialCompleted = false;
     bool  clockUse12Hour = false;

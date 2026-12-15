@@ -149,6 +149,26 @@ std::string readPackJsonName(const fs::path& packDir) {
     }
 }
 
+// pack.json "slots": { "wifi": "my-wifi.png" } names the file a pack uses
+// for a slot (fileName without ".png"); empty when it doesn't say.
+// ponytail: parsed on each lookup, fine for the few loads per pack switch.
+std::string readPackSlotFile(const fs::path& packDir, const std::string& fileName) {
+    std::ifstream in(packDir / "pack.json", std::ios::binary);
+    if (!in)
+        return {};
+    try {
+        const nlohmann::json root = nlohmann::json::parse(in, nullptr, true, true);
+        const auto slots = root.find("slots");
+        if (slots == root.end() || !slots->is_object())
+            return {};
+        const std::string key = fileName.size() > 4 && fileName.ends_with(".png")
+            ? fileName.substr(0, fileName.size() - 4) : fileName;
+        return readJsonStringMember(*slots, key.c_str());
+    } catch (...) {
+        return {};
+    }
+}
+
 std::string resolvePackDisplayName(const std::string& packId, const fs::path& packDir) {
     const std::string fromPack = readPackJsonName(packDir);
     if (!fromPack.empty())
@@ -178,13 +198,65 @@ std::string packDirectory(const std::string& assetsBase, const std::string& pack
     return join(iconsRoot(assetsBase), id);
 }
 
+std::string packSlotPath(const std::string& packDir, const std::string& fileName) {
+    const std::string mapped = readPackSlotFile(fs::path(packDir), fileName);
+    // Only a plain file name: a slot never points out of its pack.
+    if (!mapped.empty() && mapped.find_first_of("/\\") == std::string::npos
+        && mapped != "." && mapped != "..") {
+        const std::string mappedPath = join(packDir, mapped);
+        if (pathExists(mappedPath))
+            return mappedPath;
+    }
+    const std::string own = join(packDir, fileName);
+    return pathExists(own) ? own : std::string();
+}
+
+bool setPackSlotFile(const std::string& packDir, const std::string& fileName,
+                     const std::string& file) {
+    if (file.empty() || file.find_first_of("/\\") != std::string::npos)
+        return false;
+    const fs::path manifest = fs::path(packDir) / "pack.json";
+    nlohmann::json root = nlohmann::json::object();
+    {
+        std::ifstream in(manifest, std::ios::binary);
+        if (in) {
+            try {
+                root = nlohmann::json::parse(in, nullptr, true, true);
+            } catch (...) {
+                return false; // never overwrite a manifest it can't read
+            }
+        }
+    }
+    if (!root.is_object())
+        return false;
+    if (!root.contains("slots") || !root["slots"].is_object())
+        root["slots"] = nlohmann::json::object();
+    const std::string key = fileName.size() > 4 && fileName.ends_with(".png")
+        ? fileName.substr(0, fileName.size() - 4) : fileName;
+    root["slots"][key] = file;
+    // Written beside it first: a pull of the card mid-write keeps the old one.
+    const fs::path tmp = fs::path(packDir) / "pack.json.tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out)
+            return false;
+        out << root.dump(2) << "\n";
+        if (!out)
+            return false;
+    }
+    std::error_code ec;
+    fs::remove(manifest, ec);
+    fs::rename(tmp, manifest, ec);
+    return !ec;
+}
+
 std::string resolveGlyphPath(const std::string& assetsBase,
                              const std::string& packId,
                              const std::string& fileName) {
     const std::string dir = resolvePackIconsDirectory(assetsBase, packId);
     if (!dir.empty()) {
-        const std::string packPath = join(dir, fileName);
-        if (pathExists(packPath))
+        const std::string packPath = packSlotPath(dir, fileName);
+        if (!packPath.empty())
             return packPath;
     }
     if (packId != kDefaultPackId && !isThemePackId(packId)) {

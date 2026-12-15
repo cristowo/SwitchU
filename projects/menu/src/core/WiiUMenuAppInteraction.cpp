@@ -1780,6 +1780,15 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
     if (m_editMode)
         exitEditMode();
     finishPageMove(true); // HOME: the page stays where it was carried
+    finishSidebarMove(true); // and a panel button where it was carried
+    m_packEditId.clear(); // so its close doesn't reopen the editor's list
+    m_packEditSlot.clear();
+    if (m_iconPicker && m_iconPicker->isActive())
+        m_iconPicker->hide();
+    if (m_social && m_social->isActive())
+        m_social->hide();
+    if (m_achievements && m_achievements->isActive())
+        m_achievements->hide();
     if (m_userSelect && m_userSelect->isActive())
         m_userSelect->hide();
     if (m_contextMenu && m_contextMenu->isActive())
@@ -1873,6 +1882,9 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
         return m_heroCustomize.get();
     if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
         return m_steamGridDbPicker.get();
+    // Over the Theme Shop (its quick icon editor) as well as on HOME.
+    if (m_iconPicker && m_iconPicker->isOpen())
+        return m_iconPicker.get();
     switch (m_navigator.route()) {
         case switchu::navigation::Route::Settings:
             return m_settings ? m_settings.get() : &rootBox();
@@ -1890,6 +1902,10 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
             return m_autoThemeScreen ? m_autoThemeScreen.get() : &rootBox();
         case switchu::navigation::Route::Achievements:
             return m_achievements ? m_achievements.get() : &rootBox();
+        case switchu::navigation::Route::Social:
+            return m_social ? m_social.get() : &rootBox();
+        case switchu::navigation::Route::IconPicker:
+            return m_iconPicker ? m_iconPicker.get() : &rootBox();
         case switchu::navigation::Route::Home:
             break;
     }
@@ -2201,7 +2217,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
             if (deletePageAvailable())
                 return false;
             return m_navigator.route() == switchu::navigation::Route::Home &&
-                !m_editMode &&
+                !m_editMode && !m_sidebarMoving &&
                 !(m_contextMenu && m_contextMenu->isActive()) &&
                 !(m_dialog && m_dialog->isActive()) &&
                 !(m_quickSettings && m_quickSettings->isActive()) &&
@@ -2460,7 +2476,11 @@ void WiiUMenuApp::refreshSidebarApps(bool relayout) {
         if (!switchu::control_cache::readMeta(titleId, meta))
             continue; // uninstalled
         const auto custom = m_customNames.find(titleId);
-        slots.push_back({titleId, custom != m_customNames.end() ? custom->second : std::string(meta.name)});
+        char hex[17];
+        std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(titleId));
+        const auto icon = m_config.sidebarIcons.find(hex);
+        slots.push_back({titleId, custom != m_customNames.end() ? custom->second : std::string(meta.name),
+                         icon != m_config.sidebarIcons.end() ? icon->second : std::string()});
     }
     m_sidebar.setApps(app().gpu(), app().renderer(), slots,
                       [this](std::uint64_t titleId, AppletButton* button) {
@@ -2473,10 +2493,12 @@ void WiiUMenuApp::refreshSidebarApps(bool relayout) {
 }
 
 void WiiUMenuApp::syncSidebarColumns(bool animate) {
+    // Both emptied before either is filled: a button that changed column is
+    // never left listed in the old one.
     m_leftSidebar->clearChildren();
+    m_rightSidebar->clearChildren();
     for (auto& btn : m_sidebar.leftButtons())
         m_leftSidebar->addChild(btn);
-    m_rightSidebar->clearChildren();
     for (auto& btn : m_sidebar.rightButtons())
         m_rightSidebar->addChild(btn);
     m_sidebar.applyTheme(m_homeChrome);
@@ -2507,7 +2529,10 @@ void WiiUMenuApp::launchFromSidebar(std::uint64_t titleId, AppletButton* button)
 // Y on a panel button: up/down (left/right in the single row) carry it along
 // the panel, A or Y keep it there, B puts it back.
 void WiiUMenuApp::startSidebarMove(AppletButton* button) {
-    if (!button || m_sidebarMoving || m_openFolderId != 0) return;
+    // Only from HOME itself, on a button the panel holds right now.
+    if (!button || m_sidebarMoving || m_openFolderId != 0 || m_editMode || m_pageMoveMode
+        || m_navigator.route() != switchu::navigation::Route::Home || !m_sidebar.isPanelButton(button))
+        return;
     m_sidebarMoving = button;
     button->setJiggle(true);
     m_sidebarMoveOriginal = m_sidebar.orderIds();
@@ -2534,10 +2559,15 @@ void WiiUMenuApp::startSidebarMove(AppletButton* button) {
     m_audio.playSfx(Sfx::Activate);
 }
 
-void WiiUMenuApp::finishSidebarMove(bool keep) {
+void WiiUMenuApp::finishSidebarMove(bool keep, bool refocus) {
     AppletButton* button = m_sidebarMoving;
     if (!button) return;
     m_sidebarMoving = nullptr;
+    m_touchMoveSeen = false;
+    if (!m_sidebar.isPanelButton(button)) { // the panel was rebuilt: nothing left to put back
+        updateCursor();
+        return;
+    }
     button->setJiggle(false);
     if (keep) {
         std::tie(m_config.sidebarLeft, m_config.sidebarRight) = m_sidebar.orderIds();
@@ -2547,8 +2577,9 @@ void WiiUMenuApp::finishSidebarMove(bool keep) {
         m_sidebar.arrange(m_sidebarMoveOriginal.first, m_sidebarMoveOriginal.second);
         m_audio.playSfx(Sfx::ToggleOff);
     }
-    syncSidebarColumns(true);
-    focusManager().setFocus(button);
+    // Snapped, as every step was: no button left crossing the screen.
+    syncSidebarColumns(false);
+    if (refocus) focusManager().setFocus(button);
     updateCursor();
 }
 
@@ -3061,6 +3092,50 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
 }
 #endif
 
+AppletButton* WiiUMenuApp::panelButtonAt(float x, float y) const {
+    if (m_openFolderId != 0) return nullptr; // the panel is away in folders
+    for (const auto* side : {&m_sidebar.leftButtons(), &m_sidebar.rightButtons()})
+        for (const auto& btn : *side)
+            if (btn && btn->isVisible() && btn->hitTest(x, y)) return btn.get();
+    return nullptr;
+}
+
+// Carrying a panel button by touch: a tap on another one takes it to that
+// place, a tap on itself or anywhere else puts it down there (A).
+void WiiUMenuApp::handleSidebarMoveTouch() {
+    auto& input = app().input();
+    if (input.touchDown()) m_touchMoveSeen = true;
+    if (!input.touchUp() || !m_touchMoveSeen) return;
+    m_touchMoveSeen = false;
+    const float dx = input.touchDeltaX(), dy = input.touchDeltaY();
+    if (dx * dx + dy * dy > 400.f) return;
+    AppletButton* target = panelButtonAt(input.touchX(), input.touchY());
+    if (!target || target == m_sidebarMoving) {
+        finishSidebarMove(true);
+        return;
+    }
+    // Places in panel order: left top..bottom, then right top..bottom.
+    const auto place = [this](const AppletButton* b) {
+        const auto& l = m_sidebar.leftButtons();
+        const auto& r = m_sidebar.rightButtons();
+        for (std::size_t i = 0; i < l.size(); ++i) if (l[i].get() == b) return static_cast<int>(i);
+        for (std::size_t i = 0; i < r.size(); ++i) if (r[i].get() == b) return 100 + static_cast<int>(i);
+        return -1;
+    };
+    const int goal = place(target);
+    bool moved = false;
+    for (int guard = 0; guard < 24; ++guard) {
+        const int at = place(m_sidebarMoving);
+        if (at == goal || at < 0) break;
+        if (!m_sidebar.moveButton(m_sidebarMoving, at < goal ? 1 : -1)) break;
+        moved = true;
+    }
+    if (!moved) return;
+    m_audio.playSfx(Sfx::Navigate);
+    syncSidebarColumns(false);
+    updateCursor();
+}
+
 void WiiUMenuApp::handleTouch() {
     constexpr float kSwipeThreshold = 80.f;
     constexpr float kLongPressThreshold = 0.55f;
@@ -3068,6 +3143,11 @@ void WiiUMenuApp::handleTouch() {
     constexpr float kLineDragSlop = 18.f;
 
     auto& input = app().input();
+    if (m_sidebarMoving) {
+        handleSidebarMoveTouch(); // nothing under it reacts meanwhile
+        return;
+    }
+    m_touchMoveSeen = false;
 
     auto hitProfileLock = [this](float x, float y) {
         return m_profileLock && m_profileLock->isVisible() && m_profileLock->hitTest(x, y);
@@ -3151,6 +3231,8 @@ void WiiUMenuApp::handleTouch() {
         m_touchMusicChip = false;
         m_touchLayoutFlip = false;
         m_touchOrientationBtn = false;
+        m_touchPanel = nullptr; // one left over from a press the menu took
+        m_touchPanelHeld = false;
         if (m_arrowAnimLeft.show > 0.5f && pageArrowRect(true).expanded(12.f).contains(tx, ty)) {
             m_touchArrowLeft = true;
             m_touchHitIndex = -1;
@@ -3164,6 +3246,15 @@ void WiiUMenuApp::handleTouch() {
         }
         if (m_deletePageShow > 0.5f && deletePageButtonRect().expanded(10.f).contains(tx, ty)) {
             m_touchDeletePage = true;
+            m_touchHitIndex = -1;
+            return;
+        }
+
+        // A panel button: taps are the framework's (focus, then open); a long
+        // press opens its menu, as + does.
+        m_touchPanel = m_editMode ? nullptr : panelButtonAt(tx, ty);
+        m_touchPanelHeld = false;
+        if (m_touchPanel) {
             m_touchHitIndex = -1;
             return;
         }
@@ -3244,6 +3335,7 @@ void WiiUMenuApp::handleTouch() {
         && !m_touchArrowLeft && !m_touchArrowRight
         && !m_touchBattery && !m_touchNetwork && !m_touchLayoutFlip && !m_touchOrientationBtn
         && !m_touchProfileLock
+        && !m_touchPanel
         && !m_touchDeletePage) {
         const float dx = input.touchDeltaX();
         const float dy = input.touchDeltaY();
@@ -3262,6 +3354,17 @@ void WiiUMenuApp::handleTouch() {
         if (m_grid->isLineDragActive()) {
             m_grid->dragLineToTouchDelta(dx);
             syncLineDragFocus();
+        }
+    }
+
+    if (input.isTouching() && m_touchPanel && !m_touchPanelHeld
+        && std::abs(input.touchDeltaX()) <= kLongPressMoveThreshold
+        && std::abs(input.touchDeltaY()) <= kLongPressMoveThreshold
+        && input.touchDuration() >= kLongPressThreshold) {
+        m_touchPanelHeld = true;
+        if (m_sidebar.isPanelButton(m_touchPanel)) { // not rebuilt meanwhile
+            focusManager().setFocus(m_touchPanel);
+            showSidebarMenu(m_touchPanel);
         }
     }
 
@@ -3308,6 +3411,11 @@ void WiiUMenuApp::handleTouch() {
     }
 
     if (input.touchUp()) {
+        if (m_touchPanel) {
+            m_touchPanel = nullptr; // a tap was the framework's
+            m_touchPanelHeld = false;
+            return;
+        }
         if (m_touchDeletePage) {
             m_touchDeletePage = false;
             if (deletePageAvailable() &&

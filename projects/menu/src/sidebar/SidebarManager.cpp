@@ -1,4 +1,5 @@
 #include "SidebarManager.hpp"
+#include "PanelOrder.hpp"
 #include "core/UiMetrics.hpp"
 #include "core/DebugLog.hpp"
 #include "icons/IconPackManager.hpp"
@@ -22,11 +23,9 @@ constexpr int kSidebarIconCount = 6;
 constexpr float kSidebarButtonSize = 70.f;
 constexpr float kSidebarColumnGap = 16.f;
 constexpr float kSidebarMarginX = ui::kMargin;
-constexpr float kDynamicStripButtonSize = 56.f;
+constexpr float kDynamicStripButtonSize = 56.f; // portrait: 5 + 5 must fit 720
 constexpr float kDynamicStripGap = 10.f;
-constexpr float kDynamicStripY = 17.f;
-constexpr float kDynamicLeftGroupX = 190.f;
-constexpr float kDynamicRightGroupX = 902.f;
+constexpr float kDynamicStripY = 98.f; // own row under the 90px HUD
 // Mirrors IconGrid::kLayoutMorphDuration so chrome and tiles land together.
 constexpr float kSidebarGlideDuration = 0.40f;
 // Tiny cascade across the six buttons: reads as one gesture, not six snaps.
@@ -161,11 +160,22 @@ void SidebarManager::setApps(nxui::GpuDevice& gpu, nxui::Renderer& ren,
 
     for (std::size_t i = 0; i < apps.size() && i < m_appIcons.size(); ++i) {
         const std::uint64_t titleId = apps[i].titleId;
-        m_appIcons[i].loadFromFile(gpu, ren, switchu::control_cache::iconPath(titleId), 128);
+        // A chosen pack picture: one-colour glyphs follow the chrome as the
+        // built-in buttons' do, colour ones take the panel's tint. Otherwise
+        // (or if it is gone) the software's own, never tinted.
+        bool adaptive = false;
+        const bool custom = !apps[i].iconPath.empty()
+            && switchu::icons::loadMaybeAdaptiveIcon(m_appIcons[i], gpu, ren, apps[i].iconPath, &adaptive,
+                                                     128, nullptr, nullptr,
+                                                     m_hslAdjust.enabled ? &m_hslAdjust : nullptr);
+        m_appIconPaths[i] = custom ? apps[i].iconPath : std::string();
+        if (!custom)
+            m_appIcons[i].loadFromFile(gpu, ren, switchu::control_cache::iconPath(titleId), 128);
         auto btn = std::make_shared<AppletButton>();
         AppletButton* raw = btn.get();
         btn->setIcon(&m_appIcons[i]);
-        btn->setIconUsesColorArtwork(true);
+        btn->setIconAdaptive(custom && adaptive);
+        btn->setIconUsesColorArtwork(!(custom && adaptive));
         btn->setLabelKey("", apps[i].name);
         btn->setAccessibilityLabel(apps[i].name);
         btn->setAccessibilityRole(nxui::I18n::instance().tr("accessibility.roles.button", "button"));
@@ -256,22 +266,7 @@ bool SidebarManager::moveButton(AppletButton* button, int step) {
     std::size_t at = line.size();
     for (std::size_t i = 0; i < line.size(); ++i)
         if (line[i].get() == button) at = i;
-    if (at == line.size() || step == 0) return false;
-    const bool down = step > 0;
-    if (down && at + 1 == leftCount) {
-        // Bottom of the left side: to the top of the right one.
-        if (m_rightButtons.size() >= kMaxPerColumn || leftCount == 1) return false;
-        --leftCount;
-    } else if (!down && at == leftCount) {
-        // Top of the right side: to the bottom of the left one.
-        if (leftCount >= kMaxPerColumn || line.size() - leftCount == 1) return false;
-        ++leftCount;
-    } else {
-        const std::size_t to = down ? at + 1 : at - 1;
-        if (!down && at == 0) return false;
-        if (down && to >= line.size()) return false;
-        std::swap(line[at], line[to]);
-    }
+    if (!switchu::sidebar::stepInLine(line, leftCount, at, step, kMaxPerColumn)) return false;
     m_leftButtons.assign(line.begin(), line.begin() + static_cast<std::ptrdiff_t>(leftCount));
     m_rightButtons.assign(line.begin() + static_cast<std::ptrdiff_t>(leftCount), line.end());
     return true;
@@ -283,8 +278,11 @@ void SidebarManager::glideButtonTo(AppletButton* button, const nxui::Rect& targe
         return;
     const nxui::Rect current = button->rect();
     const auto near = [](float a, float b) { return std::abs(a - b) < 0.01f; };
-    if (near(current.x, target.x) && near(current.y, target.y) &&
-        near(current.width, target.width) && near(current.height, target.height)) {
+    // A button just made (new software, a new picture) has no place yet: it
+    // appears where it goes instead of flying in from the corner.
+    if (current.width <= 0.f || current.height <= 0.f
+        || (near(current.x, target.x) && near(current.y, target.y)
+            && near(current.width, target.width) && near(current.height, target.height))) {
         button->setRect(target);
         for (auto& glide : m_buttonGlides)
             if (glide.button == button)
@@ -358,26 +356,17 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
                       static_cast<float>(order) * kSidebarGlideStagger);
     };
 
-    // Landscape single-row: strip between profile and titles (classic).
-    // Portrait single-row: own row under the HUD — 3 left + 3 right groups
-    // (avoids colliding with clock / orientation / battery).
+    // Single-row: its own row under the HUD, each side pinned to its margin
+    // (the HUD row has no room for 5 a side beside clock, Wi-Fi and battery).
+    // Landscape keeps the side columns' size; portrait's narrow canvas can't.
     const bool portrait = m_canvasH > m_canvasW + 0.5f;
     if (enabled) {
-        const float btn = kDynamicStripButtonSize;
+        const float btn = portrait ? kDynamicStripButtonSize : kSidebarButtonSize;
         const float gap = kDynamicStripGap;
-        const float stripY = portrait ? 98.f /* kTopHudH+8 */ : kDynamicStripY;
-        float leftGroupX = kDynamicLeftGroupX;
-        float rightGroupX = kDynamicRightGroupX;
-        if (portrait) {
-            // Pin groups to the side margins on the tall canvas.
-            leftGroupX = kSidebarMarginX;
-            const float n = static_cast<float>(m_rightButtons.size());
-            rightGroupX = m_canvasW - kSidebarMarginX - (n * btn + (n - 1.f) * gap);
-        } else {
-            const float scaleX = m_canvasW / 1280.f;
-            leftGroupX *= scaleX;
-            rightGroupX *= scaleX;
-        }
+        const float stripY = kDynamicStripY;
+        const float leftGroupX = kSidebarMarginX;
+        const float n = static_cast<float>(m_rightButtons.size());
+        const float rightGroupX = m_canvasW - kSidebarMarginX - (n * btn + (n - 1.f) * gap);
         for (std::size_t i = 0; i < ordered.size(); ++i) {
             auto* button = ordered[i];
             const bool rightGroup = i >= m_leftButtons.size();
@@ -415,23 +404,22 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
                kSidebarButtonSize, kSidebarButtonSize},
               static_cast<int>(i));
     }
-    if (!m_leftButtons.empty()) {
-        m_leftButtons.front()->setCustomNavigation(nxui::FocusDirection::UP,
-                                                   m_leftButtons.front().get());
-        m_leftButtons.back()->setCustomNavigation(nxui::FocusDirection::DOWN,
-                                                  m_leftButtons.back().get());
-    }
-    if (!m_rightButtons.empty()) {
-        m_rightButtons.front()->setCustomNavigation(nxui::FocusDirection::UP,
-                                                    m_rightButtons.front().get());
-        m_rightButtons.back()->setCustomNavigation(nxui::FocusDirection::DOWN,
-                                                   m_rightButtons.back().get());
-    }
+    // Up and down a column go to the button above or below by order, not by
+    // where it is drawn: one still gliding into place (a move cancelled, a
+    // button added or removed) would let the search land on the games.
+    // The top stays put; the bottom one's DOWN is left to the search.
+    for (const auto* column : {&m_leftButtons, &m_rightButtons})
+        for (std::size_t i = 0; i < column->size(); ++i) {
+            AppletButton* button = (*column)[i].get();
+            button->setCustomNavigation(nxui::FocusDirection::UP, i > 0 ? (*column)[i - 1].get() : button);
+            button->setCustomNavigation(nxui::FocusDirection::DOWN,
+                                        i + 1 < column->size() ? (*column)[i + 1].get() : nullptr);
+        }
 }
 
 void SidebarManager::setDynamicLineDownAction(std::function<void()> action) {
+    // Only its own DOWN action: the columns' DOWN links are setDynamicLineLayout's.
     auto configure = [&action](std::shared_ptr<AppletButton>& button) {
-        button->setCustomNavigation(nxui::FocusDirection::DOWN, nullptr);
         button->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
         button->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
         button->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
@@ -440,20 +428,6 @@ void SidebarManager::setDynamicLineDownAction(std::function<void()> action) {
     };
     for (auto& button : m_leftButtons) configure(button);
     for (auto& button : m_rightButtons) configure(button);
-}
-
-void SidebarManager::setDynamicLineUpTarget(nxui::Widget* target) {
-    for (auto& button : m_leftButtons)
-        button->setCustomNavigation(nxui::FocusDirection::UP, target);
-    for (auto& button : m_rightButtons)
-        button->setCustomNavigation(nxui::FocusDirection::UP, target);
-}
-
-void SidebarManager::setDynamicLineProfileTarget(nxui::Widget* profile) {
-    if (m_leftButtons.empty())
-        return;
-    // The HOME profile tile sits left of the dynamic-line applet strip.
-    m_leftButtons.front()->setCustomNavigation(nxui::FocusDirection::LEFT, profile);
 }
 
 void SidebarManager::reloadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
@@ -764,6 +738,18 @@ void SidebarManager::setColourIconContrast(bool enabled) {
     };
     for (auto& btn : m_leftButtons)  apply(btn);
     for (auto& btn : m_rightButtons) apply(btn);
+}
+
+void SidebarManager::reloadAppIcons(nxui::GpuDevice& gpu, nxui::Renderer& ren) {
+    bool waited = false;
+    for (std::size_t i = 0; i < m_appIcons.size(); ++i) {
+        if (m_appIconPaths[i].empty()) continue;
+        if (!waited) { gpu.waitIdle(); waited = true; } // the old ones may still be drawing
+        bool adaptive = false;
+        switchu::icons::loadMaybeAdaptiveIcon(m_appIcons[i], gpu, ren, m_appIconPaths[i], &adaptive,
+                                              128, nullptr, nullptr,
+                                              m_hslAdjust.enabled ? &m_hslAdjust : nullptr);
+    }
 }
 
 void SidebarManager::setIconHslAdjust(const switchu::icons::HslAdjust& adj) {

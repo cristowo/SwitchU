@@ -1,6 +1,7 @@
 #include "BatteryWidget.hpp"
 #include "BatteryDrawing.hpp"
 #include "core/UiMetrics.hpp"
+#include "icons/PackGlyphs.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <switch.h>
@@ -137,15 +138,31 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
     nxui::Color shellEdge = m_textColor.withAlpha(0.52f * op);
     nxui::Color terminal = m_textColor.withAlpha(0.38f * op);
 
-    ren.drawRoundedRect(body, shell, radius);
-    ren.drawRoundedRect({body.x + 2.f, body.y + 2.f, body.width - 4.f, body.height * 0.42f},
-                        shellTop, radius * 0.72f);
-    ren.drawRoundedRectOutline(body, shellEdge, radius, 1.35f);
-    ren.drawRoundedRect({body.right() + 2.f, body.y + bh * 0.32f, 4.8f, bh * 0.36f},
-                        terminal, 2.4f);
+    // A pack's battery for this charge shows its own level; a single
+    // battery.png replaces only the shell (body + nub), the level filling it.
+    using switchu::icons::PackSlot;
+    const PackSlot levelSlot = level >= 0.795f ? PackSlot::Battery100
+                             : level >= 0.595f ? PackSlot::Battery75
+                             : level >= 0.395f ? PackSlot::Battery50
+                             : level >= 0.195f ? PackSlot::Battery25 : PackSlot::Battery0;
+    const auto* levelGlyph = known ? switchu::icons::packGlyph(levelSlot) : nullptr;
+    if (levelGlyph) {
+        switchu::icons::drawPackGlyph(ren, *levelGlyph, {body.x, body.y - 7.f, bw + 6.8f, bh + 14.f},
+                                      m_textColor.withAlpha(0.92f * op));
+    } else if (const auto* g = switchu::icons::packGlyph(PackSlot::Battery)) {
+        switchu::icons::drawPackGlyph(ren, *g, {body.x, body.y - 4.f, bw + 6.8f, bh + 8.f},
+                                      m_textColor.withAlpha(0.92f * op));
+    } else {
+        ren.drawRoundedRect(body, shell, radius);
+        ren.drawRoundedRect({body.x + 2.f, body.y + 2.f, body.width - 4.f, body.height * 0.42f},
+                            shellTop, radius * 0.72f);
+        ren.drawRoundedRectOutline(body, shellEdge, radius, 1.35f);
+        ren.drawRoundedRect({body.right() + 2.f, body.y + bh * 0.32f, 4.8f, bh * 0.36f},
+                            terminal, 2.4f);
+    }
 
     float chargePulse = m_charging ? (0.74f + 0.26f * (0.5f + 0.5f * std::sin(m_chargeAnim * 5.2f))) : 1.f;
-    if (known) {
+    if (known && !levelGlyph) {
         nxui::Color fill = level > 0.20f
             ? nxui::Color(0.32f, 0.93f, 0.52f, op * chargePulse)
             : nxui::Color(0.95f, 0.24f, 0.20f, op);
@@ -175,15 +192,22 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
         nxui::Rect boltRect = {boltX, boltY, boltW, boltH};
         groupRight = std::max(groupRight, boltRect.right());
 
-        nxui::Color glow = nxui::Color(1.f, 0.74f, 0.12f, 0.18f * op * boltPulse);
-        drawLightningBolt(ren, boltRect.expanded(2.8f), glow, glow.withAlpha(0.f), 0.f);
+        if (const auto* g = switchu::icons::packGlyph(switchu::icons::PackSlot::Charging)) {
+            // Square art: centred on the bolt's slot at its height, pulsing as it does.
+            const nxui::Rect box{boltRect.x + (boltW - boltH) * 0.5f, boltRect.y, boltH, boltH};
+            switchu::icons::drawPackGlyph(ren, *g, box,
+                nxui::Color(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse)));
+        } else {
+            nxui::Color glow = nxui::Color(1.f, 0.74f, 0.12f, 0.18f * op * boltPulse);
+            drawLightningBolt(ren, boltRect.expanded(2.8f), glow, glow.withAlpha(0.f), 0.f);
 
-        nxui::Color boltColor = nxui::Color(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse));
-        nxui::Color boltEdge = nxui::Color(1.f, 0.64f, 0.08f, op * 0.72f);
-        drawLightningBolt(ren, boltRect, boltColor, boltEdge, 1.15f);
-        drawLightningBolt(ren, boltRect.shrunk(2.4f),
-                          nxui::Color::white().withAlpha(0.12f * op),
-                          nxui::Color::white().withAlpha(0.f), 0.f);
+            nxui::Color boltColor = nxui::Color(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse));
+            nxui::Color boltEdge = nxui::Color(1.f, 0.64f, 0.08f, op * 0.72f);
+            drawLightningBolt(ren, boltRect, boltColor, boltEdge, 1.15f);
+            drawLightningBolt(ren, boltRect.shrunk(2.4f),
+                              nxui::Color::white().withAlpha(0.12f * op),
+                              nxui::Color::white().withAlpha(0.f), 0.f);
+        }
     }
 
     if (m_font) {
@@ -246,6 +270,21 @@ void NetworkWidget::onContentRender(nxui::Renderer& ren) {
     if (m_net == -2)
         return;
     const nxui::Rect r = rect();
+    // A pack's Wi-Fi: faded with no connection, crossed out in red as the arcs are.
+    if (const auto* g = switchu::icons::packGlyph(switchu::icons::PackSlot::Wifi)) {
+        const float side = std::min(r.width, r.height) * 0.62f;
+        const nxui::Rect box{r.x + (r.width - side) * 0.5f, r.y + (r.height - side) * 0.5f,
+                             side, side};
+        const bool off = m_net < 0;
+        switchu::icons::drawPackGlyph(ren, *g, box,
+                                      m_textColor.withAlpha((off ? 0.35f : 0.92f) * m_opacity),
+                                      true);
+        if (off)
+            ren.drawLine({box.x + side * 0.15f, box.y + side * 0.15f},
+                         {box.right() - side * 0.15f, box.bottom() - side * 0.15f},
+                         nxui::Color(0.95f, 0.30f, 0.26f, m_opacity), 3.f);
+        return;
+    }
     // The arcs reach 14 px up from the dot: centre the whole mark.
     drawWifi(ren, r.x + r.width * 0.5f, r.y + r.height * 0.5f + 7.f, m_net, m_textColor, m_opacity);
 }

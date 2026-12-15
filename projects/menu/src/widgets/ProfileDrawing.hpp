@@ -1,11 +1,29 @@
 #pragma once
 
 #include <nxui/core/Renderer.hpp>
+#include <nxui/Theme.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 // Vector glyphs shared by the HOME profile tile and the profile carousel.
 namespace switchu::ui {
+
+inline float luminance(const nxui::Color& c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
+
+// Text on a solid fill of colour `c`: dark on light colours (a yellow theme),
+// white on the rest.
+inline nxui::Color inkOn(const nxui::Color& c, float alpha) {
+    return luminance(c) > 0.6f ? nxui::Color(0.08f, 0.08f, 0.10f, alpha) : nxui::Color(1.f, 1.f, 1.f, alpha);
+}
+
+// A colour as text on the theme's panels, pulled toward the text colour when
+// the two are too alike to read (yellow on a light panel).
+inline nxui::Color readableOn(const nxui::Color& c, const nxui::Theme& t) {
+    if (std::abs(luminance(c) - luminance(t.panelBase)) >= 0.35f) return c;
+    return nxui::Color::lerp(c, t.textPrimary, 0.6f);
+}
+inline nxui::Color accentText(const nxui::Theme& t) { return readableOn(t.cursorNormal, t); }
 
 // Check mark centred in `r`.
 inline void drawCheckmark(nxui::Renderer& ren, const nxui::Rect& r, const nxui::Color& color) {

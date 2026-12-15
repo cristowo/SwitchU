@@ -110,6 +110,10 @@ bool AppConfig::load() {
             for (const auto& item : *it)
                 if (item.is_string()) list->push_back(item.get<std::string>());
     }
+    sidebarIcons.clear();
+    if (auto it = j.find("sidebarIcons"); it != j.end() && it->is_object())
+        for (const auto& [id, path] : it->items())
+            if (path.is_string()) sidebarIcons[id] = path.get<std::string>();
     hiddenApps.clear();
     if (auto it = j.find("hiddenApps"); it != j.end() && it->is_array())
         for (const auto& item : *it)
@@ -401,6 +405,7 @@ bool AppConfig::save() const {
     j["lastUserUid"] = lastUserUid;
     j["sidebarLeft"] = sidebarLeft;
     j["sidebarRight"] = sidebarRight;
+    j["sidebarIcons"] = sidebarIcons;
     {
         auto arr = nlohmann::json::array();
         for (const std::uint64_t id : hiddenApps) {

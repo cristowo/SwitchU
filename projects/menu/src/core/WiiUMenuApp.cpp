@@ -4,6 +4,7 @@
 #include <switchu/operation_mode.hpp>
 #include "UiMetrics.hpp"
 #include "icons/IconPackManager.hpp"
+#include "icons/PackGlyphs.hpp"
 #include <switchu/sd_commit.hpp>
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/FolderPalette.hpp"
@@ -109,21 +110,9 @@ std::optional<std::uint64_t> queryUserPlaySeconds(std::uint64_t titleId, Account
 }
 
 // Every software a user has played, with their time in it.
-std::vector<switchu::medals::GameTime> queryUserPlay(AccountUid uid) {
+std::vector<switchu::medals::GameTime> queryUserPlay(AccountUid uid, const std::vector<std::uint64_t>& installed) {
     std::vector<switchu::medals::GameTime> out;
-    if (R_FAILED(pdmqryInitialize())) return out;
-    std::vector<u64> ids(1024);
-    s32 total = 0;
-    if (R_SUCCEEDED(pdmqryQueryRecentlyPlayedApplication(uid, false, ids.data(),
-                                                         static_cast<s32>(ids.size()), &total))) {
-        for (s32 i = 0; i < total && i < static_cast<s32>(ids.size()); ++i) {
-            PdmPlayStatistics stats{};
-            if (R_SUCCEEDED(pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(
-                    ids[static_cast<std::size_t>(i)], uid, false, &stats)))
-                out.push_back({ids[static_cast<std::size_t>(i)], stats.playtime / 1000000000ULL});
-        }
-    }
-    pdmqryExit();
+    for (const PlayRecord& r : loadMyPlayHistory(uid, installed)) out.push_back({r.titleId, r.seconds});
     return out;
 }
 #endif
@@ -141,8 +130,9 @@ static constexpr float kGridRectW = 1280.f;
 static constexpr float kGridRectH = 540.f;
 // The profile tile keeps the clock / battery height but stays square, so the
 // HUD row reads as one set of chips while the avatar is not stretched.
-static constexpr float kProfileLockWidth = 62.f;
-static constexpr float kProfileLockHeight = 62.f;
+// HUD tiles match the side panel's buttons (70).
+static constexpr float kProfileLockWidth = 70.f;
+static constexpr float kProfileLockHeight = 70.f;
 
 static const nxui::Rect kFolderGridRect{kGridRectX, 148.f, kGridRectW, 470.f};
 static constexpr float kFolderPanelPadX = 22.f;
@@ -1037,6 +1027,7 @@ LeaveFrameSession WiiUMenuApp::captureLeaveSession() const {
     // can still briefly report the previous icon after a fast hop.
     if (m_leaveCaptureFocusTitleId != 0) {
         session.focusTitleId = m_leaveCaptureFocusTitleId;
+        session.fromSidebar = m_sidebarLaunchTitle == session.focusTitleId;
         return session;
     }
 
@@ -1126,6 +1117,7 @@ void WiiUMenuApp::restoreLeaveSession() {
 
     const LeaveFrameSession session = m_leaveSession;
     m_leaveSession.valid = false;
+    m_sidebarReturnTitle = session.fromSidebar ? session.focusTitleId : 0;
 
     if (session.openFolderId != 0 && m_folderStore.find(session.openFolderId)) {
         // Do NOT openCapturedFolder here — HUD/header/sidebars/offscreen blur
@@ -1211,6 +1203,7 @@ void WiiUMenuApp::settleLeaveSplashHandoff() {
                 pin = m_model.at(idx).titleId;
         }
         ensureHomeTitleFocus(pin);
+        m_sidebarReturnTitle = 0; // the return is over
         if (m_appLayoutMode == AppLayoutMode::DynamicLine && m_grid) {
             for (auto& icon : m_grid->allIcons()) {
                 if (icon)
@@ -2089,7 +2082,7 @@ void WiiUMenuApp::setLockedProfile(std::optional<AccountUid> uid) {
 void WiiUMenuApp::placeLayoutFlipButton() {
     if (!m_layoutFlip || !m_clock)
         return;
-    constexpr float kSize = 52.f;
+    constexpr float kSize = 70.f;
     constexpr float kGap = 12.f;
     const nxui::Rect clock = m_clock->rect();
     // Change View stays to the right of the clock.
@@ -2160,6 +2153,13 @@ void WiiUMenuApp::placeMusicChip() {
     const bool show = m_topHud && m_topHud->isVisible() && m_openFolderId == 0;
     m_musicChipSong = m_nowPlayingView.hasTrack &&
                       (m_config.musicChipSources & activeMusicSource()) != 0;
+    {
+        using switchu::icons::PackSlot;
+        const int source = activeMusicSource();
+        m_musicChip->setSourceSlot(source == kMusicSourceSpotify ? PackSlot::Spotify
+                                   : source == kMusicSourceYouTube ? PackSlot::YouTube
+                                                                   : PackSlot::Music);
+    }
     m_musicChip->setCover(m_musicChipSong ? m_nowPlayingCover.get() : nullptr);
     m_musicChip->setBars(m_musicChipSong ? m_musicBars.data() : nullptr,
                          m_musicChipSong ? static_cast<int>(m_musicBars.size()) : 0);
@@ -2177,7 +2177,7 @@ void WiiUMenuApp::placeMusicChip() {
 void WiiUMenuApp::placeOrientationButton() {
     if (!m_orientationBtn || !m_clock)
         return;
-    constexpr float kSize = 52.f;
+    constexpr float kSize = 70.f;
     constexpr float kGap = 12.f;
     const nxui::Rect clock = m_clock->rect();
     // Left of the clock (portrait + landscape); UP from tiles prefers this.
@@ -2757,6 +2757,15 @@ void WiiUMenuApp::ensureHomeTitleFocus(std::uint64_t preferredTitleId) {
             && isCurrentFocusableWidget(cur);
     };
 
+    // Back from software opened on the side panel: on its button again.
+    if (m_sidebarReturnTitle != 0)
+        for (const auto* side : {&m_sidebar.leftButtons(), &m_sidebar.rightButtons()})
+            for (const auto& btn : *side)
+                if (m_sidebar.appTitleId(btn.get()) == m_sidebarReturnTitle) {
+                    focusManager().setFocus(btn.get());
+                    if (focusOk()) return;
+                }
+
     if (preferredTitleId != 0 && focusTitle(preferredTitleId, true) && focusOk())
         return;
 
@@ -2810,9 +2819,6 @@ void WiiUMenuApp::wireProfileLockNavigation() {
     if (!m_profileLock)
         return;
     auto* lock = m_profileLock.get();
-    // Portrait single-row uses side columns — treat nav like grid chrome.
-    const bool lineStrip = m_appLayoutMode == AppLayoutMode::DynamicLine
-        && !m_homeLayout.isPortrait();
     const auto& leftButtons = m_sidebar.leftButtons();
     const auto& rightButtons = m_sidebar.rightButtons();
     auto* flip = (m_layoutFlip && m_layoutFlip->isVisible()) ? m_layoutFlip.get() : nullptr;
@@ -2848,77 +2854,10 @@ void WiiUMenuApp::wireProfileLockNavigation() {
     wireLayoutFlipNavigation();
     wireOrientationButtonNavigation();
 
-    if (lineStrip) {
-        // Strip: [profile] → [left…] → [orient?] → [flip] → [right…] → [battery]
-        nxui::Widget* lockRight = firstLeft
-            ? firstLeft
-            : (orient ? static_cast<nxui::Widget*>(orient)
-                      : (flip ? static_cast<nxui::Widget*>(flip)
-                              : (battery ? static_cast<nxui::Widget*>(battery)
-                                         : static_cast<nxui::Widget*>(lock))));
-        lock->setCustomNavigation(nxui::FocusDirection::RIGHT, lockRight);
-        m_sidebar.setDynamicLineProfileTarget(lock);
-
-        nxui::Widget* afterLeft = orient
-            ? static_cast<nxui::Widget*>(orient)
-            : (flip ? static_cast<nxui::Widget*>(flip)
-                    : (firstRight ? firstRight
-                                  : (battery ? static_cast<nxui::Widget*>(battery)
-                                             : lastLeft)));
-        if (lastLeft && afterLeft)
-            lastLeft->setCustomNavigation(nxui::FocusDirection::RIGHT, afterLeft);
-
-        if (orient) {
-            orient->setCustomNavigation(nxui::FocusDirection::LEFT,
-                lastLeft ? lastLeft : static_cast<nxui::Widget*>(lock));
-            nxui::Widget* orientRight = flip
-                ? static_cast<nxui::Widget*>(flip)
-                : (firstRight ? firstRight
-                              : (battery ? static_cast<nxui::Widget*>(battery)
-                                         : static_cast<nxui::Widget*>(orient)));
-            orient->setCustomNavigation(nxui::FocusDirection::RIGHT, orientRight);
-            if (!flip && firstRight)
-                firstRight->setCustomNavigation(nxui::FocusDirection::LEFT, orient);
-        }
-
-        if (flip) {
-            flip->setCustomNavigation(nxui::FocusDirection::LEFT,
-                orient ? static_cast<nxui::Widget*>(orient)
-                       : (lastLeft ? lastLeft : static_cast<nxui::Widget*>(lock)));
-            nxui::Widget* flipRight = firstRight
-                ? firstRight
-                : (battery ? static_cast<nxui::Widget*>(battery)
-                           : static_cast<nxui::Widget*>(flip));
-            flip->setCustomNavigation(nxui::FocusDirection::RIGHT, flipRight);
-            if (firstRight)
-                firstRight->setCustomNavigation(nxui::FocusDirection::LEFT, flip);
-        }
-
-        if (battery) {
-            nxui::Widget* batteryLeft = lastRight
-                ? lastRight
-                : (flip ? static_cast<nxui::Widget*>(flip)
-                        : (orient ? static_cast<nxui::Widget*>(orient)
-                                  : static_cast<nxui::Widget*>(lock)));
-            battery->setCustomNavigation(nxui::FocusDirection::LEFT, batteryLeft);
-            if (lastRight)
-                lastRight->setCustomNavigation(nxui::FocusDirection::RIGHT, battery);
-            battery->addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
-                focusHomeGridFallback();
-            });
-        }
-
-        lock->addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
-            focusHomeGridFallback();
-        });
-        if (m_grid)
-            m_grid->setDynamicLineUpTarget(chromeUp);
-        m_sidebar.setDynamicLineUpTarget(nullptr);
-    } else {
+    {
         // Grid chrome: [profile] ↔ [orient?] ↔ [flip] ↔ [battery]
         // (orient sits left of clock; flip stays right of clock.)
         // DOWN from profile → left column; DOWN from battery → right column.
-        m_sidebar.setDynamicLineProfileTarget(nullptr);
         lock->setCustomNavigation(nxui::FocusDirection::RIGHT,
                                   orient ? static_cast<nxui::Widget*>(orient)
                                          : (flip ? static_cast<nxui::Widget*>(flip)
@@ -2945,9 +2884,13 @@ void WiiUMenuApp::wireProfileLockNavigation() {
                                          flip ? static_cast<nxui::Widget*>(flip)
                                               : (orient ? static_cast<nxui::Widget*>(orient)
                                                         : static_cast<nxui::Widget*>(lock)));
-            if (firstRight) {
-                battery->setCustomNavigation(nxui::FocusDirection::DOWN, firstRight);
-                firstRight->setCustomNavigation(nxui::FocusDirection::UP, battery);
+            // Columns: the right one's top. Single-row strip: the button
+            // right under the battery, the right group's last.
+            const bool strip = m_appLayoutMode == AppLayoutMode::DynamicLine;
+            nxui::Widget* underBattery = strip ? lastRight : firstRight;
+            if (underBattery) {
+                battery->setCustomNavigation(nxui::FocusDirection::DOWN, underBattery);
+                underBattery->setCustomNavigation(nxui::FocusDirection::UP, battery);
             } else {
                 battery->setCustomNavigation(nxui::FocusDirection::DOWN, nullptr);
                 battery->addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
@@ -7198,7 +7141,10 @@ void WiiUMenuApp::syncSteamGridDbLogoArea() {
     // Single-row (HOME + folders): center tiles when logos are off.
     if (m_grid)
         m_grid->setLineVerticallyCentered(!logosOn);
-    const nxui::Rect kCenteredLogo{370.f, 149.f, 540.f, 150.f};
+    // Below the panel's row (98..168) on HOME; folders have no panel row.
+    const bool stripRow = m_openFolderId == 0;
+    const nxui::Rect kCenteredLogo = stripRow ? nxui::Rect{370.f, 180.f, 540.f, 120.f}
+                                              : nxui::Rect{370.f, 149.f, 540.f, 150.f};
 
     // Portrait single-row: top-centred logo under the applet strip (~2× the
     // landscape 150px band). With posters, clamp into the gap between the
@@ -7247,8 +7193,8 @@ void WiiUMenuApp::syncSteamGridDbLogoArea() {
                 focus = {520.f, 200.f, 240.f, 360.f};
             constexpr float kGap = 18.f;
             constexpr float kEdge = 28.f;
-            constexpr float kHudTop = 88.f;
-            constexpr float kQuadH = 220.f; // top-left quadrant band
+            const float kHudTop = stripRow ? 180.f : 88.f;
+            const float kQuadH = stripRow ? 160.f : 220.f; // top-left quadrant band
             const float left = kEdge;
             const float right = focus.x - kGap;
             m_steamGridDbBackdrop->setLogoArea(
@@ -7503,6 +7449,7 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
                                       const std::string& launchTitle,
                                       bool replaceConfirmed) {
     if (!source || titleId == 0) return;
+    m_sidebarLaunchTitle = source == m_sidebarLaunchIcon.get() ? titleId : 0;
 
     // Gift wrap: A unwraps in place — never launch / resume while wrapped.
     if (source && source->isGiftUnwrapping())
@@ -9014,7 +8961,7 @@ void WiiUMenuApp::buildGrid() {
     m_cursor->setInstantMotion(m_config.cursorMotionMode == 1);
 
     m_clock = std::make_shared<DateTimeWidget>();
-    m_clock->setSize(150, 62);
+    m_clock->setSize(150, 70);
     m_clock->setMarginTop(ui::kMargin);
     m_clock->setFont(&m_fontNormal);
     m_clock->setSmallFont(&m_fontSmall);
@@ -9031,6 +8978,9 @@ void WiiUMenuApp::buildGrid() {
     syncLayoutFlipState();
     m_layoutFlip->ensureIcon(app().gpu(), app().renderer(),
                              resolveActiveIconGlyphPath(switchu::icons::kChangeViewFile));
+    // The pack's chrome glyphs (Wi-Fi, battery, music, Change View, Settings).
+    switchu::icons::loadPackGlyphs(app().gpu(), app().renderer(), SD_ASSETS, resolvedIconPackId(),
+                                   m_sidebar.iconHslAdjust());
     m_layoutFlip->setOnActivate([this]() {
         // HOME and open folders — Minus also flips (session-only in folders).
         if (m_editMode || leaveSplashActive())
@@ -9066,7 +9016,7 @@ void WiiUMenuApp::buildGrid() {
     m_battery = std::make_shared<BatteryWidget>();
     m_battery->setMarginTop(ui::kMargin);
     m_battery->setMarginRight(ui::kMargin);
-    m_battery->setSize(150, 62);
+    m_battery->setSize(150, 70);
     m_battery->setFont(&m_fontSmall);
     m_battery->setCornerRadius(m_theme.cellCornerRadius);
     m_battery->setForceLiquidGlass(true);
@@ -9084,7 +9034,7 @@ void WiiUMenuApp::buildGrid() {
     });
 
     m_network = std::make_shared<NetworkWidget>();
-    m_network->setSize(62, 62);
+    m_network->setSize(70, 70);
     m_network->setOnActivate([this]() {
         if (m_editMode || leaveSplashActive())
             return;
@@ -11264,6 +11214,7 @@ void WiiUMenuApp::restoreFocusAfterLock() {
             return;
     }
     ensureHomeTitleFocus(m_lockReturnTitleId);
+    m_sidebarReturnTitle = 0; // a return through the lock screen ends here
 }
 
 void WiiUMenuApp::syncLockAuthToThemeShop() {
@@ -12425,7 +12376,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // release: held past kPlusPageHold it opens the page menu instead, and the
     // page dots swell while it is held.
     const bool plusAllowed = m_navigator.route() == switchu::navigation::Route::Home &&
-        !m_editMode && !m_pageMoveMode &&
+        !m_editMode && !m_pageMoveMode && !m_sidebarMoving &&
         !(m_contextMenu && m_contextMenu->isActive()) &&
         !(m_dialog && m_dialog->isActive()) &&
         !(m_quickSettings && m_quickSettings->isActive()) &&
@@ -12469,7 +12420,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         !app().input().isDown(nxui::Button::Plus) &&
         !deletePageAvailable() && !m_pageMoveMode &&
         m_navigator.route() == switchu::navigation::Route::Home &&
-        !m_editMode &&
+        !m_editMode && !m_sidebarMoving &&
         !(m_contextMenu && m_contextMenu->isActive()) &&
         !(m_dialog && m_dialog->isActive()) &&
         !(m_quickSettings && m_quickSettings->isActive()) &&
@@ -13612,7 +13563,11 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         }
     }
 
+    // HOME's own touch only on HOME: with Social, Achievements or the icon
+    // picker up, a swipe would flip the page under it and a tap on the top
+    // bar would open what is there.
     if (!debugTouchBlocked
+        && m_navigator.route() == switchu::navigation::Route::Home
         && !m_launchAnim->isPlaying()
         && !m_folderClosing
         && !m_lockViewActive
@@ -13643,7 +13598,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     const bool lockAuthActive = m_lockAuthOverlay && m_lockAuthOverlay->isActive();
 
     if (!debugTouchBlocked && !textEntryActive && !lockAuthActive &&
-        m_themeShop && m_themeShop->isActive())
+        m_themeShop && m_themeShop->isActive() && !(m_iconPicker && m_iconPicker->isOpen()))
         m_themeShop->handleTouch(app().input());
 
     if (!debugTouchBlocked && !textEntryActive && !lockAuthActive && m_settings && m_settings->isActive()
@@ -13676,8 +13631,14 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     const bool achievementsActive = m_achievements && m_achievements->isActive();
     if (!debugTouchBlocked && !textEntryActive && achievementsActive)
         m_achievements->handleTouch(app().input());
+    else if (!debugTouchBlocked && !textEntryActive && m_iconPicker && m_iconPicker->isActive())
+        m_iconPicker->handleTouch(app().input());
+    else if (!debugTouchBlocked && !textEntryActive && m_social && m_social->isActive())
+        m_social->handleTouch(app().input());
     else if (!debugTouchBlocked && !textEntryActive &&
-        m_profileCarousel && m_profileCarousel->isActive())
+        m_profileCarousel && m_profileCarousel->isActive()
+        // Manage users' menu and its "remove?" dialog sit over the card.
+        && !(m_contextMenu && m_contextMenu->isActive()) && !(m_dialog && m_dialog->isActive()))
         m_profileCarousel->handleTouch(app().input());
 
     if (!debugTouchBlocked && m_textEntry && m_textEntry->isActive())
@@ -13720,6 +13681,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 focusManager().setFocus(m_controllerTest.get());
             } else if (m_achievements && m_achievements->isActive()) {
                 focusManager().setFocus(m_achievements.get());
+            } else if (m_social && m_social->isOpen()) {
+                focusManager().setFocus(m_social.get());
             } else if (m_profileCarousel && m_profileCarousel->isOpen()) {
                 focusManager().setFocus(m_profileCarousel.get());
             } else if (m_gameOptions && m_gameOptions->isActive()) {
@@ -13737,6 +13700,41 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     }
 
     m_sidebar.update(dt, focusManager().current());
+    // The grid keeps a focus of its own, and rebuilding it (Change View, a
+    // page refill) pops its tile even while HOME's focus is on the chrome.
+    // Only HOME's focus may show a tile focused.
+    if (m_grid && m_navigator.route() == switchu::navigation::Route::Home
+        && focusRoot() == &rootBox()) {
+        nxui::Widget* tile = m_grid->focusManager().current();
+        if (tile && tile != focusManager().current() && tile->tag() == "glossy_icon"
+            && static_cast<GlossyIcon*>(tile)->isFocusShown())
+            tile->onFocusLost();
+    }
+    // Carrying a panel button lives on its keys having focus. Whatever took
+    // focus away (lock screen on wake, a system dialog, a launch) or rebuilt
+    // the panel ends it there, the button where it was carried, and leaves
+    // focus with whoever took it: never a button jiggling that B can't put down.
+    if (m_sidebarMoving
+        && (focusManager().current() != m_sidebarMoveKeys.get()
+            || m_navigator.route() != switchu::navigation::Route::Home
+            || m_openFolderId != 0
+            || !m_sidebar.isPanelButton(m_sidebarMoving))) {
+        DebugLog::log("[sidebar] move ended: focus or panel changed under it");
+        finishSidebarMove(true, false);
+    }
+    {
+        // The ring only moves on a focus change: while the focused panel button
+        // glides somewhere (a move cancelled, a button removed or added beside
+        // it) it rides along, and lands with it on the last frame.
+        const bool riding = m_sidebar.isGliding(m_sidebarMoving ? m_sidebarMoving : focusManager().current());
+        if (riding || m_sidebarRingRiding) {
+            const bool pending = m_snapHomeFocus;
+            m_snapHomeFocus = true;
+            updateCursor();
+            m_snapHomeFocus = pending && m_snapHomeFocus; // not used up: as it was
+        }
+        m_sidebarRingRiding = riding;
+    }
 #ifdef SWITCHU_MENU
     m_sidebar.markSuspended(m_launcher.suspendedTitleId());
 #endif
@@ -13992,23 +13990,30 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
     }
 
+    if (m_iconPicker && m_iconPicker->isActive()) {
+        add(dpadGlyph(), i18n.tr("hint.move", "Move"));
+        add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
+    if (m_social && m_social->isActive() && m_social->addingFriend()) {
+        add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
+    if (m_social && m_social->isActive()) {
+        add(dpadGlyph(), m_social->inHistory() ? i18n.tr("hint.scroll", "Scroll")
+                                               : i18n.tr("hint.move", "Move"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
     if (m_profileCarousel && m_profileCarousel->isActive()) {
-        using Kind = ProfileCarouselScreen::CardKind;
-        const Kind kind = m_profileCarousel->selectedKind();
-        if (m_profileCarousel->onButtons()) {
-            add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
-            add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
-            addVoiceControls();
-            return hints;
-        }
-        if (kind == Kind::Profile)
-            add(buttonGlyph(nxui::Button::A), i18n.tr("profilelock.open_profile", "View profile"));
-        else if (kind == Kind::AddUser)
-            add(buttonGlyph(nxui::Button::A), i18n.tr("profilelock.create_user", "Create"));
-        if (kind != Kind::AddUser && !m_profileCarousel->selectedIsLocked())
-            add(buttonGlyph(nxui::Button::X), kind == Kind::Nobody
-                ? i18n.tr("profilelock.always_ask", "Always ask")
-                : i18n.tr("profilelock.set_default", "Set as default"));
+        add(dpadGlyph(), i18n.tr("hint.move", "Move"));
+        add(buttonGlyph(nxui::Button::A), m_profileCarousel->onButtons()
+            ? i18n.tr("hint.select", "Select") : i18n.tr("profile.play_as", "Play as"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
         addVoiceControls();
         return hints;
@@ -14070,6 +14075,9 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             add(buttonGlyph(nxui::Button::A), i18n.tr("hint.resume", "Resume"));
             add(buttonGlyph(nxui::Button::X), i18n.tr("hint.close", "Close"));
         }
+#endif
+#ifdef SWITCHU_MENU
+        add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
 #endif
         add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
     }
@@ -14858,6 +14866,10 @@ void WiiUMenuApp::prepareSizePreview() {
 void WiiUMenuApp::openPlusOptions() {
 #ifdef SWITCHU_MENU
     auto* current = focusManager().current();
+    if (m_sidebar.isPanelButton(current)) {
+        showSidebarMenu(static_cast<AppletButton*>(current));
+        return;
+    }
     if (current && current->tag() == "glossy_icon" && m_grid) {
         auto* icon = static_cast<GlossyIcon*>(current);
         const auto& icons = m_grid->allIcons();
@@ -14997,10 +15009,10 @@ const switchu::medals::Summary* WiiUMenuApp::playStatsFor(AccountUid uid) {
     auto& entry = m_playStats[{uid.uid[0], uid.uid[1]}];
     if (entry.ready) return &*entry.ready;
     if (!entry.job.valid()) {
-        entry.job = std::async(std::launch::async, [uid]() {
+        entry.job = std::async(std::launch::async, [uid, installed = installedTitleIds()]() {
             const auto start = std::chrono::steady_clock::now();
 #ifdef SWITCHU_MENU
-            auto summary = switchu::medals::summarize(queryUserPlay(uid));
+            auto summary = switchu::medals::summarize(queryUserPlay(uid, installed));
 #else
             (void)uid;
             auto summary = switchu::medals::summarize({});
@@ -15075,8 +15087,9 @@ void WiiUMenuApp::openAchievements(AccountUid uid) {
             m_accessibility.announce(text);
         });
         m_achievements->onClosed([this]() {
-            // Back to the profile view it was opened from.
-            if (m_profileCarousel && m_profileCarousel->isActive()) {
+            // Back to the profile view it was opened from (unless that is
+            // closing too: HOME closes everything).
+            if (m_profileCarousel && m_profileCarousel->isOpen()) {
                 m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
                 focusManager().setFocus(m_profileCarousel.get());
             } else {
@@ -15099,6 +15112,375 @@ void WiiUMenuApp::openAchievements(AccountUid uid) {
     focusManager().setFocus(m_achievements.get());
     m_audio.playSfx(Sfx::ModalShow);
 }
+
+std::vector<std::uint64_t> WiiUMenuApp::installedTitleIds() const {
+    std::vector<std::uint64_t> ids;
+    for (const auto& app : m_allApps)
+        if (app.titleId != 0) ids.push_back(app.titleId);
+    return ids;
+}
+
+// The panel button of this software (rebuilt whenever its picture changes).
+static nxui::Widget* sidebarAppButton(SidebarManager& sidebar, const std::string& key) {
+    const std::uint64_t titleId = std::strtoull(key.c_str(), nullptr, 16);
+    for (const auto* side : {&sidebar.leftButtons(), &sidebar.rightButtons()})
+        for (const auto& btn : *side)
+            if (sidebar.appTitleId(btn.get()) == titleId) return btn.get();
+    return nullptr;
+}
+
+// + (or a long press) on a side panel button: move it; software also gets
+// its picture and leaving the panel.
+void WiiUMenuApp::showSidebarMenu(AppletButton* button) {
+    if (!m_contextMenu || !button || m_sidebarMoving) return;
+    auto& i18n = nxui::I18n::instance();
+    const std::uint64_t titleId = m_sidebar.appTitleId(button);
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(titleId));
+    const std::string key = hex;
+    std::vector<ContextMenu::Item> items;
+    const auto move = [this, button]() {
+        m_contextMenu->hide(); // focus back on the button first: moving takes it from there
+        if (m_sidebar.isPanelButton(button)) startSidebarMove(button);
+    };
+    if (titleId == 0) items.push_back({i18n.tr("button.move", "Move"), move});
+    if (titleId != 0) items.push_back({i18n.tr("sidebar.change_icon", "Change icon"), [this, key]() {
+        m_contextMenu->hide();
+        openIconPicker(key);
+    }});
+    if (m_config.sidebarIcons.count(key))
+        items.push_back({i18n.tr("sidebar.original_icon", "Use the game's icon"), [this, key]() {
+            m_config.sidebarIcons.erase(key);
+            m_config.save();
+            refreshSidebarApps(); // a new button: the menu closes onto it
+            m_contextMenuReturnFocus = sidebarAppButton(m_sidebar, key);
+            m_contextMenu->hide();
+            m_audio.playSfx(Sfx::ConfirmPositive);
+        }});
+    if (titleId != 0) items.push_back({i18n.tr("button.move", "Move"), move});
+    if (titleId != 0) items.push_back({i18n.tr("game.sidebar_remove_title", "Remove from the panel"), [this, key]() {
+        auto [left, right] = m_sidebar.orderIds();
+        const bool onLeft = std::find(left.begin(), left.end(), key) != left.end();
+        const auto& from = onLeft ? left : right;
+        const auto index = static_cast<std::size_t>(std::find(from.begin(), from.end(), key) - from.begin());
+        std::erase(left, key);
+        std::erase(right, key);
+        m_config.sidebarLeft = std::move(left);
+        m_config.sidebarRight = std::move(right);
+        m_config.sidebarIcons.erase(key);
+        m_config.save();
+        refreshSidebarApps();
+        // The menu closes onto the button that took its place.
+        const auto& same = onLeft ? m_sidebar.leftButtons() : m_sidebar.rightButtons();
+        const auto& other = onLeft ? m_sidebar.rightButtons() : m_sidebar.leftButtons();
+        m_contextMenuReturnFocus = !same.empty() ? same[std::min(index, same.size() - 1)].get()
+                                 : !other.empty() ? other.front().get() : nullptr;
+        m_contextMenu->hide();
+        m_audio.playSfx(Sfx::ConfirmPositive);
+    }});
+    m_contextMenuReturnFocus = button;
+    m_contextMenu->show(button->rect(), titleId ? softwareName(titleId) : button->label(), std::move(items));
+    m_audio.playSfx(Sfx::ModalShow);
+    focusManager().setFocus(m_contextMenu.get());
+    updateCursor();
+}
+
+IconPickerScreen& WiiUMenuApp::iconPicker() {
+    if (!m_iconPicker) {
+        m_iconPicker = std::make_shared<IconPickerScreen>();
+        m_iconPicker->setFont(&m_fontNormal);
+        m_iconPicker->setSmallFont(&m_fontSmall);
+        m_iconPicker->setGpu(&app().gpu(), &app().renderer());
+        m_iconPicker->onNavigateSfx([this]() { m_audio.playSfx(Sfx::Navigate); });
+        m_iconPicker->onCloseSfx([this]() { m_audio.playSfx(Sfx::ModalHide); });
+    }
+    // Last child draws on top: over the Theme Shop, which is added when first opened.
+    if (m_overlayLayer) {
+        m_overlayLayer->removeChild(m_iconPicker.get());
+        m_overlayLayer->addChild(m_iconPicker);
+    }
+    m_iconPicker->setTheme(&m_theme);
+    m_iconPicker->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
+    return *m_iconPicker;
+}
+
+void WiiUMenuApp::openPackIconEditor(const std::string& packId) {
+    namespace fs = std::filesystem;
+    const std::string dir = std::string(switchu::icons::kInstalledPacksDir) + "/" + packId;
+    std::error_code ec;
+    if (packId.empty() || !fs::is_directory(dir, ec))
+        return;
+    m_packEditId = packId;
+    m_packEditDir = dir;
+    m_packEditSlot.clear();
+    auto& picker = iconPicker();
+    // One handler for both steps (it must not replace itself while it runs).
+    picker.onPicked([this](const std::string& picked) {
+        if (m_packEditId.empty())
+            return;
+        if (m_packEditSlot.empty()) { // a glyph: now a picture of the pack for it
+            m_packEditSlot = picked;
+            iconPicker().show(nxui::I18n::instance().tr("themeshop.icons.edit", "Edit icons"),
+                              m_packEditDir, switchu::icons::packSlotPath(m_packEditDir, picked));
+            return;
+        }
+        const std::string slot = std::exchange(m_packEditSlot, {});
+        const fs::path chosen(picked);
+        const bool inPack = chosen.parent_path().generic_string() == fs::path(m_packEditDir).generic_string();
+        if (inPack && switchu::icons::setPackSlotFile(m_packEditDir, slot, chosen.filename().string())) {
+            m_audio.playSfx(Sfx::ConfirmPositive);
+            if (resolvedIconPackId() == m_packEditId) { // live on HOME at once
+                switchu::icons::forgetPackGlyphs();
+                reloadSidebarIcons();
+            }
+        } else {
+            m_audio.playSfx(Sfx::ToggleOff); // not written: the list shows what it still uses
+        }
+        showPackIconSlots(slot);
+    });
+    picker.onClosed([this]() {
+        if (m_packEditId.empty())
+            return; // closed by HOME
+        if (!m_packEditSlot.empty()) { // B on the pictures: back to the list
+            showPackIconSlots(std::exchange(m_packEditSlot, {}));
+            return;
+        }
+        m_packEditId.clear();
+        if (m_themeShop && m_themeShop->isActive())
+            focusManager().setFocus(m_themeShop.get());
+        updateCursor();
+    });
+    showPackIconSlots({});
+    m_audio.playSfx(Sfx::ModalShow);
+}
+
+void WiiUMenuApp::showPackIconSlots(const std::string& selectFile) {
+    using switchu::icons::PackSlot;
+    using switchu::icons::packSlotFile;
+    auto& i18n = nxui::I18n::instance();
+    const std::string panel = i18n.tr("packedit.panel", "Side panel");
+    const std::string bar = i18n.tr("packedit.bar", "Top bar");
+    const std::string settings = i18n.tr("packedit.settings", "Settings");
+    const std::string battery = i18n.tr("packedit.battery", "Battery");
+    struct Slot { std::string file, section, name; };
+    const Slot slots[] = {
+        {"album.png", panel, i18n.tr("sidebar.album", "Album")},
+        {"mii_editor.png", panel, i18n.tr("sidebar.mii_editor", "Mii Editor")},
+        {"controller.png", panel, i18n.tr("sidebar.controllers", "Controllers")},
+        {"power.png", panel, i18n.tr("sidebar.sleep", "Sleep")},
+        {"themes.png", panel, i18n.tr("sidebar.theme_shop", "Theme Shop")},
+        {"settings.png", panel, i18n.tr("sidebar.settings", "Settings")},
+        {packSlotFile(PackSlot::Music), bar, i18n.tr("music.title", "Music")},
+        {packSlotFile(PackSlot::Spotify), bar, i18n.tr("quicksettings.source_spotify", "Spotify")},
+        {packSlotFile(PackSlot::YouTube), bar, i18n.tr("quicksettings.source_youtube", "YouTube")},
+        {packSlotFile(PackSlot::Wifi), bar, i18n.tr("packedit.wifi", "Wi-Fi")},
+        {packSlotFile(PackSlot::ViewCover), bar, i18n.tr("packedit.view_cover", "Change View: covers")},
+        {packSlotFile(PackSlot::ViewGrid), bar, i18n.tr("packedit.view_grid", "Change View: grid")},
+        {switchu::icons::kScreenRotateFile, bar, i18n.tr("packedit.rotate", "Rotate screen")},
+        {packSlotFile(PackSlot::Battery100), battery, "100%"},
+        {packSlotFile(PackSlot::Battery75), battery, "75%"},
+        {packSlotFile(PackSlot::Battery50), battery, "50%"},
+        {packSlotFile(PackSlot::Battery25), battery, "25%"},
+        {packSlotFile(PackSlot::Battery0), battery, "0%"},
+        {packSlotFile(PackSlot::Charging), battery, i18n.tr("packedit.charging", "Charging")},
+        {packSlotFile(PackSlot::SettingsSystem), settings, i18n.tr("settings.tabs.system", "System")},
+        {packSlotFile(PackSlot::SettingsAccessibility), settings, i18n.tr("settings.tabs.accessibility", "Accessibility")},
+        {packSlotFile(PackSlot::SettingsStorage), settings, i18n.tr("settings.tabs.storage", "Storage")},
+        {packSlotFile(PackSlot::SettingsAudio), settings, i18n.tr("settings.tabs.audio", "Audio")},
+        {packSlotFile(PackSlot::SettingsDisplay), settings, i18n.tr("settings.tabs.display", "Display")},
+        {packSlotFile(PackSlot::SettingsInternet), settings, i18n.tr("settings.tabs.internet", "Internet")},
+        {packSlotFile(PackSlot::SettingsSteamGridDb), settings, i18n.tr("settings.tabs.steamgriddb", "SteamGridDB")},
+        {packSlotFile(PackSlot::SettingsControllers), settings, i18n.tr("settings.tabs.controllers", "Controllers")},
+        {packSlotFile(PackSlot::SettingsBluetooth), settings, i18n.tr("settings.tabs.bluetooth", "Bluetooth")},
+        {packSlotFile(PackSlot::SettingsSleep), settings, i18n.tr("settings.tabs.sleep", "Sleep")},
+        {packSlotFile(PackSlot::SettingsAbout), settings, i18n.tr("settings.tabs.about", "About")},
+    };
+    std::vector<IconPickerScreen::Choice> choices;
+    // One row group per section: side panel, top bar, battery, Settings.
+    for (const auto& slot : slots) {
+        const std::string path = switchu::icons::packSlotPath(m_packEditDir, slot.file);
+        const std::string shown = path.empty() ? i18n.tr("packedit.none", "not set")
+                                               : std::filesystem::path(path).filename().string();
+        choices.push_back({path, slot.name + " \xC2\xB7 " + shown, slot.file, slot.section});
+    }
+    iconPicker().showChoices(i18n.tr("themeshop.icons.edit", "Edit icons"), std::move(choices), selectFile);
+    focusManager().setFocus(m_iconPicker.get());
+    updateCursor();
+}
+
+void WiiUMenuApp::openIconPicker(const std::string& key) {
+    m_packEditId.clear();
+    m_packEditSlot.clear();
+    iconPicker();
+    m_iconPicker->onPicked([this, key](const std::string& path) {
+        m_config.sidebarIcons[key] = path;
+        m_config.save();
+        refreshSidebarApps();
+        m_audio.playSfx(Sfx::ConfirmPositive);
+    });
+    m_iconPicker->onClosed([this, key]() {
+        // Closed by HOME, the route is already back and focus elsewhere.
+        if (m_navigator.route() != switchu::navigation::Route::IconPicker) return;
+        m_navigator.routeDidClose(switchu::navigation::Route::IconPicker);
+        if (auto* button = sidebarAppButton(m_sidebar, key)) focusManager().setFocus(button);
+        updateCursor();
+    });
+    const auto current = m_config.sidebarIcons.find(key);
+    m_navigator.navigate(switchu::navigation::Route::IconPicker);
+    m_iconPicker->show(nxui::I18n::instance().tr("sidebar.change_icon", "Change icon"),
+                       std::string(SD_ASSETS) + "/icons",
+                       current != m_config.sidebarIcons.end() ? current->second : std::string());
+    focusManager().setFocus(m_iconPicker.get());
+    m_audio.playSfx(Sfx::ModalShow);
+}
+
+void WiiUMenuApp::openSocial(AccountUid uid) {
+    if (!m_social) {
+        m_social = std::make_shared<SocialScreen>();
+        if (m_overlayLayer) m_overlayLayer->addChild(m_social);
+        m_social->setFont(&m_fontNormal);
+        m_social->setSmallFont(&m_fontSmall);
+        m_social->setTheme(&m_theme);
+        m_social->setGpu(&app().gpu(), &app().renderer());
+        m_social->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
+        m_social->setTitleNames([this](std::uint64_t titleId) { return softwareName(titleId); });
+        m_social->onNavigateSfx([this]() { m_audio.playSfx(Sfx::Navigate); });
+        m_social->onCloseSfx([this]() { m_audio.playSfx(Sfx::ModalHide); });
+        m_social->onEnterText([this](const std::string& title, const std::string& guide,
+                                     std::function<void(const std::string&)> done) {
+            requestTextEntry(title, guide, std::string(), 17, false, std::move(done));
+        });
+        m_social->onClosed([this]() {
+            // Back to the profile view it was opened from (unless that is
+            // closing too: HOME closes everything).
+            if (m_profileCarousel && m_profileCarousel->isOpen()) {
+                m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
+                focusManager().setFocus(m_profileCarousel.get());
+            } else {
+                m_navigator.routeDidClose(switchu::navigation::Route::Social);
+            }
+        });
+    }
+    std::string name;
+    std::shared_ptr<nxui::Texture> avatar;
+    for (const auto& profile : m_profiles)
+        if (profile.uid.uid[0] == uid.uid[0] && profile.uid.uid[1] == uid.uid[1]) {
+            name = profile.nickname;
+            avatar = profile.avatar;
+        }
+    m_social->setTheme(&m_theme);
+    m_social->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
+    m_social->setInstalledTitles(installedTitleIds());
+    m_navigator.navigate(switchu::navigation::Route::Social);
+    m_social->show(uid, name, avatar);
+    focusManager().setFocus(m_social.get());
+    m_audio.playSfx(Sfx::ModalShow);
+}
+
+// Profile > Manage users (CardsNX's "Who's playing?"): who games start as,
+// adding (the console's own creator: nothing else can) and removing users.
+void WiiUMenuApp::showManageUsers() {
+    if (!m_contextMenu || !m_profileCarousel) return;
+    auto& i18n = nxui::I18n::instance();
+    if (m_overlayLayer) { // over the profile card
+        m_overlayLayer->removeChild(m_contextMenu.get());
+        m_overlayLayer->addChild(m_contextMenu);
+    }
+    AccountUid locked{};
+    const bool isLocked = m_config.defaultProfileEnabled && hexToAccountUid(m_config.defaultProfileUid, locked);
+    std::vector<ContextMenu::Item> items;
+    for (const auto& profile : m_profiles) {
+        const bool playing = isLocked && profile.uid.uid[0] == locked.uid[0] && profile.uid.uid[1] == locked.uid[1];
+        const AccountUid uid = profile.uid;
+        const std::string name = profile.nickname;
+        items.push_back({name + (playing ? "  \xC2\xB7  " + i18n.tr("profile.playing", "plays") : std::string()),
+                         [this, uid, name]() {
+            setLockedProfile(uid);
+            m_audio.playSfx(Sfx::ConfirmPositive);
+            m_profileCarousel->notice(nxui::I18n::instance().tr("profile.games_start_as", "Games start as")
+                                      + " " + name + ".");
+            m_contextMenu->hide();
+        }});
+    }
+    if (isLocked)
+        items.push_back({i18n.tr("profile.always_ask", "Ask who's playing each time"), [this]() {
+            setLockedProfile(std::nullopt);
+            m_audio.playSfx(Sfx::ConfirmPositive);
+            m_profileCarousel->notice(nxui::I18n::instance().tr("profile.asks_each_time",
+                                                                 "Games ask who's playing."));
+            m_contextMenu->hide();
+        }});
+#ifdef SWITCHU_MENU
+    if (m_profiles.size() < 8)
+        items.push_back({i18n.tr("profile.add_user", "Add a user"), [this]() {
+            m_contextMenu->hide();
+            m_profileCarousel->hide();
+            leaveToNative([this]() { m_launcher.launchUserCreator(); });
+        }});
+    if (!m_profiles.empty())
+        items.push_back({i18n.tr("profile.remove_user", "Remove a user"), [this]() { showRemoveUser(); }});
+#endif
+    m_contextMenuReturnFocus = m_profileCarousel.get();
+    m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
+                        i18n.tr("profile.who_plays", "Who's playing?"), std::move(items));
+    m_audio.playSfx(Sfx::ModalShow);
+    focusManager().setFocus(m_contextMenu.get());
+}
+
+#ifdef SWITCHU_MENU
+// Which user to remove, then "for good?" (their saves go with them).
+void WiiUMenuApp::showRemoveUser() {
+    auto& i18n = nxui::I18n::instance();
+    std::vector<ContextMenu::Item> items;
+    for (const auto& profile : m_profiles) {
+        const AccountUid uid = profile.uid;
+        const std::string name = profile.nickname;
+        items.push_back({name, [this, uid, name]() {
+            auto& tr = nxui::I18n::instance();
+            m_contextMenu->hide();
+            if (m_overlayLayer) {
+                m_overlayLayer->removeChild(m_dialog.get());
+                m_overlayLayer->addChild(m_dialog);
+            }
+            m_dialogReturnFocus = m_profileCarousel.get();
+            m_dialog->show(tr.tr("profile.remove_title", "Remove") + " " + name + "?",
+                tr.tr("profile.remove_body",
+                      "Their save data on this console is deleted with them. This can't be undone."),
+                {{tr.tr("profile.remove_confirm", "Remove for good"), [this, uid, name]() { removeUser(uid, name); }, true},
+                 {tr.tr("button.cancel", "Cancel"), {}, true}});
+            focusManager().setFocus(m_dialog.get());
+        }});
+    }
+    m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
+                        i18n.tr("profile.remove_which", "Remove which user?"), std::move(items));
+}
+
+void WiiUMenuApp::removeUser(AccountUid uid, const std::string& name) {
+    auto& i18n = nxui::I18n::instance();
+    // acc:su (the administrator's account service, as System Settings): 203 DeleteUser.
+    Service su{};
+    Result rc = smGetService(&su, "acc:su");
+    if (R_SUCCEEDED(rc)) {
+        rc = serviceDispatchIn(&su, 203, uid);
+        serviceClose(&su);
+    }
+    DebugLog::log("[profiles] remove user rc=0x%X", rc);
+    if (R_FAILED(rc)) {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%X", rc);
+        m_profileCarousel->notice(i18n.tr("profile.remove_failed", "The console didn't remove that user") + " ("
+                                  + code + ").");
+        return;
+    }
+    AccountUid locked{};
+    if (m_config.defaultProfileEnabled && hexToAccountUid(m_config.defaultProfileUid, locked)
+        && locked.uid[0] == uid.uid[0] && locked.uid[1] == uid.uid[1])
+        setLockedProfile(std::nullopt);
+    m_audio.playSfx(Sfx::ConfirmPositive);
+    loadProfiles(true);
+    m_profileCarousel->notice(name + " " + i18n.tr("profile.removed", "was removed."));
+}
+#endif
 
 bool WiiUMenuApp::isHiddenApp(std::uint64_t titleId) const {
     return std::find(m_config.hiddenApps.begin(), m_config.hiddenApps.end(), titleId)

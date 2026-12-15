@@ -13,7 +13,7 @@ namespace LeaveFrameCache {
 namespace {
 
 constexpr std::uint32_t kMagic = 0x4C555753u; // 'SWUL' LE
-constexpr std::uint32_t kVersion = 3; // + layoutFingerprint (rearrange / sort)
+constexpr std::uint32_t kVersion = 4; // + fromSidebar
 constexpr int kMaxSide = 1280;
 constexpr std::size_t kMaxPixels = static_cast<std::size_t>(kMaxSide) * static_cast<std::size_t>(kMaxSide);
 
@@ -29,10 +29,11 @@ struct Header {
     std::uint32_t appLayoutMode = 0;
     std::uint32_t homeOrientation = 0;
     std::uint64_t layoutFingerprint = 0;
+    std::uint32_t fromSidebar = 0;
 };
 #pragma pack(pop)
 
-static_assert(sizeof(Header) == 48, "LeaveFrameCache header size");
+static_assert(sizeof(Header) == 52, "LeaveFrameCache header size");
 
 bool readHeader(std::ifstream& in, Header& header) {
     in.read(reinterpret_cast<char*>(&header), sizeof(header));
@@ -134,6 +135,7 @@ bool saveToPath(const char* path, const LeaveFrameSession& session,
     header.appLayoutMode = session.appLayoutMode;
     header.homeOrientation = session.homeOrientation;
     header.layoutFingerprint = session.layoutFingerprint;
+    header.fromSidebar = session.fromSidebar ? 1u : 0u;
 
     const std::size_t bytes = static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u;
     std::vector<std::uint8_t> pixels(rgba, rgba + bytes);
@@ -198,6 +200,7 @@ bool loadFromPath(const char* path, LeaveFrameSession& session, LeaveFrameImage&
     session.appLayoutMode = header.appLayoutMode;
     session.homeOrientation = header.homeOrientation;
     session.layoutFingerprint = header.layoutFingerprint;
+    session.fromSidebar = header.fromSidebar != 0;
     return image.valid();
 }
 
@@ -222,6 +225,7 @@ bool loadSessionOnly(LeaveFrameSession& session) {
     session.appLayoutMode = header.appLayoutMode;
     session.homeOrientation = header.homeOrientation;
     session.layoutFingerprint = header.layoutFingerprint;
+    session.fromSidebar = header.fromSidebar != 0;
     return true;
 }
 

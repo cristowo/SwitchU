@@ -1,4 +1,16 @@
 {
+  "packedit": {
+    "panel": "Panel lateral",
+    "bar": "Barra superior",
+    "settings": "Configuración",
+    "battery": "Batería",
+    "wifi": "Wi-Fi",
+    "view_cover": "Cambiar vista: portadas",
+    "view_grid": "Cambiar vista: cuadrícula",
+    "rotate": "Girar pantalla",
+    "charging": "Cargando",
+    "none": "sin icono"
+  },
   "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
   "common": {
     "auto": "Auto",
@@ -9,6 +21,9 @@
     "none": "Ninguno"
   },
   "sidebar": {
+    "change_icon": "Cambiar icono",
+    "original_icon": "Usar el icono del juego",
+    "no_pictures": "No hay imágenes en la carpeta de iconos.",
     "album": "Álbum",
     "mii_editor": "Editor Mii",
     "settings": "Ajustes",
@@ -492,6 +507,9 @@
     "show": "Mostrar"
   },
   "themeshop": {
+    "icons": {
+      "edit": "Editar iconos"
+    },
     "source": {
       "builtin": "Incluido",
       "custom": "Personalizado",
@@ -611,6 +629,7 @@
     }
   },
   "hint": {
+    "scroll": "Desplazar",
     "repeat": "Repetir",
     "voice": "Voz",
     "sort_custom": "Mi orden",
@@ -1151,12 +1170,36 @@
   },
   "network": {"offline": "Sin conexión", "reconnect": "A para reconectar."},
   "profile": {
+    "manage_users": "Gestionar usuarios",
+    "play_as": "Jugar como",
+    "games_start_as": "Ahora los juegos empiezan como",
+    "asks_each_time": "Los juegos preguntarán quién juega.",
+    "no_friend_code": "Sin código de amigo",
+    "reading": "Leyendo...",
+    "shelf": "Vitrina",
+    "shelf_empty": "Consigue logros para llenar tu vitrina",
+    "played": "Tiempo jugado",
+    "games_played": "Juegos",
+    "most_played": "Más jugado",
+    "accounts": "Cuentas",
+    "playing": "juega",
+    "always_ask": "Preguntar siempre quién juega",
+    "add_user": "Añadir usuario",
+    "remove_user": "Eliminar usuario",
+    "who_plays": "¿Quién juega?",
+    "remove_which": "¿Qué usuario eliminar?",
+    "remove_title": "¿Eliminar a",
+    "remove_body": "También se borran sus datos de guardado en esta consola. No se puede deshacer.",
+    "remove_confirm": "Eliminar definitivamente",
+    "remove_failed": "La consola no eliminó ese usuario",
+    "removed": "se ha eliminado.",
     "counting": "Contando lo que has jugado...",
     "level": "Nivel",
     "games": "juegos",
     "achievements": "Logros",
     "add_friend": "Añadir amigo",
-    "user_page": "Página de usuario"
+    "user_page": "Página de usuario",
+    "social": "Social"
   },
   "medals": {
     "tab_overall": "Medallas",
@@ -1194,5 +1237,48 @@
     "games_25_desc": "Juega 25 juegos distintos",
     "games_50": "Coleccionista",
     "games_50_desc": "Juega 50 juegos distintos"
+  },
+  "social": {
+    "loading_game": "Cargando...",
+    "unknown_game": "Un juego que no está en esta consola",
+    "add_title": "Añadir amigo",
+    "code_guide": "Su código de amigo, como SW-1234-5678-9012",
+    "looking_up": "Buscando",
+    "send_to": "¿Enviar una solicitud de amistad a",
+    "sending": "Enviando tu solicitud de amistad...",
+    "send_hint": "A  Enviar solicitud      B  Cancelar",
+    "sent": "Solicitud de amistad enviada a",
+    "sent_more": "Aparecerá en tus amigos cuando la acepte.",
+    "bad_code": "Eso no es un código de amigo. Tienen 12 números, como SW-1234-5678-9012.",
+    "no_such_code": "Nadie tiene ese código de amigo.",
+    "add_failed": "No ha funcionado. Revisa el código y que la consola tenga conexión.",
+    "ok_hint": "A  Aceptar",
+    "friends_online": "amigos en línea",
+    "friends": "Amigos",
+    "online_lower": "en línea",
+    "now_playing": "En línea y jugando",
+    "now_online": "En línea en su consola",
+    "you": "Tú",
+    "your_profile": "Tu perfil",
+    "friend_code": "Código de amigo",
+    "unknown": "No se sabe",
+    "playing": "Jugando en línea",
+    "online": "En línea",
+    "offline": "Desconectado",
+    "last_online": "Última conexión",
+    "now": "Ahora mismo",
+    "best_friend": "Mejor amigo",
+    "just_now": "ahora mismo",
+    "min_ago": "hace %d min",
+    "hours_ago": "hace %d h",
+    "days_ago": "hace %d días",
+    "loading": "Cargando amigos...",
+    "no_friends": "Este perfil todavía no tiene amigos.",
+    "play_history": "Historial de juego",
+    "play_activity": "Actividad de juego",
+    "loading_history": "Cargando...",
+    "no_history": "Este perfil todavía no ha jugado a nada.",
+    "no_activity": "Nada que mostrar. Puede que tenga su actividad en privado.",
+    "launches": "Jugado %u veces"
   }
 }

@@ -73,6 +73,14 @@ std::string iconsRoot(const std::string& assetsBase);
 
 std::string packDirectory(const std::string& assetsBase, const std::string& packId);
 
+// The picture a pack folder uses for a glyph: what pack.json "slots" names
+// for it, else <fileName> itself; empty when neither is there.
+std::string packSlotPath(const std::string& packDir, const std::string& fileName);
+// Points a glyph at `file` (a picture in packDir) in its pack.json, keeping
+// the rest of the manifest. False when it couldn't be written.
+bool setPackSlotFile(const std::string& packDir, const std::string& fileName,
+                     const std::string& file);
+
 // Prefer pack file, else default pack, else empty.
 std::string resolveGlyphPath(const std::string& assetsBase,
                              const std::string& packId,

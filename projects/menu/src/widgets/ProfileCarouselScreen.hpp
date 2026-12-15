@@ -10,8 +10,9 @@
 
 #include "core/PlayMedals.hpp"
 
-#include <functional>
 #include <array>
+#include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,17 +25,15 @@ struct HomeProfile {
     std::shared_ptr<nxui::Texture> avatar;
 };
 
-// Full-screen Wii U style user picker: a scrolling row of profile tiles
-// ("ask each time" first, then a circular "add user" tile) and a details panel
-// for the highlighted profile. A opens the profile page, X makes it the
-// default profile games launch with.
+// HOME's avatar opens this: CardsNX's profile card. You (picture, friend
+// code, level and medals), your best medals (the shelf), your play, the
+// console's accounts (A: games start as that one) and four buttons that each
+// open their own screen in HOME: Achievements, Add friend, Manage users and
+// Social. (The class keeps its old name: HOME wires it in many places.)
 class ProfileCarouselScreen final : public nxui::GlassWidget {
 public:
-    enum class CardKind { Nobody, Profile, AddUser };
-
     using VoidCb = std::function<void()>;
     using StringCb = std::function<void(const std::string&)>;
-    using UidCb = std::function<void(AccountUid)>;
     using LockCb = std::function<void(std::optional<AccountUid>)>;
 
     ProfileCarouselScreen();
@@ -44,17 +43,17 @@ public:
     void setTheme(const nxui::Theme* theme) { m_theme = theme; }
     void setProfiles(std::vector<HomeProfile> profiles, bool addUserAvailable);
     void setLockedUid(std::optional<AccountUid> uid) { m_lockedUid = uid; }
-
-    void onOpenProfile(UidCb cb) { m_openProfileCb = std::move(cb); }
+    // Whose card this is (the locked profile, else the last player).
+    void setHomeUser(std::function<std::optional<AccountUid>()> fn) { m_homeUser = std::move(fn); }
     // A profile's play: level, hours, medals (null while it is being counted).
     void setStatsProvider(std::function<const switchu::medals::Summary*(AccountUid)> fn) {
         m_stats = std::move(fn);
     }
-    // The buttons under a profile (Down): kAchievements, kAddFriend, kUserPage.
-    enum ProfileButton { kAchievements, kAddFriend, kUserPage, kButtonCount };
+    void setGameNames(std::function<std::string(std::uint64_t)> fn) { m_gameName = std::move(fn); }
+
+    enum ProfileButton { kAchievements, kAddFriend, kManageUsers, kSocial, kButtonCount };
     void onProfileButton(std::function<void(AccountUid, int)> cb) { m_buttonCb = std::move(cb); }
     void onLockProfile(LockCb cb) { m_lockProfileCb = std::move(cb); }
-    void onAddUser(VoidCb cb) { m_addUserCb = std::move(cb); }
     void onClosed(VoidCb cb) { m_closedCb = std::move(cb); }
     void onNavigateSfx(VoidCb cb) { m_navSfxCb = std::move(cb); }
     void onLockSfx(VoidCb cb) { m_lockSfxCb = std::move(cb); }
@@ -67,94 +66,72 @@ public:
     bool isOpen() const { return m_active && !m_animatingOut; }
     // Logical canvas (1280×720 landscape, 720×1280 portrait).
     void setCanvasSize(float width, float height);
-    CardKind selectedKind() const { return tileKind(m_selected); }
-    bool onButtons() const { return m_onButtons; }
-    bool selectedIsLocked() const {
-        return tileKind(m_selected) == CardKind::Profile && isLockedTile(m_selected);
-    }
+    bool onButtons() const { return m_row == 1; }
+    // A short line under the accounts ("Games start as …"), a few seconds.
+    void notice(std::string text);
     void handleTouch(nxui::Input& input);
 
     void update(float dt) override;
     void render(nxui::Renderer& ren) override;
 
 private:
-    // Tiles are "nobody" (index 0), every profile, then the "add user" entry.
-    int tileCount() const {
-        return 1 + (int)m_profiles.size() + (m_addUserAvailable ? 1 : 0);
-    }
-    CardKind tileKind(int index) const {
-        if (index <= 0) return CardKind::Nobody;
-        if (index <= (int)m_profiles.size()) return CardKind::Profile;
-        return CardKind::AddUser;
-    }
-    bool onAddUserTile() const { return tileKind(m_selected) == CardKind::AddUser; }
-    const HomeProfile* tileProfile(int index) const;
-    bool isLockedTile(int index) const;
-    int lockedTileIndex() const;
-    std::string tileName(int index) const;
+    struct ShelfMedal {
+        std::string name, game;
+        int tier = 0;
+    };
 
-    bool isPortraitCanvas() const { return m_canvasH > m_canvasW + 0.5f; }
-    float screenW() const { return m_canvasW; }
-    float screenH() const { return m_canvasH; }
-    // Portrait: vertically center the tile row + details stack as one block.
-    float rowY() const {
-        if (!isPortraitCanvas())
-            return 250.f;
-        constexpr float kTileH = 136.f;
-        constexpr float kGap = 100.f;
-        constexpr float kDetailStack = 160.f + 100.f; // avatar + name/badge
-        const float blockH = kTileH + kGap + kDetailStack;
-        const float centered = (m_canvasH - blockH) * 0.5f;
-        return centered > 80.f ? centered : 80.f;
-    }
-    float detailY() const {
-        return isPortraitCanvas() ? (rowY() + 136.f + 100.f) : 430.f;
-    }
-    float rowContentWidth() const;
-    float rowScrollTarget(int index) const;
-    nxui::Rect tileRect(int index) const;
-
-    void selectTile(int index, bool announce = true);
-    void moveHorizontal(int direction);
-    void activateSelected();
-    void lockSelected();
-    void announceSelection();
+    std::optional<AccountUid> you() const;
+    const HomeProfile* youProfile() const;
+    nxui::Rect boxRect() const;
+    nxui::Rect accountRect(int i) const;
+    nxui::Rect buttonRect(int i) const;
     void setupActions();
+    void move(int dx, int dy);
+    void activateSelected();
+    void pickAccount(int i);
+    void pressButton(int i);
+    void announce();
+    void buildShelf(const switchu::medals::Summary& s);
 
-    void drawTile(nxui::Renderer& ren, int index, float alpha);
-    void drawAvatar(nxui::Renderer& ren, int index, const nxui::Rect& r, float radius, float alpha);
-    void drawCheckBadge(nxui::Renderer& ren, const nxui::Rect& tile, float alpha);
-    void drawBubble(nxui::Renderer& ren, float alpha);
-    void drawDetails(nxui::Renderer& ren, float alpha);
-    void drawPlay(nxui::Renderer& ren, const HomeProfile& profile, float x, float y,
-                  bool centered, float alpha);
-    void drawButtons(nxui::Renderer& ren, float x, float y, bool centered, float alpha);
-    void pressButton(int index);
+    void textMid(nxui::Renderer& ren, nxui::Font* font, const std::string& s, float x, float yMid,
+                 const nxui::Color& c, float scale = 1.f);
+    std::string fit(nxui::Font* font, const std::string& text, float maxW, float scale) const;
+    void drawAvatar(nxui::Renderer& ren, const nxui::Texture* tex, nxui::Vec2 c, float radius, float a);
+    void drawCoin(nxui::Renderer& ren, nxui::Vec2 c, float radius, int tier, float a);
+    void drawGlyph(nxui::Renderer& ren, int button, nxui::Vec2 c, const nxui::Color& col);
 
+    std::function<std::optional<AccountUid>()> m_homeUser;
     std::function<const switchu::medals::Summary*(AccountUid)> m_stats;
+    std::function<std::string(std::uint64_t)> m_gameName;
     std::function<void(AccountUid, int)> m_buttonCb;
-    bool m_onButtons = false;  // Down from a profile: its buttons have focus
-    int m_button = 0;
-    std::array<nxui::Rect, kButtonCount> m_buttonHits{};
 
     nxui::Font* m_font = nullptr;
     nxui::Font* m_smallFont = nullptr;
     const nxui::Theme* m_theme = nullptr;
     std::vector<HomeProfile> m_profiles;
-    bool m_addUserAvailable = false;
     std::optional<AccountUid> m_lockedUid;
+
+    // Every account's friend code, read off the UI thread when the card opens.
+    std::future<std::vector<std::pair<AccountUid, std::string>>> m_codesJob;
+    std::vector<std::pair<AccountUid, std::string>> m_codes;
+    bool m_codesRead = false;
+
+    // Shelf and "most played", worked out once per summary.
+    const switchu::medals::Summary* m_shelfOf = nullptr;
+    std::vector<ShelfMedal> m_shelf;
+    std::string m_topGame;
 
     bool m_active = false;
     bool m_animatingOut = false;
-    int m_selected = 0;
     nxui::AnimatedFloat m_alpha;
-    nxui::AnimatedFloat m_rowScroll;
-    nxui::AnimatedFloat m_focusPop;
-    int m_touchHitTile = -1;
+    float m_time = 0.f;
+    int m_row = 0;      // 0 accounts, 1 buttons
+    int m_account = 0;
+    int m_button = 0;
+    std::string m_notice;
+    float m_noticeFor = 0.f;
 
-    UidCb m_openProfileCb;
     LockCb m_lockProfileCb;
-    VoidCb m_addUserCb;
     VoidCb m_closedCb;
     VoidCb m_navSfxCb;
     VoidCb m_lockSfxCb;

@@ -122,6 +122,8 @@ public:
     void onIconPackDownload(StringCb cb) { m_iconPackDownloadCb = std::move(cb); }
     void onIconPackDownloadApply(StringCb cb) { m_iconPackDownloadApplyCb = std::move(cb); }
     void onIconPackDelete(StringCb cb)   { m_iconPackDeleteCb = std::move(cb); }
+    // An SD pack's quick editor: which picture each glyph uses (its pack.json).
+    void onIconPackEdit(StringCb cb)     { m_iconPackEditCb = std::move(cb); }
     // Catalog icons finished (re)loading; the app rebuilds the pack list.
     void onIconCatalogUpdated(VoidCb cb) { m_iconCatalogUpdatedCb = std::move(cb); }
     void onThemeShopDelete(StringCb cb)  { m_themeShopDeleteCb = std::move(cb); }
@@ -512,6 +514,7 @@ private:
     StringCb m_iconPackDownloadCb;
     StringCb m_iconPackDownloadApplyCb;
     StringCb m_iconPackDeleteCb;
+    StringCb m_iconPackEditCb;
     VoidCb m_iconCatalogUpdatedCb;
     StringCb m_themeShopDeleteCb;
     StringCb m_themeShopDownloadCb;

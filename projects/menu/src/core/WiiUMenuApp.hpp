@@ -43,6 +43,8 @@
 #include "settings/FolderOptionsScreen.hpp"
 #include "settings/AutoThemeScreen.hpp"
 #include "settings/AchievementsScreen.hpp"
+#include "widgets/SocialScreen.hpp"
+#include "widgets/IconPickerScreen.hpp"
 #include "settings/ControllerTestScreen.hpp"
 #include "settings/TextEntryScreen.hpp"
 #include "themeshop/ThemeShopScreen.hpp"
@@ -898,6 +900,24 @@ private:
     };
     std::map<std::pair<std::uint64_t, std::uint64_t>, PlayStatsJob> m_playStats;
     std::shared_ptr<AchievementsScreen> m_achievements;
+    void openSocial(AccountUid uid);
+    std::vector<std::uint64_t> installedTitleIds() const;
+    void showManageUsers();
+#ifdef SWITCHU_MENU
+    void showRemoveUser();
+    void removeUser(AccountUid uid, const std::string& name);
+#endif
+    std::shared_ptr<SocialScreen> m_social;
+    std::shared_ptr<IconPickerScreen> m_iconPicker;
+    void showSidebarMenu(AppletButton* button);
+    void openIconPicker(const std::string& titleHex);
+    IconPickerScreen& iconPicker(); // made on first use, brought to the front
+    // Theme Shop's quick icon editor for an SD pack: the glyph list, then a
+    // picture of the pack for the chosen one, written to its pack.json.
+    void openPackIconEditor(const std::string& packId);
+    void showPackIconSlots(const std::string& selectFile);
+    std::string m_packEditId, m_packEditDir; // empty: not editing
+    std::string m_packEditSlot;              // the glyph whose picture is being chosen
     bool isHiddenApp(std::uint64_t titleId) const;
     void hideApp(std::uint64_t titleId);
     void unhideApps(std::vector<std::uint64_t> titleIds);
@@ -907,7 +927,8 @@ private:
     void launchFromSidebar(std::uint64_t titleId, AppletButton* button);
     void syncSidebarColumns(bool animate);
     void startSidebarMove(AppletButton* button);
-    void finishSidebarMove(bool keep);
+    // refocus false: something else took focus (lock screen, a system dialog); it keeps it.
+    void finishSidebarMove(bool keep, bool refocus = true);
     std::shared_ptr<GlossyIcon> m_sidebarLaunchIcon; // the zoom's start on the panel
     AppletButton* m_sidebarMoving = nullptr;          // Y: being carried along the panel
     std::shared_ptr<nxui::Widget> m_sidebarMoveKeys;  // input root while carrying
@@ -1712,6 +1733,14 @@ private:
     std::uint64_t m_leaveCaptureDeferredSuspendedTitleId = 0;
     std::uint64_t m_leaveCaptureFocusTitleId = 0;
     LeaveFrameSession m_leaveSession;
+    std::uint64_t m_sidebarLaunchTitle = 0; // the last launch was from its panel button
+    std::uint64_t m_sidebarReturnTitle = 0; // back from it: focus lands on that button
+    bool m_sidebarRingRiding = false;        // the ring follows a gliding panel button
+    AppletButton* m_touchPanel = nullptr;    // the panel button under the finger
+    bool m_touchPanelHeld = false;           // its long press already opened the menu
+    bool m_touchMoveSeen = false;            // carrying: the press began in move mode
+    AppletButton* panelButtonAt(float x, float y) const;
+    void handleSidebarMoveTouch();
     nxui::Texture m_leaveSplashTex;
     /// Poster uploaded for launch zoom when the grid tile shows icon/wide art.
     nxui::Texture m_launchPosterTex;
