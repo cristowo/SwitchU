@@ -669,12 +669,19 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
         || next.hasAlbumFolders != m_music.hasAlbumFolders);
 
     // Always refresh live playback fields; only swap heavy list data when needed.
+    if (next.nowPlaying != m_music.nowPlaying) m_seekTarget = -1.f; // another song: its own time
     m_music.nowPlaying = std::move(next.nowPlaying);
     m_music.playing = next.playing;
     m_music.shuffle = next.shuffle;
     m_music.repeat = next.repeat;
     m_music.volume = next.volume;
-    m_music.positionSeconds = next.positionSeconds;
+    // The finger holds the bar till it lifts, and a seek it sent shows till the
+    // song reports it: the old time came back for a moment in between.
+    if (m_seekTarget >= 0.f && (std::fabs(next.positionSeconds - m_seekTarget) <= 2.f ||
+                                std::chrono::steady_clock::now() - m_seekSentAt > std::chrono::milliseconds(1500)))
+        m_seekTarget = -1.f;
+    if (!m_draggingProgress && m_playerDrag != PlayerDrag::Seek && m_seekTarget < 0.f)
+        m_music.positionSeconds = next.positionSeconds;
     m_music.durationSeconds = next.durationSeconds;
     m_music.loading = next.loading;
     m_music.currentIndex = next.currentIndex;
@@ -1067,11 +1074,18 @@ void QuickSettingsOverlay::seekFromProgressX(float x) {
 void QuickSettingsOverlay::seekFromProgressX(float x, const nxui::Rect& track) {
     if (track.width <= 1.f || m_music.durationSeconds <= 0.05f)
         return;
+    // The drag only moves the bar: the song seeks once, where the finger lifts
+    // (handleTouch). A seek a frame flooded the music service's queue and
+    // restarted the stream at every one.
     float t = std::clamp((x - track.x) / track.width, 0.f, 1.f);
-    float seconds = t * m_music.durationSeconds;
-    m_music.positionSeconds = seconds;
+    m_music.positionSeconds = t * m_music.durationSeconds;
+}
+
+void QuickSettingsOverlay::commitSeek() {
+    m_seekTarget = m_music.positionSeconds;
+    m_seekSentAt = std::chrono::steady_clock::now();
     if (m_callbacks.onMusicSeek)
-        m_callbacks.onMusicSeek(seconds);
+        m_callbacks.onMusicSeek(m_seekTarget);
 }
 
 void QuickSettingsOverlay::togglePlaylistArtVisible() {
@@ -1704,7 +1718,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 if (m_music.durationSeconds > 0.f) {
                     float next = std::max(0.f, m_music.positionSeconds - 5.f);
                     m_music.positionSeconds = next;
-                    if (m_callbacks.onMusicSeek) m_callbacks.onMusicSeek(next);
+                    commitSeek();
                     if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 }
             } else {
@@ -1754,7 +1768,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 if (m_music.durationSeconds <= 0.f) break;
                 float next = std::max(0.f, m_music.positionSeconds - 5.f);
                 m_music.positionSeconds = next;
-                if (m_callbacks.onMusicSeek) m_callbacks.onMusicSeek(next);
+                commitSeek();
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
             }
@@ -1798,7 +1812,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
                     float next = m_music.positionSeconds + 5.f;
                     next = std::min(next, m_music.durationSeconds);
                     m_music.positionSeconds = next;
-                    if (m_callbacks.onMusicSeek) m_callbacks.onMusicSeek(next);
+                    commitSeek();
                     if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 }
             } else {
@@ -1838,7 +1852,7 @@ void QuickSettingsOverlay::setupNavigationActions() {
                 if (m_music.durationSeconds > 0.f)
                     next = std::min(next, m_music.durationSeconds);
                 m_music.positionSeconds = next;
-                if (m_callbacks.onMusicSeek) m_callbacks.onMusicSeek(next);
+                commitSeek();
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();
                 break;
             }
@@ -2733,6 +2747,8 @@ void QuickSettingsOverlay::update(float dt) {
 }
 
 void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
+    // A drag whose release was missed (the panel was away) holds the bar no more.
+    if (!input.touchDown() && !input.isTouching() && !input.touchUp()) m_draggingProgress = false;
     nxui::Rect panel = computePanelRect();
     nxui::Rect playlist = computePlaylistRect();
 
@@ -3007,6 +3023,7 @@ void QuickSettingsOverlay::handleTouch(nxui::Input& input) {
     }
 
     if (input.touchUp()) {
+        if (m_draggingProgress) commitSeek();
         if (m_playlistTouchIndex >= 0) {
             const int count = playlistVisibleCount();
             if (count > 0) {

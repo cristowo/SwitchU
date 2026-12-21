@@ -9,6 +9,7 @@
 #include "core/AudioManager.hpp"
 #include "widgets/SelectionCursor.hpp"
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -288,6 +289,7 @@ private:
     void refreshCoverTexture(nxui::Renderer& ren);
     void seekFromProgressX(float x);
     void seekFromProgressX(float x, const nxui::Rect& track);
+    void commitSeek(); // the song to m_music.positionSeconds; the bar holds there till it reports it
     void togglePlaylistArtVisible();
     void openCoverFullscreen();
     void closeCoverFullscreen();
@@ -428,6 +430,8 @@ private:
     float m_coverFsPlaylistAnim = 0.f;
     bool  m_coverFsBlurCached = false; // offscreen slot 2 holds cover blur while valid
     bool  m_draggingProgress = false;
+    float m_seekTarget = -1.f;   // a seek sent, shown till the song reports it (or a moment passes)
+    std::chrono::steady_clock::time_point m_seekSentAt{};
 
     // PNG transport icons (white+alpha masks — tinted per theme).
     nxui::Texture m_iconPrev;

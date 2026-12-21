@@ -512,6 +512,8 @@ void QuickSettingsOverlay::playerTouch(nxui::Input& input) {
     }
 
     if (input.touchUp()) {
+        // The song goes where the bar was let go (seekFromProgressX only moves it).
+        if (m_playerDrag == PlayerDrag::Seek) commitSeek();
         // A tap on the list (not a drag): that row.
         if (m_playerDrag == PlayerDrag::List && std::fabs(input.touchDeltaY()) <= 12.f) {
             const nxui::Rect list = playerListRect();
