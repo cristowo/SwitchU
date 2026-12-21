@@ -39,6 +39,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <fstream>
+#include <sstream>
 #include <filesystem>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -704,24 +705,27 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
         std::ifstream memo(kSidebarMemoPath);
         m_sidebarMemoText.assign(std::istreambuf_iterator<char>(memo), std::istreambuf_iterator<char>());
     }
-    m_earlyAssets = m_threadPool.submit([this, memoText = m_sidebarMemoText]() {
+    // Custom icons dir, the sidebar's pack, the adjust, the pack itself: a line
+    // each, as buildGrid() writes them.
+    std::string memoLines[4];
+    {
+        std::istringstream lines(m_sidebarMemoText);
+        for (auto& line : memoLines)
+            std::getline(lines, line);
+    }
+    switchu::icons::HslAdjust memoHsl;
+    int enabled = 0, flatten = 0, grayscale = 0;
+    const bool memoRead = std::sscanf(memoLines[2].c_str(), "%d %f %f %f %d %d", &enabled,
+                                      &memoHsl.hue, &memoHsl.sat, &memoHsl.light,
+                                      &flatten, &grayscale) == 6;
+    memoHsl.enabled = enabled != 0;
+    memoHsl.flatten = flatten != 0;
+    memoHsl.grayscale = grayscale != 0;
+    m_earlyAssets = m_threadPool.submit([this, memoRead, memoHsl, custom = memoLines[0],
+                                         pack = memoLines[1]]() {
         const std::uint64_t started = armGetSystemTick();
-        // custom icons dir, pack, then the adjust: as buildGrid() writes them.
-        const std::size_t first = memoText.find('\n');
-        const std::size_t second = first == std::string::npos
-            ? std::string::npos : memoText.find('\n', first + 1);
-        if (second != std::string::npos) {
-            switchu::icons::HslAdjust hsl;
-            int enabled = 0, flatten = 0, grayscale = 0;
-            if (std::sscanf(memoText.c_str() + second + 1, "%d %f %f %f %d %d", &enabled,
-                            &hsl.hue, &hsl.sat, &hsl.light, &flatten, &grayscale) == 6) {
-                hsl.enabled = enabled != 0;
-                hsl.flatten = flatten != 0;
-                hsl.grayscale = grayscale != 0;
-                m_sidebar.predecodeAssets(SD_ASSETS, memoText.substr(0, first),
-                                          memoText.substr(first + 1, second - first - 1), hsl);
-            }
-        }
+        if (memoRead)
+            m_sidebar.predecodeAssets(SD_ASSETS, custom, pack, memoHsl);
         static const char* const kFiles[] = {
             "gamecard.png", "page_arrow_left.png", "page_arrow_right.png",
             "widget_battery_switch.png", "widget_battery_joycon_left.png",
@@ -743,6 +747,10 @@ bool WiiUMenuApp::presentInitialFrame(nxui::Renderer& ren) {
                       static_cast<unsigned long>(
                           armTicksToNs(armGetSystemTick() - started) / 1'000'000ULL));
     }).share();
+    if (memoRead && !memoLines[3].empty())
+        m_glyphPredecode = m_threadPool.submit([memoHsl, pack = memoLines[3]]() {
+            switchu::icons::predecodePackGlyphs(SD_ASSETS, pack, memoHsl);
+        });
 
     LeaveFrameImage image;
     if (LeaveFrameCache::load(m_leaveSession, image) && image.valid()
@@ -8869,6 +8877,24 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
     return icon;
 }
 
+// What the next return from a title decodes ahead (presentInitialFrame): the
+// sidebar's custom dir and pack, the adjust, the glyphs' pack. True: it changed.
+bool WiiUMenuApp::saveSidebarMemo(const std::string& packId) {
+    const std::string custom = iconsDirectoryForPack(packId);
+    const std::string fallback = switchu::icons::isThemePackId(packId)
+        ? std::string(switchu::icons::kDefaultPackId) : packId;
+    const switchu::icons::HslAdjust& hsl = m_sidebar.iconHslAdjust();
+    char hslLine[96];
+    std::snprintf(hslLine, sizeof(hslLine), "%d %.9g %.9g %.9g %d %d", hsl.enabled ? 1 : 0,
+                  hsl.hue, hsl.sat, hsl.light, hsl.flatten ? 1 : 0, hsl.grayscale ? 1 : 0);
+    const std::string memo = custom + "\n" + fallback + "\n" + hslLine + "\n" + packId + "\n";
+    if (memo == m_sidebarMemoText)
+        return false;
+    m_sidebarMemoText = memo;
+    std::ofstream(kSidebarMemoPath, std::ios::trunc) << memo;
+    return true;
+}
+
 void WiiUMenuApp::buildGrid() {
     reloadThemePresets();
     applyAutoThemeConfig();
@@ -8976,11 +9002,9 @@ void WiiUMenuApp::buildGrid() {
     m_layoutFlip->setIconFont(&m_fontMaterial);
     m_layoutFlip->setMaterialCodepoint(0xE8F0); // view_module
     syncLayoutFlipState();
-    m_layoutFlip->ensureIcon(app().gpu(), app().renderer(),
-                             resolveActiveIconGlyphPath(switchu::icons::kChangeViewFile));
-    // The pack's chrome glyphs (Wi-Fi, battery, music, Change View, Settings).
-    switchu::icons::loadPackGlyphs(app().gpu(), app().renderer(), SD_ASSETS, resolvedIconPackId(),
-                                   m_sidebar.iconHslAdjust());
+    // The pack's tint, before anything bakes it in. reloadSidebarIcons() loads
+    // the glyphs: below, or after the first frame when coming back from a title.
+    applyActivePackHslToSidebar();
     m_layoutFlip->setOnActivate([this]() {
         // HOME and open folders — Minus also flips (session-only in folders).
         if (m_editMode || leaveSplashActive())
@@ -8999,8 +9023,6 @@ void WiiUMenuApp::buildGrid() {
     m_orientationBtn->setIconFont(&m_fontMaterial);
     m_orientationBtn->setMaterialCodepoint(0xE577); // screen_rotation
     syncOrientationButtonState();
-    m_orientationBtn->ensureIcon(app().gpu(), app().renderer(),
-                                 resolveActiveIconGlyphPath(switchu::icons::kScreenRotateFile));
     m_orientationBtn->setOnActivate([this]() {
         if (m_editMode || leaveSplashActive())
             return;
@@ -9493,13 +9515,7 @@ void WiiUMenuApp::buildGrid() {
         const std::string fallback = switchu::icons::isThemePackId(packId)
             ? std::string(switchu::icons::kDefaultPackId) : packId;
         const switchu::icons::HslAdjust hsl = m_sidebar.iconHslAdjust();
-        char hslLine[96];
-        std::snprintf(hslLine, sizeof(hslLine), "%d %.9g %.9g %.9g %d %d", hsl.enabled ? 1 : 0,
-                      hsl.hue, hsl.sat, hsl.light, hsl.flatten ? 1 : 0, hsl.grayscale ? 1 : 0);
-        const std::string memo = custom + "\n" + fallback + "\n" + hslLine + "\n";
-        if (memo != m_sidebarMemoText) {
-            m_sidebarMemoText = memo;
-            std::ofstream(kSidebarMemoPath, std::ios::trunc) << memo;
+        if (saveSidebarMemo(packId)) {
             m_sidebarPredecode = m_threadPool.submit(
                 [this, custom, fallback, hsl, early = m_earlyAssets]() {
                     // One decode at a time fills the sidebar's list.
@@ -13103,6 +13119,11 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // The rest of the alphabet, a letter a frame once HOME is up.
     if (m_profFrames >= 5 && !leaveSplashActive() && !m_lockScreenActive)
         warmNextGlyph();
+    // The pack's glyphs HOME doesn't show, once it is up.
+    if (m_deferredInitialAssetFrames == 0 && !leaveSplashActive())
+        if (auto task = switchu::icons::takePackGlyphsTask())
+            m_threadPool.submit(std::move(task));
+    switchu::icons::uploadPackGlyphs(app().gpu(), app().renderer());
     if (m_saveWidgetsWhenShown && m_profFrames >= 5 && !leaveSplashActive()) {
         m_saveWidgetsWhenShown = false;
         m_threadPool.submit(m_widgetStore.saveTask());

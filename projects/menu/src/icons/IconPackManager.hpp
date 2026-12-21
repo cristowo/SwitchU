@@ -85,6 +85,10 @@ bool setPackSlotFile(const std::string& packDir, const std::string& fileName,
 std::string resolveGlyphPath(const std::string& assetsBase,
                              const std::string& packId,
                              const std::string& fileName);
+// Several at once: the pack's pack.json is read a single time.
+std::vector<std::string> resolveGlyphPaths(const std::string& assetsBase,
+                                           const std::string& packId,
+                                           const std::vector<std::string>& fileNames);
 
 std::vector<IconPackInfo> discoverPacks(const std::string& assetsBase);
 

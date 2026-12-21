@@ -278,7 +278,8 @@ void IconPickerScreen::update(float dt) {
         --budget;
     }
     // Keep the selected row in view (not while the finger scrolls).
-    if (m_followSel) {
+    // Not while the list is still being read: there is nothing to follow.
+    if (m_followSel && m_sel >= 0 && m_sel < static_cast<int>(m_entries.size())) {
         const nxui::Rect g = gridRect();
         const Cell sel = cell(m_sel);
         float rowY = sel.y;

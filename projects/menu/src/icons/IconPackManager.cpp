@@ -152,18 +152,27 @@ std::string readPackJsonName(const fs::path& packDir) {
 // pack.json "slots": { "wifi": "my-wifi.png" } names the file a pack uses
 // for a slot (fileName without ".png"); empty when it doesn't say.
 // ponytail: parsed on each lookup, fine for the few loads per pack switch.
-std::string readPackSlotFile(const fs::path& packDir, const std::string& fileName) {
+nlohmann::json readPackSlots(const fs::path& packDir) {
     std::ifstream in(packDir / "pack.json", std::ios::binary);
     if (!in)
         return {};
     try {
         const nlohmann::json root = nlohmann::json::parse(in, nullptr, true, true);
         const auto slots = root.find("slots");
-        if (slots == root.end() || !slots->is_object())
-            return {};
+        if (slots != root.end() && slots->is_object())
+            return *slots;
+    } catch (...) {
+    }
+    return {};
+}
+
+std::string packSlotFileIn(const nlohmann::json& slots, const std::string& fileName) {
+    if (!slots.is_object())
+        return {};
+    try {
         const std::string key = fileName.size() > 4 && fileName.ends_with(".png")
             ? fileName.substr(0, fileName.size() - 4) : fileName;
-        return readJsonStringMember(*slots, key.c_str());
+        return readJsonStringMember(slots, key.c_str());
     } catch (...) {
         return {};
     }
@@ -198,8 +207,9 @@ std::string packDirectory(const std::string& assetsBase, const std::string& pack
     return join(iconsRoot(assetsBase), id);
 }
 
-std::string packSlotPath(const std::string& packDir, const std::string& fileName) {
-    const std::string mapped = readPackSlotFile(fs::path(packDir), fileName);
+static std::string packSlotPathIn(const std::string& packDir, const nlohmann::json& slots,
+                                  const std::string& fileName) {
+    const std::string mapped = packSlotFileIn(slots, fileName);
     // Only a plain file name: a slot never points out of its pack.
     if (!mapped.empty() && mapped.find_first_of("/\\") == std::string::npos
         && mapped != "." && mapped != "..") {
@@ -209,6 +219,10 @@ std::string packSlotPath(const std::string& packDir, const std::string& fileName
     }
     const std::string own = join(packDir, fileName);
     return pathExists(own) ? own : std::string();
+}
+
+std::string packSlotPath(const std::string& packDir, const std::string& fileName) {
+    return packSlotPathIn(packDir, readPackSlots(fs::path(packDir)), fileName);
 }
 
 bool setPackSlotFile(const std::string& packDir, const std::string& fileName,
@@ -253,9 +267,14 @@ bool setPackSlotFile(const std::string& packDir, const std::string& fileName,
 std::string resolveGlyphPath(const std::string& assetsBase,
                              const std::string& packId,
                              const std::string& fileName) {
-    const std::string dir = resolvePackIconsDirectory(assetsBase, packId);
+    return resolveGlyphPaths(assetsBase, packId, {fileName}).front();
+}
+
+static std::string resolveGlyphPathIn(const std::string& assetsBase, const std::string& packId,
+                                      const std::string& dir, const nlohmann::json& slots,
+                                      const std::string& fileName) {
     if (!dir.empty()) {
-        const std::string packPath = packSlotPath(dir, fileName);
+        const std::string packPath = packSlotPathIn(dir, slots, fileName);
         if (!packPath.empty())
             return packPath;
     }
@@ -273,6 +292,17 @@ std::string resolveGlyphPath(const std::string& assetsBase,
     if (pathExists(legacy))
         return legacy;
     return {};
+}
+
+std::vector<std::string> resolveGlyphPaths(const std::string& assetsBase,
+                                           const std::string& packId,
+                                           const std::vector<std::string>& fileNames) {
+    const std::string dir = resolvePackIconsDirectory(assetsBase, packId);
+    const nlohmann::json slots = dir.empty() ? nlohmann::json() : readPackSlots(fs::path(dir));
+    std::vector<std::string> paths;
+    for (const auto& fileName : fileNames)
+        paths.push_back(resolveGlyphPathIn(assetsBase, packId, dir, slots, fileName));
+    return paths;
 }
 
 std::string displayNameForPack(const std::string& packId) {

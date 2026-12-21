@@ -156,6 +156,7 @@ void SidebarManager::setApps(nxui::GpuDevice& gpu, nxui::Renderer& ren,
         return false;
     });
     m_apps.clear();
+    m_appIconHsl = m_hslAdjust;
     gpu.waitIdle(); // the old icons may still be drawing
 
     for (std::size_t i = 0; i < apps.size() && i < m_appIcons.size(); ++i) {
@@ -741,6 +742,8 @@ void SidebarManager::setColourIconContrast(bool enabled) {
 }
 
 void SidebarManager::reloadAppIcons(nxui::GpuDevice& gpu, nxui::Renderer& ren) {
+    if (sameHsl(m_appIconHsl, m_hslAdjust)) return; // setApps() already used this tint
+    m_appIconHsl = m_hslAdjust;
     bool waited = false;
     for (std::size_t i = 0; i < m_appIcons.size(); ++i) {
         if (m_appIconPaths[i].empty()) continue;

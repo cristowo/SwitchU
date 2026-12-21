@@ -7,6 +7,7 @@
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Types.hpp>
 #include "widgets/AdaptiveIconLoad.hpp"
+#include <functional>
 #include <string>
 
 namespace nxui { class GpuDevice; class Renderer; }
@@ -38,12 +39,22 @@ struct PackGlyph {
 // Null when the active pack doesn't bring it.
 const PackGlyph* packGlyph(PackSlot slot);
 
-// Loads the active pack's slots; a no-op while pack and tint are the same.
+// HOME's glyphs decoded ahead on a worker (no GPU); loadPackGlyphs then only
+// uploads them, if it asks for the same pack and tint.
+void predecodePackGlyphs(const std::string& assetsBase, const std::string& packId,
+                         const HslAdjust& tint);
+
+// Loads what HOME draws of the active pack; a no-op while pack and tint are
+// the same. The Settings tabs and the menus' plain copies follow: run the task
+// on a worker (empty: none) and call uploadPackGlyphs every frame.
 // The tint (the panel's icon colour) is baked into the copies HOME's bars
 // draw: music, Wi-Fi, Change View. Menus and the battery keep the artwork.
 void loadPackGlyphs(nxui::GpuDevice& gpu, nxui::Renderer& ren,
                     const std::string& assetsBase, const std::string& packId,
                     const HslAdjust& tint);
+
+std::function<void()> takePackGlyphsTask();
+void uploadPackGlyphs(nxui::GpuDevice& gpu, nxui::Renderer& ren);
 
 // The next loadPackGlyphs reloads even for the same pack (its pack.json changed).
 void forgetPackGlyphs();

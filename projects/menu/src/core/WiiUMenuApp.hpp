@@ -1682,9 +1682,11 @@ private:
         std::vector<std::uint8_t> rgba;
     };
     std::shared_future<void> m_earlyAssets;
+    std::future<void> m_glyphPredecode; // the pack's glyphs for HOME's bars, likewise
     std::vector<PreTexture> m_preTextures;
     std::string m_sidebarMemoText;
     bool loadStaticTexture(nxui::Texture& texture, const std::string& path);
+    bool saveSidebarMemo(const std::string& packId);
     float m_leaveSplashFillWait = 0.f;
     // Diagnostic: when the splash gave up on icons, how much later they all landed.
     std::chrono::steady_clock::time_point m_leaveIconsLateSince{};

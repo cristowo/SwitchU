@@ -3871,8 +3871,13 @@ void WiiUMenuApp::reloadSidebarIcons() {
     m_sidebar.invalidateAssetsCache();
     m_sidebar.reloadAssets(app().gpu(), app().renderer(), SD_ASSETS, customIconsBase, fallbackPackId);
     m_sidebar.reloadAppIcons(app().gpu(), app().renderer());
+    if (m_glyphPredecode.valid()) {
+        try { m_glyphPredecode.get(); } catch (...) {}
+    }
     switchu::icons::loadPackGlyphs(app().gpu(), app().renderer(), SD_ASSETS, packId,
                                    m_sidebar.iconHslAdjust());
+    // A new pack or tint: the next return from a title decodes these ahead.
+    saveSidebarMemo(packId);
     // The layout-flip chrome button uses the same pack, so refresh it too.
     if (m_layoutFlip) {
         m_layoutFlip->setIconHslAdjust(m_sidebar.iconHslAdjust());

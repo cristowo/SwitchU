@@ -131,6 +131,7 @@ private:
     std::vector<float> m_iconMeanLumas;
     bool m_colourContrastAdapt = true;
     switchu::icons::HslAdjust m_hslAdjust;
+    switchu::icons::HslAdjust m_appIconHsl; // baked into the apps' pictures
     struct Predecoded {
         const char* file = nullptr; // kSidebarIconFiles entry
         std::string path;
