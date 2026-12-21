@@ -400,6 +400,9 @@ class Music {
     }
 
     void handle(const ControlMessage& msg) {
+        nxlog::pushf("[cmd] %d value=%u gen=%llu offset=%zu of %zu", static_cast<int>(msg.command),
+                     static_cast<unsigned>(msg.value), static_cast<unsigned long long>(msg.generation),
+                     offset, results.size());
         switch (msg.command) {
         case SwitubeIpcCommand_QueueOnlineTrack:
         case SwitubeIpcCommand_PlayOnlineTrack: {
@@ -463,13 +466,17 @@ class Music {
                 openPlaylist(results[offset + msg.value]);
                 break;
             }
+            // Pages are 30 rows each, always: back is the page before, exactly.
+            // (Forward used to step by what a page held, 7 when YouTube sent the
+            // songs in sevens; back took 30, and 7 - 30 wrapped round to a row far
+            // past the list: the module read there and crashed.)
             if (more && msg.value == count) {
-                // The page after this one ends near what is here: fetch more first.
-                if (offset + count + 30 > results.size()) fetchMore();
+                // Fill the next page first, as far as the playlist goes.
+                while (results.size() < offset + 60 && fetchMore()) {}
                 // None after all (or no connection): the same page, answered.
-                if (offset + count < results.size()) offset += count;
+                if (offset + 30 < results.size()) offset += 30;
             }
-            else if (offset && msg.value == count + more) offset -= 30;
+            else if (offset && msg.value == count + more) offset = offset >= 30 ? offset - 30 : 0;
             else break;
             generation = core.beginBrowse("Music", "", 0, milliseconds());
             publishPage();
@@ -533,6 +540,12 @@ class Music {
     }
 public:
     void run() {
+        try {
+            ensureStorage();
+            // What it was asked and what failed: the menu's log doesn't see in here.
+            nxlog::setLogFile("sdmc:/config/SwitchU/ytmusic/module.log", 256 * 1024);
+        } catch (const std::exception&) {
+        }
         client.init();
         player.setCompletionCallback([this] { completed = true; });
         player.setVolume(.8f);
@@ -563,6 +576,7 @@ public:
             } catch (const std::bad_alloc&) {
                 core.publishBrowseError(generation, outOfMemory(), milliseconds());
             } catch (const std::exception& e) {
+                nxlog::pushf("[error] %s", e.what());
                 core.publishBrowseError(generation, e.what(), milliseconds());
             }
             // Playing at 0 ms: the stream is still opening (the menu shows it loading).

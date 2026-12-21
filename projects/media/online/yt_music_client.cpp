@@ -219,6 +219,31 @@ std::string findContinuationToken(const json& j, int depth = 0) {
   return "";
 }
 
+// A playlist's next songs: the token in its song shelf (or in the songs a
+// continuation appends). The page has others too (its suggestions below): the
+// first one found anywhere was sometimes theirs, and brought back no songs.
+const json* findPlaylistShelf(const json& j, int depth = 0) {
+  if (depth > 28) return nullptr;
+  if (j.is_object()) {
+    for (const char* key : {"musicPlaylistShelfRenderer", "musicPlaylistShelfContinuation",
+                            "appendContinuationItemsAction"})
+      if (auto it = j.find(key); it != j.end()) return &*it;
+    for (auto it = j.begin(); it != j.end(); ++it) {
+      if (it.key() == "trackingParams") continue;
+      if (const json* found = findPlaylistShelf(it.value(), depth + 1)) return found;
+    }
+  } else if (j.is_array()) {
+    for (const auto& elem : j)
+      if (const json* found = findPlaylistShelf(elem, depth + 1)) return found;
+  }
+  return nullptr;
+}
+
+std::string findPlaylistContinuation(const json& j) {
+  const json* shelf = findPlaylistShelf(j);
+  return shelf ? findContinuationToken(*shelf) : std::string();
+}
+
 std::string extractTextNode(const json& node) {
   if (!node.is_object()) return "";
   if (node.contains("simpleText") && node["simpleText"].is_string()) {
@@ -762,7 +787,7 @@ bool YtMusicClient::getPlaylistTracks(const std::string& browseId,
       try {
         auto j = parseLean(resp);
 
-        std::string nextTok = findContinuationToken(j);
+        std::string nextTok = findPlaylistContinuation(j);
         if (!nextTok.empty() && nextTok != rawWrTok) {
           outContinuationToken = "WR:" + nextTok;
         }
@@ -895,7 +920,9 @@ bool YtMusicClient::getPlaylistTracks(const std::string& browseId,
   }
 
   // Fallback o resolución autenticada mediante TVHTML5 (para listas personales, VLLM, etc.)
-  if (outTracks.empty()) {
+  // Not for a WEB_REMIX continuation that came back empty: TVHTML5 can't take
+  // its token, and asked the playlist from the start: its first songs again.
+  if (outTracks.empty() && !isWrCont) {
     outContinuationToken.clear();
     std::string tvBrowseId = (browseId == "FEmusic_liked_videos") ? "VLLM" : browseId;
     if (tvBrowseId.rfind("PL", 0) == 0 || tvBrowseId.rfind("OL", 0) == 0 || tvBrowseId == "LL") {

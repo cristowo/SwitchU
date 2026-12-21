@@ -19,15 +19,29 @@ inline bool validName(std::string_view name) {
         std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; });
 }
 
-// A playlist's name from anything (an online title): the characters a file
-// name cannot have become spaces, at most 60 bytes, whole UTF-8 characters.
-inline std::string fileName(std::string name) {
+// A title as shown: one line, at most 60 bytes, whole UTF-8 characters.
+inline std::string cleanTitle(std::string name) {
     for (char& c : name)
-        if (static_cast<unsigned char>(c) < 32 || std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos) c = ' ';
+        if (static_cast<unsigned char>(c) < 32) c = ' ';
     if (name.size() > 60) {
         size_t cut = 60;
         while (cut && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
         name.resize(cut);
+    }
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    return name.empty() ? "Playlist" : name;
+}
+
+// The file a title goes in. The console refuses names with symbols such as a
+// star on the SD, so plain ASCII only; the title itself is kept in the file.
+inline std::string fileName(const std::string& title) {
+    std::string name;
+    for (char c : cleanTitle(title)) {
+        const auto byte = static_cast<unsigned char>(c);
+        const bool ok = byte < 127 && std::string_view("/\\:*?\"<>|").find(c) == std::string_view::npos;
+        if (ok) name += c;
+        else if ((byte & 0xC0) != 0x80) name += ' '; // once per character
     }
     while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
     while (!name.empty() && (name.front() == ' ' || name.front() == '.')) name.erase(name.begin());
@@ -35,9 +49,18 @@ inline std::string fileName(std::string name) {
 }
 
 // Saved queues are "<name>.json" (their songs); favourite online playlists
-// "<name>.link" (its browse ID, so it opens up to date). id empty: a queue.
+// "<name>.link": its browse ID, so it opens up to date, then its title (older
+// files lack it: the name is the title). id empty: a queue.
+// `album`, unused by playlists, holds the file's name without extension.
 inline fs::path fileOf(const fs::path& directory, const YtTrack& item) {
-    return directory / (item.title + (item.id.empty() ? ".json" : ".link"));
+    return directory / (item.album + (item.id.empty() ? ".json" : ".link"));
+}
+
+inline void writeLink(const fs::path& path, const std::string& id, const std::string& title) {
+    std::ofstream out(path, std::ios::trunc);
+    out << id << '\n' << title << '\n';
+    out.close();
+    if (!out) throw std::runtime_error("Could not save playlist");
 }
 
 inline std::vector<YtTrack> list(const fs::path& directory) {
@@ -48,12 +71,14 @@ inline std::vector<YtTrack> list(const fs::path& directory) {
         const auto extension = entry.path().extension();
         if ((extension != ".json" && extension != ".link") || !validName(name) || !entry.is_regular_file()) continue;
         YtTrack item;
-        item.title = name;
+        item.title = item.album = name;
         item.isPlaylist = true;
         if (extension == ".link") {
             std::ifstream in(entry.path());
             std::getline(in, item.id);
             if (item.id.empty()) continue;
+            std::string title;
+            if (std::getline(in, title) && !title.empty()) item.title = std::move(title);
         }
         result.push_back(std::move(item));
     }
@@ -113,17 +138,19 @@ inline void saveLink(const fs::path& directory, const std::string& title, const 
     const std::string base = fileName(title);
     std::string name = base;
     for (int n = 2; taken(directory, name); ++n) name = base + " (" + std::to_string(n) + ")";
-    std::ofstream out(directory / (name + ".link"), std::ios::trunc);
-    out << id << '\n';
-    if (!out) throw std::runtime_error("Could not save playlist");
+    writeLink(directory / (name + ".link"), id, cleanTitle(title));
 }
 
 inline void rename(const fs::path& directory, const YtTrack& item, const std::string& wanted) {
+    if (!item.id.empty()) { // its title is in the file, which stays where it is
+        writeLink(fileOf(directory, item), item.id, cleanTitle(wanted));
+        return;
+    }
     const std::string name = fileName(wanted);
-    if (name == item.title) return;
+    if (name == item.album) return;
     if (taken(directory, name)) throw std::runtime_error("A playlist with that name already exists");
     YtTrack to = item;
-    to.title = name;
+    to.album = name;
     fs::rename(fileOf(directory, item), fileOf(directory, to));
 }
 
