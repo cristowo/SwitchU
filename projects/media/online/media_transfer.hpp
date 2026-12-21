@@ -9,7 +9,7 @@
 
 namespace switube::native {
 
-// The sink receives only complete, validated ranges, in order.
+// The sink receives the song in order, as it arrives, once the response checks out.
 std::string transferAudio(const std::string& url, std::uint64_t expectedBytes,
     const std::atomic<bool>& cancelled,
     const std::function<bool(std::span<const std::uint8_t>)>& consume);

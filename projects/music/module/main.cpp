@@ -529,7 +529,12 @@ class Music {
             autoAdvance = msg.value != 0;
             core.publishAutoAdvance(autoAdvance, milliseconds());
             break;
-        case SwitubeIpcCommand_Previous: play(queue, index ? index - 1 : 0); break;
+        case SwitubeIpcCommand_Previous: {
+            // As Spotify and the songs on the SD do: past 3 s, this one from its start.
+            const uint32_t at = releasedAt ? releasedAt - 1 : player.getPositionMs();
+            play(queue, index && at <= 3000 ? index - 1 : index);
+            break;
+        }
         case SwitubeIpcCommand_Next: advance(false); break;
         case SwitubeIpcCommand_SetVolume:
             player.setVolume(msg.value / 1000.f);

@@ -58,8 +58,15 @@ void joinWorker(Thread& thread) {
   thread = {};
 }
 
+// ponytail: the song comes in one request (see transferAudio), as fast as the
+// network gives it, and plays from this file while it does: the 8 MB heap
+// can't hold a song. One file, rewritten by each song.
+constexpr const char* kSpoolPath = "sdmc:/config/SwitchU/ytmusic/stream.tmp";
+
 struct BufferReader {
-  std::vector<uint8_t> buffer;
+  FILE* file = nullptr; // the spool: one handle, used under `mutex`
+  size_t written = 0;   // bytes on the SD so far
+  size_t total = 0;     // the song's size (0: not known)
   size_t readPos = 0;
   bool isDownloading = true;
   std::shared_ptr<std::atomic<bool>> stopToken;
@@ -72,16 +79,14 @@ int AvioRead(void* opaque, uint8_t* buf, int buf_size) {
   while (!reader->stopToken->load()) {
     {
       std::lock_guard<std::mutex> lock(reader->mutex);
-      if (reader->readPos < reader->buffer.size()) {
-        int avail = static_cast<int>(reader->buffer.size() - reader->readPos);
-        int toRead = std::min(buf_size, avail);
-        std::memcpy(buf, reader->buffer.data() + reader->readPos, toRead);
-        reader->readPos += toRead;
-        if (reader->readPos == reader->buffer.size()) {
-          reader->buffer.clear();
-          reader->readPos = 0;
-        }
-        return toRead;
+      if (reader->readPos < reader->written) {
+        const size_t want = std::min<size_t>(buf_size, reader->written - reader->readPos);
+        // The seek also drops stdio's cached end of file: the spool grew since.
+        if (std::fseek(reader->file, static_cast<long>(reader->readPos), SEEK_SET)) return AVERROR(EIO);
+        const size_t got = std::fread(buf, 1, want, reader->file);
+        if (!got) return AVERROR(EIO);
+        reader->readPos += got;
+        return static_cast<int>(got);
       }
       if (!reader->isDownloading)
         return reader->error.empty() ? AVERROR_EOF : AVERROR(EIO);
@@ -89,6 +94,24 @@ int AvioRead(void* opaque, uint8_t* buf, int buf_size) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   return AVERROR_EXIT;
+}
+
+// The song is on the SD (or on its way): a seek only moves where the next read
+// starts, and that read waits for the bytes if they aren't there yet. Without
+// it the stream was forward-only and a seek back landed where it already was.
+int64_t AvioSeek(void* opaque, int64_t offset, int whence) {
+  auto* reader = static_cast<BufferReader*>(opaque);
+  std::lock_guard<std::mutex> lock(reader->mutex);
+  const int64_t total = static_cast<int64_t>(reader->total);
+  if (whence & AVSEEK_SIZE) return total ? total : AVERROR(ENOSYS);
+  whence &= ~AVSEEK_FORCE;
+  const int64_t base = whence == SEEK_SET ? 0
+                     : whence == SEEK_CUR ? static_cast<int64_t>(reader->readPos)
+                     : whence == SEEK_END && total ? total : -1;
+  const int64_t pos = base + offset;
+  if (base < 0 || pos < 0 || (total && pos > total)) return AVERROR(EINVAL);
+  reader->readPos = static_cast<size_t>(pos);
+  return pos;
 }
 
 } // namespace
@@ -174,6 +197,8 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
   Thread transfer{};
   std::string playbackError;
   bool queuedAudio = false;
+  // Before `status`: closed only after finish joined the transfer writing it.
+  std::unique_ptr<FILE, decltype(&std::fclose)> spool(nullptr, std::fclose);
   const auto finish = [&](void*) {
     const bool cancelled = stopToken->exchange(true);
     joinWorker(transfer);
@@ -207,19 +232,24 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
     if (!local) { playbackError = "Could not read download"; return; }
   }
 #endif
+  if (!local) {
+    spool.reset(std::fopen(kSpoolPath, "w+b"));
+    if (!spool) { playbackError = "Could not write the song to the SD card."; return; }
+    reader->file = spool.get();
+    reader->total = static_cast<size_t>(contentLength);
+  }
   const Result rc = local ? 0 : startWorker(transfer, [reader, url, stopToken, contentLength] {
     std::string failure;
     try {
       failure = native::transferAudio(url, contentLength, *stopToken,
           [reader, stopToken](std::span<const std::uint8_t> bytes) {
-            std::unique_lock lock(reader->mutex);
-            while (!reader->buffer.empty() && !stopToken->load()) {
-              lock.unlock();
-              std::this_thread::sleep_for(std::chrono::milliseconds(20));
-              lock.lock();
-            }
             if (stopToken->load()) return false;
-            reader->buffer.insert(reader->buffer.end(), bytes.begin(), bytes.end());
+            std::lock_guard lock(reader->mutex);
+            if (std::fseek(reader->file, 0, SEEK_END) ||
+                std::fwrite(bytes.data(), 1, bytes.size(), reader->file) != bytes.size() ||
+                std::fflush(reader->file))
+              return false;
+            reader->written += bytes.size();
             return true;
           });
     } catch (const std::exception& ex) {
@@ -262,7 +292,7 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
     };
     avioCtx = avio_alloc_context(avioBuffer, AVIO_BUFFER_SIZE, 0, local.get(), readFile, nullptr, seekFile);
   } else {
-    avioCtx = avio_alloc_context(avioBuffer, AVIO_BUFFER_SIZE, 0, reader.get(), AvioRead, nullptr, nullptr);
+    avioCtx = avio_alloc_context(avioBuffer, AVIO_BUFFER_SIZE, 0, reader.get(), AvioRead, nullptr, AvioSeek);
   }
   if (!avioCtx) {
     av_free(avioBuffer);
