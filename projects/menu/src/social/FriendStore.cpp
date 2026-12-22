@@ -194,8 +194,10 @@ std::string loadFriendCode(AccountUid uid) {
     return "SW-" + digits.substr(0, 4) + "-" + digits.substr(4, 4) + "-" + digits.substr(8, 4);
 }
 
-std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std::uint64_t>& installed) {
+std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std::uint64_t>& installed,
+                                          bool* read) {
     std::vector<PlayRecord> out;
+    if (read) *read = false;
     const Result rc = pdmqryInitialize();
     if (R_FAILED(rc)) {
         DebugLog::log("[social] pdm:qry unavailable rc=0x%X", rc);
@@ -223,6 +225,7 @@ std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std:
         out.push_back(r);
     }
     pdmqryExit();
+    if (read) *read = R_SUCCEEDED(rrc) || !out.empty();
     DebugLog::log("[social] play history: %zu played of %zu (recent rc=0x%X total=%d)", out.size(), ids.size(),
                   rrc, total);
     byRecent(out);

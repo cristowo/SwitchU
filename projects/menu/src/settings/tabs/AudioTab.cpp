@@ -97,6 +97,36 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         i18n.tr("settings.sleep.lock_album_desc",
             "While it plays, the song's cover takes the middle of the lock screen, with a spinning record and the bars below. Not with a password, which needs the middle."),
         screen.m_lockStyle, screen.m_lockStyleCb);
+    addSourceSelector(i18n.tr("settings.sleep.lock_hidden", "Lock Screen Without the Song"),
+        i18n.tr("settings.sleep.lock_hidden_desc",
+            "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off."),
+        screen.m_lockHidden, screen.m_lockHiddenCb);
+    // What shows the song and what hides it: ticking one clears the other's box.
+    {
+        const std::size_t hidden = t.items.size() - 1; // after "music" and "cover"
+        const auto yields = [&screen](int SettingsScreen::* mask, SettingsScreen::IntCb SettingsScreen::* changed, int to) {
+            if (!(screen.*mask & to)) return;
+            screen.*mask &= ~to;
+            if (screen.*changed) (screen.*changed)(screen.*mask);
+        };
+        for (std::size_t row = hidden - 2; row <= hidden; ++row)
+            t.items[row].onChange = [yields, hides = row == hidden,
+                                     set = std::move(t.items[row].onChange)](SettingItem& self) {
+                if (hides) {
+                    yields(&SettingsScreen::m_lockMusic, &SettingsScreen::m_lockMusicCb, self.intVal);
+                    yields(&SettingsScreen::m_lockStyle, &SettingsScreen::m_lockStyleCb, self.intVal);
+                } else {
+                    yields(&SettingsScreen::m_lockHidden, &SettingsScreen::m_lockHiddenCb, self.intVal);
+                }
+                set(self);
+            };
+        t.onUpdate = [hidden](SettingsScreen::Tab& tab, TabbedOverlayScreen& base) {
+            auto& owner = static_cast<SettingsScreen&>(base);
+            tab.items[hidden - 2].intVal = owner.m_lockMusic;
+            tab.items[hidden - 1].intVal = owner.m_lockStyle;
+            tab.items[hidden].intVal = owner.m_lockHidden;
+        };
+    }
     addSourceSelector(i18n.tr("settings.sleep.screen_off_music", "Music With the Screen Off"),
         i18n.tr("settings.sleep.screen_off_music_desc",
             "In HOME, handheld: while music plays, the power button only turns the screen off. The console stays awake and uses more battery than in sleep mode."),

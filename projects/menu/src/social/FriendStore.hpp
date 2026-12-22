@@ -36,7 +36,9 @@ std::string loadFriendCode(AccountUid uid);
 // Everything this user played on this console, most recent first: the
 // installed software (as CardsNX: pdm's "recently played" comes back empty
 // here) plus whatever that list does give.
-std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std::uint64_t>& installed);
+// `read` (optional): false when the console didn't answer, rather than no play.
+std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std::uint64_t>& installed,
+                                          bool* read = nullptr);
 // What a friend shares of their play, as cached (often nothing).
 std::vector<PlayRecord> loadFriendPlayLog(AccountUid uid, std::uint64_t networkId, Result& rc);
 

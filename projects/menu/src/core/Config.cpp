@@ -149,6 +149,8 @@ bool AppConfig::load() {
         readJsonOpt(j, "lockAlbumSources", lockAlbumSources);
         lockAlbumSources = std::clamp(lockAlbumSources, 0, kMusicSourceAll);
     }
+    readJsonOpt(j, "lockHiddenSources", lockHiddenSources);
+    lockHiddenSources = std::clamp(lockHiddenSources, 0, kMusicSourceAll) & ~(lockMusicSources | lockAlbumSources);
     readJsonOpt(j, "musicChipSources", musicChipSources);
     musicChipSources = std::clamp(musicChipSources, 0, kMusicSourceAll);
     // YouTube had Spotify's bit before it had its own: it keeps what it had.
@@ -365,6 +367,41 @@ bool AppConfig::load() {
     return true;
 }
 
+bool writeFileSwapped(const char* path, const char* backup, const std::string& text) {
+    // Written beside the real file and swapped in, never over it. Truncating
+    // the live config and then dying mid-write is how a crash used to reset
+    // every setting to its default: load() found a half-written file, failed to
+    // parse it, and started from scratch. The staging file absorbs that risk.
+    const std::string staging = std::string(path) + ".part";
+
+    {
+        std::ofstream f(staging, std::ios::trunc);
+        if (!f.is_open()) return false;
+        f << text;
+        f.flush();
+        if (!f.good()) {
+            f.close();
+            std::remove(staging.c_str());
+            return false;
+        }
+    }
+
+    // The outgoing copy becomes the backup rather than being deleted, so the
+    // window in which neither file is complete costs nothing.
+    std::remove(backup);
+    std::rename(path, backup);   // absent on the very first save
+    if (std::rename(staging.c_str(), path) != 0) {
+        std::remove(staging.c_str());
+        std::rename(backup, path);
+        return false;
+    }
+    // No commit here: save() is submitted to the thread pool, so this ran on a
+    // worker while the main thread was also writing. Committing an fs session
+    // from two threads at once is its own hazard, and the author's build -
+    // which does not corrupt - commits nowhere.
+    return true;
+}
+
 bool AppConfig::save() const {
     // Settings closes are persisted by a worker while launch actions
     // can save on the UI thread. Both use the same staging filename, so those
@@ -425,6 +462,7 @@ bool AppConfig::save() const {
     j["screenOffMusicSources"] = screenOffMusicSources;
     j["musicKeepsAwake"] = musicKeepsAwake;
     j["lockAlbumSources"] = lockAlbumSources;
+    j["lockHiddenSources"] = lockHiddenSources;
     j["musicChipSources"] = musicChipSources;
     j["musicSourcesYouTube"] = true;
     j["glassEffects"] = glassEffects;
@@ -518,36 +556,5 @@ bool AppConfig::save() const {
     j["folderShowCover"] = folderShowCover;
     j["folderDefaultView"] = std::clamp(folderDefaultView, 0, 2);
 
-    // Written beside the real file and swapped in, never over it. Truncating
-    // the live config and then dying mid-write is how a crash used to reset
-    // every setting to its default: load() found a half-written file, failed to
-    // parse it, and started from scratch. The staging file absorbs that risk.
-    const std::string staging = std::string(kConfigPath) + ".part";
-
-    {
-        std::ofstream f(staging, std::ios::trunc);
-        if (!f.is_open()) return false;
-        f << j.dump(2);
-        f.flush();
-        if (!f.good()) {
-            f.close();
-            std::remove(staging.c_str());
-            return false;
-        }
-    }
-
-    // The outgoing copy becomes the backup rather than being deleted, so the
-    // window in which neither file is complete costs nothing.
-    std::remove(kBackupPath);
-    std::rename(kConfigPath, kBackupPath);   // absent on the very first save
-    if (std::rename(staging.c_str(), kConfigPath) != 0) {
-        std::remove(staging.c_str());
-        std::rename(kBackupPath, kConfigPath);
-        return false;
-    }
-    // No commit here: save() is submitted to the thread pool, so this ran on a
-    // worker while the main thread was also writing. Committing an fs session
-    // from two threads at once is its own hazard, and the author's build -
-    // which does not corrupt - commits nowhere.
-    return true;
+    return writeFileSwapped(kConfigPath, kBackupPath, j.dump(2));
 }

@@ -1,4 +1,5 @@
 #include "ThemePreset.hpp"
+#include "Config.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -744,6 +745,7 @@ const std::vector<ThemePreset>& ThemePreset::builtInPresets() {
 }
 
 static constexpr const char* kUserPresetsPath = "sdmc:/config/SwitchU/theme_presets.ini";
+static constexpr const char* kUserPresetsBackupPath = "sdmc:/config/SwitchU/theme_presets.ini.bak";
 
 static bool isReservedBuiltInThemeFolder(const std::string& dirName) {
     return dirName == "Default Dark" || dirName == "Default Light";
@@ -798,6 +800,7 @@ static void appendInstalledPackagesFromRoot(const char* rootDir,
 std::vector<ThemePreset> ThemePreset::loadUserPresets() {
     std::vector<ThemePreset> result;
     std::ifstream f(kUserPresetsPath);
+    if (!f.is_open()) f.open(kUserPresetsBackupPath);
     if (!f.is_open()) return result;
 
     ThemePreset current;
@@ -901,9 +904,7 @@ bool ThemePreset::saveUserPresets(const std::vector<ThemePreset>& presets) {
     ec.clear();
     std::filesystem::create_directory("sdmc:/config/SwitchU", ec);
 
-    std::ofstream f(kUserPresetsPath, std::ios::trunc);
-    if (!f.is_open()) return false;
-
+    std::ostringstream f;
     f << std::fixed << std::setprecision(4);
     for (auto& p : presets) {
         const float cursorH = p.colors.cursorH >= 0.f ? p.colors.cursorH : p.colors.accentH;
@@ -928,5 +929,5 @@ bool ThemePreset::saveUserPresets(const std::vector<ThemePreset>& presets) {
         f << "shape_l=" << p.colors.shapeL << "\n\n";
     }
 
-    return static_cast<bool>(f);
+    return writeFileSwapped(kUserPresetsPath, kUserPresetsBackupPath, f.str());
 }

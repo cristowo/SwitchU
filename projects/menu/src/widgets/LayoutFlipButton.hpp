@@ -11,13 +11,16 @@
 #include <string>
 
 namespace nxui { class Renderer; }
+class DateTimeWidget;
 
-// Compact camera-flip control for toggling grid Γåö single-row (touch + D-pad).
+// Toggles grid / single-row. It covers the clock's pill and draws only its icon,
+// beside the time (DateTimeWidget::iconRect): one pill, one focus ring.
 class LayoutFlipButton : public nxui::GlassWidget {
 public:
     LayoutFlipButton();
 
-    void setTheme(const nxui::Theme* theme);
+    void setTheme(const nxui::Theme* theme) { m_theme = theme; }
+    void setClock(const DateTimeWidget* clock) { m_clock = clock; }
     void setSingleRowActive(bool singleRow);
     /// Load icon from disk. Mono glyphs adapt to chrome; colour icons stay as-is
     /// unless colour-contrast adapt forces a black/white silhouette.
@@ -31,7 +34,7 @@ public:
     void setMaterialCodepoint(std::uint32_t cp) { m_materialCp = cp; }
 
 protected:
-    void onContentRender(nxui::Renderer& ren) override;
+    void onRender(nxui::Renderer& ren) override; // no glass of its own
     void onUpdate(float dt) override;
 
 private:
@@ -45,6 +48,7 @@ private:
     bool  m_pulseArmed = false;
 
     const nxui::Theme* m_theme = nullptr;
+    const DateTimeWidget* m_clock = nullptr;
     nxui::Font* m_iconFont = nullptr;
     std::uint32_t m_materialCp = 0;
     bool m_singleRow = false;

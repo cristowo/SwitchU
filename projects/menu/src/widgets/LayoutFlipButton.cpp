@@ -1,4 +1,5 @@
 #include "LayoutFlipButton.hpp"
+#include "DateTimeWidget.hpp"
 #include "MaterialIcon.hpp"
 #include "icons/PackGlyphs.hpp"
 
@@ -12,31 +13,7 @@ LayoutFlipButton::LayoutFlipButton() {
     setTag("layoutFlip");
     setFocusable(true);
     setActivateOnFirstTouch(true);
-    setSize(52.f, 52.f);
-    setMinWidth(52.f);
-    setMinHeight(52.f);
-    setShrink(0.f);
-    setCornerRadius(26.f);
-    setPadding(10.f);
-    setLiquidGlassEnabled(true);
-    setForceLiquidGlass(true);
-    setBlurEnabled(false);
-    setPanelOpacity(0.90f);
-    setBorderWidth(1.6f);
-    setBaseColor(nxui::Color(0.20f, 0.22f, 0.28f, 0.94f));
-    setBorderColor(nxui::Color::white().withAlpha(0.24f));
-    setHighlightColor(nxui::Color::white().withAlpha(0.08f));
     refreshAccessibility();
-}
-
-void LayoutFlipButton::setTheme(const nxui::Theme* theme) {
-    m_theme = theme;
-    if (!theme)
-        return;
-    setBaseColor(theme->iconDefault.withAlpha(
-        theme->mode == nxui::ThemeMode::Dark ? 0.92f : 0.94f));
-    setBorderColor(theme->panelBorder);
-    setHighlightColor(theme->panelHighlight);
 }
 
 void LayoutFlipButton::setSingleRowActive(bool singleRow) {
@@ -103,8 +80,8 @@ void LayoutFlipButton::refreshAccessibility() {
 
 void LayoutFlipButton::drawFallbackIcon(nxui::Renderer& ren, const nxui::Color& ink,
                                         float scale) {
-    nxui::Rect c = glassContentRect();
-    const float side = std::min(c.width, c.height);
+    const nxui::Rect c = m_clock->iconRect();
+    const float side = c.height;
     const float cx = c.x + c.width * 0.5f;
     const float cy = c.y + c.height * 0.5f;
     const float r = side * 0.34f * scale;
@@ -161,7 +138,9 @@ void LayoutFlipButton::resolveDrawStyle(nxui::Color& ink,
     ink = nxui::Color::white().withAlpha(0.92f * a);
 }
 
-void LayoutFlipButton::onContentRender(nxui::Renderer& ren) {
+void LayoutFlipButton::onRender(nxui::Renderer& ren) {
+    if (!m_clock)
+        return;
     nxui::Color ink = nxui::Color::white();
     const nxui::Texture* tex = nullptr;
     resolveDrawStyle(ink, tex);
@@ -174,8 +153,8 @@ void LayoutFlipButton::onContentRender(nxui::Renderer& ren) {
         scale = 1.f + 0.16f * std::sin(t * 3.14159265f) * (1.f - t * 0.5f);
     }
 
-    nxui::Rect c = glassContentRect();
-    const float edge = std::min(c.width, c.height) * 0.92f * scale;
+    const nxui::Rect c = m_clock->iconRect();
+    const float edge = c.height * scale;
     const float cx = c.x + c.width * 0.5f;
     const float cy = c.y + c.height * 0.5f;
     // Target mode: cover art when in grid (switch to cover), grid when in cover.

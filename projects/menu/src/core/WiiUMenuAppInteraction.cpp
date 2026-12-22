@@ -266,7 +266,7 @@ nxui::Texture* WiiUMenuApp::adoptEditGhostTexture(GlossyIcon* sourceIcon) {
             path = SteamGridDbManager::posterPath(titleId);
             artW = 400; artH = 600;
         } else if (switchu::widgets::isLandscapeWideGameTile(cols, rows)) {
-            if (SteamGridDbManager::hasGridWide(titleId)) {
+            if (SteamGridDbManager::wideFace(titleId) == SteamGridDbManager::ArtworkKind::GridWide) {
                 path = SteamGridDbManager::gridWidePath(titleId);
                 artW = 460; artH = 215;
             } else if (SteamGridDbManager::hasArtwork(titleId)) {
@@ -741,7 +741,7 @@ void WiiUMenuApp::enterEditMode() {
         DebugLog::log("[edit] sort %d -> My order to move 0x%016lX",
                       m_config.sortMode, static_cast<unsigned long>(held));
         m_config.sortMode = 0;
-        m_config.save();
+        queueConfigSave();
         reflowHomeGrid(); // icons are rebuilt: `icon` is stale from here
         if (!focusTitle(held, true))
             return;
@@ -1934,7 +1934,7 @@ void WiiUMenuApp::toggleAccessibilitySpeech() {
         m_accessibility.announceAndDisable(i18n.tr("accessibility.speech.disabled",
                                                    "Voice guidance disabled."));
     }
-    m_config.save();
+    queueConfigSave();
 }
 
 bool WiiUMenuApp::handleAccessibilityToggleCombo() {
@@ -2571,7 +2571,7 @@ void WiiUMenuApp::finishSidebarMove(bool keep, bool refocus) {
     button->setJiggle(false);
     if (keep) {
         std::tie(m_config.sidebarLeft, m_config.sidebarRight) = m_sidebar.orderIds();
-        m_config.save();
+        queueConfigSave();
         m_audio.playSfx(Sfx::ConfirmPositive);
     } else {
         m_sidebar.arrange(m_sidebarMoveOriginal.first, m_sidebarMoveOriginal.second);
@@ -2645,18 +2645,25 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     m_gameSizeFuture = m_threadPool.submit([bytes = m_gameSizeBytes, titleId]() {
         *bytes = queryApplicationSize(titleId);
     });
-    m_gameOptions->setPreviewArt([this, titleId]() {
-        GameOptionsScreen::PreviewArt art;
-        if (m_sizePreviewTitleId != titleId)
-            return art;
-        art.icon = m_sizePreviewIcon && m_sizePreviewIcon->valid() ? m_sizePreviewIcon.get() : nullptr;
-        art.poster = m_sizePreviewPoster && m_sizePreviewPoster->valid()
-            ? m_sizePreviewPoster.get() : nullptr;
-        if (const auto found = m_gameArtwork.find(titleId); found != m_gameArtwork.end()) {
-            art.hero = found->second.hero.get();
-            art.logo = found->second.logo.get();
+    m_gameOptions->setPreviewArt([this, titleId](GameOptionsScreen::ArtworkKind kind) {
+        return sizePreviewArt(titleId, kind);
+    });
+    m_gameOptions->onChooseCover([this, titleId](GameOptionsScreen::ArtworkKind kind) {
+        using Kind = GameOptionsScreen::ArtworkKind;
+        using Manager = SteamGridDbManager::ArtworkKind;
+        if (kind == Kind::PosterWide || kind == Kind::Hero) {
+            const auto wide = kind == Kind::Hero ? Manager::Hero : Manager::GridWide;
+            SteamGridDbManager::setWideFace(titleId, wide);
+            reloadTileArtwork(titleId, wide);
+        } else {
+            SteamGridDbManager::setSquareFace(titleId, kind == Kind::SquareCover ? Manager::GridSquare
+                : kind == Kind::Icon ? Manager::Icon : Manager::None);
+            reloadTileArtwork(titleId, Manager::GridSquare);
         }
-        return art;
+    });
+    m_gameOptions->onBackgroundToggle([this, titleId](bool on) {
+        SteamGridDbManager::setBackgroundAllowed(titleId, on);
+        showFocusedSteamGridDbArtwork(true);
     });
     m_gameOptions->onMove([this]() {
         if (m_gameOptions) m_gameOptions->hide();
@@ -2674,11 +2681,11 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         m_gameSizes[titleId] = requested;
         if (switchu::widgets::isLandscapeWideGameTile(requested)
             || switchu::widgets::isTallPosterGameTile(requested)) {
-            m_gameArtwork.erase(titleId);
+            dropGameArtwork(titleId);
             markThumbnailsStale(titleId);
             ensureGameArtwork(titleId);
         } else {
-            m_gameArtwork.erase(titleId);
+            dropGameArtwork(titleId);
             markThumbnailsStale(titleId);
         }
         normalizeWidgetPlacements();
@@ -2729,7 +2736,7 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         }
         m_config.sidebarLeft = std::move(left);
         m_config.sidebarRight = std::move(right);
-        m_config.save();
+        queueConfigSave();
         if (m_gameOptions)
             m_gameOptions->hide();
         m_audio.playSfx(Sfx::ConfirmPositive);
@@ -2881,10 +2888,10 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         m_gameSizes[pseudo] = requested;
         if (switchu::widgets::isLandscapeWideGameTile(requested)
             || switchu::widgets::isTallPosterGameTile(requested)) {
-            m_gameArtwork.erase(pseudo);
+            dropGameArtwork(pseudo);
             ensureGameArtwork(pseudo);
         } else {
-            m_gameArtwork.erase(pseudo);
+            dropGameArtwork(pseudo);
         }
         normalizeWidgetPlacements();
         m_layoutDirty = true;
@@ -2907,11 +2914,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         if (m_config.folderStyle == clamped)
             return;
         m_config.folderStyle = clamped;
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([config = m_config]() {
-            config.save();
-        });
+        queueConfigSave();
         if (!m_grid)
             return;
         const auto& icons = m_grid->allIcons();
@@ -2927,21 +2930,13 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         if (m_config.folderDefaultView == clamped)
             return;
         m_config.folderDefaultView = clamped;
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([config = m_config]() {
-            config.save();
-        });
+        queueConfigSave();
     });
     m_folderOptions->onCoverChange([this](bool showCover) {
         if (m_config.folderShowCover == showCover)
             return;
         m_config.folderShowCover = showCover;
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([config = m_config]() {
-            config.save();
-        });
+        queueConfigSave();
         applyFolderCoversToIcons();
     });
     m_folderOptions->onCustomIconSelect([this, folderId, name]() {
@@ -2964,7 +2959,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         const auto tile = gameGridSize(pseudo, AppLayoutMode::Grid);
         if (switchu::widgets::isLandscapeWideGameTile(tile)
             || switchu::widgets::isTallPosterGameTile(tile)) {
-            m_gameArtwork.erase(pseudo);
+            dropGameArtwork(pseudo);
             ensureGameArtwork(pseudo);
         }
         showFocusedSteamGridDbArtwork(true);
@@ -3067,7 +3062,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
                                if (!saveFoldersOrReport("delete")) return;
                                const auto pseudo = folderTitleId(folderId);
                                m_gameSizes.erase(pseudo);
-                               m_gameArtwork.erase(pseudo);
+                               dropGameArtwork(pseudo);
                                std::replace(m_layoutSlots.begin(), m_layoutSlots.end(),
                                             pseudo, std::uint64_t{0});
                                std::replace(m_portraitLayoutSlots.begin(),
@@ -3271,7 +3266,7 @@ void WiiUMenuApp::handleTouch() {
             return;
         }
 
-        // Whole battery pill opens Quick Settings (chevron = "more").
+        // The battery opens Quick Settings.
         if (m_battery && m_battery->isVisible() && m_battery->hitTest(tx, ty)
             && m_topHud && m_topHud->isVisible()) {
             m_touchBattery = true;
@@ -3442,7 +3437,7 @@ void WiiUMenuApp::handleTouch() {
             if (std::abs(dx) < 20.f && std::abs(dy) < 20.f
                 && m_battery && m_battery->isVisible()
                 && m_battery->hitTest(input.touchX(), input.touchY())) {
-                m_battery->activate(); // offline it reconnects, like A
+                m_battery->activate();
             }
             return;
         }

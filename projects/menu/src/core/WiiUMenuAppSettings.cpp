@@ -329,6 +329,7 @@ void WiiUMenuApp::createSettings() {
     m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
                               m_config.musicResumePosition);
     m_settings->setLockStyleState(m_config.lockAlbumSources);
+    m_settings->setLockHiddenState(m_config.lockHiddenSources);
     m_settings->setMusicChipState(m_config.musicChipSources);
     m_settings->setGlassEffectsState(m_config.glassEffects);
     m_settings->setLockPictureState(m_config.lockPicturePath);
@@ -478,7 +479,7 @@ void WiiUMenuApp::createSettings() {
         else
             m_audio.pause();
         persistMusicPlaybackState(false);
-        m_config.save();
+        queueConfigSave();
     });
     m_settings->onMusicVolumeChange([this](float v) {
         m_audio.setVolume(v);
@@ -493,7 +494,7 @@ void WiiUMenuApp::createSettings() {
             return;
         m_config.musicResumePosition = enabled;
         m_audio.setResumePositionEnabled(enabled);
-        m_config.save();
+        queueConfigSave();
     });
     m_settings->onRestartMusicService([this](int source) {
         DebugLog::log("[music] restart %s", source == 1 ? "spotify" : "youtube");
@@ -502,6 +503,9 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onLockStyleChange([this](int sources) {
         m_config.lockAlbumSources = sources;
+    });
+    m_settings->onLockHiddenChange([this](int sources) {
+        m_config.lockHiddenSources = sources;
     });
     m_settings->onMusicChipChange([this](int sources) {
         m_config.musicChipSources = sources;
@@ -679,7 +683,7 @@ void WiiUMenuApp::createSettings() {
         m_config.steamGridDbShowInGrid = grid;
         m_config.steamGridDbShowInDynamicLine = line;
         m_config.steamGridDbShowInFolders = folders;
-        m_config.save();
+        queueConfigSave();
         if (m_steamGridDbBackdrop) {
             // The focused title may already have been classified as "no
             // artwork" or kept a stale set from before the toggle; drop both so
@@ -692,17 +696,17 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onSteamGridDbPosterInLineChange([this](bool enabled) {
         m_config.steamGridDbShowPosterInDynamicLine = enabled;
-        m_config.save();
+        queueConfigSave();
         syncSingleRowPosterPresentation(true);
     });
     m_settings->onSteamGridDbLogoInLineChange([this](bool enabled) {
         m_config.steamGridDbShowLogoInDynamicLine = enabled;
-        m_config.save();
+        queueConfigSave();
         syncSteamGridDbLogoArea();
     });
     m_settings->onSteamGridDbHeroQualityChange([this](int quality) {
         m_config.steamGridDbHeroQuality = std::clamp(quality, 0, 3);
-        m_config.save();
+        queueConfigSave();
         applySteamGridDbHeroPresentation();
         if (m_steamGridDbBackdrop) {
             m_steamGridDbBackdrop->releaseGpuArtwork();
@@ -713,7 +717,7 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onSteamGridDbHeroBlurChange([this](int amount) {
         m_config.steamGridDbHeroBlur = std::clamp(amount, 0, 10);
-        m_config.save();
+        queueConfigSave();
         applySteamGridDbHeroPresentation();
         if (m_steamGridDbBackdrop) {
             m_steamGridDbBackdrop->invalidateArtworkCaches();
@@ -734,7 +738,7 @@ void WiiUMenuApp::createSettings() {
         m_config.steamGridDbScanLogos = logos;
         m_config.steamGridDbScanPosters = posters;
         m_config.steamGridDbScanGridWide = gridWide;
-        m_config.save();
+        queueConfigSave();
     });
     m_settings->onSteamGridDbClearDecodeCaches([this]() {
         confirmSteamGridDbClearDecodeCaches();
@@ -855,11 +859,7 @@ void WiiUMenuApp::createSettings() {
         });
     m_settings->onClosed([this]() {
         m_navigator.routeDidClose(switchu::navigation::Route::Settings);
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([cfg = m_config]() {
-            cfg.save();
-        });
+        queueConfigSave();
         DebugLog::log("[config] save queued");
         // SteamGridDB toggles / scans may have changed what artwork exists while
         // the overlay owned focus; re-evaluate the hero once the menu is back.
@@ -880,7 +880,7 @@ void WiiUMenuApp::editSteamGridDbApiKey() {
         m_config.steamGridDbApiKey, 192, true,
         [this](const std::string& value) {
             m_config.steamGridDbApiKey = value;
-            m_config.save();
+            queueConfigSave();
             if (!m_settings) return;
             m_settings->setSteamGridDbState(m_config.steamGridDbEnabled,
                                              !value.empty(),
@@ -942,7 +942,7 @@ void WiiUMenuApp::createQuickSettings() {
         }
         m_audio.setShuffle(!m_audio.shuffle());
         persistMusicPlaybackState(false);
-        m_config.save();
+        queueConfigSave();
     };
     callbacks.onMusicCycleRepeat = [this]() {
         if (remoteSource()) {
@@ -955,7 +955,7 @@ void WiiUMenuApp::createQuickSettings() {
         const int next = (static_cast<int>(m_audio.repeatMode()) + 1) % 3;
         m_audio.setRepeatMode(static_cast<MusicRepeatMode>(next));
         persistMusicPlaybackState(false);
-        m_config.save();
+        queueConfigSave();
     };
     callbacks.onMusicSelectTrack = [this](int index) {
         // A song from another tab: that source takes over, the one that
@@ -975,7 +975,7 @@ void WiiUMenuApp::createQuickSettings() {
             m_audio.playTrackAt(index);
             m_config.musicEnabled = true;
             persistMusicPlaybackState(false);
-            m_config.save();
+            queueConfigSave();
         });
     };
     callbacks.onMusicMoveTrack = [this](int from, int to) {
@@ -988,7 +988,7 @@ void WiiUMenuApp::createQuickSettings() {
         if (musicView() != 0 || !m_audio.moveTrack(from, to)) // the songs' tab
             return;
         persistMusicPlaybackState(false);
-        m_config.save();
+        queueConfigSave();
     };
     callbacks.onMusicSeek = [this](float seconds) {
         if (remoteSource()) {
@@ -1210,7 +1210,7 @@ void WiiUMenuApp::closeQuickSettings() {
     if (!m_quickSettings || !m_quickSettings->isActive()) return;
     m_quickSettings->hide();
     persistMusicPlaybackState(false);
-    m_config.save();
+    queueConfigSave();
     nxui::Widget* target = m_dialogReturnFocus;
     if (!isCurrentFocusableWidget(target) && m_grid)
         target = m_grid->focusManager().current();
@@ -1533,6 +1533,59 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
         });
 }
 
+void WiiUMenuApp::reloadTileArtwork(std::uint64_t titleId,
+                                    SteamGridDbManager::ArtworkKind kind) {
+    if ((kind == SteamGridDbManager::ArtworkKind::Icon
+         || kind == SteamGridDbManager::ArtworkKind::GridSquare
+         || kind == SteamGridDbManager::ArtworkKind::Poster) && m_grid) {
+        m_folderCoverCache.erase(titleId);
+        m_folderPeekCache.erase(titleId);
+        m_folderPeekPrefetch.erase(titleId);
+        m_folderPeekBorrowed.erase(titleId);
+        if (titleId >= kFolderTitleIdPrefix)
+            invalidateFolderPeekComposite(static_cast<std::uint32_t>(
+                titleId & 0xFFFFFFFFu));
+        else
+            invalidateFolderPeekCompositesForTitle(titleId);
+        const bool preferPoster = preferSingleRowPosters();
+        const bool isFolderArt = titleId >= kFolderTitleIdPrefix;
+        if (kind == SteamGridDbManager::ArtworkKind::Poster) {
+            for (const auto& icon : m_grid->allIcons()) {
+                if (!icon || icon->titleId() != titleId) continue;
+                // Folders stay tall in single-row poster mode even without art.
+                if (icon->entryKind() == GridEntryKind::Folder)
+                    icon->setPosterFrame(preferPoster);
+                else
+                    icon->setPosterFrame(false);
+            }
+            m_grid->invalidateLineLayout();
+        }
+        if (!isFolderArt) {
+            markThumbnailsStale(titleId);
+            m_iconStreamer.reloadTitle(titleId, m_grid->currentPage(),
+                                       m_grid->iconsPerPage(),
+                                       app().gpu(), app().renderer(), m_grid->allIcons());
+        }
+        applyFolderCoversToIcons();
+        // The panel's header held the old texture; it reads its own (sizePreviewArt).
+        if (m_gameOptions)
+            m_gameOptions->setGameIcon(nullptr);
+    }
+    if (kind == SteamGridDbManager::ArtworkKind::GridWide
+        || kind == SteamGridDbManager::ArtworkKind::Hero
+        || kind == SteamGridDbManager::ArtworkKind::Logo
+        || kind == SteamGridDbManager::ArtworkKind::Poster) {
+        dropGameArtwork(titleId);
+        markThumbnailsStale(titleId);
+        const auto size = gameGridSize(titleId, AppLayoutMode::Grid);
+        if (switchu::widgets::isLandscapeWideGameTile(size)
+            || switchu::widgets::isTallPosterGameTile(size))
+            ensureGameArtwork(titleId);
+        if (titleId >= kFolderTitleIdPrefix)
+            applyFolderCoversToIcons(); // its face was that art
+    }
+}
+
 void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
                                           GameOptionsScreen::ArtworkKind kind) {
     if (titleId == 0) return;
@@ -1554,57 +1607,7 @@ void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
         ? i18n.tr("game.steamgriddb.cleared", "SteamGridDB artwork cleared.")
         : i18n.tr("game.steamgriddb.nothing_to_clear", "No SteamGridDB artwork to clear.");
 
-    if ((managerKind == SteamGridDbManager::ArtworkKind::Icon
-         || managerKind == SteamGridDbManager::ArtworkKind::GridSquare
-         || managerKind == SteamGridDbManager::ArtworkKind::Poster) && m_grid) {
-        m_folderCoverCache.erase(titleId);
-        m_folderPeekCache.erase(titleId);
-        m_folderPeekPrefetch.erase(titleId);
-        m_folderPeekBorrowed.erase(titleId);
-        if (titleId >= kFolderTitleIdPrefix)
-            invalidateFolderPeekComposite(static_cast<std::uint32_t>(
-                titleId & 0xFFFFFFFFu));
-        else
-            invalidateFolderPeekCompositesForTitle(titleId);
-        const bool preferPoster = preferSingleRowPosters();
-        const bool isFolderArt = titleId >= kFolderTitleIdPrefix;
-        if (managerKind == SteamGridDbManager::ArtworkKind::Poster) {
-            for (const auto& icon : m_grid->allIcons()) {
-                if (!icon || icon->titleId() != titleId) continue;
-                // Folders stay tall in single-row poster mode even without art.
-                if (icon->entryKind() == GridEntryKind::Folder)
-                    icon->setPosterFrame(preferPoster);
-                else
-                    icon->setPosterFrame(false);
-            }
-            m_grid->invalidateLineLayout();
-        }
-        if (!isFolderArt) {
-            markThumbnailsStale(titleId);
-            m_iconStreamer.reloadTitle(titleId, m_grid->currentPage(),
-                                       m_grid->iconsPerPage(),
-                                       app().gpu(), app().renderer(), m_grid->allIcons());
-        }
-        applyFolderCoversToIcons();
-        // Sync-load the post-clear icon so Game Options header updates immediately
-        // instead of waiting for the async grid streamer (same approach as folders).
-        if (m_gameOptions && m_gameOptions->isActive()
-            && titleId < kFolderTitleIdPrefix)
-            m_gameOptions->setGameIcon(folderCoverTexture(titleId));
-        else if (m_gameOptions)
-            m_gameOptions->setGameIcon(nullptr);
-    }
-    if (managerKind == SteamGridDbManager::ArtworkKind::GridWide
-        || managerKind == SteamGridDbManager::ArtworkKind::Hero
-        || managerKind == SteamGridDbManager::ArtworkKind::Logo
-        || managerKind == SteamGridDbManager::ArtworkKind::Poster) {
-        m_gameArtwork.erase(titleId);
-        markThumbnailsStale(titleId);
-        const auto size = gameGridSize(titleId, AppLayoutMode::Grid);
-        if (switchu::widgets::isLandscapeWideGameTile(size)
-            || switchu::widgets::isTallPosterGameTile(size))
-            ensureGameArtwork(titleId);
-    }
+    reloadTileArtwork(titleId, managerKind);
     showFocusedSteamGridDbArtwork(true);
     m_audio.playSfx(removed ? Sfx::ConfirmPositive : Sfx::ModalHide);
     if (m_gameOptions && m_gameOptions->isActive()) {
@@ -1752,7 +1755,16 @@ void WiiUMenuApp::syncSteamGridDb() {
 #ifdef NXUI_BACKEND_DEKO3D
             app().renderer().reclaimReleasedTextureSlotsAfterIdle();
 #endif
-            m_gameArtwork.erase(result.titleId);
+            // The tile takes the cover just chosen. A hero is also HOME's
+            // background: it takes the tile only when chosen in the size tab.
+            if (result.kind == SteamGridDbManager::ArtworkKind::GridWide
+                || (result.kind == SteamGridDbManager::ArtworkKind::Hero && m_gameOptions
+                    && m_gameOptions->sizePreviewShown()))
+                SteamGridDbManager::setWideFace(result.titleId, result.kind);
+            else if (result.kind == SteamGridDbManager::ArtworkKind::Icon
+                     || result.kind == SteamGridDbManager::ArtworkKind::GridSquare)
+                SteamGridDbManager::setSquareFace(result.titleId, result.kind);
+            dropGameArtwork(result.titleId);
             markThumbnailsStale(result.titleId);
             if (m_recentWidgetAssetTitleId == result.titleId) {
                 m_recentWidgetAssetTitleId = 0;
@@ -1797,11 +1809,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                     if (result.kind == SteamGridDbManager::ArtworkKind::Icon
                         && !m_config.folderShowCover) {
                         m_config.folderShowCover = true;
-                        if (m_configSaveFuture.valid())
-                            m_configSaveFuture.wait();
-                        m_configSaveFuture = m_threadPool.submit([config = m_config]() {
-                            config.save();
-                        });
+                        queueConfigSave();
                     }
                     if (m_openFolderId == 0)
                         applyDisplayModel(buildRootFolderModel(), result.titleId, false);
@@ -1914,7 +1922,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                 || result.kind == SteamGridDbManager::ArtworkKind::Hero
                 || result.kind == SteamGridDbManager::ArtworkKind::Logo
                 || result.kind == SteamGridDbManager::ArtworkKind::Poster) {
-                m_gameArtwork.erase(result.titleId);
+                dropGameArtwork(result.titleId);
                 markThumbnailsStale(result.titleId);
                 const auto size = gameGridSize(result.titleId, AppLayoutMode::Grid);
                 if (switchu::widgets::isLandscapeWideGameTile(size)
@@ -1950,9 +1958,8 @@ void WiiUMenuApp::syncSteamGridDb() {
                 if ((result.kind == SteamGridDbManager::ArtworkKind::Icon
                      || result.kind == SteamGridDbManager::ArtworkKind::GridSquare)
                     && result.titleId < kFolderTitleIdPrefix) {
-                    // Load from disk immediately - grid reloadTitle is async and
-                    // still holds the previous texture when we get here.
-                    m_gameOptions->setGameIcon(folderCoverTexture(result.titleId));
+                    // The grid let go of the old texture; the header reads its own.
+                    m_gameOptions->setGameIcon(nullptr);
                 }
             }
         }
@@ -2045,7 +2052,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                 const int rows = icon->gridSpanRows();
                 if (switchu::widgets::isLandscapeWideGameTile(cols, rows)
                     || switchu::widgets::isTallPosterGameTile(cols, rows)) {
-                    m_gameArtwork.erase(tid);
+                    dropGameArtwork(tid);
                     markThumbnailsStale(tid);
                     ensureGameArtwork(tid);
                 } else if (preferPosterIconData(tid) && !preferPosterTiles) {
@@ -2149,7 +2156,7 @@ void WiiUMenuApp::showFocusedSteamGridDbArtwork(bool forceReload) {
         return SteamGridDbManager::hasHeroFile(folderPseudo);
     };
     auto titleHasHero = [](std::uint64_t titleId) {
-        return SteamGridDbManager::hasHeroFile(titleId);
+        return SteamGridDbManager::changesBackground(titleId);
     };
 
     // While carrying a title, keep its hero — hopping focus across slots for
@@ -2338,9 +2345,7 @@ void WiiUMenuApp::createAutoThemeScreen() {
         pushGeoDisplayToScreen();
     });
     m_autoThemeScreen->onClosed([this]() {
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([cfg = m_config]() { cfg.save(); });
+        queueConfigSave();
         DebugLog::log("[config] save queued");
         // Return to the Theme Shop it was opened from.
         if (m_themeShop && m_themeShop->isActive()) {
@@ -2491,9 +2496,10 @@ void WiiUMenuApp::openProfileCarousel() {
     if (!m_profileCarousel || m_profileCarousel->isActive())
         return;
     refreshProfileLockButton();
-    // Counted again (games were played since); one still counting finishes
-    // instead: dropping its future would wait for it here.
-    std::erase_if(m_playStats, [](const auto& entry) { return !entry.second.job.valid(); });
+    // Counted again (games were played since), every account at once: changing
+    // between them then has its numbers at hand.
+    for (auto& entry : m_playStats) entry.second.stale = true;
+    for (const auto& profile : m_profiles) playStatsFor(profile.uid);
     m_navigator.navigate(switchu::navigation::Route::ProfileSelect);
     m_profileCarousel->show();
     focusManager().setFocus(m_profileCarousel.get());
@@ -2678,7 +2684,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.sortLargeTiles == enabled)
             return;
         m_config.sortLargeTiles = enabled;
-        m_config.save();
+        queueConfigSave();
         reflowHomeGrid();
     });
     m_themeShop->onBatterySaverChange([this](bool enabled) {
@@ -2688,7 +2694,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.lockScreenEnabled == enabled)
             return;
         m_config.lockScreenEnabled = enabled;
-        m_config.save();
+        queueConfigSave();
 #ifdef SWITCHU_MENU
         switchu::menu::smi_cmd::setLockScreen(enabled, m_lockPasswordSet);
 #endif
@@ -2698,7 +2704,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.powerButtonAction == action)
             return;
         m_config.powerButtonAction = action;
-        m_config.save();
+        queueConfigSave();
 #ifdef SWITCHU_MENU
         switchu::menu::smi_cmd::setLockScreen(m_config.lockScreenEnabled, m_lockPasswordSet);
 #endif
@@ -2707,7 +2713,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.lockScreenClockFont == id)
             return;
         m_config.lockScreenClockFont = id;
-        m_config.save();
+        queueConfigSave();
         applyLockScreenClockFont();
     });
     m_themeShop->onLockAuthSetup([this](int mode) {
@@ -2719,39 +2725,39 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->onLockAuthGuardChange([this](bool enabled) {
         if (!m_lockAuthStore.isEnabled()) {
             m_config.lockAuthGuardSettings = enabled;
-            m_config.save();
+            queueConfigSave();
             return;
         }
         if (!m_config.lockAuthGuardSettings && enabled) {
             m_config.lockAuthGuardSettings = true;
-            m_config.save();
+            queueConfigSave();
             syncLockAuthToThemeShop();
             return;
         }
         if (m_config.lockAuthGuardSettings && !enabled) {
             gateLockAuthSettingsChange([this]() {
                 m_config.lockAuthGuardSettings = false;
-                m_config.save();
+                queueConfigSave();
                 syncLockAuthToThemeShop();
             });
             syncLockAuthToThemeShop();
             return;
         }
         m_config.lockAuthGuardSettings = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onAutoThemeOpen([this]() { openAutoThemeSettings(); });
     m_themeShop->onShowPageArrowsChange([this](bool enabled) {
         if (m_config.showPageArrows == enabled)
             return;
         m_config.showPageArrows = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onGiftWrapNewInstallsChange([this](bool enabled) {
         if (m_config.giftWrapNewInstalls == enabled)
             return;
         m_config.giftWrapNewInstalls = enabled;
-        m_config.save();
+        queueConfigSave();
         // Opting out clears wraps so HOME never shows gifts with the feature off.
         if (!enabled && m_giftStore.clearGifts() && m_openFolderId == 0 && m_grid) {
             const int idx = m_grid->focusedGlobalIndex();
@@ -2777,7 +2783,7 @@ void WiiUMenuApp::createThemeShop() {
         m_config.pageTransitionMode = std::clamp(mode, 0, 4);
         if (m_grid)
             m_grid->setPageTransition(m_config.pageTransitionMode);
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onNextTrack([this]() {
         m_audio.nextTrack();
@@ -2811,7 +2817,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.iconContrastAdapt == enabled)
             return;
         m_config.iconContrastAdapt = enabled;
-        m_config.save();
+        queueConfigSave();
         syncColourIconContrast();
     });
     m_themeShop->onLockScreenTransitionChange([this](int mode) {
@@ -2819,7 +2825,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.lockScreenTransition == mode)
             return;
         m_config.lockScreenTransition = mode;
-        m_config.save();
+        queueConfigSave();
         if (m_lockScreen)
             m_lockScreen->setTransition(static_cast<LockScreen::Transition>(mode));
     });
@@ -2828,7 +2834,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.lockScreenZoomDir == dir)
             return;
         m_config.lockScreenZoomDir = dir;
-        m_config.save();
+        queueConfigSave();
         if (m_lockScreen)
             m_lockScreen->setZoomDir(dir);
     });
@@ -2837,7 +2843,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.lockScreenWipeDir == dir)
             return;
         m_config.lockScreenWipeDir = dir;
-        m_config.save();
+        queueConfigSave();
         if (m_lockScreen)
             m_lockScreen->setWipeDir(dir);
     });
@@ -2845,31 +2851,31 @@ void WiiUMenuApp::createThemeShop() {
         if (m_config.themeLockClockFontOverride == enabled)
             return;
         m_config.themeLockClockFontOverride = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onThemeIconPackOverrideChange([this](bool enabled) {
         if (m_config.themeIconPackOverride == enabled)
             return;
         m_config.themeIconPackOverride = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onThemeMusicOverrideChange([this](bool enabled) {
         if (m_config.themeMusicOverride == enabled)
             return;
         m_config.themeMusicOverride = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onThemeMusicAddToPlaylistChange([this](bool enabled) {
         if (m_config.themeMusicAddToPlaylist == enabled)
             return;
         m_config.themeMusicAddToPlaylist = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onThemeMusicPlayOnApplyChange([this](bool enabled) {
         if (m_config.themeMusicPlayOnApply == enabled)
             return;
         m_config.themeMusicPlayOnApply = enabled;
-        m_config.save();
+        queueConfigSave();
     });
     m_themeShop->onIconPackTintChange([this](const std::string& packId,
                                              const ThemeShopScreen::IconPackTintState& tint) {
@@ -2891,7 +2897,7 @@ void WiiUMenuApp::createThemeShop() {
             && std::fabs(previous.light - cfg.light) < 0.0005f)
             return;
         m_config.setIconPackTint(packId, cfg);
-        m_config.save();
+        queueConfigSave();
         const std::string activeId = m_config.iconPack.empty()
             ? switchu::icons::kDefaultPackId : m_config.iconPack;
         const std::string id = packId.empty() ? switchu::icons::kDefaultPackId : packId;
@@ -3007,11 +3013,7 @@ void WiiUMenuApp::createThemeShop() {
     });
     m_themeShop->onClosed([this, clearCompletedThemeTransferState]() {
         m_navigator.routeDidClose(switchu::navigation::Route::ThemeShop);
-        if (m_configSaveFuture.valid())
-            m_configSaveFuture.wait();
-        m_configSaveFuture = m_threadPool.submit([cfg = m_config]() {
-            cfg.save();
-        });
+        queueConfigSave();
         DebugLog::log("[config] save queued");
         clearCompletedThemeTransferState();
         if (isCurrentFocusableWidget(m_sidebar.themeShopButton())) {
@@ -3240,7 +3242,7 @@ void WiiUMenuApp::removeIconPack(const std::string& packId) {
     }
 
     m_config.iconPackTints.erase(packId);
-    m_config.save();
+    queueConfigSave();
     invalidateThemeShopScanCache();
     if (m_themeShop)
         m_themeShop->invalidateIconPackPreviews();
@@ -3317,7 +3319,7 @@ void WiiUMenuApp::extractThemeIconPack(const std::string& packId, const std::str
             }
             if (m_config.iconPack == themeFolder) {
                 m_config.iconPack = targetPackId;
-                m_config.save();
+                queueConfigSave();
             }
         }
         DebugLog::log("[icon-pack] theme icons skipped; pack %s already present at %s",
@@ -3726,7 +3728,7 @@ std::vector<ThemeShopScreen::ThemeShopEntry> WiiUMenuApp::buildIconPackEntries()
                       folder.c_str(), companionId.c_str());
         if (m_config.iconPack == folder) {
             m_config.iconPack = companionId;
-            m_config.save();
+            queueConfigSave();
         }
     }
 
@@ -3902,7 +3904,7 @@ void WiiUMenuApp::applyIconPack(const std::string& packId) {
     const bool packChanged = m_config.iconPack != id;
     if (packChanged) {
         m_config.iconPack = id;
-        m_config.save();
+        queueConfigSave();
     }
     DebugLog::log("[icon-pack] apply pack=%s changed=%d", id.c_str(), packChanged ? 1 : 0);
     // Bake once with the pack's current HSL (avoid reload → sync → reload).
@@ -3937,7 +3939,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     if (m_config.iconPack != activePackId && switchu::icons::isThemePackId(m_config.iconPack)
         && activePackId != switchu::icons::kDefaultPackId) {
         m_config.iconPack = activePackId;
-        m_config.save();
+        queueConfigSave();
     }
 
     {
@@ -4110,7 +4112,7 @@ void WiiUMenuApp::activateThemePreset(ThemePreset* preset, bool applyBundledSoun
         }
     }
 
-    m_config.save();
+    queueConfigSave();
 
     // Rematch Match-theme packs to the new accent before baking sidebar glyphs
     // so we only reloadAssets once (old path: bake → rematch → bake again).
@@ -4314,7 +4316,7 @@ bool WiiUMenuApp::switchThemeInTheDark(const char* when, bool rotate) {
     activateThemePreset(preset, false);
     m_quietThemeApply = false;
     useThemeSound(*preset, true);
-    m_config.save();
+    queueConfigSave();
     DebugLog::log("[auto-theme] %s: now %s in %lums", when, target->c_str(),
                   static_cast<unsigned long>(armTicksToNs(armGetSystemTick() - started) / 1'000'000ULL));
     return true;
@@ -4377,9 +4379,7 @@ void WiiUMenuApp::pollGeoLocationFetch() {
     m_autoTheme.setGeoLocation(switchu::services::GeoLocation{r.lat, r.lon});
 
     // Persist the resolved location so future launches skip the network request.
-    if (m_configSaveFuture.valid())
-        m_configSaveFuture.wait();
-    m_configSaveFuture = m_threadPool.submit([cfg = m_config]() { cfg.save(); });
+    queueConfigSave();
 
     evaluateAutoTheme(true);
     pushGeoDisplayToScreen();
@@ -5080,7 +5080,7 @@ void WiiUMenuApp::deletePreset(const std::string& presetId) {
             || (switchu::icons::isThemePackId(m_config.iconPack)
                 && switchu::icons::themeFolderFromPackId(m_config.iconPack) == folder)) {
             m_config.iconPack = switchu::icons::kDefaultPackId;
-            m_config.save();
+            queueConfigSave();
             DebugLog::log("[icon-pack] theme removed; pack reset to default");
         }
         (void)companionPackId; // builtins referenced via packId are kept
@@ -5159,7 +5159,7 @@ void WiiUMenuApp::forgetUninstalledTitle(std::uint64_t titleId) {
     }
 
     m_gameSizes.erase(titleId);
-    m_gameArtwork.erase(titleId);
+    dropGameArtwork(titleId);
     m_layoutDirty = true;
 
     // Capture focus intent before the model rebuild.
@@ -5368,7 +5368,7 @@ void WiiUMenuApp::rematchIconPackTintsToTheme(bool syncSidebar) {
     if (!any)
         return;
 
-    m_config.save();
+    queueConfigSave();
     if (syncSidebar)
         syncColourIconContrast();
     // Push rematched tints into Theme Shop before invalidating so hslKeys match.

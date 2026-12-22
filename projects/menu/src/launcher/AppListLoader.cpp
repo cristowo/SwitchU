@@ -339,9 +339,9 @@ std::vector<uint8_t> AppListLoader::loadIconData(uint64_t titleId, bool preferPo
     if (preferPoster && readFile(SteamGridDbManager::posterPath(titleId), iconData))
         return iconData;
     // Square SGDB grids win over Replacement icon for 1x1 / 2x2 faces.
-    if (readFile(SteamGridDbManager::gridSquarePath(titleId), iconData))
-        return iconData;
-    if (readFile(SteamGridDbManager::iconPath(titleId), iconData))
+    // (Unless the player chose another one.)
+    if (const auto path = SteamGridDbManager::squareFacePath(titleId);
+        !path.empty() && readFile(path, iconData))
         return iconData;
     iconData = switchu::control_cache::readIcon(titleId);
 #endif

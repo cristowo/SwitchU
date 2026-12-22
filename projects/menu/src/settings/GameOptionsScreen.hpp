@@ -4,12 +4,14 @@
 
 #include "TabbedOverlayScreen.hpp"
 #include <nxui/core/Texture.hpp>
+#include <array>
 #include <cstdint>
 #include <optional>
 
 class GameOptionsScreen final : public TabbedOverlayScreen {
 public:
-    enum class ArtworkKind { Hero, Logo, Icon, Poster, PosterWide, SquareCover };
+    // None: the game's own icon.
+    enum class ArtworkKind { Hero, Logo, Icon, Poster, PosterWide, SquareCover, None };
     struct GameInfo {
         std::uint64_t titleId = 0;
         std::string name;
@@ -40,13 +42,13 @@ public:
 
     // What the size preview draws with; looked up each frame (null: not
     // loaded yet, or there is none).
-    struct PreviewArt {
-        nxui::Texture* icon = nullptr;
-        nxui::Texture* hero = nullptr;
-        nxui::Texture* logo = nullptr;
-        nxui::Texture* poster = nullptr;
-    };
-    void setPreviewArt(std::function<PreviewArt()> provider) { m_previewArt = std::move(provider); }
+    void setPreviewArt(std::function<nxui::Texture*(ArtworkKind)> provider) {
+        m_previewArt = std::move(provider);
+    }
+    /// The player picked another of the covers this shape has.
+    void onChooseCover(std::function<void(ArtworkKind)> cb) { m_chooseCoverCb = std::move(cb); }
+    /// HOME's background changes (or not) with this game.
+    void onBackgroundToggle(BoolCb cb) { m_backgroundCb = std::move(cb); }
     bool sizePreviewShown() const { return m_active && m_sizeTab >= 0 && m_tabIndex == m_sizeTab; }
 
     GameOptionsScreen();
@@ -95,6 +97,9 @@ protected:
     // The base calls these on every tab: only the size tab may take them.
     bool handleCustomPressA() override;
     bool handleCustomPressX() override;
+    bool handleCustomPressY() override;
+    bool handleCustomTouch(nxui::Input& input, const nxui::Rect& panel, const nxui::Rect& tabs,
+                           const nxui::Rect& content) override;
     bool handleCustomNavLeft() override { return usesCustomContentLayout() && stepSize(-1); }
     bool handleCustomNavRight() override;
     bool handleCustomNavUp() override { return usesCustomContentLayout() && jumpSizeGroup(-1); }
@@ -105,7 +110,18 @@ private:
     bool jumpSizeGroup(int delta);
     int m_sizeTab = -1;
     int m_sizeHover = 0;
-    std::function<PreviewArt()> m_previewArt;
+    // The cover shown for each shape (square, wide, tall); it may be one the
+    // game does not have yet, for X to look for it.
+    std::array<ArtworkKind, 3> m_previewKind{};
+    void resetPreviewKinds();
+    ArtworkKind squareKind() const; // the one square tiles (and the header) show
+    nxui::Texture* artOf(ArtworkKind kind) const;
+    bool hasArt(ArtworkKind kind) const;
+    std::vector<nxui::Rect> m_sizeChips; // as drawn, for the touch screen
+    nxui::Rect m_previewTile{};
+    std::function<nxui::Texture*(ArtworkKind)> m_previewArt;
+    std::function<void(ArtworkKind)> m_chooseCoverCb;
+    BoolCb m_backgroundCb;
     GameInfo m_game;
     VoidCb m_moveCb;
     VoidCb m_renameCb;

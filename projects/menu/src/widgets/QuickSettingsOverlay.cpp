@@ -5,6 +5,7 @@
 
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/I18n.hpp>
+#include <nxui/core/ImageDecode.hpp>
 #include <nxui/core/Animation.hpp>
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/third_party/stb/stb_image.h>
@@ -15,6 +16,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <utility>
 
 #ifdef __SWITCH__
 #include <switch.h>
@@ -445,6 +448,8 @@ static void drawPlaylistHandle(nxui::Renderer& ren, const nxui::Rect& handle,
 } // namespace
 
 void QuickSettingsOverlay::invalidateMusicControlIcons() {
+    m_iconsAhead.reset(); // another pack's
+    m_modeIconsLoadAttempted = false;
     m_musicIconsLoadAttempted = false;
     m_toggleIconsLoadAttempted = false;
     m_iconPrev = nxui::Texture();
@@ -458,50 +463,75 @@ void QuickSettingsOverlay::invalidateMusicControlIcons() {
     m_iconAirplane = nxui::Texture();
 }
 
-void QuickSettingsOverlay::ensureMusicControlIcons(nxui::Renderer& ren) {
-    if (m_musicIconsLoadAttempted)
-        return;
-    m_musicIconsLoadAttempted = true;
+namespace {
+constexpr const char* kFirstIcons[4] = {"repeat.png", "shuffle.png", "leaf.png", "airplane.png"};
+} // namespace
 
-    auto load = [&](nxui::Texture& tex, const char* file) {
-        std::string path;
-        if (m_iconGlyphResolve)
-            path = m_iconGlyphResolve(file);
-        if (!path.empty() && tex.loadFromFile(ren.gpu(), ren, path, 128))
-            return;
-        // Homebrew embeds icons in romfs; sysmodule serves them from SD.
-        if (tex.loadFromFile(ren.gpu(), ren, std::string("romfs:/icons/default/") + file, 128))
-            return;
-        tex.loadFromFile(ren.gpu(), ren,
-                         std::string("sdmc:/switch/SwitchU/icons/default/") + file, 128);
+// What the panel's first frame draws, read and decoded on a worker: done on
+// that frame, it held the first opening back by a fifth of a second.
+std::function<void()> QuickSettingsOverlay::predecodeIconsTask() {
+    auto ahead = m_iconsAhead = std::make_shared<IconsAhead>();
+    std::array<std::string, 4> own;
+    for (std::size_t i = 0; m_iconGlyphResolve && i < own.size(); ++i)
+        own[i] = m_iconGlyphResolve(kFirstIcons[i]);
+    return [ahead, own]() {
+        for (std::size_t i = 0; i < own.size(); ++i) {
+            auto& icon = ahead->icons[i];
+            // Homebrew embeds icons in romfs; sysmodule serves them from SD.
+            for (const std::string& path : {own[i], std::string("romfs:/icons/default/") + kFirstIcons[i],
+                                            std::string("sdmc:/switch/SwitchU/icons/default/") + kFirstIcons[i]}) {
+                if (path.empty()) continue;
+                icon.pixels.reset(nxui::image::decodeFile(path.c_str(), 128, icon.w, icon.h));
+                if (icon.pixels) break;
+            }
+        }
+        ahead->done.store(true);
     };
-    load(m_iconPrev, "prev.png");
-    load(m_iconNext, "next.png");
-    load(m_iconPlay, "play.png");
-    load(m_iconPause, "pause.png");
-    load(m_iconRepeat, "repeat.png");
-    load(m_iconShuffle, "shuffle.png");
-    load(m_iconPlaylist, "playlist.png");
+}
+
+void QuickSettingsOverlay::loadIcon(nxui::Renderer& ren, nxui::Texture& tex, const char* file) {
+    if (m_iconsAhead && m_iconsAhead->done.load())
+        for (std::size_t i = 0; i < std::size(kFirstIcons); ++i) {
+            const auto& icon = m_iconsAhead->icons[i];
+            if (icon.pixels && !std::strcmp(kFirstIcons[i], file)
+                && tex.loadFromPixels(ren.gpu(), ren, icon.pixels.get(), icon.w, icon.h))
+                return;
+        }
+    std::string path;
+    if (m_iconGlyphResolve)
+        path = m_iconGlyphResolve(file);
+    if (!path.empty() && tex.loadFromFile(ren.gpu(), ren, path, 128))
+        return;
+    if (tex.loadFromFile(ren.gpu(), ren, std::string("romfs:/icons/default/") + file, 128))
+        return;
+    tex.loadFromFile(ren.gpu(), ren,
+                     std::string("sdmc:/switch/SwitchU/icons/default/") + file, 128);
+}
+
+void QuickSettingsOverlay::ensureModeIcons(nxui::Renderer& ren) {
+    if (std::exchange(m_modeIconsLoadAttempted, true))
+        return;
+    loadIcon(ren, m_iconRepeat, "repeat.png");
+    loadIcon(ren, m_iconShuffle, "shuffle.png");
+}
+
+// Only when the icon font can't draw them.
+void QuickSettingsOverlay::ensureMusicControlIcons(nxui::Renderer& ren) {
+    ensureModeIcons(ren);
+    if (std::exchange(m_musicIconsLoadAttempted, true))
+        return;
+    loadIcon(ren, m_iconPrev, "prev.png");
+    loadIcon(ren, m_iconNext, "next.png");
+    loadIcon(ren, m_iconPlay, "play.png");
+    loadIcon(ren, m_iconPause, "pause.png");
+    loadIcon(ren, m_iconPlaylist, "playlist.png");
 }
 
 void QuickSettingsOverlay::ensureToggleIcons(nxui::Renderer& ren) {
-    if (m_toggleIconsLoadAttempted)
+    if (std::exchange(m_toggleIconsLoadAttempted, true))
         return;
-    m_toggleIconsLoadAttempted = true;
-
-    auto load = [&](nxui::Texture& tex, const char* file) {
-        std::string path;
-        if (m_iconGlyphResolve)
-            path = m_iconGlyphResolve(file);
-        if (!path.empty() && tex.loadFromFile(ren.gpu(), ren, path, 128))
-            return;
-        if (tex.loadFromFile(ren.gpu(), ren, std::string("romfs:/icons/default/") + file, 128))
-            return;
-        tex.loadFromFile(ren.gpu(), ren,
-                         std::string("sdmc:/switch/SwitchU/icons/default/") + file, 128);
-    };
-    load(m_iconLeaf, "leaf.png");
-    load(m_iconAirplane, "airplane.png");
+    loadIcon(ren, m_iconLeaf, "leaf.png");
+    loadIcon(ren, m_iconAirplane, "airplane.png");
 }
 
 bool QuickSettingsOverlay::drawToggleGlyph(nxui::Renderer& ren, ItemIndex idx,
@@ -577,7 +607,7 @@ void QuickSettingsOverlay::drawMusicControlIcon(nxui::Renderer& ren,
     // read too angular next to them. Other transport stays on Material.
     bool drew = false;
     if (control == MusicControl::Repeat || control == MusicControl::Shuffle) {
-        ensureMusicControlIcons(ren);
+        ensureModeIcons(ren);
         if (const nxui::Texture* tex = musicControlIcon(control, music.playing)) {
             ren.drawTexture(tex,
                             {cx - edge * 0.5f + biasX, cy - edge * 0.5f, edge, edge},

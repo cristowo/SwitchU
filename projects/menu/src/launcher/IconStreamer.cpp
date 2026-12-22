@@ -40,13 +40,10 @@ IconStreamer::DecodedIcon decodeCustomIconFromCache(std::uint64_t titleId) {
     IconStreamer::DecodedIcon out{};
     if (titleId == 0)
         return out;
-    const bool square = SteamGridDbManager::hasGridSquare(titleId);
-    if (!square && !SteamGridDbManager::hasIcon(titleId))
+    const std::string path = SteamGridDbManager::squareFacePath(titleId);
+    if (path.empty())
         return out;
-    auto decoded = steamgriddb::artwork::decodeFit(
-        square ? SteamGridDbManager::gridSquarePath(titleId)
-               : SteamGridDbManager::iconPath(titleId),
-        kPosterFitMaxW, kPosterFitMaxH);
+    auto decoded = steamgriddb::artwork::decodeFit(path, kPosterFitMaxW, kPosterFitMaxH);
     if (decoded.rgba.empty())
         return out;
     out.rgba = std::move(decoded.rgba);

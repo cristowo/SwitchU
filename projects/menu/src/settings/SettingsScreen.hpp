@@ -65,6 +65,7 @@ public:
     // 1 Spotify, 2 YouTube: stop its service and start it again.
     void onRestartMusicService(IntCb cb) { m_restartMusicServiceCb = std::move(cb); }
     void onLockStyleChange(IntCb cb) { m_lockStyleCb = std::move(cb); }
+    void onLockHiddenChange(IntCb cb) { m_lockHiddenCb = std::move(cb); }
     void onMusicChipChange(IntCb cb) { m_musicChipCb = std::move(cb); }
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
     void onLockPictureChange(StringCb cb) { m_lockPictureCb = std::move(cb); }
@@ -158,6 +159,7 @@ public:
         m_musicEnabled = enabled; m_musicVolume = musicVol; m_sfxVolume = sfxVol; m_musicResumePosition = resume;
     }
     void setLockStyleState(int style) { m_lockStyle = style; }
+    void setLockHiddenState(int sources) { m_lockHidden = sources; }
     void setMusicChipState(int sources) { m_musicChip = sources; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
     void setLockPictureState(const std::string& path) { m_lockPicturePath = path; }
@@ -258,6 +260,7 @@ private:
     BoolCb m_musicResumePositionCb;
     IntCb m_restartMusicServiceCb;
     IntCb m_lockStyleCb;
+    IntCb m_lockHiddenCb;
     IntCb m_musicChipCb;
     BoolCb m_glassEffectsCb;
     StringCb m_lockPictureCb;
@@ -314,6 +317,7 @@ private:
     float m_sfxVolume = 0.7f;
     bool m_musicResumePosition = true;
     int m_lockStyle = 0;
+    int m_lockHidden = 0;
     int m_musicChip = 3;
     bool m_glassEffects = true;
     std::string m_lockPicturePath;

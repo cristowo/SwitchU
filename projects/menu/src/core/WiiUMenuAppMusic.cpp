@@ -161,10 +161,40 @@ void setProgress(View& view, float position, float duration) {
 
 } // namespace
 
-void WiiUMenuApp::queueConfigSave() {
-    // The SD write took 50 ms on the frame of a press (source change, skip).
-    if (m_configSaveFuture.valid()) m_configSaveFuture.wait();
-    m_configSaveFuture = m_threadPool.submit([cfg = m_config]() { cfg.save(); });
+// SD writes take 30 to 70 ms: never on the frame that asked. Settings and
+// layout go out from a worker, one write at a time; what changes meanwhile is
+// written once, afterwards, as it is then.
+void WiiUMenuApp::queueConfigSave() { m_configSaveWanted = true; }
+
+void WiiUMenuApp::pumpSaves() {
+    if (!m_configSaveWanted && !m_layoutSaveWanted) return;
+    if (m_saveFuture.valid()) {
+        if (m_saveFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        try { m_saveFuture.get(); } catch (...) {}
+    }
+    m_saveFuture = m_threadPool.submit(takeSaves(), true);
+}
+
+// What is waiting to be written, as a task holding its own copy.
+std::function<void()> WiiUMenuApp::takeSaves() {
+    std::shared_ptr<const AppConfig> config;
+    if (std::exchange(m_configSaveWanted, false)) config = std::make_shared<const AppConfig>(m_config);
+    std::function<void()> layout;
+    if (std::exchange(m_layoutSaveWanted, false)) layout = menuLayoutWriter();
+    return [config, layout]() {
+        if (config && !config->save()) DebugLog::log("[config] save failed");
+        if (layout) layout();
+    };
+}
+
+// Leaving or powering off: everything on the card before going on.
+void WiiUMenuApp::flushSaves() {
+    if (m_saveFuture.valid()) {
+        m_saveFuture.wait();
+        try { m_saveFuture.get(); } catch (...) {}
+    }
+    if (m_layoutDirty) saveMenuLayout();
+    if (m_configSaveWanted || m_layoutSaveWanted) takeSaves()();
 }
 
 void WiiUMenuApp::pauseLocalForSpotify() {
@@ -1420,11 +1450,11 @@ void WiiUMenuApp::updateLockMusic() {
     }
     m_lockMusicShown = hasTrack && (m_lockMusicPlaying || m_lockMusicKeep || spotifyWaking());
     // Bars and shapes move; otherwise only the clock does.
-    app().setIdlePresentStride(m_lockMusicShown || (m_config.lockShapes && !m_lockGameBackdrop) ? 0 : 6);
+    app().setIdlePresentStride((m_lockMusicShown && !lockMusicHidden()) || (m_config.lockShapes && !m_lockGameBackdrop) ? 0 : 6);
 }
 
 void WiiUMenuApp::updateMusicBars(float dt) {
-    bool onScreen = m_lockScreenActive ? m_lockMusicShown : false;
+    bool onScreen = m_lockScreenActive && m_lockMusicShown && !lockMusicHidden();
     if (!m_lockScreenActive && m_grid && m_appLayoutMode == AppLayoutMode::Grid) {
         const auto& icons = m_grid->allIcons();
         const int perPage = std::max(1, m_grid->iconsPerPage());
@@ -1534,7 +1564,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
 
 bool WiiUMenuApp::lockAlbumStyle() const {
     // A password's prompt and dots need the middle: classic there.
-    return (m_config.lockAlbumSources & activeMusicSource()) != 0 && m_lockMusicShown &&
+    return (m_config.lockAlbumSources & activeMusicSource()) != 0 && m_lockMusicShown && !lockMusicHidden() &&
            !(usingLockPassword() && m_lockTask != LockTask::Preview);
 }
 
@@ -1756,9 +1786,8 @@ void WiiUMenuApp::pollMusicLink(float dt) {
         online = online && m_netProbeMisses < 2;
         const int bars = !online ? -1
             : type == NifmInternetConnectionType_Ethernet ? 3 : static_cast<int>(std::min<u32>(strength, 3));
-        if (m_battery->offline() != (bars < 0))
+        if ((m_netBars == -1) != (bars < 0))
             DebugLog::log("[network] %s", bars < 0 ? "offline" : "online");
-        m_battery->setNetwork(bars);
         if (m_network) m_network->setNetwork(m_netBars = bars);
     }
 

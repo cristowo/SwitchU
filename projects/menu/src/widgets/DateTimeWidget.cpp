@@ -7,6 +7,7 @@
 namespace {
 // Date line under the clock: caption role from the shared type scale.
 constexpr float kDateScale = ui::fontScale(ui::kCaptionPx, ui::kSmallFontPx);
+constexpr float kIconSize = 28.f, kIconGap = 7.f;
 } // namespace
 
 void DateTimeWidget::setUse12HourClock(bool enabled) {
@@ -62,9 +63,15 @@ void DateTimeWidget::onContentRender(nxui::Renderer& ren) {
     nxui::Vec2 timeSz = m_font->measure(m_timeStr);
     nxui::Vec2 dateSz = sf->measure(m_dateStr);
     float contentH = timeSz.y + 2.f + dateSz.y * kDateScale;
-    float tx = cr.x + (cr.width - timeSz.x) * 0.5f;
+    // Time and icon, centred together; "12:00 PM" shrinks to leave it room.
+    const float room = rect().width - 16.f - kIconSize - kIconGap;
+    const float scale = timeSz.x > room ? room / timeSz.x : 1.f;
+    const float timeW = timeSz.x * scale;
+    float tx = cr.x + (cr.width - (timeW + kIconGap + kIconSize)) * 0.5f;
     float ty = cr.y + (cr.height - contentH) * 0.5f;
-    ren.drawText(m_timeStr, {tx, ty}, m_font, m_textColor.withAlpha(m_opacity), 1.f);
+    ren.drawText(m_timeStr, {tx, ty + timeSz.y * (1.f - scale) * 0.5f}, m_font,
+                 m_textColor.withAlpha(m_opacity), scale);
+    m_iconRect = {tx + timeW + kIconGap, ty + (timeSz.y - kIconSize) * 0.5f, kIconSize, kIconSize};
 
     float dx = cr.x + (cr.width - dateSz.x * kDateScale) * 0.5f;
     float dy = ty + timeSz.y + 2.f;

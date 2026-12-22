@@ -11,6 +11,14 @@ std::uint64_t queryApplicationSize(std::uint64_t titleId);
 
 namespace settings::tabs {
 
+// A titled group: the rows added after it share one box.
+inline void addSection(SettingsScreen::Tab& tab, std::string title) {
+    SettingsScreen::SettingItem it;
+    it.label = std::move(title);
+    it.type = SettingsScreen::ItemType::Section;
+    tab.items.push_back(std::move(it));
+}
+
 class SystemTab {
 public:
     static SettingsScreen::Tab build(SettingsScreen& screen);

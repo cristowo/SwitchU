@@ -46,9 +46,8 @@ public:
     // Whose card this is (the locked profile, else the last player).
     void setHomeUser(std::function<std::optional<AccountUid>()> fn) { m_homeUser = std::move(fn); }
     // A profile's play: level, hours, medals (null while it is being counted).
-    void setStatsProvider(std::function<const switchu::medals::Summary*(AccountUid)> fn) {
-        m_stats = std::move(fn);
-    }
+    using Stats = std::shared_ptr<const switchu::medals::Summary>;
+    void setStatsProvider(std::function<Stats(AccountUid)> fn) { m_stats = std::move(fn); }
     void setGameNames(std::function<std::string(std::uint64_t)> fn) { m_gameName = std::move(fn); }
 
     enum ProfileButton { kAchievements, kAddFriend, kManageUsers, kSocial, kButtonCount };
@@ -81,7 +80,9 @@ private:
     };
 
     std::optional<AccountUid> you() const;
-    const HomeProfile* youProfile() const;
+    const HomeProfile* shownProfile() const;
+    void updateShown(float dt);
+    void updateCodes(float dt);
     nxui::Rect boxRect() const;
     nxui::Rect accountRect(int i) const;
     nxui::Rect buttonRect(int i) const;
@@ -91,7 +92,9 @@ private:
     void pickAccount(int i);
     void pressButton(int i);
     void announce();
-    void buildShelf(const switchu::medals::Summary& s);
+    void buildShelf();
+    std::string codeMissingText() const;
+    void renderYou(nxui::Renderer& ren, const nxui::Rect& box, float a);
 
     void textMid(nxui::Renderer& ren, nxui::Font* font, const std::string& s, float x, float yMid,
                  const nxui::Color& c, float scale = 1.f);
@@ -101,7 +104,7 @@ private:
     void drawGlyph(nxui::Renderer& ren, int button, nxui::Vec2 c, const nxui::Color& col);
 
     std::function<std::optional<AccountUid>()> m_homeUser;
-    std::function<const switchu::medals::Summary*(AccountUid)> m_stats;
+    std::function<Stats(AccountUid)> m_stats;
     std::function<std::string(std::uint64_t)> m_gameName;
     std::function<void(AccountUid, int)> m_buttonCb;
 
@@ -111,13 +114,25 @@ private:
     std::vector<HomeProfile> m_profiles;
     std::optional<AccountUid> m_lockedUid;
 
-    // Every account's friend code, read off the UI thread when the card opens.
+    // Every account's friend code, read off the UI thread when the card opens
+    // (a failed one again, a few times).
     std::future<std::vector<std::pair<AccountUid, std::string>>> m_codesJob;
     std::vector<std::pair<AccountUid, std::string>> m_codes;
-    bool m_codesRead = false;
+    int m_codeTries = 0;
+    float m_codeRetryIn = 0.f;
+
+    // Whose play is on the card. Picking another account fades this one out,
+    // waits a moment for the other's numbers and brings it in counting up.
+    std::optional<AccountUid> m_shown;
+    Stats m_summary;              // null while it is being counted
+    nxui::AnimatedFloat m_swap;   // 1 in place, 0 gone
+    nxui::AnimatedFloat m_count;  // 0 to 1: the numbers' climb
+    bool m_leaving = false;
+    float m_slideDir = 1.f;
+    float m_waited = 0.f;
+    bool m_openAchievements = false; // asked for while still counting
 
     // Shelf and "most played", worked out once per summary.
-    const switchu::medals::Summary* m_shelfOf = nullptr;
     std::vector<ShelfMedal> m_shelf;
     std::string m_topGame;
 

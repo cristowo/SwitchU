@@ -54,20 +54,6 @@ void BatteryWidget::setBatteryStatus(uint32_t percentage, bool charging) {
     refreshAccessibility();
 }
 
-void BatteryWidget::setTemperature(int celsius) {
-    if (celsius == m_temperature)
-        return;
-    m_temperature = celsius;
-    refreshAccessibility();
-}
-
-void BatteryWidget::setNetwork(int bars) {
-    if (bars == m_net)
-        return;
-    m_net = bars;
-    refreshAccessibility();
-}
-
 void BatteryWidget::refreshAccessibility() {
     auto& i18n = nxui::I18n::instance();
     char buf[64];
@@ -78,16 +64,9 @@ void BatteryWidget::refreshAccessibility() {
         std::snprintf(buf, sizeof(buf), "%s %d%%",
                       i18n.tr("battery.label", "Battery").c_str(),
                       static_cast<int>(m_level * 100.f + 0.5f));
-    std::string label = buf;
-    if (m_temperature >= 0)
-        label += ", " + std::to_string(m_temperature) + " °C";
-    const bool offlineHere = m_net == -1 && m_drawNet;
-    if (offlineHere)
-        label += ", " + i18n.tr("network.offline", "No connection");
-    setAccessibilityLabel(label);
+    setAccessibilityLabel(buf);
     setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
-    setAccessibilityHint(offlineHere ? i18n.tr("network.reconnect", "A to reconnect.")
-                                     : i18n.tr("battery.hint", "A to open Quick Settings."));
+    setAccessibilityHint(i18n.tr("battery.hint", "A to open Quick Settings."));
 }
 
 void BatteryWidget::onContentUpdate(float dt) {
@@ -116,16 +95,12 @@ void BatteryWidget::onContentUpdate(float dt) {
 }
 
 void BatteryWidget::onContentRender(nxui::Renderer& ren) {
-    nxui::Rect cr = contentRect();
-    float bw = 46.f, bh = 22.f;
-    float boltSlotW = m_charging ? 22.f : 0.f;
-    float gap = m_charging ? 8.f : 0.f;
-    // Battery body + terminal (+ bolt when charging). Center this group in the pill.
-    float groupW = bw + 2.f + 4.8f + gap + boltSlotW;
-    float bx = cr.x + (cr.width - groupW) * 0.5f;
+    // The square tile holds the battery over its percentage, centred.
+    const nxui::Rect cr = rect();
+    const float bw = 46.f, bh = 22.f;
+    float bx = cr.x + (cr.width - (bw + 6.8f)) * 0.5f; // body + terminal
     float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
-    float contentH = bh + 6.f + textH;
-    float by = cr.y + (cr.height - contentH) * 0.5f;
+    float by = cr.y + (cr.height - (bh + 6.f + textH)) * 0.5f;
     float op = m_opacity;
 
     const bool known = m_level >= 0.f;
@@ -181,72 +156,34 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
         }
     }
 
-    float groupRight = body.right() + 2.f + 4.8f;
+    if (!m_font)
+        return;
+    char buf[8] = "--%";
+    if (known)
+        std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(level * 100.f + 0.5f));
+    const float textW = m_font->measure(buf).x * kPercentScale;
+    // Charging, the bolt goes before the number.
+    const float boltH = m_charging ? 17.f : 0.f;
+    const float boltW = boltH * 0.78f;
+    const float gap = m_charging ? 3.f : 0.f;
+    const float tx = cr.x + (cr.width - (boltW + gap + textW)) * 0.5f;
+    const float ty = by + bh + 6.f;
     if (m_charging) {
-        float boltPulse = 0.70f + 0.30f * (0.5f + 0.5f * std::sin(m_chargeAnim * 6.8f));
-        float boltH = 27.f + 1.6f * boltPulse;
-        float boltW = boltH * 0.78f;
-        // Sit the bolt just past the terminal nub.
-        float boltX = body.right() + 2.f + 4.8f + 4.f + (boltSlotW - boltW) * 0.5f;
-        float boltY = by + (bh - boltH) * 0.5f - 0.5f;
-        nxui::Rect boltRect = {boltX, boltY, boltW, boltH};
-        groupRight = std::max(groupRight, boltRect.right());
-
-        if (const auto* g = switchu::icons::packGlyph(switchu::icons::PackSlot::Charging)) {
-            // Square art: centred on the bolt's slot at its height, pulsing as it does.
-            const nxui::Rect box{boltRect.x + (boltW - boltH) * 0.5f, boltRect.y, boltH, boltH};
-            switchu::icons::drawPackGlyph(ren, *g, box,
-                nxui::Color(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse)));
-        } else {
-            nxui::Color glow = nxui::Color(1.f, 0.74f, 0.12f, 0.18f * op * boltPulse);
-            drawLightningBolt(ren, boltRect.expanded(2.8f), glow, glow.withAlpha(0.f), 0.f);
-
-            nxui::Color boltColor = nxui::Color(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse));
-            nxui::Color boltEdge = nxui::Color(1.f, 0.64f, 0.08f, op * 0.72f);
-            drawLightningBolt(ren, boltRect, boltColor, boltEdge, 1.15f);
-            drawLightningBolt(ren, boltRect.shrunk(2.4f),
-                              nxui::Color::white().withAlpha(0.12f * op),
-                              nxui::Color::white().withAlpha(0.f), 0.f);
-        }
-    }
-
-    if (m_font) {
-        char buf[32];
-        const int percent = (int)(level * 100 + 0.5f);
-        if (!known)
-            std::snprintf(buf, sizeof(buf), "--%%");
-        else if (m_temperature >= 0)
-            std::snprintf(buf, sizeof(buf), "%d%%  %d°C", percent, m_temperature);
+        const float boltPulse = 0.70f + 0.30f * (0.5f + 0.5f * std::sin(m_chargeAnim * 6.8f));
+        const nxui::Color boltColor(1.f, 0.86f, 0.18f, op * (0.88f + 0.12f * boltPulse));
+        const nxui::Rect bolt{tx, ty + (textH - boltH) * 0.5f, boltW, boltH};
+        if (const auto* g = switchu::icons::packGlyph(PackSlot::Charging)) // square art
+            switchu::icons::drawPackGlyph(ren, *g, {bolt.x + (boltW - boltH) * 0.5f, bolt.y, boltH, boltH},
+                                          boltColor);
         else
-            std::snprintf(buf, sizeof(buf), "%d%%", percent);
-        nxui::Vec2 sz = m_font->measure(buf);
-        float tx = cr.x + (cr.width - sz.x * kPercentScale) * 0.5f;
-        float ty = by + bh + 6.f;
-        ren.drawText(buf, {tx, ty}, m_font, m_textColor.withAlpha(op), kPercentScale);
+            drawLightningBolt(ren, bolt, boltColor, nxui::Color(1.f, 0.64f, 0.08f, op * 0.72f), 1.f);
     }
-
-    // Wi-Fi, in the free space left of the battery: its bars, or crossed out
-    // in red with no connection (then A reconnects).
-    if (m_net != -2 && m_drawNet)
-        drawWifi(ren, cr.x + (bx - cr.x) * 0.5f, by + bh * 0.5f + 7.f, m_net, m_textColor, op);
-
-    // Chevron centered in the free space to the right of the battery group.
-    {
-        const float freeLeft = groupRight + 2.f;
-        const float freeRight = cr.right();
-        const float cx = (freeLeft + freeRight) * 0.5f;
-        const float cy = cr.y + cr.height * 0.5f;
-        const nxui::Color chev = m_textColor.withAlpha(0.42f * op);
-        ren.drawLine({cx - 3.5f, cy - 5.5f}, {cx + 2.5f, cy}, chev, 1.7f);
-        ren.drawLine({cx + 2.5f, cy}, {cx - 3.5f, cy + 5.5f}, chev, 1.7f);
-    }
+    ren.drawText(buf, {tx + boltW + gap, ty}, m_font, m_textColor.withAlpha(op), kPercentScale);
 }
 
 nxui::Vec2 BatteryWidget::computeContentSize() const {
-    float bw = 46.f, bh = 22.f;
-    float iconExtra = 8.f + 22.f;
-    float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
-    return {bw + 4.f + iconExtra, bh + 6.f + textH};
+    const float textH = m_font ? m_font->measure("100%").y * kPercentScale : 14.f;
+    return {46.f + 6.8f, 22.f + 6.f + textH};
 }
 
 NetworkWidget::NetworkWidget() {

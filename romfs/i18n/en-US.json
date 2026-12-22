@@ -224,6 +224,22 @@
     "hold_close": "Hold close"
   },
   "settings": {
+    "sections": {
+      "screen": "Screen",
+      "tv": "TV",
+      "captures": "Screenshots and videos",
+      "orientation": "HOME orientation",
+      "console": "Console",
+      "date_time": "Date and time",
+      "language": "Language and region",
+      "system": "System",
+      "connection": "Connection",
+      "buttons": "Buttons and vibration",
+      "downloads": "Downloads",
+      "details": "Details",
+      "voice": "Voice",
+      "reads": "What it reads"
+    },
     "tabs": {
       "system": "System",
       "accessibility": "Accessibility",
@@ -387,6 +403,7 @@
       "dns_auto": "Auto (DHCP)"
     },
     "steamgriddb": {
+      "no_answer": "SteamGridDB didn't answer. Try again in a moment.",
       "section": "Game artwork",
       "enabled": "Display SteamGridDB artwork",
       "enabled_desc": "Where artwork appears.",
@@ -490,6 +507,8 @@
       "device_actions": "Device Actions"
     },
     "sleep": {
+      "lock_hidden_desc": "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off.",
+      "lock_hidden": "Lock Screen Without the Song",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -632,6 +651,18 @@
     "set_default": "Set as default"
   },
   "game": {
+    "background_would": "It would also change HOME's background.",
+    "background_no": "HOME's background does not change.",
+    "background_yes": "This game changes HOME's background.",
+    "cover_search": "X: look for one",
+    "cover_next": "Y: another cover",
+    "cover_missing": "you don't have one yet",
+    "cover_tall": "Vertical cover",
+    "cover_hero": "Background with the logo",
+    "cover_wide": "Wide cover",
+    "cover_own": "The game's own icon",
+    "cover_icon": "Replacement icon",
+    "cover_square": "Square cover",
     "sidebar_add_title": "Put on the panel",
     "sidebar_add_desc": "A button for it on the side panel, under the others.",
     "sidebar_remove_title": "Remove from the panel",
@@ -643,14 +674,6 @@
     "tile_square": "Square",
     "tile_wide": "Wide",
     "tile_tall": "Tall",
-    "tile_face_icon": "Shows the game's icon.",
-    "tile_face_hero": "Shows the background with the logo.",
-    "tile_face_poster": "Shows the vertical cover.",
-    "tile_no_hero": "No background yet: the icon stands in.",
-    "tile_no_poster": "No cover yet: the icon stands in.",
-    "tile_search_icon": "X: look for an icon",
-    "tile_search_hero": "X: look for a background",
-    "tile_search_poster": "X: look for a cover",
     "tile_apply": "A: use this size",
     "tile_enter": "Press right to try other sizes",
     "tile_size": "Tile size",
@@ -683,8 +706,10 @@
     "close_suffix": "?\nUnsaved progress will be lost.",
     "replace_message": "The software that is currently suspended will be closed.\nUnsaved progress will be lost.",
     "steamgriddb": {
+      "background_desc": "Off: the hero only shows on the tile.",
+      "background": "Changes HOME's background",
       "hero": "Hero",
-      "hero_desc": "Choose a hero image.",
+      "hero_desc": "HOME's background, and the wide tile's with the logo.",
       "customize_hero": "Customize Hero",
       "customize_hero_desc": "Crop and pan this title's hero.",
       "customize_hero_select_hint": "A to adjust image",
@@ -1370,6 +1395,7 @@
   },
   "network": {"offline": "No connection", "reconnect": "A to reconnect."},
   "profile": {
+    "read_slow": "The console isn't answering yet. Still trying...",
     "manage_users": "Manage users",
     "play_as": "Play as",
     "games_start_as": "Games start as",

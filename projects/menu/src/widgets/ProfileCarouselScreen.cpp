@@ -4,6 +4,7 @@
 
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
+#include <nxui/core/ThreadPool.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -63,11 +64,10 @@ std::optional<AccountUid> ProfileCarouselScreen::you() const {
     return m_homeUser ? m_homeUser() : std::nullopt;
 }
 
-const HomeProfile* ProfileCarouselScreen::youProfile() const {
-    const auto uid = you();
-    if (!uid) return nullptr;
+const HomeProfile* ProfileCarouselScreen::shownProfile() const {
+    if (!m_shown) return nullptr;
     for (const auto& p : m_profiles)
-        if (sameUid(p.uid, *uid)) return &p;
+        if (sameUid(p.uid, *m_shown)) return &p;
     return nullptr;
 }
 
@@ -82,16 +82,13 @@ void ProfileCarouselScreen::show() {
         for (int i = 0; i < static_cast<int>(m_profiles.size()); ++i)
             if (sameUid(m_profiles[(size_t)i].uid, *uid)) m_account = i;
     m_notice.clear();
-    m_shelfOf = nullptr; // the stats are counted again
-    if (!m_codesJob.valid() && m_codes.size() < m_profiles.size()) {
-        std::vector<AccountUid> uids;
-        for (const auto& p : m_profiles) uids.push_back(p.uid);
-        m_codesJob = std::async(std::launch::async, [uids]() {
-            std::vector<std::pair<AccountUid, std::string>> codes;
-            for (const AccountUid& uid : uids) codes.emplace_back(uid, loadFriendCode(uid));
-            return codes;
-        });
-    }
+    m_codeTries = 0;
+    m_codeRetryIn = 0.f;
+    m_shown = you();
+    m_summary.reset(); // what was counted last time comes in at the first update
+    m_swap.setImmediate(1.f);
+    m_leaving = m_openAchievements = false;
+    m_waited = 0.f;
     m_alpha.setImmediate(0.f);
     m_alpha.set(1.f, 0.22f, nxui::Easing::outCubic);
     setVisible(true);
@@ -102,6 +99,7 @@ void ProfileCarouselScreen::show() {
 void ProfileCarouselScreen::hide() {
     if (!m_active || m_animatingOut) return;
     m_animatingOut = true;
+    m_openAchievements = false;
     clearActions();
     if (m_closeSfxCb) m_closeSfxCb();
     m_alpha.set(0.f, 0.18f, nxui::Easing::outCubic);
@@ -140,6 +138,7 @@ void ProfileCarouselScreen::move(int dx, int dy) {
         at = next;
     }
     if (!moved) return;
+    m_openAchievements = false;
     if (m_navSfxCb) m_navSfxCb();
     announce();
 }
@@ -155,9 +154,14 @@ void ProfileCarouselScreen::pickAccount(int i) {
     if (i < 0 || i >= static_cast<int>(m_profiles.size())) return;
     const HomeProfile& p = m_profiles[(size_t)i];
     if (m_lockedUid && sameUid(*m_lockedUid, p.uid)) return;
+    int from = i;
+    if (const auto uid = you())
+        for (int k = 0; k < static_cast<int>(m_profiles.size()); ++k)
+            if (sameUid(m_profiles[(size_t)k].uid, *uid)) from = k;
+    m_slideDir = i < from ? -1.f : 1.f;
+    m_openAchievements = false;
     if (m_lockProfileCb) m_lockProfileCb(p.uid);
     m_lockedUid = p.uid;
-    m_shelfOf = nullptr;
     if (m_lockSfxCb) m_lockSfxCb();
     auto& i18n = nxui::I18n::instance();
     notice(i18n.tr("profile.games_start_as", "Games start as") + " " + p.nickname + ".");
@@ -167,7 +171,11 @@ void ProfileCarouselScreen::pickAccount(int i) {
 void ProfileCarouselScreen::pressButton(int i) {
     const auto uid = you();
     if (!uid || !m_buttonCb) return;
-    m_buttonCb(*uid, i);
+    m_openAchievements = i == kAchievements && !(m_stats && m_stats(*uid));
+    if (m_openAchievements) // still counting: it opens by itself when done
+        notice(nxui::I18n::instance().tr("profile.reading", "Reading..."));
+    else
+        m_buttonCb(*uid, i);
 }
 
 void ProfileCarouselScreen::announce() {
@@ -229,11 +237,8 @@ void ProfileCarouselScreen::update(float dt) {
     m_alpha.update(dt);
     m_time += dt;
     if (m_noticeFor > 0.f) m_noticeFor -= dt;
-    using namespace std::chrono_literals;
-    if (m_codesJob.valid() && m_codesJob.wait_for(0s) == std::future_status::ready) {
-        m_codes = m_codesJob.get();
-        m_codesRead = true;
-    }
+    updateCodes(dt);
+    updateShown(dt);
     if (m_animatingOut && m_alpha.value() <= 0.01f) {
         m_active = false;
         m_animatingOut = false;
@@ -242,11 +247,77 @@ void ProfileCarouselScreen::update(float dt) {
     }
 }
 
+void ProfileCarouselScreen::updateCodes(float dt) {
+    using namespace std::chrono_literals;
+    if (m_codesJob.valid()) {
+        if (m_codesJob.wait_for(0s) != std::future_status::ready) return;
+        for (auto& code : m_codesJob.get()) m_codes.push_back(std::move(code));
+        ++m_codeTries;
+        m_codeRetryIn = 1.5f;
+    }
+    m_codeRetryIn -= dt;
+    if (m_codeTries >= 3 || m_codeRetryIn > 0.f) return;
+    std::vector<AccountUid> missing;
+    for (const auto& p : m_profiles)
+        if (std::none_of(m_codes.begin(), m_codes.end(), [&p](const auto& c) { return sameUid(c.first, p.uid); }))
+            missing.push_back(p.uid);
+    if (missing.empty()) return;
+    m_codesJob = std::async(std::launch::async, [missing]() {
+        nxui::moveToWorkerCores();
+        std::vector<std::pair<AccountUid, std::string>> codes;
+        for (const AccountUid& uid : missing)
+            if (std::string code = loadFriendCode(uid); !code.empty()) codes.emplace_back(uid, std::move(code));
+        return codes;
+    });
+}
+
+void ProfileCarouselScreen::updateShown(float dt) {
+    m_swap.update(dt);
+    m_count.update(dt);
+    const auto want = you();
+    const Stats stats = want && m_stats ? m_stats(*want) : nullptr;
+    const bool same = want.has_value() == m_shown.has_value() && (!want || sameUid(*want, *m_shown));
+    if (!same) {
+        if (!m_leaving) {
+            m_leaving = true;
+            m_waited = 0.f;
+            m_swap.set(0.f, 0.14f, nxui::Easing::outCubic);
+        }
+        m_waited += dt;
+        if (m_swap.value() > 0.01f || (!stats && m_waited < 0.6f)) return;
+        m_shown = want;
+        m_summary.reset();
+        m_waited = 0.f;
+    }
+    if (m_leaving) { // the new one, or the same again before it had left
+        m_leaving = false;
+        m_swap.set(1.f, 0.26f, nxui::Easing::outCubic);
+    }
+    if (!stats) {
+        m_waited += dt;
+        return;
+    }
+    if (stats != m_summary) {
+        const bool first = !m_summary; // counted again meanwhile: just the new numbers
+        m_summary = stats;
+        buildShelf();
+        if (first) {
+            m_count.setImmediate(0.f);
+            m_count.set(1.f, 0.6f, nxui::Easing::outCubic);
+        }
+    }
+    if (m_openAchievements && isOpen()) {
+        m_openAchievements = false;
+        m_noticeFor = 0.f;
+        if (m_buttonCb) m_buttonCb(*want, kAchievements);
+    }
+}
+
 // The shelf: every medal earned, best first (a game's best one, with its name).
-void ProfileCarouselScreen::buildShelf(const switchu::medals::Summary& s) {
+void ProfileCarouselScreen::buildShelf() {
     using namespace switchu::medals;
     auto& i18n = nxui::I18n::instance();
-    m_shelfOf = &s;
+    const Summary& s = *m_summary;
     m_shelf.clear();
     for (const Medal& m : kOverall)
         if (s.progress(m) >= m.goal)
@@ -324,31 +395,26 @@ void ProfileCarouselScreen::drawGlyph(nxui::Renderer& ren, int button, nxui::Vec
     }
 }
 
-void ProfileCarouselScreen::render(nxui::Renderer& ren) {
-    if (!isActive() || !m_theme || !m_font) return;
+// No code found yet: still asking, or this account has none.
+std::string ProfileCarouselScreen::codeMissingText() const {
+    auto& i18n = nxui::I18n::instance();
+    return m_codeTries >= 3 ? i18n.tr("profile.no_friend_code", "No friend code")
+                            : i18n.tr("profile.reading", "Reading...");
+}
+
+// You: picture, name, code, level, medals, shelf and play.
+void ProfileCarouselScreen::renderYou(nxui::Renderer& ren, const nxui::Rect& box, float a) {
     auto& i18n = nxui::I18n::instance();
     nxui::Font* small = m_smallFont ? m_smallFont : m_font;
-    const float a = m_alpha.value();
     const nxui::Color ink = m_theme->textPrimary, quiet = m_theme->textSecondary, hue = m_theme->cursorNormal;
-    const nxui::Color hueText = switchu::ui::accentText(*m_theme); // headings: readable on any theme
+    const nxui::Color hueText = switchu::ui::accentText(*m_theme);
     const nxui::Color tile = m_theme->textPrimary.withAlpha(0.07f);
-    const float ring = 0.8f + 0.2f * std::sin(m_time * 5.f);
-
-    ren.drawRect({0.f, 0.f, m_canvasW, m_canvasH}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
-    const nxui::Rect box = boxRect();
-    const bool dark = m_theme->mode == nxui::ThemeMode::Dark;
-    ren.drawFrostedInset(box, m_theme->panelBase.withAlpha(dark ? 0.95f : 0.92f),
-                         m_theme->panelBorder.withAlpha(0.5f), m_theme->panelHighlight.withAlpha(0.22f), 34.f, a);
     const float x0 = box.x + 50.f, y0 = box.y, room = box.width - 100.f;
-
-    const HomeProfile* me = youProfile();
-    const switchu::medals::Summary* stats = me && m_stats ? m_stats(me->uid) : nullptr;
-    if (stats && stats != m_shelfOf) buildShelf(*stats);
-    if (!stats && m_shelfOf) { // another account, still being read: none of the last one's
-        m_shelfOf = nullptr;
-        m_shelf.clear();
-        m_topGame.clear();
-    }
+    const HomeProfile* me = shownProfile();
+    const switchu::medals::Summary* stats = m_summary.get();
+    const float grown = m_count.value();
+    const auto upTo = [grown](auto n) { return static_cast<std::uint64_t>(static_cast<double>(n) * grown + 0.5); };
+    const float breath = 0.6f + 0.4f * std::sin(m_time * 4.f); // what is still being read
 
     // You: your picture in a ring, your name, friend code and level.
     const float ax = x0 + 66.f, ay = y0 + 96.f;
@@ -361,31 +427,38 @@ void ProfileCarouselScreen::render(nxui::Renderer& ren) {
     if (me)
         for (const auto& [uid, c] : m_codes)
             if (sameUid(uid, me->uid)) code = c;
-    if (code.empty()) code = m_codesRead ? i18n.tr("profile.no_friend_code", "No friend code")
-                                         : i18n.tr("profile.reading", "Reading...");
+    if (code.empty()) code = codeMissingText();
     textMid(ren, small, code, tx, ay - 4.f, quiet.withAlpha(a), 0.85f);
-    const int points = stats ? stats->points : 0;
-    const std::string lv = i18n.tr("profile.level", "Level") + " " + std::to_string(stats ? stats->level() : 1)
-                         + "  \xC2\xB7  " + std::to_string(points) + " " + i18n.tr("medals.points", "points");
-    const nxui::Rect chip{tx, ay + 20.f, small->measure(lv).x * 0.85f + 36.f, 38.f};
-    ren.drawRoundedRect(chip, hue.withAlpha(0.85f * a), 19.f);
-    textMid(ren, small, lv, chip.x + 18.f, chip.y + 19.f, switchu::ui::inkOn(hue, a), 0.85f);
+    if (stats) {
+        const auto points = upTo(stats->points);
+        const std::string lv = i18n.tr("profile.level", "Level") + " " + std::to_string(1 + points / 100)
+                             + "  \xC2\xB7  " + std::to_string(points) + " " + i18n.tr("medals.points", "points");
+        const nxui::Rect chip{tx, ay + 20.f, small->measure(lv).x * 0.85f + 36.f, 38.f};
+        ren.drawRoundedRect(chip, hue.withAlpha(0.85f * a), 19.f);
+        textMid(ren, small, lv, chip.x + 18.f, chip.y + 19.f, switchu::ui::inkOn(hue, a), 0.85f);
+    } else {
+        ren.drawRoundedRect({tx, ay + 20.f, 210.f, 38.f}, hue.withAlpha(0.35f * breath * a), 19.f);
+    }
     for (int t = 2, at = 0; t >= 0; --t, ++at) { // your medals: gold, silver, bronze
         const float mx = box.right() - 70.f - 84.f * at;
         drawCoin(ren, {mx, ay - 20.f}, 24.f, t, a);
-        const std::string n = std::to_string(stats ? stats->medals[(size_t)t] : 0);
+        const std::string n = stats ? std::to_string(upTo(stats->medals[(size_t)t])) : std::string("-");
         textMid(ren, m_font, n, mx - m_font->measure(n).x * 0.4f, ay + 24.f, ink.withAlpha(a), 0.8f);
     }
 
     // The shelf: your best medals.
     textMid(ren, small, i18n.tr("profile.shelf", "Shelf"), x0, y0 + 196.f, hueText.withAlpha(a), 0.9f);
     const float sw = (room - 5.f * 12.f) / 6.f;
-    if (!stats)
-        textMid(ren, small, i18n.tr("profile.reading", "Reading..."), x0, y0 + 260.f, quiet.withAlpha(a), 0.9f);
-    else if (m_shelf.empty())
+    if (!stats) {
+        for (int i = 0; i < 6; ++i)
+            ren.drawRoundedRect({x0 + (sw + 12.f) * i, y0 + 214.f, sw, 92.f}, tile.withAlpha(tile.a * breath * a), 20.f);
+        if (m_waited > 6.f) // it keeps trying
+            textMid(ren, small, i18n.tr("profile.read_slow", "The console isn't answering yet. Still trying..."),
+                    x0 + 18.f, y0 + 260.f, quiet.withAlpha(a), 0.9f);
+    } else if (m_shelf.empty())
         textMid(ren, small, i18n.tr("profile.shelf_empty", "Earn achievements to fill your shelf"), x0, y0 + 260.f,
                 quiet.withAlpha(a), 0.9f);
-    for (size_t i = 0; i < m_shelf.size(); ++i) {
+    for (size_t i = 0; stats && i < m_shelf.size(); ++i) {
         const nxui::Rect t{x0 + (sw + 12.f) * i, y0 + 214.f, sw, 92.f};
         ren.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
         const ShelfMedal& s = m_shelf[i];
@@ -403,19 +476,44 @@ void ProfileCarouselScreen::render(nxui::Renderer& ren) {
     // Your play.
     const float stw = (room - 2.f * 12.f) / 3.f;
     const std::string facts[3][2] = {
-        {i18n.tr("profile.played", "Played"), stats ? playTime(stats->totalSeconds) : std::string("-")},
-        {i18n.tr("profile.games_played", "Games"), stats ? std::to_string(stats->games.size()) : std::string("-")},
+        {i18n.tr("profile.played", "Played"), stats ? playTime(upTo(stats->totalSeconds)) : std::string()},
+        {i18n.tr("profile.games_played", "Games"), stats ? std::to_string(upTo(stats->games.size())) : std::string()},
         {i18n.tr("profile.most_played", "Most played"),
-         !stats || stats->games.empty() ? std::string("-")
-             : (m_topGame.empty() ? std::string() : m_topGame + "  ") + playTime(stats->games.front().seconds)},
+         !stats ? std::string() : stats->games.empty() ? std::string("-")
+             : (m_topGame.empty() ? std::string() : m_topGame + "  ") + playTime(upTo(stats->games.front().seconds))},
     };
     for (int i = 0; i < 3; ++i) {
         const nxui::Rect t{x0 + (stw + 12.f) * i, y0 + 322.f, stw, 70.f};
         ren.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
         textMid(ren, small, facts[i][0], t.x + 18.f, t.y + 21.f, quiet.withAlpha(a), 0.8f);
+        if (!stats) ren.drawRoundedRect({t.x + 18.f, t.y + 40.f, 90.f, 16.f}, tile.withAlpha(0.14f * breath * a), 8.f);
         textMid(ren, m_font, fit(m_font, facts[i][1], t.width - 36.f, 0.78f), t.x + 18.f, t.y + 48.f,
                 ink.withAlpha(a), 0.78f);
     }
+}
+
+void ProfileCarouselScreen::render(nxui::Renderer& ren) {
+    if (!isActive() || !m_theme || !m_font) return;
+    auto& i18n = nxui::I18n::instance();
+    nxui::Font* small = m_smallFont ? m_smallFont : m_font;
+    const float a = m_alpha.value();
+    const nxui::Color ink = m_theme->textPrimary, quiet = m_theme->textSecondary, hue = m_theme->cursorNormal;
+    const nxui::Color hueText = switchu::ui::accentText(*m_theme); // headings: readable on any theme
+    const nxui::Color tile = m_theme->textPrimary.withAlpha(0.07f);
+    const float ring = 0.8f + 0.2f * std::sin(m_time * 5.f);
+
+    ren.drawRect({0.f, 0.f, m_canvasW, m_canvasH}, nxui::Color(0.f, 0.f, 0.f, 0.5f * a));
+    const nxui::Rect box = boxRect();
+    const bool dark = m_theme->mode == nxui::ThemeMode::Dark;
+    ren.drawFrostedInset(box, m_theme->panelBase.withAlpha(dark ? 0.95f : 0.92f),
+                         m_theme->panelBorder.withAlpha(0.5f), m_theme->panelHighlight.withAlpha(0.22f), 34.f, a);
+    const float x0 = box.x + 50.f, y0 = box.y, room = box.width - 100.f;
+
+    // You slide out and in when another account is picked.
+    const float swap = m_swap.value();
+    nxui::Rect mine = box;
+    mine.x += (m_leaving ? -1.f : 1.f) * m_slideDir * 28.f * (1.f - swap);
+    renderYou(ren, mine, a * swap);
 
     // The console's accounts: picture, name, friend code; who games start as filled.
     textMid(ren, small, i18n.tr("profile.accounts", "Accounts"), x0, y0 + 426.f, hueText.withAlpha(a), 0.9f);
@@ -440,8 +538,7 @@ void ProfileCarouselScreen::render(nxui::Renderer& ren) {
         std::string c;
         for (const auto& [uid, fc] : m_codes)
             if (sameUid(uid, p.uid)) c = fc;
-        if (c.empty()) c = m_codesRead ? i18n.tr("profile.no_friend_code", "No friend code")
-                                       : i18n.tr("profile.reading", "Reading...");
+        if (c.empty()) c = codeMissingText();
         const float cs = std::clamp(text / std::max(1.f, small->measure(c).x), 0.5f, 0.68f);
         textMid(ren, small, fit(small, c, text, cs), px + 32.f, py + 14.f, pQuiet, cs);
     }

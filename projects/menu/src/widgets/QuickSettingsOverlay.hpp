@@ -9,7 +9,10 @@
 #include "core/AudioManager.hpp"
 #include "widgets/SelectionCursor.hpp"
 
+#include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -151,6 +154,8 @@ public:
     void setThreadPool(nxui::ThreadPool* pool) { m_threadPool = pool; }
     void setCallbacks(const Callbacks& cb) { m_callbacks = cb; }
     // Resolve music transport glyphs from the active icon pack (fallback default).
+    /// For a worker, once HOME is up: the icons the first frame draws.
+    std::function<void()> predecodeIconsTask();
     void setIconGlyphResolver(std::function<std::string(const char* fileName)> resolve) {
         m_iconGlyphResolve = std::move(resolve);
         invalidateMusicControlIcons();
@@ -327,6 +332,8 @@ private:
     int playlistIndexAtPoint(float x, float y) const;
     float playlistMaxScroll() const;
     void syncMusicFromCallbacks();
+    void loadIcon(nxui::Renderer& ren, nxui::Texture& tex, const char* file);
+    void ensureModeIcons(nxui::Renderer& ren);
     void ensureMusicControlIcons(nxui::Renderer& ren);
     void ensureToggleIcons(nxui::Renderer& ren);
     const nxui::Texture* musicControlIcon(MusicControl control, bool playing) const;
@@ -444,6 +451,16 @@ private:
     nxui::Texture m_iconPlaylist;
     nxui::Texture m_iconLeaf;
     nxui::Texture m_iconAirplane;
+    struct IconsAhead {
+        struct Icon {
+            std::unique_ptr<std::uint8_t, void (*)(void*)> pixels{nullptr, std::free};
+            int w = 0, h = 0;
+        };
+        std::array<Icon, 4> icons;
+        std::atomic<bool> done{false};
+    };
+    std::shared_ptr<IconsAhead> m_iconsAhead;
+    bool  m_modeIconsLoadAttempted = false;
     bool  m_musicIconsLoadAttempted = false;
     bool  m_toggleIconsLoadAttempted = false;
     std::function<std::string(const char*)> m_iconGlyphResolve;

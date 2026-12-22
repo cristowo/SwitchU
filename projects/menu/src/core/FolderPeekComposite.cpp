@@ -47,7 +47,7 @@ SourceStamp stampForTitle(std::uint64_t titleId) {
     SourceStamp stamp;
     if (titleId == 0)
         return stamp;
-    const std::string path = SteamGridDbManager::iconPath(titleId);
+    const std::string path = SteamGridDbManager::squareFacePath(titleId);
     std::error_code ec;
     if (!std::filesystem::exists(path, ec))
         return stamp;

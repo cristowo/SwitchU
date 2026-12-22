@@ -13,6 +13,8 @@ SettingsScreen::Tab settings::tabs::AccessibilityTab::build(SettingsScreen& scre
     Tab t;
     t.name = i18n.tr("settings.tabs.accessibility", "Accessibility");
 
+    addSection(t, i18n.tr("settings.sections.voice", "Voice"));
+
     {
         SettingItem it;
         it.label = i18n.tr("settings.accessibility.voice", "Voice Guidance");
@@ -62,6 +64,8 @@ SettingsScreen::Tab settings::tabs::AccessibilityTab::build(SettingsScreen& scre
         };
         t.items.push_back(std::move(it));
     }
+
+    addSection(t, i18n.tr("settings.sections.reads", "What it reads"));
 
     {
         SettingItem it;

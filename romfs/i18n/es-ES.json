@@ -1,4 +1,66 @@
 {
+  "quick_settings": {
+    "title": "Ajustes rápidos"
+  },
+  "parental": {
+    "play_time_up": "Se acabó el tiempo de juego",
+    "enter_pin_to_play": "Introduce el PIN del control parental para seguir jugando.",
+    "enter_pin": "Introducir PIN"
+  },
+  "lockauth": {
+    "wrong": "Incorrecto",
+    "verify": "Confirma quién eres",
+    "unlock": "Desbloquear",
+    "try_again_in": "Inténtalo en %.0f s",
+    "too_short": "Demasiado corto",
+    "rate_limited": "Espera un momento e inténtalo otra vez.",
+    "pattern_short": "Une más puntos",
+    "password_too_short": "Hacen falta al menos 4 caracteres",
+    "password_controls": "A escribir · Y borrar · + / X aceptar · B cancelar",
+    "mode_pin": "PIN",
+    "mode_pattern": "Patrón",
+    "mode_password": "Contraseña",
+    "mode_off": "Desactivado",
+    "mode_combo": "Combinación",
+    "mismatch": "No coincide: inténtalo de nuevo",
+    "hint_pin": "Introduce tu PIN",
+    "hint_pattern": "Une al menos 4 puntos",
+    "hint_password": "Contraseña · al menos 4 caracteres · Aceptar para confirmar",
+    "hint_combo": "Pulsa los botones y luego + para enviar",
+    "enroll_pin": "Elige un PIN",
+    "enroll_pattern": "Dibuja un patrón",
+    "enroll_password_guide": "Usa al menos 4 caracteres y pulsa Aceptar.",
+    "enroll_password": "Elige una contraseña (4 caracteres o más)",
+    "enroll_combo": "Introduce una combinación de botones",
+    "confirm_again": "Introdúcelo otra vez",
+    "combo_short": "Faltan pulsaciones",
+    "combo_controls": "A/B/X · L/R/ZL/ZR · Cruceta · + enviar · Y borrar · − cancelar",
+    "change": "Cambiar"
+  },
+  "lock": {
+    "unlock_home": "Pulsa B para desbloquear",
+    "resume": "Pulsa A para continuar",
+    "enter": "Pulsa A para entrar",
+    "date_format": "{weekday}, {day} de {month}"
+  },
+  "layout": {
+    "separate_portrait_enabled": "Disposición vertical separada activada",
+    "flip_to_line": "Cambiar a una fila.",
+    "flip_to_grid": "Cambiar a cuadrícula.",
+    "cycle_orientation": "Cambia la orientación de HOME."
+  },
+  "gift": {
+    "unwrap": "Desenvolver",
+    "title": "Regalo",
+    "options_title": "Regalo",
+    "options_message": "Este software sigue envuelto.",
+    "open_all": "Abrir todos los regalos",
+    "open": "Abrir regalo"
+  },
+  "battery": {
+    "label": "Batería",
+    "hint": "A para abrir los ajustes rápidos."
+  },
   "packedit": {
     "panel": "Panel lateral",
     "bar": "Barra superior",
@@ -33,6 +95,22 @@
     "music": "Música"
   },
   "settings": {
+    "sections": {
+      "screen": "Pantalla",
+      "tv": "Televisor",
+      "captures": "Capturas y vídeos",
+      "orientation": "Orientación del HOME",
+      "console": "Consola",
+      "date_time": "Fecha y hora",
+      "language": "Idioma y región",
+      "system": "Sistema",
+      "connection": "Conexión",
+      "buttons": "Botones y vibración",
+      "downloads": "Descargas",
+      "details": "Detalles",
+      "voice": "Voz",
+      "reads": "Qué lee"
+    },
     "tabs": {
       "system": "Sistema",
       "audio": "Sonido",
@@ -49,6 +127,25 @@
       "steamgriddb": "SteamGridDB"
     },
     "system": {
+      "web_time_working": "Sincronizando el reloj por internet...",
+      "web_time_waiting": "Esperando al servicio de hora para aplicarla.",
+      "web_time_saved": "Reloj sincronizado por internet.",
+      "web_time_failed": "No se pudo sincronizar el reloj por internet.",
+      "web_time_desc": "Pone la hora por internet (funciona con bloqueo de DNS)",
+      "web_time_busy": "El reloj ya se está sincronizando.",
+      "web_time": "Sincronizar el reloj con servidores públicos",
+      "usb30_restart": "El cambio de USB 3.0 se aplica al reiniciar.",
+      "timezone_saved": "Zona horaria actualizada.",
+      "timezone_popup_hint": "Izquierda para buscar. Arriba y abajo para elegir. A para confirmar.",
+      "timezone_none": "Ninguna zona horaria coincide.",
+      "timezone_filter_title": "Filtrar zonas horarias",
+      "timezone_filter_option": "Buscar",
+      "timezone_filter_guide": "Escribe para filtrar (p. ej. Madrid). Déjalo vacío para verlas todas.",
+      "timezone_failed": "No se pudo cambiar la zona horaria.",
+      "timezone_button": "Cambiar",
+      "status_deck": "Consola",
+      "manual_time_disable_sync_title": "¿Desactivar la sincronización del reloj?",
+      "manual_time_disable_sync_msg": "Esto desactiva la sincronización. ¿Continuar?",
       "firmware": "Versión del firmware",
       "custom_firmware": "Custom Firmware",
       "not_detected": "No detectado",
@@ -93,6 +190,7 @@
       "minute": "Minuto"
     },
     "audio": {
+      "headphone_warning_desc": "Avisa cuando el volumen de los auriculares es alto. Desactívalo tras leer el aviso o actívalo para verlo otra vez.",
       "console_section": "Consola",
       "speaker_auto_mute": "Auto-mute de altavoces",
       "speaker_auto_mute_desc": "Silencia automáticamente los altavoces al conectar auriculares.",
@@ -113,6 +211,18 @@
       "limited": "Limitado"
     },
     "display": {
+      "separate_portrait_layout_desc": "Ordena las casillas de HOME aparte cuando está en vertical.",
+      "separate_portrait_layout": "Disposición vertical separada",
+      "page_arrows_desc": "Muestra las flechas a los lados de HOME. ZL/ZR siguen pasando página.",
+      "page_arrows": "Flechas de página",
+      "orientation_desc": "Gira el menú HOME. Útil para juegos verticales o soportes Flip Grip.",
+      "orientation_button_desc": "Un botón junto al reloj para girar HOME.",
+      "orientation_button": "Botón de orientación en HOME",
+      "orientation": "Orientación de HOME",
+      "cycle_rot90": "Vertical (90°)",
+      "cycle_rot270": "Vertical invertida (270°)",
+      "cycle_rot180": "Horizontal invertida (180°)",
+      "cycle_landscape": "Horizontal",
       "brightness": "Brillo",
       "auto_brightness": "Brillo automático",
       "auto_brightness_desc": "Ajusta el brillo automáticamente según la luz ambiental.",
@@ -143,6 +253,7 @@
       "glass_desc": "Desactívalos para usar paneles esmerilados simples y un rendimiento más estable."
     },
     "internet": {
+      "status_deck": "Red",
       "wifi_ssid": "Red WiFi",
       "ip_address": "Dirección IP",
       "not_connected": "No conectado",
@@ -188,6 +299,8 @@
       "search_active": "Búsqueda de dispositivos en curso"
     },
     "sleep": {
+      "lock_hidden_desc": "Suena sin mostrar nada de la canción; L, R y ZR la siguen controlando. Desactiva las dos opciones de arriba para esa música, y ellas desactivan esta.",
+      "lock_hidden": "Bloqueo sin datos de la canción",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -268,6 +381,8 @@
       "builtin_readonly": "Los preajustes internos no pueden eliminarse."
     },
     "music": {
+      "resume_on_home_desc": "Si se puede, continúa la canción donde iba al volver a HOME o reiniciar.",
+      "resume_on_home": "Seguir la música al volver a HOME",
       "sound_preset": "Preajuste de sonido",
       "menu_music": "Música del menú",
       "music_volume": "Volumen de la música",
@@ -276,6 +391,7 @@
       "track_changed": "Pista cambiada"
     },
     "storage": {
+      "loading": "Revisando el software instalado...",
       "internal": "Memoria del sistema",
       "internal_desc": "Muestra la memoria del sistema utilizada y el espacio libre.",
       "internal_unavailable": "No se puede consultar el almacenamiento interno.",
@@ -337,6 +453,47 @@
       "speak_position_desc": "Lee fila, columna y posición cuando estén disponibles."
     },
     "steamgriddb": {
+      "no_answer": "SteamGridDB no respondió. Inténtalo de nuevo en un momento.",
+      "storage_section": "Almacenamiento de carátulas",
+      "show_poster_line_desc": "Carátulas verticales en la fila.",
+      "show_poster_line": "Pósteres en la vista de una fila",
+      "show_logo_line_desc": "El logo del juego, encima de la fila.",
+      "show_logo_line": "Logo en la vista de una fila",
+      "scan_section": "Buscar lo que falta",
+      "scan_posters_desc": "Carátulas verticales para las casillas.",
+      "scan_posters": "Pósteres",
+      "scan_none": "Activa al menos un tipo de imagen.",
+      "scan_logos_desc": "Logos transparentes para la vista de una fila.",
+      "scan_logos": "Logos",
+      "scan_heroes_desc": "Fondos a pantalla completa (se omiten si la calidad del fondo está desactivada).",
+      "scan_heroes": "Fondos",
+      "scan_gridwide_desc": "Imágenes horizontales para casillas 2×1 y 4×2.",
+      "scan_gridwide": "Carátulas anchas",
+      "need_query": "Escribe antes un nombre para buscar.",
+      "https_clock_title": "No se pudo conectar con SteamGridDB",
+      "https_clock_hint": "Falló la conexión segura. Si la hora de la consola está mal, corrígela en Configuración > Sistema con \"Sincronizar el reloj con servidores públicos\".",
+      "hero_quality_off": "Desactivada (no se guardan)",
+      "hero_quality_medium": "Media (640, 2×)",
+      "hero_quality_low": "Baja (320, 4×)",
+      "hero_quality_high_warn": "La calidad alta usa imágenes a resolución completa y puede dar tirones en HOME.",
+      "hero_quality_high": "Alta (1280 completa)",
+      "hero_quality_desc": "Más calidad o más fluidez en la imagen de fondo.",
+      "hero_quality": "Calidad del fondo",
+      "hero_blur_desc": "Desenfoca la imagen de fondo (disimula la baja calidad).",
+      "hero_blur": "Desenfoque del fondo",
+      "clear_unused_done": "Se quitaron %d carpetas sin uso.",
+      "clear_unused_desc": "Borra lo descargado de juegos que no están en tu biblioteca.",
+      "clear_unused_confirm": "¿Quitar las carátulas de juegos que ya no están instalados?",
+      "clear_unused": "Quitar carátulas sin uso",
+      "clear_decode_caches_done": "Se rehicieron %d imágenes guardadas.",
+      "clear_decode_caches_desc": "Renueva las vistas guardadas; las carátulas descargadas se conservan.",
+      "clear_decode_caches_confirm": "¿Rehacer la caché de imágenes de SteamGridDB? Lo descargado se conserva.",
+      "clear_decode_caches": "Rehacer la caché de imágenes",
+      "clear_all_done": "Se borraron %d carpetas de carátulas.",
+      "clear_all_desc": "Borra todo lo descargado de SteamGridDB.",
+      "clear_all_confirm": "¿Borrar todas las carátulas de SteamGridDB de esta consola?",
+      "clear_all": "Borrar todas las carátulas",
+      "cancelled": "Descarga de carátulas cancelada.",
       "section": "Carátulas de juegos",
       "enabled": "Mostrar arte de SteamGridDB",
       "enabled_desc": "Interruptor general. Las opciones de abajo eligen dónde aparece el arte.",
@@ -377,6 +534,19 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "danger_zone": "Quitar",
+    "background_would": "También cambiaría el fondo de HOME.",
+    "background_no": "El fondo de HOME no cambia.",
+    "background_yes": "Este juego cambia el fondo de HOME.",
+    "cover_search": "X: buscar una",
+    "cover_next": "Y: otra carátula",
+    "cover_missing": "aún no la tienes",
+    "cover_tall": "Carátula vertical",
+    "cover_hero": "Fondo con el logo",
+    "cover_wide": "Carátula horizontal",
+    "cover_own": "El icono propio del juego",
+    "cover_icon": "Icono de reemplazo",
+    "cover_square": "Carátula cuadrada",
     "sidebar_add_title": "Poner en el panel",
     "sidebar_add_desc": "Un botón para abrirlo en el panel lateral, debajo de los demás.",
     "sidebar_remove_title": "Quitar del panel",
@@ -388,14 +558,6 @@
     "tile_square": "Cuadrada",
     "tile_wide": "Horizontal",
     "tile_tall": "Vertical",
-    "tile_face_icon": "Muestra el ícono del juego.",
-    "tile_face_hero": "Muestra el fondo con el logo.",
-    "tile_face_poster": "Muestra la carátula vertical.",
-    "tile_no_hero": "Aún sin fondo: se ve el ícono.",
-    "tile_no_poster": "Aún sin carátula: se ve el ícono.",
-    "tile_search_icon": "X: buscar un ícono",
-    "tile_search_hero": "X: buscar un fondo",
-    "tile_search_poster": "X: buscar una carátula",
     "tile_apply": "A: usar este tamaño",
     "tile_enter": "Derecha para probar otros tamaños",
     "move": "Mover",
@@ -428,12 +590,27 @@
     "uninstall_progress_title": "Eliminando software",
     "uninstall_progress": "Espere. No apague la consola.",
     "steamgriddb": {
-      "hero": "Hero",
-      "hero_desc": "Abre la galería de héroes y elige la imagen a usar.",
+      "hero_slot_portrait": "Vertical",
+      "hero_slot_landscape": "Horizontal",
+      "hero_saved": "Encuadre del fondo guardado.",
+      "hero_presentation_cleared": "Encuadre del fondo restablecido.",
+      "hero_missing": "Sin imagen de fondo",
+      "square_cover_desc": "Para 1x1, 2x2 y 3x3. No cambia el fondo.",
+      "square_cover": "Carátula cuadrada",
+      "poster_wide_desc": "Para 2x1 y 4x2. No cambia el fondo.",
+      "poster_wide": "Carátula horizontal",
+      "poster_desc": "Para 2x3 y la vista en una fila. No cambia el fondo.",
+      "poster": "Carátula vertical",
+      "customize_hero_desc": "Recorta y mueve la imagen de fondo de este juego.",
+      "customize_hero": "Ajustar el fondo",
+      "background_desc": "Apagado: el fondo solo se ve en el icono del juego.",
+      "background": "Cambia el fondo de HOME",
+      "hero": "Fondo (Hero)",
+      "hero_desc": "El fondo de HOME, y del icono horizontal junto al logo.",
       "logo": "Logo",
-      "logo_desc": "Abre la galería de logos y elige la imagen a usar.",
+      "logo_desc": "El logo que va sobre el fondo.",
       "icon": "Icono de reemplazo",
-      "icon_desc": "Abre la galería de iconos y elige uno para este juego.",
+      "icon_desc": "Para 1x1, 2x2 y 3x3. No cambia el fondo.",
       "clear_desc": "Quita el reemplazo de SteamGridDB y restaura el predeterminado.",
       "cleared": "Arte de SteamGridDB eliminado.",
       "nothing_to_clear": "No hay arte de SteamGridDB que eliminar."
@@ -443,6 +620,8 @@
     "rename_desc": "Dale otro nombre a este programa en el menú HOME."
   },
   "power": {
+    "off": "Apagar",
+    "lock": "Bloquear",
     "hekate_missing": "hekate no está en la tarjeta SD (bootloader/update.bin).",
     "hekate_failed": "Atmosphère no aceptó el payload de hekate.",
     "hekate_rtc_failed": "El chip de energía no aceptó la petición para el menú de hekate.",
@@ -481,6 +660,8 @@
     "operation_failed": "La operación falló"
   },
   "button": {
+    "save": "Guardar",
+    "clear": "Borrar",
     "add": "Añadir",
     "hide": "Ocultar",
     "ok": "OK",
@@ -507,7 +688,71 @@
     "show": "Mostrar"
   },
   "themeshop": {
+    "themes": {
+      "title_shop": "Tienda de temas",
+      "title_installed": "Temas instalados",
+      "subtitle_shop": "Descarga temas del catálogo.",
+      "subtitle_installed": "Temas en esta consola.",
+      "shop_item": "Tienda de temas",
+      "empty_installed_hint": "Ve a la tienda para ver y descargar temas."
+    },
+    "sort": {
+      "newest": "Más recientes",
+      "alpha": "A-Z"
+    },
+    "count": {
+      "themes": "temas",
+      "theme_one": "1 tema",
+      "icon_packs": "paquetes de iconos",
+      "icon_pack_one": "1 paquete de iconos"
+    },
+    "badge": {
+      "tint": "Tinte",
+      "sounds": "Sonidos",
+      "music": "Música",
+      "icons": "Iconos",
+      "auto": "Auto"
+    },
     "icons": {
+      "title_shop": "Tienda de iconos",
+      "title_installed": "Iconos instalados",
+      "tint_saturation": "Saturación",
+      "tint_lightness": "Luminosidad",
+      "tint_hue": "Tono",
+      "subtitle_shop": "Descarga paquetes de iconos del catálogo.",
+      "subtitle_installed": "Paquetes de iconos en esta consola.",
+      "status_online": "Disponible en línea",
+      "shop_item": "Tienda de iconos",
+      "removed": "Paquete de iconos quitado.",
+      "remove_hint": "Paquete instalado: aplícalo para usarlo o quítalo para borrarlo de la consola.",
+      "remove_failed": "No se pudo quitar este paquete de iconos.",
+      "remove_confirm": "¿Borrar este paquete de iconos de la consola?",
+      "remove": "Quitar iconos",
+      "preview_unavailable": "Vista previa no disponible",
+      "preview_missing": "Sin vista previa",
+      "preview_loading": "Cargando vista previa...",
+      "prepare_download": "Preparando la descarga de iconos...",
+      "match_theme": "Como el tema",
+      "loading": "Cargando el catálogo de iconos...",
+      "installed": "Paquete de iconos instalado.",
+      "grayscale": "Escala de grises",
+      "flatten": "Sólido",
+      "finalize_download": "Terminando de instalar los iconos...",
+      "fallback": "Los iconos que falten usan los predeterminados.",
+      "empty_shop_hint": "Actualiza el catálogo o mira en Instalados los de esta consola.",
+      "empty_shop": "No hay paquetes de iconos para descargar.",
+      "empty_hint": "Ve a la tienda para descargar paquetes o instala un tema que incluya iconos.",
+      "empty": "No hay paquetes de iconos instalados.",
+      "download_hint": "Paquete de la tienda: descárgalo para instalarlo en esta consola.",
+      "download_apply_confirm_title": "Descargar y aplicar",
+      "download_apply_confirm": "¿Descargar este paquete de iconos y aplicarlo ahora?",
+      "dialog_title": "Descargando iconos",
+      "custom_tint": "Tinte propio",
+      "cover_single": "Pulsa A para verlo de cerca y Aplicar para cambiar los iconos.",
+      "builtin_hint": "Paquete incluido: aplícalo para usarlo. Los incluidos no se pueden quitar.",
+      "apply_hint": "Aplícalo para cambiar los iconos al momento.",
+      "apply": "Aplicar iconos",
+      "applied": "Paquete de iconos aplicado.",
       "edit": "Editar iconos"
     },
     "source": {
@@ -518,6 +763,11 @@
       "options": "Opciones"
     },
     "tabs": {
+      "themes": "Temas",
+      "sounds": "Sonidos",
+      "lock_screen": "Pantalla de bloqueo",
+      "interface": "Interfaz",
+      "icons": "Iconos",
       "installed": "Instalados",
       "community": "Comunidad",
       "options": "Opciones"
@@ -530,6 +780,10 @@
       "no_results_hint": "Pulsa X o usa Buscar para cambiar o borrar el filtro."
     },
     "installed": {
+      "status_installed": "Instalado",
+      "remove_confirm_yes": "Quitar",
+      "remove_confirm": "¿Quitar este tema de la consola?",
+      "cover_single": "Pulsa A para ver la captura a pantalla completa.",
       "title": "Temas instalados",
       "subtitle": "Tus temas locales en galería.",
       "empty": "No hay temas instalados.",
@@ -544,6 +798,8 @@
       "remove": "Eliminar tema"
     },
     "community": {
+      "download_apply_confirm_title": "Descargar y aplicar",
+      "download_apply_confirm": "¿Descargar este tema y aplicarlo ahora a HOME?",
       "title": "Temas de la comunidad",
       "subtitle": "Un catálogo visual, no una página de ajustes.",
       "counter_loading": "Cargando",
@@ -613,6 +869,50 @@
       "grid_actions": "Cruz direccional para navegar. A abre detalles. B vuelve a las pestañas."
     },
     "options": {
+      "theme_music_play_desc": "Si no se reemplaza la lista y se añadió su música, empieza esa canción al aplicar el tema.",
+      "theme_music_play": "Reproducir la música del tema al aplicarlo",
+      "theme_music_override_desc": "Sí: un tema con música cambia tu lista por la suya. No: conserva la tuya y usa las opciones de abajo.",
+      "theme_music_override": "Los temas pueden cambiar mi lista de música",
+      "theme_music_add_desc": "Si no se reemplaza la lista, añade las canciones del tema a la tuya en vez de ignorarlas.",
+      "theme_music_add": "Añadir la música del tema a mi lista",
+      "theme_lock_font_override_desc": "Un tema puede cambiar la letra del reloj de bloqueo.",
+      "theme_lock_font_override": "Los temas pueden cambiar la letra del reloj",
+      "theme_icon_override_desc": "Un tema con iconos puede cambiar tu paquete de iconos.",
+      "theme_icon_override": "Los temas pueden cambiar mis iconos",
+      "lock_zoom_out": "Alejar",
+      "lock_zoom_in": "Acercar",
+      "lock_zoom_dir_desc": "Alejar crece hacia fuera; acercar encoge hacia dentro.",
+      "lock_zoom_dir": "Dirección del zoom",
+      "lock_wipe_up": "Arriba",
+      "lock_wipe_right": "Derecha",
+      "lock_wipe_left": "Izquierda",
+      "lock_wipe_down": "Abajo",
+      "lock_wipe_dir_desc": "Hacia dónde sale el bloqueo.",
+      "lock_wipe_dir": "Dirección del barrido",
+      "lock_transition_zoom": "Zoom",
+      "lock_transition_wipe": "Barrido",
+      "lock_transition_dissolve": "Disolver",
+      "lock_transition_desc": "Cómo entra y sale la pantalla de bloqueo.",
+      "lock_transition_curtain": "Cortina",
+      "lock_transition": "Transición del bloqueo",
+      "lock_sign_in_guard_desc": "Pide tu clave antes de cambiar o quitar el desbloqueo seguro.",
+      "lock_sign_in_guard": "Pedir la clave para cambiarla",
+      "lock_sign_in_desc": "Pide un PIN, contraseña, patrón o combinación de botones para desbloquear.",
+      "lock_sign_in_change_desc": "Introduce una clave nueva del mismo tipo.",
+      "lock_sign_in_change": "Cambiar la clave",
+      "lock_sign_in": "Desbloqueo seguro",
+      "lock_screen_desc": "Bloquea al encender, al suspender y al despertar.",
+      "lock_screen": "Pantalla de bloqueo",
+      "lock_clock_font_desc": "Tipo de letra del reloj de bloqueo.",
+      "lock_clock_font": "Letra del reloj",
+      "icon_contrast_desc": "En la vista de una fila con fondo, los iconos de HOME siguen a la interfaz.",
+      "icon_contrast": "Contraste adaptable de iconos",
+      "gift_wrap_desc": "El software nuevo aparece como un regalo en HOME.",
+      "gift_wrap": "Envolver lo recién instalado",
+      "frame_tap_engaged_desc": "El modo ligero sigue activo mientras Frame Tap transmite. Desconecta el visor para cambiar el ahorro de batería.",
+      "frame_tap_engaged": "Frame Tap en uso",
+      "battery_saver_desc": "Reduce la memoria y la GPU que usa HOME. También está en los ajustes rápidos.",
+      "battery_saver": "Ahorro de batería",
       "action_hints": "Indicaciones de acción",
       "action_hints_desc": "Elija cómo se muestran los controles contextuales en la esquina inferior derecha.",
       "sort_large_tiles": "Ordenar también los mosaicos grandes",
@@ -629,6 +929,30 @@
     }
   },
   "hint": {
+    "zoom": "Zoom",
+    "type": "Escribir",
+    "symbols": "Símbolos",
+    "switch_orientation": "Cambiar orientación",
+    "style": "Estilo",
+    "size": "Tamaño",
+    "show_hide": "Mostrar/Ocultar",
+    "shift": "Mayúsculas",
+    "select_all": "Seleccionar todo",
+    "reset": "Restablecer",
+    "pan": "Mover",
+    "page": "Página",
+    "ok": "Aceptar",
+    "keys": "Teclas",
+    "info": "Información",
+    "hold_close": "Mantén: cerrar",
+    "games": "Juegos",
+    "fit_fill": "Ajustar/Llenar",
+    "erase": "Borrar",
+    "done": "Listo",
+    "clear": "Borrar",
+    "choose_game": "Elegir juego",
+    "caret": "Cursor",
+    "apply": "Aplicar",
     "scroll": "Desplazar",
     "repeat": "Repetir",
     "voice": "Voz",
@@ -657,6 +981,9 @@
     "skip": "Saltar"
   },
   "accessibility": {
+    "themeshop": {
+      "shop_branch": "A o derecha para entrar. Arriba y abajo cambian de pestaña. B para cerrar."
+    },
     "speech": {
       "enabled": "Lectura de voz activada.",
       "disabled": "Lectura de voz desactivada. Fin de la ayuda de voz."
@@ -676,6 +1003,7 @@
       "dynamic_line": "Línea central"
     },
     "roles": {
+      "gift": "regalo",
       "music": "música",
       "button": "botón",
       "game": "juego",
@@ -692,6 +1020,7 @@
       "folder": "carpeta"
     },
     "hints": {
+      "gift": "A para abrir. Más para las opciones del regalo.",
       "open": "A para abrir.",
       "open_user_page": "A para abrir la página de usuario.",
       "grid_empty": "Usa la cruz direccional para ir a otra casilla.",
@@ -806,6 +1135,11 @@
     "test_label": "Prueba"
   },
   "text_entry": {
+    "return": "Intro",
+    "chip_glass": "Cristal",
+    "chip_full": "Completo",
+    "chip_flat": "Plano",
+    "chip_compact": "Compacto",
     "erase": "Borrar",
     "field_focus": "Campo de texto. Izquierda y derecha mueven el cursor. L y R seleccionan. Y selecciona todo. A vuelve a las teclas.",
     "full": "Longitud máxima alcanzada",
@@ -828,6 +1162,9 @@
     "caps": "MAYÚS"
   },
   "quicksettings": {
+    "frame_tap_engaged": "Frame Tap en uso",
+    "battery_saver": "Ahorro de batería",
+    "airplane_mode_short": "Avión",
     "source_youtube_full": "YouTube Music",
     "source_youtube": "YouTube",
     "hekate": "Hekate",
@@ -879,6 +1216,18 @@
     "set_default": "Establecer como predeterminado"
   },
   "folder": {
+    "tile_size_desc": "Cambia el tamaño de la carpeta en HOME.",
+    "tile_size": "Tamaño de casilla",
+    "steamgriddb": "SteamGridDB",
+    "override_title_heroes_desc": "El fondo de la carpeta sustituye al de sus juegos.",
+    "override_title_heroes": "Usar el fondo de la carpeta",
+    "default_view_line": "Una fila",
+    "default_view_grid": "Cuadrícula",
+    "default_view_desc": "Cómo se ve cualquier carpeta al abrirla.",
+    "default_view_auto": "Automática",
+    "default_view": "Vista de las carpetas",
+    "danger_zone": "Quitar",
+    "customize_hero_desc": "Recorta y mueve la imagen de fondo de esta carpeta.",
     "create": "Crear carpeta",
     "create_hint": "A para crear una carpeta.",
     "open": "Abrir",
@@ -1170,6 +1519,7 @@
   },
   "network": {"offline": "Sin conexión", "reconnect": "A para reconectar."},
   "profile": {
+    "read_slow": "La consola aún no responde. Reintentando...",
     "manage_users": "Gestionar usuarios",
     "play_as": "Jugar como",
     "games_start_as": "Ahora los juegos empiezan como",

@@ -372,36 +372,22 @@ void SteamGridDbBackdrop::showArtwork(std::uint64_t heroTitleId,
     const bool paired = (logoTitleId == 0 || logoTitleId == heroTitleId);
     // Cached presence: this runs on every focus move, and each uncached check
     // was an SD stat on the main thread.
-    auto heroFileExists = [](std::uint64_t id) {
-        return SteamGridDbManager::hasHeroFile(id);
-    };
-    auto logoFileExists = [](std::uint64_t id) {
-        return SteamGridDbManager::hasLogoFile(id);
-    };
-    const bool hasFiles = heroFileExists(heroTitleId) || logoFileExists(logoTitleId)
-        || (paired && SteamGridDbManager::hasArtwork(heroTitleId));
+    const bool hasFiles = SteamGridDbManager::changesBackground(heroTitleId)
+        || SteamGridDbManager::hasLogoFile(logoTitleId);
 
     if (forceReload) {
         m_waitForGpuBeforeUpload = true;
         // Evict only transient UI state. The disk cache fingerprints its source,
         // so a replaced asset invalidates itself while a freshly prepared cache
-        // remains available for this reload.
-        m_decodedCache.erase(
-            std::remove_if(m_decodedCache.begin(), m_decodedCache.end(),
-                           [heroTitleId](const auto& artwork) {
-                               return artwork.titleId == heroTitleId;
-                           }),
-            m_decodedCache.end());
-        m_missingArtworkTitleIds.erase(
-            std::remove(m_missingArtworkTitleIds.begin(), m_missingArtworkTitleIds.end(),
-                        heroTitleId),
-            m_missingArtworkTitleIds.end());
+        // remains available for this reload. The uploaded sets too: a removed
+        // hero stayed in its set and came back the next time the game was focused.
+        invalidateArtworkCaches();
     }
 
     auto missingArtwork = std::find(m_missingArtworkTitleIds.begin(),
                                     m_missingArtworkTitleIds.end(), heroTitleId);
     if (!forceReload && paired && missingArtwork != m_missingArtworkTitleIds.end()
-        && SteamGridDbManager::hasArtwork(heroTitleId)) {
+        && hasFiles) {
         // A SteamGridDB download may have completed since this title was
         // classified as missing. Revalidate the negative cache during the same
         // menu session instead of requiring a restart.
@@ -719,11 +705,14 @@ void SteamGridDbBackdrop::startPendingDecode(std::uint64_t heroTitleId,
     const int heroW = m_heroW;
     const int heroH = m_heroH;
     const int blur = m_heroBlur;
-    const auto presentation = SteamGridDbManager::heroPresentation(heroTitleId, portrait);
-    auto work = [state, heroTitleId, logoTitleId, heroW, heroH, blur, presentation,
+    auto work = [state, heroTitleId, logoTitleId, heroW, heroH, blur, portrait,
                  logoOnly]() {
         const auto started = std::chrono::steady_clock::now();
-        if (!logoOnly && heroTitleId != 0 && heroW > 0 && heroH > 0) {
+        // Asked here, not on the UI thread: each is a metadata.json read, 10 to
+        // 30 ms on every focus move. (A game whose background is off keeps its logo.)
+        if (!logoOnly && heroTitleId != 0 && heroW > 0 && heroH > 0
+            && SteamGridDbManager::changesBackground(heroTitleId)) {
+            const auto presentation = SteamGridDbManager::heroPresentation(heroTitleId, portrait);
             // Fixed canvases let both double-buffer slots reuse their existing
             // MemBlocks. Per-title fill/focus come from metadata.json
             // (Customize Hero); default is center fill.

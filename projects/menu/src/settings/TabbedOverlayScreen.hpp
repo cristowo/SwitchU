@@ -291,6 +291,7 @@ protected:
     virtual bool handleCustomPressA() { return false; }
     virtual bool handleCustomPressB() { return false; }
     virtual bool handleCustomPressX() { return false; }
+    virtual bool handleCustomPressY() { return false; }
     virtual bool handleCustomNavUp() { return false; }
     virtual bool handleCustomNavDown() { return false; }
     virtual bool handleCustomNavLeft() { return false; }

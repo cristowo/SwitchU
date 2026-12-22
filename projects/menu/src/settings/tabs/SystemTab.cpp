@@ -280,6 +280,8 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
     Tab t;
     t.name = i18n.tr("settings.tabs.system", "System");
 
+    addSection(t, i18n.tr("settings.sections.console", "Console"));
+
     {
         // Non-interactive console facts — one quiet 2-up deck.
         SettingItem deck;
@@ -371,6 +373,8 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         }
         t.items.push_back(std::move(deck));
     }
+
+    addSection(t, i18n.tr("settings.sections.date_time", "Date and time"));
 
     {
         TimeLocationName tz{};
@@ -515,21 +519,7 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    {
-        SettingItem it; it.label = i18n.tr("settings.system.usb30", "USB 3.0"); it.type = ItemType::Toggle;
-        it.description = i18n.tr("settings.system.usb30_desc", "Faster USB");
-        bool val = false;
-        setsysGetUsb30EnableFlag(&val);
-        it.boolVal = val;
-        it.anim01 = val ? 1.f : 0.f;
-        it.onChange = [&screen, &i18n](SettingItem& self) {
-            setsysSetUsb30EnableFlag(self.boolVal);
-            screen.requestToast(i18n.tr("settings.system.usb30_restart",
-                                        "USB 3.0 changes take effect after a restart."),
-                                3.0f);
-        };
-        t.items.push_back(std::move(it));
-    }
+    addSection(t, i18n.tr("settings.sections.language", "Language and region"));
 
     {
         SettingItem it; it.label = i18n.tr("settings.system.ui_language", "UI Language"); it.type = ItemType::Selector;
@@ -568,6 +558,24 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         SetRegion reg = SetRegion_JPN;
         if (R_SUCCEEDED(setGetRegionCode(&reg)))
             it.intVal = (int)reg;
+        t.items.push_back(std::move(it));
+    }
+
+    addSection(t, i18n.tr("settings.sections.system", "System"));
+
+    {
+        SettingItem it; it.label = i18n.tr("settings.system.usb30", "USB 3.0"); it.type = ItemType::Toggle;
+        it.description = i18n.tr("settings.system.usb30_desc", "Faster USB");
+        bool val = false;
+        setsysGetUsb30EnableFlag(&val);
+        it.boolVal = val;
+        it.anim01 = val ? 1.f : 0.f;
+        it.onChange = [&screen, &i18n](SettingItem& self) {
+            setsysSetUsb30EnableFlag(self.boolVal);
+            screen.requestToast(i18n.tr("settings.system.usb30_restart",
+                                        "USB 3.0 changes take effect after a restart."),
+                                3.0f);
+        };
         t.items.push_back(std::move(it));
     }
 

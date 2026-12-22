@@ -1,5 +1,7 @@
 #include "GameOptionsScreen.hpp"
 #include "AchievementsScreen.hpp"
+#include "steamgriddb/SteamGridDbManager.hpp"
+#include <nxui/core/Input.hpp>
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -7,6 +9,15 @@
 #include <cstdio>
 
 namespace {
+
+using Kind = GameOptionsScreen::ArtworkKind;
+
+// The covers each shape can show, in the order Y goes through them.
+const std::vector<Kind>& coversOf(int face) {
+    static const std::vector<Kind> kCovers[] = {
+        {Kind::SquareCover, Kind::Icon, Kind::None}, {Kind::PosterWide, Kind::Hero}, {Kind::Poster}};
+    return kCovers[face];
+}
 
 // 0 square (icon), 1 wide (hero + logo), 2 tall (poster).
 int tileFace(switchu::widgets::WidgetSize size) {
@@ -47,6 +58,7 @@ GameOptionsScreen::GameOptionsScreen()
 void GameOptionsScreen::setGame(const GameInfo& info) {
     m_game = info;
     m_sizeHover = m_game.sizeIndex;
+    resetPreviewKinds();
     m_tabs.clear();
     warmup();
 }
@@ -62,6 +74,7 @@ void GameOptionsScreen::refreshArtworkPresence(bool hasHero, bool hasLogo, bool 
     m_game.hasPosterWideArt = hasPosterWide;
     m_game.hasHeroPresentation = hasHeroPresentation;
     m_game.hasSquareCoverArt = hasSquareCover;
+    resetPreviewKinds();
     if (!m_active && !m_animating)
         return;
     const int tab = m_tabIndex;
@@ -75,6 +88,38 @@ void GameOptionsScreen::refreshArtworkPresence(bool hasHero, bool hasLogo, bool 
     const int focusables = focusableCount();
     m_contentIdx = focusables > 0 ? std::clamp(content, 0, focusables - 1) : 0;
     m_focusArea = area;
+}
+
+GameOptionsScreen::ArtworkKind GameOptionsScreen::squareKind() const {
+    const auto square = SteamGridDbManager::squareFace(m_game.titleId);
+    return square == SteamGridDbManager::ArtworkKind::GridSquare ? Kind::SquareCover
+         : square == SteamGridDbManager::ArtworkKind::Icon ? Kind::Icon : Kind::None;
+}
+
+void GameOptionsScreen::resetPreviewKinds() {
+    m_previewKind = {squareKind(),
+                     SteamGridDbManager::wideFace(m_game.titleId)
+                             == SteamGridDbManager::ArtworkKind::Hero
+                         ? Kind::Hero : Kind::PosterWide,
+                     Kind::Poster};
+}
+
+nxui::Texture* GameOptionsScreen::artOf(ArtworkKind kind) const {
+    auto* texture = m_previewArt && hasArt(kind) ? m_previewArt(kind) : nullptr;
+    return texture && texture->valid() ? texture : nullptr;
+}
+
+bool GameOptionsScreen::hasArt(ArtworkKind kind) const {
+    switch (kind) {
+        case Kind::Hero: return m_game.hasHeroArt;
+        case Kind::Logo: return m_game.hasLogoArt;
+        case Kind::Icon: return m_game.hasIconArt;
+        case Kind::Poster: return m_game.hasPosterArt;
+        case Kind::PosterWide: return m_game.hasPosterWideArt;
+        case Kind::SquareCover: return m_game.hasSquareCoverArt;
+        case Kind::None: return true;
+    }
+    return false;
 }
 
 void GameOptionsScreen::buildTabs() {
@@ -238,8 +283,23 @@ void GameOptionsScreen::buildTabs() {
     };
     addArtworkActions("game.steamgriddb.hero", "Hero",
                       "game.steamgriddb.hero_desc",
-                      "Choose a hero image.",
+                      "HOME's background, and the wide tile's with the logo.",
                       ArtworkKind::Hero, m_game.hasHeroArt);
+    {
+        SettingItem background;
+        background.type = ItemType::Toggle;
+        background.label = i18n.tr("game.steamgriddb.background", "Changes HOME's background");
+        background.description = i18n.tr("game.steamgriddb.background_desc",
+            "Off: the hero only shows on the tile.");
+        background.indentLevel = 1;
+        background.enabled = m_game.hasHeroArt;
+        background.boolVal = SteamGridDbManager::backgroundAllowed(m_game.titleId);
+        background.anim01 = background.boolVal ? 1.f : 0.f;
+        background.onChange = [this](SettingItem& self) {
+            if (m_backgroundCb) m_backgroundCb(self.boolVal);
+        };
+        artwork.items.push_back(std::move(background));
+    }
     {
         SettingItem customize;
         customize.type = ItemType::Action;
@@ -352,9 +412,50 @@ bool GameOptionsScreen::handleCustomPressX() {
         return false;
     if (m_focusArea != FocusArea::Content || !m_selectArtworkCb)
         return false;
-    static constexpr ArtworkKind kSearch[] = {
-        ArtworkKind::Icon, ArtworkKind::Hero, ArtworkKind::Poster};
-    m_selectArtworkCb(kSearch[tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)])]);
+    // The kind on show; the game's own icon has nothing to look for.
+    const Kind kind = m_previewKind[tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)])];
+    m_selectArtworkCb(kind == Kind::None ? Kind::SquareCover : kind);
+    return true;
+}
+
+bool GameOptionsScreen::handleCustomPressY() {
+    if (m_focusArea != FocusArea::Content)
+        return false;
+    const int face = tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)]);
+    const auto& covers = coversOf(face);
+    if (covers.size() < 2)
+        return true;
+    auto at = std::find(covers.begin(), covers.end(), m_previewKind[face]);
+    if (at == covers.end() || ++at == covers.end())
+        at = covers.begin();
+    m_previewKind[face] = *at;
+    if (m_navSfxCb) m_navSfxCb();
+    // One the game has is used from now on; the others only offer X.
+    if (hasArt(*at) && m_chooseCoverCb)
+        m_chooseCoverCb(*at);
+    return true;
+}
+
+bool GameOptionsScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, const nxui::Rect&,
+                                          const nxui::Rect& content) {
+    if (!content.contains(input.touchX(), input.touchY()))
+        return false; // the tabs keep their own
+    if (!input.touchUp() || std::fabs(input.touchDeltaX()) > 20.f || std::fabs(input.touchDeltaY()) > 20.f)
+        return true;
+    for (std::size_t i = 0; i < m_sizeChips.size(); ++i) {
+        if (!m_sizeChips[i].contains(input.touchX(), input.touchY()))
+            continue;
+        const bool again = m_focusArea == FocusArea::Content && static_cast<int>(i) == m_sizeHover;
+        m_focusArea = FocusArea::Content;
+        m_sizeHover = static_cast<int>(i);
+        if (again) handleCustomPressA(); // a second tap uses it
+        else if (m_navSfxCb) m_navSfxCb();
+        return true;
+    }
+    if (m_previewTile.contains(input.touchX(), input.touchY())) {
+        if (m_focusArea != FocusArea::Content) handleCustomNavRight();
+        handleCustomPressY(); // tapping the cover goes to the next one
+    }
     return true;
 }
 
@@ -401,6 +502,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     const float labelY = cr.y + 16.f;
     const float chipY = cr.y + 40.f;
     int lastFace = -1;
+    m_sizeChips.assign(m_game.sizes.size(), {});
     for (std::size_t i = 0; i < m_game.sizes.size(); ++i) {
         const auto size = m_game.sizes[i];
         const int group = tileFace(size);
@@ -412,6 +514,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
             lastFace = group;
         }
         const nxui::Rect chip{x, chipY, chipW, kChipH};
+        m_sizeChips[i] = chip;
         const bool hovered = inContent && static_cast<int>(i) == m_sizeHover;
         const bool current = static_cast<int>(i) == m_game.sizeIndex;
         ren.drawRoundedRect(chip, (hovered ? accent : m_theme->panelBorder)
@@ -431,7 +534,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     const int columns = std::max(1, m_game.gridColumns);
     const int rows = std::max(1, m_game.gridRows);
     const nxui::Rect area{cr.x + 24.f, chipY + kChipH + 22.f, cr.width - 48.f,
-                          cr.bottom() - (chipY + kChipH + 22.f) - 96.f};
+                          cr.bottom() - (chipY + kChipH + 22.f) - 118.f};
     const float gapRatio = 0.12f;
     const float cell = std::min(area.width / (columns + (columns - 1) * gapRatio),
                                 area.height / (rows + (rows - 1) * gapRatio));
@@ -454,29 +557,26 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     const nxui::Rect tile{gx, gy, shown.columns * cell + (shown.columns - 1) * gap,
                           shown.rows * cell + (shown.rows - 1) * gap};
     const float radius = cell * 0.16f;
-    const PreviewArt art = m_previewArt ? m_previewArt() : PreviewArt{};
-    nxui::Texture* picture = nullptr;
-    bool missing = false;
-    if (face == 1) {
-        picture = art.hero;
-        missing = !picture || !picture->valid();
-    } else if (face == 2) {
-        picture = art.poster;
-        missing = !picture || !picture->valid();
-    }
-    if (!picture || !picture->valid())
-        picture = art.icon ? art.icon : m_game.icon;
+    m_previewTile = tile;
+    const Kind kind = m_previewKind[face];
+    const bool missing = !hasArt(kind);
+    nxui::Texture* picture = artOf(kind);
+    if (!picture) // none, or on its way: what the tile shows without it
+        picture = artOf(squareKind());
+    if (!picture)
+        picture = m_game.icon;
+    nxui::Texture* const logoArt = kind == Kind::Hero && !missing ? artOf(Kind::Logo) : nullptr;
     const auto white = nxui::Color::white().withAlpha(opacity);
     ren.drawRoundedRect(tile.shrunk(-4.f), accent.withAlpha(0.85f * opacity), radius + 4.f);
     if (picture && picture->valid())
         ren.drawTextureSubRounded(picture, coverSource(*picture, tile), tile, radius, white);
     else
         ren.drawRoundedRect(tile, m_theme->panelBorder.withAlpha(0.4f * opacity), radius);
-    if (face == 1 && art.logo && art.logo->valid() && !missing) {
+    if (logoArt) {
         const nxui::Rect logoArea{tile.x + tile.width * 0.05f, tile.y + tile.height * 0.58f,
                                   tile.width * 0.58f, tile.height * 0.32f};
-        const float aspect = static_cast<float>(art.logo->width()) /
-                             std::max(1.f, static_cast<float>(art.logo->height()));
+        const float aspect = static_cast<float>(logoArt->width()) /
+                             std::max(1.f, static_cast<float>(logoArt->height()));
         nxui::Rect logo = logoArea;
         if (aspect > logoArea.width / logoArea.height) {
             logo.height = logoArea.width / aspect;
@@ -484,37 +584,53 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         } else {
             logo.width = logoArea.height * aspect;
         }
-        ren.drawTexture(art.logo, logo, white);
+        ren.drawTexture(logoArt, logo, white);
     }
 
-    // What it shows, and what X looks for.
-    static const char* const kFaceKeys[] = {
-        "game.tile_face_icon", "game.tile_face_hero", "game.tile_face_poster"};
-    static const char* const kFaceText[] = {
-        "Shows the game's icon.", "Shows the background with the logo.",
-        "Shows the vertical cover."};
-    static const char* const kMissingKeys[] = {
-        "", "game.tile_no_hero", "game.tile_no_poster"};
-    static const char* const kMissingText[] = {
-        "", "No background yet: the icon stands in.", "No cover yet: the icon stands in."};
-    float y = cr.bottom() - 64.f;
-    const std::string line = missing ? i18n.tr(kMissingKeys[face], kMissingText[face])
-                                     : i18n.tr(kFaceKeys[face], kFaceText[face]);
-    ren.drawText(ellipsize(m_smallFont, line, cr.width - 48.f, 0.76f), {cr.x + 24.f, y},
-                 m_smallFont, (missing ? accent : soft).withAlpha(opacity), 0.76f);
-    if (inContent) {
-        static const char* const kSearchKeys[] = {
-            "game.tile_search_icon", "game.tile_search_hero", "game.tile_search_poster"};
-        static const char* const kSearchText[] = {
-            "X: look for an icon", "X: look for a background", "X: look for a cover"};
-        const std::string hints = i18n.tr("game.tile_apply", "A: use this size") + "   " +
-                                  i18n.tr(kSearchKeys[face], kSearchText[face]);
-        ren.drawText(ellipsize(m_smallFont, hints, cr.width - 48.f, 0.72f),
-                     {cr.x + 24.f, y + 26.f}, m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
-    } else {
-        ren.drawText(i18n.tr("game.tile_enter", "Press right to try other sizes"),
-                     {cr.x + 24.f, y + 26.f}, m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+    // Which cover it is, whether HOME's background changes, and the buttons.
+    struct CoverText { const char* key; const char* name; };
+    const auto nameOf = [&i18n](Kind which) {
+        const CoverText text = which == Kind::SquareCover ? CoverText{"game.cover_square", "Square cover"}
+            : which == Kind::Icon ? CoverText{"game.cover_icon", "Replacement icon"}
+            : which == Kind::PosterWide ? CoverText{"game.cover_wide", "Wide cover"}
+            : which == Kind::Hero ? CoverText{"game.cover_hero", "Background with the logo"}
+            : which == Kind::Poster ? CoverText{"game.cover_tall", "Vertical cover"}
+                                    : CoverText{"game.cover_own", "The game's own icon"};
+        return i18n.tr(text.key, text.name);
+    };
+    const auto& covers = coversOf(face);
+    std::string line = nameOf(kind);
+    if (covers.size() > 1) {
+        const auto at = std::find(covers.begin(), covers.end(), kind) - covers.begin() + 1;
+        line += "  " + std::to_string(at) + "/" + std::to_string(covers.size());
     }
+    if (missing)
+        line += "  -  " + i18n.tr("game.cover_missing", "you don't have one yet");
+    const float y = cr.bottom() - 86.f;
+    ren.drawText(ellipsize(m_smallFont, line, cr.width - 48.f, 0.76f), {cr.x + 24.f, y},
+                 m_smallFont, (missing ? accent : text).withAlpha(opacity), 0.76f);
+
+    // The hero does it, whatever the tile shows.
+    const bool changes = m_game.hasHeroArt && SteamGridDbManager::backgroundAllowed(m_game.titleId);
+    const std::string background = kind == Kind::Hero && missing
+        ? i18n.tr("game.background_would", "It would also change HOME's background.")
+        : changes ? i18n.tr("game.background_yes", "This game changes HOME's background.")
+                  : i18n.tr("game.background_no", "HOME's background does not change.");
+    ren.drawText(ellipsize(m_smallFont, background, cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 25.f},
+                 m_smallFont, (changes ? accent : soft).withAlpha(opacity), 0.72f);
+
+    std::string hints;
+    if (inContent) {
+        if (m_sizeHover != m_game.sizeIndex)
+            hints = i18n.tr("game.tile_apply", "A: use this size") + "   ";
+        if (covers.size() > 1)
+            hints += i18n.tr("game.cover_next", "Y: another cover") + "   ";
+        hints += i18n.tr("game.cover_search", "X: look for one");
+    } else {
+        hints = i18n.tr("game.tile_enter", "Press right to try other sizes");
+    }
+    ren.drawText(ellipsize(m_smallFont, hints, cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 50.f},
+                 m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
 }
 
 void GameOptionsScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {
@@ -524,8 +640,10 @@ void GameOptionsScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect&
     const float pad = 30.f;
     const float iconSize = 92.f;
     nxui::Rect iconRect{panel.x + pad, panel.y + pad, iconSize, iconSize};
-    if (m_game.icon && m_game.icon->valid()) {
-        ren.drawTextureRounded(m_game.icon, iconRect, 18.f, nxui::Color::white().withAlpha(opacity));
+    auto* icon = artOf(squareKind());
+    if (!icon) icon = m_game.icon;
+    if (icon && icon->valid()) {
+        ren.drawTextureRounded(icon, iconRect, 18.f, nxui::Color::white().withAlpha(opacity));
     } else {
         ren.drawRoundedRect(iconRect, m_theme->panelBorder.withAlpha(0.38f * opacity), 18.f);
     }

@@ -45,6 +45,8 @@ SettingsScreen::Tab settings::tabs::InternetTab::build(SettingsScreen& screen) {
         nifmExit();
     }
 
+    addSection(t, i18n.tr("settings.sections.connection", "Connection"));
+
     {
         SettingItem it; it.label = i18n.tr("settings.internet.wifi_ssid", "WiFi Network"); it.type = ItemType::Action;
         it.buttonLabel = i18n.tr("button.connect", "Connect");
@@ -68,6 +70,8 @@ SettingsScreen::Tab settings::tabs::InternetTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    addSection(t, i18n.tr("settings.sections.downloads", "Downloads"));
+
     {
         SettingItem it; it.label = i18n.tr("settings.internet.auto_app_download", "Auto App Download"); it.type = ItemType::Toggle;
         it.description = i18n.tr("settings.internet.auto_app_download_desc", "Automatically download updates for installed games.");
@@ -80,6 +84,8 @@ SettingsScreen::Tab settings::tabs::InternetTab::build(SettingsScreen& screen) {
         };
         t.items.push_back(std::move(it));
     }
+
+    addSection(t, i18n.tr("settings.sections.details", "Details"));
 
     {
         // Read-only network facts — DNS is display-only here (no editor yet).

@@ -33,10 +33,9 @@ constexpr float kWideCheckSeconds = 1.f;
 std::vector<std::uint8_t> bakeIcon(std::uint64_t titleId, const thumbs::AtlasLayout& layout) {
     int width = 0, height = 0;
     std::vector<std::uint8_t> rgba;
-    if (SteamGridDbManager::hasIcon(titleId)) {
+    if (const auto path = SteamGridDbManager::squareFacePath(titleId); !path.empty()) {
         // Also leaves the baked full-size cache the streamer reads later.
-        auto decoded = steamgriddb::artwork::decodeFit(
-            SteamGridDbManager::iconPath(titleId), 320, 480);
+        auto decoded = steamgriddb::artwork::decodeFit(path, 320, 480);
         rgba = std::move(decoded.rgba);
         width = decoded.width;
         height = decoded.height;
@@ -54,14 +53,14 @@ std::vector<std::uint8_t> bakeIcon(std::uint64_t titleId, const thumbs::AtlasLay
     return cell;
 }
 
-// Same priority as the live wide tile: landscape grid art is a complete face,
+// Same choice as the live wide tile: landscape grid art is a complete face,
 // otherwise hero with the logo on top. Empty when the title has neither.
 std::vector<std::uint8_t> bakeWideCard(std::uint64_t titleId, const thumbs::AtlasLayout& layout) {
     namespace artwork = steamgriddb::artwork;
     std::error_code error;
     const std::string gridWide = SteamGridDbManager::gridWidePath(titleId);
     std::vector<std::uint8_t> cell(layout.cellBytes());
-    if (std::filesystem::is_regular_file(gridWide, error)) {
+    if (SteamGridDbManager::wideFace(titleId) == SteamGridDbManager::ArtworkKind::GridWide) {
         const auto face = artwork::decode(gridWide, 460, 215, true);
         if (!face.rgba.empty()) {
             thumbs::scaleCover(face.rgba.data(), face.width, face.height, cell.data(),

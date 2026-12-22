@@ -200,6 +200,7 @@ class Music {
         history.clear();
         context = playlists ? "found" : "";
         openId.clear();
+        moreToken.clear(); // the last playlist's: its songs came as this search's next page
         pageTitle = downloads ? "Downloads" : playlists ? query : "Background music";
         results.clear();
         offset = 0;

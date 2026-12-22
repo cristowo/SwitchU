@@ -360,8 +360,10 @@ private:
         return youtubeSource() ? kMusicSourceYouTube : remoteSource() ? kMusicSourceSpotify : kMusicSourceSongs;
     }
     bool lockMusicFor(int source) const {
-        return ((m_config.lockMusicSources | m_config.screenOffMusicSources) & source) != 0;
+        return ((m_config.lockMusicSources | m_config.lockHiddenSources | m_config.screenOffMusicSources) & source) != 0;
     }
+    // It plays, but the lock screen shows nothing of the song.
+    bool lockMusicHidden() const { return (m_config.lockHiddenSources & activeMusicSource()) != 0; }
     bool lockMusicOn() const { return lockMusicFor(activeMusicSource()); }
     bool lockAllowsLocalMusic() const { return lockMusicFor(kMusicSourceSongs) && !m_lockGameBackdrop; }
     bool screenOffMusicOn() const { return (m_config.screenOffMusicSources & activeMusicSource()) != 0; }
@@ -410,6 +412,11 @@ private:
         return fn();
     }
     void ensureGameArtwork(std::uint64_t titleId);
+    // Forgets a title's wide/tall art: off the icons that draw it first, and
+    // a decode still running for the old choice does not land.
+    void dropGameArtwork(std::uint64_t titleId);
+    // Its art changed (another file, or another choice): the tile reads it again.
+    void reloadTileArtwork(std::uint64_t titleId, SteamGridDbManager::ArtworkKind kind);
     void startNextGameArtworkDecode();
     void startGameArtworkDecodeJob();
     void pollGameArtworkAssets();
@@ -704,7 +711,11 @@ private:
     void openQuickSettings(bool player = false);
     void startRebootToHekate(); // Quick Settings' Hekate tile, after its dialog
     void persistMusicPlaybackState(bool updateEnabledFlag = false);
-    void queueConfigSave(); // m_config.save() on the thread pool
+    void queueConfigSave(); // written by a worker (pumpSaves, each frame)
+    void pumpSaves();
+    void flushSaves();
+    std::function<void()> takeSaves();
+    std::function<void()> menuLayoutWriter() const;
     void resumeMenuMusicAfterReturn();
     // Console sleep: the daemon announces the sleep before the system goes
     // under, because an applet left running keeps presenting frames, playing
@@ -888,15 +899,19 @@ private:
     void showGameContextMenu(GlossyIcon* icon);
     void showHiddenAppsMenu();
     // Play medals (core/PlayMedals.hpp): each profile's, counted off the UI
-    // thread the first time the profile view asks (null until then).
-    const switchu::medals::Summary* playStatsFor(AccountUid uid);
+    // thread when the profile view asks (null until then, tried again if the
+    // console didn't answer). Counted again, the old ones stay until it's done.
+    using PlayStats = std::shared_ptr<const switchu::medals::Summary>;
+    PlayStats playStatsFor(AccountUid uid);
     std::optional<AccountUid> homeUser() const; // whose avatar HOME shows
     std::optional<std::uint64_t> homeUserPlaySeconds(std::uint64_t titleId) const;
     std::string softwareName(std::uint64_t titleId) const;
     void openAchievements(AccountUid uid);
     struct PlayStatsJob {
-        std::future<switchu::medals::Summary> job;
-        std::optional<switchu::medals::Summary> ready;
+        std::future<PlayStats> job;
+        PlayStats ready;
+        bool stale = true;
+        std::chrono::steady_clock::time_point retryAt{};
     };
     std::map<std::pair<std::uint64_t, std::uint64_t>, PlayStatsJob> m_playStats;
     std::shared_ptr<AchievementsScreen> m_achievements;
@@ -1125,8 +1140,9 @@ private:
     std::future<void> m_sfxLoad; // startup sound effects, beside the music
     AccessibilityManager m_accessibility;
     std::future<void>    m_audioFuture;
-    std::future<void>    m_configSaveFuture;
-    bool                 m_configSaveDeferred = false;
+    std::future<void>    m_saveFuture; // settings and layout, one write at a time
+    bool                 m_configSaveWanted = false;
+    bool                 m_layoutSaveWanted = false;
     std::future<void>    m_themeDeleteFuture;
     bool                 m_audioStarted = false;
     bool  m_audioPlaybackRestorePending = false;
@@ -1461,14 +1477,16 @@ private:
     std::string themeSoundFor(const ThemePreset& preset) const;
     void useThemeSound(const ThemePreset& preset, bool loadNow);
     bool m_quietThemeApply = false; // no "theme changed" sound
-    // The tile-size preview in a game's options: its icon and poster, read
-    // when that tab is first shown; hero and logo come from m_gameArtwork.
+    // The tile-size preview in a game's options: each cover is read the first
+    // time it is shown, whatever size the tile has now.
     void prepareSizePreview();
+    nxui::Texture* sizePreviewArt(std::uint64_t titleId, GameOptionsScreen::ArtworkKind kind);
     std::uint64_t m_sizePreviewTitleId = 0;
-    std::unique_ptr<nxui::Texture> m_sizePreviewIcon;
-    std::unique_ptr<nxui::Texture> m_sizePreviewPoster;
-    std::shared_ptr<FolderCoverPrefetch> m_sizePreviewIconDecode;
-    std::shared_ptr<FolderCoverPrefetch> m_sizePreviewPosterDecode;
+    struct SizePreviewArt {
+        std::shared_ptr<FolderCoverPrefetch> decode;
+        std::unique_ptr<nxui::Texture> texture;
+    };
+    std::unordered_map<int, SizePreviewArt> m_sizePreviewArt; // by ArtworkKind
     struct GameArtworkDecodeState {
         std::uint64_t titleId = 0;
         bool wantWide = false;
@@ -1514,10 +1532,6 @@ private:
     int m_consoleBatteryPercent = 0;
     bool m_consoleBatteryCharging = false;
     bool m_consoleBatteryKnown = false;
-    void pollChipTemperature(float dt);
-    std::future<void> m_chipTemperatureFuture;
-    std::atomic<int> m_chipTemperature{-1};
-    float m_chipTemperaturePollIn = 3.f;
     std::vector<GlossyIcon::ControllerBattery> m_controllerBatteries;
     float m_controllerBatteryAge = 8.f;
     int m_lastOperationMode = -1;
@@ -1727,6 +1741,7 @@ private:
     float m_frameOnUpdateMs = 0.f;
     std::vector<AccountUid> m_pendingProfileUids;
     std::size_t m_pendingProfileIndex = 0;
+    int m_profileRetries = 0;
     std::future<void> m_accessibilityFuture;
     bool m_accessibilityReady = false;
     std::uint64_t m_fastReturnStartupTick = 0;

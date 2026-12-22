@@ -13,6 +13,8 @@ SettingsScreen::Tab settings::tabs::DisplayTab::build(SettingsScreen& screen) {
     Tab t;
     t.name = i18n.tr("settings.tabs.display", "Display");
 
+    addSection(t, i18n.tr("settings.sections.screen", "Screen"));
+
     {
         SettingItem it; it.label = i18n.tr("settings.display.brightness", "Brightness"); it.type = ItemType::Slider;
         float val = 0.5f;
@@ -79,6 +81,8 @@ SettingsScreen::Tab settings::tabs::DisplayTab::build(SettingsScreen& screen) {
         };
         t.items.push_back(std::move(it));
     }
+
+    addSection(t, i18n.tr("settings.sections.tv", "TV"));
 
     {
         SettingItem it; it.label = i18n.tr("settings.audio.tv_resolution", "TV Resolution"); it.type = ItemType::Selector;
@@ -158,6 +162,8 @@ SettingsScreen::Tab settings::tabs::DisplayTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    addSection(t, i18n.tr("settings.sections.captures", "Screenshots and videos"));
+
     {
         SettingItem it; it.label = i18n.tr("settings.display.album_storage", "Primary Album Storage"); it.type = ItemType::Selector;
         it.description = i18n.tr("settings.display.album_storage_desc", "Where screenshots and videos are saved.");
@@ -179,6 +185,8 @@ SettingsScreen::Tab settings::tabs::DisplayTab::build(SettingsScreen& screen) {
 
     // UI Wireframe kept as a field/callback for debug builds; no Config
     // developer flag exists, so hide the setting from the Display list.
+
+    addSection(t, i18n.tr("settings.sections.orientation", "HOME orientation"));
 
     {
         SettingItem it;

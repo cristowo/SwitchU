@@ -160,6 +160,19 @@ public:
     static std::string gridWidePath(std::uint64_t titleId);
     static std::string gridSquarePath(std::uint64_t titleId);
     static bool hasArtwork(std::uint64_t titleId);
+    /// The cover a game's tile shows when it has several for one shape:
+    /// GridWide or Hero (with the logo) on wide tiles; GridSquare, Icon or None
+    /// (its own icon) on square ones. Without a choice, the first it has.
+    static ArtworkKind wideFace(std::uint64_t titleId);
+    static ArtworkKind squareFace(std::uint64_t titleId);
+    static void setWideFace(std::uint64_t titleId, ArtworkKind kind);
+    static void setSquareFace(std::uint64_t titleId, ArtworkKind kind);
+    /// The file of squareFace(); empty for the game's own icon.
+    static std::string squareFacePath(std::uint64_t titleId);
+    /// Whether HOME's background becomes this title's hero when it is focused.
+    static bool changesBackground(std::uint64_t titleId);
+    static bool backgroundAllowed(std::uint64_t titleId);
+    static void setBackgroundAllowed(std::uint64_t titleId, bool allowed);
     // Cached (see hasPoster): whether hero.img / logo.img exist on SD.
     static bool hasHeroFile(std::uint64_t titleId);
     static bool hasLogoFile(std::uint64_t titleId);

@@ -205,7 +205,10 @@ float titleSimilarity(const std::string& requested, const std::string& candidate
 nlohmann::json apiData(const std::string& url, const std::list<std::string>& headers,
                        const themeshop::http::AbortCheck& shouldAbort = {}) {
     auto body = themeshop::http::getText(url, headers, shouldAbort);
-    auto json = nlohmann::json::parse(body);
+    auto json = nlohmann::json::parse(body, nullptr, false);
+    if (!json.is_object()) // no connection, or a web page instead of the answer
+        throw std::runtime_error(nxui::I18n::instance().tr(
+            "settings.steamgriddb.no_answer", "SteamGridDB didn't answer. Try again in a moment."));
     if (!json.value("success", false)) {
         std::string error = "SteamGridDB request failed";
         if (json.contains("errors") && json["errors"].is_array() && !json["errors"].empty())
@@ -368,9 +371,22 @@ void writeMetadata(std::uint64_t titleId, const nlohmann::json& metadata) {
     invalidatePosterPresence();
     std::error_code ec;
     std::filesystem::create_directories(titleDirectory(titleId), ec);
-    std::ofstream output(titleDirectory(titleId) + "/metadata.json", std::ios::trunc);
-    if (output.is_open())
+    // Swapped in whole: a cut mid-write lost the player's choices.
+    const std::string path = titleDirectory(titleId) + "/metadata.json";
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream output(tmp, std::ios::trunc);
         output << metadata.dump(2);
+        output.flush();
+        if (!output.good()) {
+            DebugLog::log("[steamgriddb] metadata not written");
+            output.close();
+            std::filesystem::remove(tmp, ec);
+            return;
+        }
+    }
+    std::filesystem::remove(path, ec);
+    std::filesystem::rename(tmp, path, ec);
 }
 
 // hasPoster() runs per title in layout-switch / tile-refresh loops; each call
@@ -378,7 +394,7 @@ void writeMetadata(std::uint64_t titleId, const nlohmann::json& metadata) {
 // them whenever this manager adds or removes artwork (the menu is also
 // re-launched on every HOME press, so external edits are picked up there).
 // Covers the per-title icon / poster / wide / square checks (one bit each).
-enum PresenceBit : std::uint8_t {
+enum PresenceBit : std::uint16_t {
     kPresIcon = 1, kPresPoster = 2, kPresWide = 4, kPresSquare = 8,
     // Hero / logo files and the combined hasArtwork() verdict: showing the
     // focused title (every focus move inside a folder) used to spend 6+ SD
@@ -387,8 +403,11 @@ enum PresenceBit : std::uint8_t {
     // metadata.json "heroPresentation": asked per folder tile in the cover fill
     // loops, each time an SD open + JSON parse. writeMetadata invalidates.
     kPresHeroPresentation = 128,
+    // The player's choices, also in metadata.json (read together: one parse).
+    kPresWideHero = 256, kPresSquareIcon = 512, kPresSquareOwn = 1024,
+    kPresNoBackground = 2048,
 };
-struct PresenceBits { std::uint8_t known = 0; std::uint8_t value = 0; };
+struct PresenceBits { std::uint16_t known = 0; std::uint16_t value = 0; };
 std::mutex g_posterPresenceMutex;
 std::unordered_map<std::uint64_t, PresenceBits> g_posterPresence;
 std::uint64_t g_posterPresenceGen = 0;
@@ -400,7 +419,7 @@ void invalidatePosterPresence() {
 }
 
 template <typename Probe>
-bool cachedPresence(std::uint64_t titleId, std::uint8_t bit, Probe probe) {
+bool cachedPresence(std::uint64_t titleId, std::uint16_t bit, Probe probe) {
     if (titleId == 0) return false;
     std::uint64_t gen = 0;
     {
@@ -416,17 +435,63 @@ bool cachedPresence(std::uint64_t titleId, std::uint8_t bit, Probe probe) {
     if (gen == g_posterPresenceGen) {
         auto& entry = g_posterPresence[titleId];
         entry.known |= bit;
-        if (present) entry.value |= bit; else entry.value &= static_cast<std::uint8_t>(~bit);
+        if (present) entry.value |= bit; else entry.value &= static_cast<std::uint16_t>(~bit);
     }
     return present;
 }
 
 template <typename PathFn>
-bool cachedArtPresent(std::uint64_t titleId, std::uint8_t bit, PathFn pathFn) {
+bool cachedArtPresent(std::uint64_t titleId, std::uint16_t bit, PathFn pathFn) {
     return cachedPresence(titleId, bit, [&pathFn](std::uint64_t id) {
         std::error_code ec;
         return std::filesystem::exists(pathFn(id), ec);
     });
+}
+
+// One metadata.json answer; a miss reads the file once and keeps them all.
+bool metadataFlag(std::uint64_t titleId, std::uint16_t bit) {
+    if (titleId == 0) return false;
+    std::uint64_t gen = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_posterPresenceMutex);
+        const auto it = g_posterPresence.find(titleId);
+        if (it != g_posterPresence.end() && (it->second.known & bit))
+            return (it->second.value & bit) != 0;
+        gen = g_posterPresenceGen;
+    }
+    constexpr std::uint16_t kAll = kPresHeroPresentation | kPresWideHero | kPresSquareIcon
+        | kPresSquareOwn | kPresNoBackground;
+    std::uint16_t value = 0;
+    const nlohmann::json metadata = readMetadata(titleId);
+    const auto is = [&metadata](const char* key, const char* text) {
+        const auto it = metadata.find(key);
+        return it != metadata.end() && it->is_string() && it->get<std::string>() == text;
+    };
+    const auto crop = metadata.find("heroPresentation");
+    if (crop != metadata.end() && crop->is_object() && !crop->empty()) value |= kPresHeroPresentation;
+    if (is("wideFace", "hero")) value |= kPresWideHero;
+    if (is("squareFace", "icon")) value |= kPresSquareIcon;
+    if (is("squareFace", "own")) value |= kPresSquareOwn;
+    const auto background = metadata.find("homeBackground");
+    if (background != metadata.end() && background->is_boolean() && !background->get<bool>())
+        value |= kPresNoBackground;
+    std::lock_guard<std::mutex> lock(g_posterPresenceMutex);
+    if (gen == g_posterPresenceGen) {
+        auto& entry = g_posterPresence[titleId];
+        entry.known |= kAll;
+        entry.value = static_cast<std::uint16_t>((entry.value & ~kAll) | value);
+    }
+    return (value & bit) != 0;
+}
+
+// An empty value is the default: the key goes.
+void writeMetadataChoice(std::uint64_t titleId, const char* key, const nlohmann::json& value) {
+    if (titleId == 0) return;
+    nlohmann::json metadata = readMetadata(titleId);
+    metadata["titleId"] = titleId;
+    if (value.is_null()) metadata.erase(key);
+    else metadata[key] = value;
+    writeMetadata(titleId, metadata);
 }
 
 bool saveBytes(const std::string& path, const std::vector<std::uint8_t>& bytes) {
@@ -843,6 +908,11 @@ void SteamGridDbManager::warmPosterPresence(const std::vector<std::uint64_t>& ti
         (void)hasIcon(id);
         (void)hasGridWide(id);
         (void)hasGridSquare(id);
+        // What the first focus on each game asks: the background, the logo.
+        (void)hasArtwork(id);
+        (void)hasHeroFile(id);
+        (void)hasLogoFile(id);
+        (void)backgroundAllowed(id);
     }
 }
 
@@ -914,11 +984,51 @@ void SteamGridDbManager::saveHeroPresentation(std::uint64_t titleId, bool portra
 }
 
 bool SteamGridDbManager::hasHeroPresentation(std::uint64_t titleId) {
-    return cachedPresence(titleId, kPresHeroPresentation, [](std::uint64_t id) {
-        const nlohmann::json metadata = readMetadata(id);
-        const auto rootIt = metadata.find("heroPresentation");
-        return rootIt != metadata.end() && rootIt->is_object() && !rootIt->empty();
-    });
+    return metadataFlag(titleId, kPresHeroPresentation);
+}
+
+SteamGridDbManager::ArtworkKind SteamGridDbManager::wideFace(std::uint64_t titleId) {
+    const bool wide = hasGridWide(titleId), hero = hasHeroFile(titleId);
+    if (wide && hero)
+        return metadataFlag(titleId, kPresWideHero) ? ArtworkKind::Hero : ArtworkKind::GridWide;
+    return wide ? ArtworkKind::GridWide : hero ? ArtworkKind::Hero : ArtworkKind::None;
+}
+
+SteamGridDbManager::ArtworkKind SteamGridDbManager::squareFace(std::uint64_t titleId) {
+    const bool square = hasGridSquare(titleId), icon = hasIcon(titleId);
+    if ((!square && !icon) || metadataFlag(titleId, kPresSquareOwn)) return ArtworkKind::None;
+    if (square && icon)
+        return metadataFlag(titleId, kPresSquareIcon) ? ArtworkKind::Icon : ArtworkKind::GridSquare;
+    return square ? ArtworkKind::GridSquare : ArtworkKind::Icon;
+}
+
+void SteamGridDbManager::setWideFace(std::uint64_t titleId, ArtworkKind kind) {
+    writeMetadataChoice(titleId, "wideFace",
+                        kind == ArtworkKind::Hero ? nlohmann::json("hero") : nlohmann::json());
+}
+
+void SteamGridDbManager::setSquareFace(std::uint64_t titleId, ArtworkKind kind) {
+    writeMetadataChoice(titleId, "squareFace",
+                        kind == ArtworkKind::Icon ? nlohmann::json("icon")
+                        : kind == ArtworkKind::None ? nlohmann::json("own") : nlohmann::json());
+}
+
+std::string SteamGridDbManager::squareFacePath(std::uint64_t titleId) {
+    const auto kind = squareFace(titleId);
+    return kind == ArtworkKind::GridSquare ? gridSquarePath(titleId)
+         : kind == ArtworkKind::Icon ? iconPath(titleId) : std::string();
+}
+
+bool SteamGridDbManager::backgroundAllowed(std::uint64_t titleId) {
+    return !metadataFlag(titleId, kPresNoBackground);
+}
+
+bool SteamGridDbManager::changesBackground(std::uint64_t titleId) {
+    return hasHeroFile(titleId) && backgroundAllowed(titleId);
+}
+
+void SteamGridDbManager::setBackgroundAllowed(std::uint64_t titleId, bool allowed) {
+    writeMetadataChoice(titleId, "homeBackground", allowed ? nlohmann::json() : nlohmann::json(false));
 }
 
 void SteamGridDbManager::clearHeroPresentation(std::uint64_t titleId) {
@@ -1060,9 +1170,7 @@ bool SteamGridDbManager::clearArtwork(std::uint64_t titleId, ArtworkKind kind) {
         removeFile(titleDirectory(titleId) + "/metadata.json");
         std::filesystem::remove(titleDirectory(titleId), ec);
     } else {
-        std::ofstream output(titleDirectory(titleId) + "/metadata.json", std::ios::trunc);
-        if (output.is_open())
-            output << metadata.dump(2);
+        writeMetadata(titleId, metadata);
     }
     return removed;
 }
@@ -1261,8 +1369,7 @@ void SteamGridDbManager::selectNext(std::string apiKey, std::uint64_t titleId,
         metadata["matchScore"] = matchScore;
         metadata[info.indexKey] = selectedIndex;
         metadata[info.flag] = true;
-        std::ofstream output(titleDirectory(titleId) + "/metadata.json", std::ios::trunc);
-        if (output.is_open()) output << metadata.dump(2);
+        writeMetadata(titleId, metadata);
         message = std::string(info.label) + " " + std::to_string(selectedIndex + 1) + "/"
                 + std::to_string(selectionCount) + " applied";
     } catch (const std::exception& ex) {
@@ -1384,9 +1491,7 @@ void SteamGridDbManager::scrape(std::string apiKey, std::vector<AppEntry> apps,
                          || (kinds.posters && posterFilled)
                          || (wantsGridWide && gridWideFilled);
                     if (wrote) {
-                        std::ofstream meta(titleDirectory(app.titleId) + "/metadata.json",
-                                           std::ios::trunc);
-                        if (meta.is_open()) meta << metadata.dump(2);
+                        writeMetadata(app.titleId, metadata);
                     }
                 }
             } catch (const std::exception& ex) {
@@ -1530,8 +1635,7 @@ void SteamGridDbManager::scrape(std::string apiKey, std::vector<AppEntry> apps,
             metadata["logo"] = logoOk;
             metadata["poster"] = posterOk;
             metadata["gridWide"] = gridWideOk;
-            std::ofstream meta(dir + "/metadata.json", std::ios::trunc);
-            if (meta.is_open()) meta << metadata.dump(2);
+            writeMetadata(app.titleId, metadata);
         } catch (const std::exception& ex) {
             if (std::string(ex.what()) == "Cancelled" || m_cancelRequested.load())
                 break;

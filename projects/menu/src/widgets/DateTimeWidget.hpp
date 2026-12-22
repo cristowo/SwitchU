@@ -17,6 +17,8 @@ public:
     void setSecondaryTextColor(const nxui::Color& c) { m_secondaryColor = c; }
     void setClockService(switchu::services::ClockService* service) { m_clockService = service; }
     void setUse12HourClock(bool enabled);
+    /// Beside the time, on its line: where the Change View button draws its icon.
+    const nxui::Rect& iconRect() const { return m_iconRect; }
 
 protected:
     void onContentUpdate(float dt) override;
@@ -30,6 +32,7 @@ private:
     std::string m_timeStr;
     std::string m_dateStr;
     bool m_use12HourClock = false;
+    nxui::Rect m_iconRect{};
     switchu::services::ClockService* m_clockService = nullptr;
     nxui::Color m_textColor      {1.f, 1.f, 1.f, 1.f};
     nxui::Color m_secondaryColor {0.7f, 0.7f, 0.8f, 0.8f};

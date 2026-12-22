@@ -15,6 +15,9 @@ inline constexpr int kMusicSourceSpotify = 2;
 inline constexpr int kMusicSourceYouTube = 4;
 inline constexpr int kMusicSourceAll = 7;
 
+// Writes `text` beside `path` and swaps it in; the outgoing file becomes `backup`.
+bool writeFileSwapped(const char* path, const char* backup, const std::string& text);
+
 struct AppConfig {
     bool  musicEnabled = true;
     float musicVolume  = 0.4f;
@@ -83,6 +86,9 @@ struct AppConfig {
     int   screenOffMusicSources = 0;
     bool  musicKeepsAwake = true; // no auto-sleep while music plays
     int   lockAlbumSources = 0;   // the album lock screen: cover, spinning record
+    // Plays on the lock screen and shows nothing of the song. A source has this
+    // or the two that show it (lockMusicSources, lockAlbumSources), never both.
+    int   lockHiddenSources = 0;
     // The song tile next to the profile in HOME (it was always shown).
     int   musicChipSources = kMusicSourceAll;
     // Off: frosted panels without the shader glass or blur.
