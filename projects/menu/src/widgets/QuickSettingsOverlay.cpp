@@ -709,10 +709,15 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
             cancelPlaylistReorder();
         // A new Spotify page (opened, loaded or went back) starts at its top.
         // (Not a song carried in YouTube's queue: each move is a new revision.)
+        // Back on a page: the row it was left from.
         if (m_music.spotify && !m_playerMoving) {
-            m_playlistFocus = 0;
+            m_playlistFocus = std::max(0, next.focusRow);
             m_playlistScrollY = 0.f;
-            m_playerRow = std::max(0, m_music.currentIndex);
+            // (The player's rows leave the page links out: its row, not the index.)
+            const auto rows = playerRows();
+            const auto at = std::find(rows.begin(), rows.end(),
+                                      next.focusRow >= 0 ? next.focusRow : m_music.currentIndex);
+            m_playerRow = at == rows.end() ? 0 : static_cast<int>(at - rows.begin());
             m_playerScroll = 0.f;
             m_playerManualScroll = false;
         }
@@ -727,7 +732,7 @@ void QuickSettingsOverlay::syncMusicFromCallbacks() {
         }
         rebuildPlaylistRows();
         if (m_music.spotify) {
-            m_playlistFocus = 0;
+            m_playlistFocus = std::max(0, next.focusRow);
             if (m_playlistOpen) updateCursorTarget(true);
         }
     }
@@ -1963,9 +1968,8 @@ void QuickSettingsOverlay::setupNavigationActions() {
         }
         if (m_playlistOpen) {
             if (m_callbacks.onMusicBrowseBack && m_callbacks.onMusicBrowseBack()) {
-                syncMusicFromCallbacks();
-                m_playlistFocus = 0;
-                m_playlistScrollY = 0.f;
+                syncMusicFromCallbacks(); // the page sets the focus: the row it was left from
+                centerPlaylistFocus();
                 resetPlaylistMarquee();
                 updateCursorTarget(true);
                 if (m_callbacks.onNavigateSfx) m_callbacks.onNavigateSfx();

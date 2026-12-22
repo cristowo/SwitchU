@@ -1427,7 +1427,10 @@ private:
     bool m_musicChipSong = false; // the top bar's chip shows the song, not the note
     float m_fakeBarsClock = 0.f;
     bool m_spotifyBrowseRoot = true; // of the source the player's tab shows
-    bool m_ytBackToPlaylists = false; // a YouTube playlist opened from yours: B goes back there
+    // The row each page was opened from, one per level below the menu: back
+    // puts the cursor on it again (m_musicFocusRow till the page shows).
+    std::vector<int> m_musicOpenedRows;
+    int m_musicFocusRow = -1;
     std::chrono::steady_clock::time_point m_ytSavedAt{}; // a playlist was saved: say so a moment
     std::uint64_t m_ytSavedPage = 0; // the open playlist (its page) already saved: Y offers nothing more
     int m_musicView = -1;            // the player's tab; -1 the source that plays

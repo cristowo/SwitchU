@@ -356,6 +356,10 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
         state.playlistTitles.push_back(std::move(title));
         state.playlistOrderKeys.push_back(std::move(key));
     };
+    if (m_spotifyBrowseRoot) {
+        state.focusRow = std::exchange(m_musicFocusRow, -1);
+        m_musicOpenedRows.clear(); // its menu: nothing below it is open
+    }
     if (m_spotifyBrowseRoot && youtube) {
         addRow(i18n.tr("switify.queue", "Queue"), "root:queue");
         addRow(i18n.tr("ytmusic.playlists", "Playlists"), "root:playlists");
@@ -404,11 +408,13 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     if (page.state == sw::kBrowseLoading) {
         addRow(i18n.tr("switify.loading", "Loading..."), "loading:" + generation);
     } else if (page.state == sw::kBrowseError) {
+        m_musicFocusRow = -1;
         addRow(page.message.empty()
                    ? i18n.tr("switify.load_failed", "Could not load this page")
                    : page.message,
                "error:" + generation);
     } else {
+        state.focusRow = std::exchange(m_musicFocusRow, -1);
         for (std::size_t i = 0; i < page.items.size(); ++i) {
             const auto& item = page.items[i];
             if (item.current) state.currentIndex = static_cast<int>(i);
@@ -450,7 +456,6 @@ void WiiUMenuApp::activateSpotifyRow(int index) {
     if (m_spotifyBrowseRoot) {
         const bool youtube = youtubeSource();
         const int search = youtube ? YtRootSearch : RootSearch;
-        m_ytBackToPlaylists = false;
         if (index == search || (youtube && index == YtRootSearchPlaylists)) {
             openMusicSearch(index != search);
             return;
@@ -462,6 +467,7 @@ void WiiUMenuApp::activateSpotifyRow(int index) {
             sw::IpcCommand::BrowseQueue, sw::IpcCommand::YtListPlaylists, sw::IpcCommand::BrowseHome};
         if (index < 0 || index >= search) return;
         m_spotifyBrowseRoot = false;
+        m_musicOpenedRows.assign(1, index);
         remote().browse((youtube ? kYouTubeRootCommands : kRootCommands)[index]);
         return;
     }
@@ -475,8 +481,11 @@ void WiiUMenuApp::activateSpotifyRow(int index) {
         pauseLocalForSpotify();
         remote().browse(sw::IpcCommand::BrowsePlay, page.generation, position);
     } else {
-        if (youtubeSource() && page.subtitle == "playlists")
-            m_ytBackToPlaylists = true;
+        // A page link turns this page; anything else opens one below it.
+        const auto& item = page.items[static_cast<std::size_t>(index)];
+        if (item.kind != sw::kBrowseKindSection ||
+            (item.name.rfind("Next ", 0) != 0 && item.name.rfind("Previous ", 0) != 0))
+            m_musicOpenedRows.push_back(index);
         remote().browse(sw::IpcCommand::BrowseOpen, page.generation, position);
     }
 }
@@ -539,7 +548,9 @@ void WiiUMenuApp::openMusicSearch(bool playlists) {
         withMusicSource(source, [&]() {
             if (query.empty() || !remoteSource()) return;
             m_spotifyBrowseRoot = false;
-            m_ytBackToPlaylists = false;
+            // Back from what it found: the menu, on the row that searched.
+            m_musicOpenedRows.assign(1, !youtubeSource() ? RootSearch
+                                        : playlists ? YtRootSearchPlaylists : YtRootSearch);
             remote().browse(playlists && youtubeSource() ? sw::IpcCommand::YtSearchPlaylists
                                                          : sw::IpcCommand::BrowseSearch, 0, 0, query);
         });
@@ -551,6 +562,7 @@ void WiiUMenuApp::setMusicView(int source) {
     if (source == musicView()) return;
     m_musicView = source == m_config.musicSource ? -1 : source;
     m_spotifyBrowseRoot = true;
+    m_musicFocusRow = -1;
     m_accessibility.announce(musicSourceName(source));
     // Our own module starts as soon as it is looked at, so its pages are there.
     if (source == 2 && m_youtube.status().state == sw::ServiceState::NotRunning)
@@ -599,16 +611,16 @@ void WiiUMenuApp::fillPlayingFields(QuickSettingsOverlay::MusicUiState& state) {
 bool WiiUMenuApp::spotifyBrowseBack() {
     if (!remoteSource() || m_spotifyBrowseRoot) return false;
     const auto page = remote().browsePage();
-    if (youtubeSource() && m_ytBackToPlaylists && page.subtitle != "playlists") {
-        m_ytBackToPlaylists = false; // one of yours: back to the list
-        remote().browse(sw::IpcCommand::YtListPlaylists);
-        return true;
-    }
-    m_ytBackToPlaylists = false;
-    // YouTube's pages are all depth 0: back is always its menu.
+    // Both keep the pages a page was opened from (depth): back is the one
+    // before, on the row it was left from. Still loading: the menu, as before.
     if (page.state == sw::kBrowseLoading || page.depth == 0) {
+        m_musicFocusRow = m_musicOpenedRows.empty() ? -1 : m_musicOpenedRows.front();
         m_spotifyBrowseRoot = true;
         return true;
+    }
+    if (!m_musicOpenedRows.empty()) {
+        m_musicFocusRow = m_musicOpenedRows.back();
+        m_musicOpenedRows.pop_back();
     }
     remote().browse(sw::IpcCommand::BrowseBack, page.generation);
     return true;

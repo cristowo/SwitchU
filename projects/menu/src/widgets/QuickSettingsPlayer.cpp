@@ -199,8 +199,7 @@ void QuickSettingsOverlay::playerBack() {
     if (!m_playerFilter.empty()) {
         setPlayerFilter({});
     } else if (m_callbacks.onMusicBrowseBack && m_callbacks.onMusicBrowseBack()) {
-        syncMusicFromCallbacks();
-        setPlayerFilter({});
+        syncMusicFromCallbacks(); // the page it goes to sets the cursor (its row, if it was left from one)
     } else if (m_playerFromPanel) { // back to the panel it came from
         m_player = false;
         m_playerFromPanel = false;

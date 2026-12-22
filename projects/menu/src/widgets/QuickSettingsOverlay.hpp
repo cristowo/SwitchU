@@ -81,6 +81,7 @@ public:
         std::string listStatus;      // a service with no pages yet: why (A starts it)
         std::string title, subtitle; // the song, or the source's state (player)
         bool canGoBack = false;      // a streaming source's page below its menu
+        int focusRow = -1;           // back on a page: the row it was left from (-1: the usual)
         std::string rowAction;       // what Y does to the chosen row (YouTube), empty: nothing
         std::vector<bool> rowActionRows; // the rows it does it to; empty: the page (no row glyph)
         bool canMove = false;        // YouTube's queue: Y moves its songs

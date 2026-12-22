@@ -171,6 +171,11 @@ class Music {
     std::string openId; // the online playlist that is open
     std::string moreToken; // where its next songs start (empty: all of them are here)
     size_t offset = 0;
+    // The pages a playlist was opened from (a search's, or yours): back shows
+    // the one it came from as it was, its page and all, as Spotify's does.
+    struct Page { std::vector<YtTrack> results; size_t offset; std::string title, context, openId, moreToken; };
+    std::vector<Page> history; // ponytail: a playlist opens only from a list, so 1 deep; 4 kept at most
+    uint32_t depth() const { return static_cast<uint32_t>(history.size()); }
 
     // ponytail: 1000 songs at most (about 300 KB); a page more if anyone has more.
     static constexpr size_t kMaxResults = 1000;
@@ -192,6 +197,7 @@ class Music {
     }
     void browse(const std::string& query, bool downloads = false, bool playlists = false) {
         generation = core.beginBrowse("YouTube Music", query, 0, milliseconds());
+        history.clear();
         context = playlists ? "found" : "";
         openId.clear();
         pageTitle = downloads ? "Downloads" : playlists ? query : "Background music";
@@ -223,7 +229,7 @@ class Music {
     // Yours (saved songs, or a favourite online one, read afresh) or one found.
     void openPlaylist(YtTrack item) { // a copy: results gets replaced
         pageTitle = item.title;
-        generation = core.beginBrowse(pageTitle, "", 0, milliseconds());
+        generation = core.beginBrowse(pageTitle, "", depth(), milliseconds());
         offset = 0;
         context.clear();
         openId.clear();
@@ -255,6 +261,7 @@ class Music {
 
     void listPlaylists() {
         generation = core.beginBrowse("Playlists", "", 0, milliseconds());
+        history.clear();
         pageTitle = "Playlists";
         context = "playlists";
         openId.clear();
@@ -297,7 +304,7 @@ class Music {
         if (offset || !moreToken.empty() || results.size() > count)
             title += " \u00B7 " + std::to_string(offset + 1) + "-" + std::to_string(offset + count) +
                      " / " + std::to_string(results.size()) + (moreToken.empty() ? "" : "+");
-        core.publishBrowse(generation, title, context, items.data(), items.size(), 0, milliseconds());
+        core.publishBrowse(generation, title, context, items.data(), items.size(), depth(), milliseconds());
     }
 
     void publishQueue(unsigned selected) {
@@ -463,6 +470,8 @@ class Music {
             const size_t count = std::min<size_t>(30, results.size()-offset);
             const bool more = offset + count < results.size() || !moreToken.empty();
             if (msg.value < count && results[offset + msg.value].isPlaylist) {
+                if (history.size() == 4) history.erase(history.begin());
+                history.push_back({results, offset, pageTitle, context, openId, moreToken});
                 openPlaylist(results[offset + msg.value]);
                 break;
             }
@@ -478,7 +487,21 @@ class Music {
             }
             else if (offset && msg.value == count + more) offset = offset >= 30 ? offset - 30 : 0;
             else break;
-            generation = core.beginBrowse("Music", "", 0, milliseconds());
+            generation = core.beginBrowse("Music", "", depth(), milliseconds());
+            publishPage();
+            break;
+        }
+        case SwitubeIpcCommand_BrowseBack: {
+            if (history.empty()) break; // the menu goes to its own at depth 0
+            Page page = std::move(history.back());
+            history.pop_back();
+            results = std::move(page.results);
+            offset = page.offset;
+            pageTitle = std::move(page.title);
+            context = std::move(page.context);
+            openId = std::move(page.openId);
+            moreToken = std::move(page.moreToken);
+            generation = core.beginBrowse(pageTitle, "", depth(), milliseconds());
             publishPage();
             break;
         }
