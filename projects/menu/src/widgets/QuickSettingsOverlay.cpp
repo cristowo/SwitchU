@@ -1,6 +1,7 @@
 #include "QuickSettingsOverlay.hpp"
 #include "MaterialIcon.hpp"
 #include "core/DebugLog.hpp"
+#include "core/PerfProbe.hpp"
 #include "smi_commands.hpp"
 
 #include <nxui/core/Renderer.hpp>
@@ -490,6 +491,7 @@ std::function<void()> QuickSettingsOverlay::predecodeIconsTask() {
 }
 
 void QuickSettingsOverlay::loadIcon(nxui::Renderer& ren, nxui::Texture& tex, const char* file) {
+    PerfProbe probe(file, 5);
     if (m_iconsAhead && m_iconsAhead->done.load())
         for (std::size_t i = 0; i < std::size(kFirstIcons); ++i) {
             const auto& icon = m_iconsAhead->icons[i];
@@ -3090,6 +3092,10 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
     // ponytail: the panel and the player cross by sharing the open animation:
     // the panel slides back out while the card rises in (and the other way).
     const float open = m_animProgress;
+    // What a slow draw went on: text, icons (loadIcon has its own) or the rest.
+    const auto started = std::chrono::steady_clock::now();
+    const auto rasters = nxui::Font::s_renderCount;
+    const auto rasterUs = nxui::Font::s_renderMicros;
     if (m_playerMix < 0.999f) {
         m_animProgress = open * (1.f - m_playerMix);
         renderPanel(ren);
@@ -3099,6 +3105,12 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         renderPlayer(ren);
     }
     m_animProgress = open;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    if (ms >= 30)
+        DebugLog::log("[perf] quicksettings draw: %ld ms, %u new text rasters (%.1f ms)",
+                      static_cast<long>(ms), static_cast<unsigned>(nxui::Font::s_renderCount - rasters),
+                      static_cast<double>(nxui::Font::s_renderMicros - rasterUs) / 1000.0);
 }
 
 void QuickSettingsOverlay::renderPanel(nxui::Renderer& ren) {

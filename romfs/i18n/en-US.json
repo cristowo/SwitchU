@@ -651,6 +651,9 @@
     "set_default": "Set as default"
   },
   "game": {
+    "cover_first": "goes before the others",
+    "cover_instead": "the tile shows:",
+    "cover_changing": "Changing:",
     "background_would": "It would also change HOME's background.",
     "background_no": "HOME's background does not change.",
     "background_yes": "This game changes HOME's background.",
@@ -989,6 +992,14 @@
       "lock_screen": "Lock Screen"
     },
     "options": {
+      "strip_center": "To the centre",
+      "strip_middle": "Centred",
+      "strip_edges": "To the edges",
+      "strip_align": "Side icons alignment",
+      "strip_bar": "In the top bar",
+      "strip_below": "Under the bar",
+      "strip_row_desc": "Held upright they always go under the bar: they do not fit in it.",
+      "strip_row": "Side icons in the row view",
       "action_hints": "Action Hints",
       "action_hints_desc": "How controls appear in the bottom-right.",
       "sort_large_tiles": "Sort Large Tiles Too",

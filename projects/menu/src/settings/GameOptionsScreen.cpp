@@ -104,6 +104,17 @@ void GameOptionsScreen::resetPreviewKinds() {
                      Kind::Poster};
 }
 
+GameOptionsScreen::ArtworkKind GameOptionsScreen::usedKind(int face) const {
+    if (face == 1) {
+        const auto wide = SteamGridDbManager::wideFace(m_game.titleId);
+        if (wide == SteamGridDbManager::ArtworkKind::Hero) return Kind::Hero;
+        if (wide == SteamGridDbManager::ArtworkKind::GridWide) return Kind::PosterWide;
+    } else if (face == 2 && m_game.hasPosterArt) {
+        return Kind::Poster;
+    }
+    return squareKind(); // a wide or tall tile without its own shows this
+}
+
 nxui::Texture* GameOptionsScreen::artOf(ArtworkKind kind) const {
     auto* texture = m_previewArt && hasArt(kind) ? m_previewArt(kind) : nullptr;
     return texture && texture->valid() ? texture : nullptr;
@@ -428,12 +439,16 @@ bool GameOptionsScreen::handleCustomPressY() {
     auto at = std::find(covers.begin(), covers.end(), m_previewKind[face]);
     if (at == covers.end() || ++at == covers.end())
         at = covers.begin();
-    m_previewKind[face] = *at;
+    previewCover(face, *at);
+    return true;
+}
+
+void GameOptionsScreen::previewCover(int face, ArtworkKind kind) {
+    m_previewKind[face] = kind;
     if (m_navSfxCb) m_navSfxCb();
     // One the game has is used from now on; the others only offer X.
-    if (hasArt(*at) && m_chooseCoverCb)
-        m_chooseCoverCb(*at);
-    return true;
+    if (hasArt(kind) && m_chooseCoverCb)
+        m_chooseCoverCb(kind);
 }
 
 bool GameOptionsScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, const nxui::Rect&,
@@ -450,6 +465,16 @@ bool GameOptionsScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&,
         m_sizeHover = static_cast<int>(i);
         if (again) handleCustomPressA(); // a second tap uses it
         else if (m_navSfxCb) m_navSfxCb();
+        return true;
+    }
+    // Drawn over the page, so before the tile. ponytail: only the size on
+    // show has pills, so the hovered one is always theirs.
+    for (std::size_t i = 0; i < m_coverPills.size(); ++i) {
+        if (!m_coverPills[i].contains(input.touchX(), input.touchY()))
+            continue;
+        if (m_focusArea != FocusArea::Content) handleCustomNavRight();
+        const int face = tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)]);
+        if (i < coversOf(face).size()) previewCover(face, coversOf(face)[i]);
         return true;
     }
     if (m_previewTile.contains(input.touchX(), input.touchY())) {
@@ -510,7 +535,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
             if (lastFace >= 0) x = groupEnd + kGroupGap;
             groupEnd = x + groupWidth(group, chipW);
             ren.drawText(i18n.tr(kGroupKeys[group], kGroupNames[group]), {x, labelY},
-                         m_smallFont, soft.withAlpha(opacity), 0.66f);
+                         m_smallFont, (group == face ? accent : soft).withAlpha(opacity), 0.66f);
             lastFace = group;
         }
         const nxui::Rect chip{x, chipY, chipW, kChipH};
@@ -534,7 +559,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     const int columns = std::max(1, m_game.gridColumns);
     const int rows = std::max(1, m_game.gridRows);
     const nxui::Rect area{cr.x + 24.f, chipY + kChipH + 22.f, cr.width - 48.f,
-                          cr.bottom() - (chipY + kChipH + 22.f) - 118.f};
+                          cr.bottom() - (chipY + kChipH + 22.f) - 146.f}; // balloon + two lines
     const float gapRatio = 0.12f;
     const float cell = std::min(area.width / (columns + (columns - 1) * gapRatio),
                                 area.height / (rows + (rows - 1) * gapRatio));
@@ -547,12 +572,6 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         for (int c = 0; c < columns; ++c)
             ren.drawRoundedRect({gx + c * (cell + gap), gy + r * (cell + gap), cell, cell},
                                 m_theme->panelBorder.withAlpha(0.16f * opacity), cell * 0.16f);
-
-    const std::string gridLabel = i18n.tr("game.tile_grid", "Your grid") + " " +
-        std::to_string(columns) + "x" + std::to_string(rows);
-    ren.drawText(gridLabel, {gx + gridW - m_smallFont->measure(gridLabel).x * 0.66f,
-                             gy + gridH + 6.f},
-                 m_smallFont, soft.withAlpha(0.8f * opacity), 0.66f);
 
     const nxui::Rect tile{gx, gy, shown.columns * cell + (shown.columns - 1) * gap,
                           shown.rows * cell + (shown.rows - 1) * gap};
@@ -599,16 +618,9 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         return i18n.tr(text.key, text.name);
     };
     const auto& covers = coversOf(face);
-    std::string line = nameOf(kind);
-    if (covers.size() > 1) {
-        const auto at = std::find(covers.begin(), covers.end(), kind) - covers.begin() + 1;
-        line += "  " + std::to_string(at) + "/" + std::to_string(covers.size());
-    }
-    if (missing)
-        line += "  -  " + i18n.tr("game.cover_missing", "you don't have one yet");
+    const Kind used = usedKind(face);
+    drawCoverBalloon(ren, cr, tile, face, used, nameOf, opacity);
     const float y = cr.bottom() - 86.f;
-    ren.drawText(ellipsize(m_smallFont, line, cr.width - 48.f, 0.76f), {cr.x + 24.f, y},
-                 m_smallFont, (missing ? accent : text).withAlpha(opacity), 0.76f);
 
     // The hero does it, whatever the tile shows.
     const bool changes = m_game.hasHeroArt && SteamGridDbManager::backgroundAllowed(m_game.titleId);
@@ -616,7 +628,12 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
         ? i18n.tr("game.background_would", "It would also change HOME's background.")
         : changes ? i18n.tr("game.background_yes", "This game changes HOME's background.")
                   : i18n.tr("game.background_no", "HOME's background does not change.");
-    ren.drawText(ellipsize(m_smallFont, background, cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 25.f},
+    const std::string gridLabel = i18n.tr("game.tile_grid", "Your grid") + " " +
+        std::to_string(columns) + "x" + std::to_string(rows);
+    const float gridLabelW = m_smallFont->measure(gridLabel).x * 0.66f;
+    ren.drawText(gridLabel, {cr.right() - 24.f - gridLabelW, y + 26.f},
+                 m_smallFont, soft.withAlpha(0.8f * opacity), 0.66f);
+    ren.drawText(ellipsize(m_smallFont, background, cr.width - 64.f - gridLabelW, 0.72f), {cr.x + 24.f, y + 25.f},
                  m_smallFont, (changes ? accent : soft).withAlpha(opacity), 0.72f);
 
     std::string hints;
@@ -631,6 +648,79 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     }
     ren.drawText(ellipsize(m_smallFont, hints, cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 50.f},
                  m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+}
+
+// A speech balloon under the tile: the cover being changed, what the tiles
+// show, and every cover of this shape with the one that goes first.
+void GameOptionsScreen::drawCoverBalloon(nxui::Renderer& ren, const nxui::Rect& cr,
+                                         const nxui::Rect& tile, int face, ArtworkKind used,
+                                         const std::function<std::string(ArtworkKind)>& nameOf,
+                                         float opacity) {
+    auto& i18n = nxui::I18n::instance();
+    const auto& covers = coversOf(face);
+    const Kind kind = m_previewKind[face];
+    const bool missing = !hasArt(kind);
+    const auto accent = m_theme->cursorNormal;
+    const auto ink = m_theme->textPrimary;
+
+    std::string title = i18n.tr("game.cover_changing", "Changing:") + " " + nameOf(kind);
+    if (missing)
+        title += "  \u00B7  " + i18n.tr("game.cover_missing", "you don't have one yet") + ", "
+               + i18n.tr("game.cover_instead", "the tile shows:") + " " + nameOf(used);
+    else if (covers.size() > 1 && kind == used)
+        title += "  \u00B7  " + i18n.tr("game.cover_first", "goes before the others");
+
+    // The pills, all in one line: smaller text before cutting a name.
+    constexpr float kPad = 14.f, kPillPad = 9.f, kPillGap = 6.f, kPillH = 24.f, kDot = 6.f;
+    const float maxW = cr.width - 48.f;
+    std::vector<std::string> names;
+    float pillText = 0.f;
+    if (covers.size() > 1)
+        for (const Kind which : covers) {
+            names.push_back(nameOf(which));
+            pillText += m_smallFont->measure(names.back()).x;
+        }
+    const float pillExtra = names.size() * (kPillPad * 2.f + kDot + 5.f)
+        + (names.empty() ? 0.f : (names.size() - 1) * kPillGap);
+    const float pillScale = names.empty() ? 0.f
+        : std::min(0.66f, (maxW - kPad * 2.f - pillExtra) / std::max(1.f, pillText));
+
+    const float titleScale = 0.74f;
+    title = ellipsize(m_smallFont, title, maxW - kPad * 2.f, titleScale);
+    const float w = std::max(m_smallFont->measure(title).x * titleScale,
+                             pillText * pillScale + pillExtra) + kPad * 2.f;
+    const float h = names.empty() ? 36.f : 66.f;
+    const float tipX = tile.x + tile.width * 0.5f;
+    const float x = std::clamp(tipX - w * 0.5f, cr.x + 24.f, cr.right() - 24.f - w);
+    const float y = tile.bottom() + 14.f;
+    const nxui::Rect balloon{x, y, w, h};
+    ren.drawRoundedRect(balloon.shrunk(-1.5f), accent.withAlpha(0.85f * opacity), 15.f);
+    ren.drawTriangle({tipX, y - 11.f}, {tipX - 10.f, y}, {tipX + 10.f, y},
+                     accent.withAlpha(0.85f * opacity));
+    ren.drawRoundedRect(balloon, m_theme->panelBase.withAlpha(opacity), 14.f);
+    ren.drawText(title, {x + kPad, y + 8.f}, m_smallFont,
+                 (missing ? accent : ink).withAlpha(opacity), titleScale);
+
+    m_coverPills.clear();
+    float px = x + kPad;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const Kind which = covers[i];
+        const bool shown = which == kind, inUse = which == used;
+        const auto size = m_smallFont->measure(names[i]);
+        const nxui::Rect pill{px, y + 34.f, size.x * pillScale + kPillPad * 2.f + kDot + 5.f, kPillH};
+        m_coverPills.push_back(pill);
+        const float alpha = opacity * (hasArt(which) ? 1.f : 0.5f);
+        ren.drawRoundedRect(pill, shown ? accent.withAlpha(0.92f * opacity)
+                                        : m_theme->panelBorder.withAlpha(0.24f * opacity), kPillH * 0.5f);
+        const auto label = shown ? nxui::Color::white().withAlpha(opacity) : ink.withAlpha(alpha);
+        // The one in use has its dot filled.
+        const nxui::Rect dot{pill.x + kPillPad, pill.y + (kPillH - kDot) * 0.5f, kDot, kDot};
+        if (inUse) ren.drawRoundedRect(dot.shrunk(-1.f), label, kDot);
+        else ren.drawRoundedRectOutline(dot, label, kDot * 0.5f, 1.f);
+        ren.drawText(names[i], {dot.right() + 5.f, pill.y + (kPillH - size.y * pillScale) * 0.5f},
+                     m_smallFont, label, pillScale);
+        px += pill.width + kPillGap;
+    }
 }
 
 void GameOptionsScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {

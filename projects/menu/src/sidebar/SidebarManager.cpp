@@ -23,9 +23,6 @@ constexpr int kSidebarIconCount = 6;
 constexpr float kSidebarButtonSize = 70.f;
 constexpr float kSidebarColumnGap = 16.f;
 constexpr float kSidebarMarginX = ui::kMargin;
-constexpr float kDynamicStripButtonSize = 56.f; // portrait: 5 + 5 must fit 720
-constexpr float kDynamicStripGap = 10.f;
-constexpr float kDynamicStripY = 98.f; // own row under the 90px HUD
 // Mirrors IconGrid::kLayoutMorphDuration so chrome and tiles land together.
 constexpr float kSidebarGlideDuration = 0.40f;
 // Tiny cascade across the six buttons: reads as one gesture, not six snaps.
@@ -54,10 +51,10 @@ void SidebarManager::setCanvasSize(float width, float height) {
         || std::abs(nextH - m_canvasH) > 0.5f;
     m_canvasW = nextW;
     m_canvasH = nextH;
-    // Re-place for a real canvas change. Snap — orientation flips already
+    // The layout that follows a real canvas change snaps: orientation flips
     // teleport the rest of HOME; gliding sidebars here reads as a fly-in.
-    if (sizeChanged && (!m_leftButtons.empty() || !m_rightButtons.empty()))
-        setDynamicLineLayout(m_dynamicLine, false);
+    if (sizeChanged)
+        m_layoutArranged = false;
 }
 
 void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
@@ -327,8 +324,8 @@ void SidebarManager::updateButtonGlides(float dt) {
     }
 }
 
-void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
-    m_dynamicLine = enabled;
+void SidebarManager::setDynamicLineLayout(bool enabled, const switchu::sidebar::StripPlace& strip,
+                                          bool animate) {
     std::vector<AppletButton*> ordered;
     ordered.reserve(m_leftButtons.size() + m_rightButtons.size());
     for (auto& button : m_leftButtons) ordered.push_back(button.get());
@@ -357,25 +354,16 @@ void SidebarManager::setDynamicLineLayout(bool enabled, bool animate) {
                       static_cast<float>(order) * kSidebarGlideStagger);
     };
 
-    // Single-row: its own row under the HUD, each side pinned to its margin
-    // (the HUD row has no room for 5 a side beside clock, Wi-Fi and battery).
-    // Landscape keeps the side columns' size; portrait's narrow canvas can't.
-    const bool portrait = m_canvasH > m_canvasW + 0.5f;
+    // Single-row: one line, where StripLayout says.
     if (enabled) {
-        const float btn = portrait ? kDynamicStripButtonSize : kSidebarButtonSize;
-        const float gap = kDynamicStripGap;
-        const float stripY = kDynamicStripY;
-        const float leftGroupX = kSidebarMarginX;
-        const float n = static_cast<float>(m_rightButtons.size());
-        const float rightGroupX = m_canvasW - kSidebarMarginX - (n * btn + (n - 1.f) * gap);
         for (std::size_t i = 0; i < ordered.size(); ++i) {
             auto* button = ordered[i];
             const bool rightGroup = i >= m_leftButtons.size();
             const std::size_t groupIndex = rightGroup ? i - m_leftButtons.size() : i;
-            const float groupX = rightGroup ? rightGroupX : leftGroupX;
             place(button,
-                  {groupX + static_cast<float>(groupIndex) * (btn + gap),
-                   stripY, btn, btn},
+                  {(rightGroup ? strip.rightX : strip.leftX)
+                       + static_cast<float>(groupIndex) * (strip.size + strip.gap),
+                   strip.y, strip.size, strip.size},
                   static_cast<int>(groupIndex));
             button->setCustomNavigation(nxui::FocusDirection::LEFT,
                                         i > 0 ? ordered[i - 1] : button);

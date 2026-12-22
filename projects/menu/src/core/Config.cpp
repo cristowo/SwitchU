@@ -161,6 +161,10 @@ bool AppConfig::load() {
     readJsonOpt(j, "lockPicturePath", lockPicturePath);
     readJsonOpt(j, "actionHintsVisible", actionHintsVisible);
     readJsonOpt(j, "showPageArrows", showPageArrows);
+    readJsonOpt(j, "homeStripRow", homeStripRow);
+    homeStripRow = std::clamp(homeStripRow, 0, 1);
+    readJsonOpt(j, "homeStripAlign", homeStripAlign);
+    homeStripAlign = std::clamp(homeStripAlign, 0, 2);
     readJsonOpt(j, "giftWrapNewInstalls", giftWrapNewInstalls);
     readJsonOpt(j, "webClockSyncEnabled", webClockSyncEnabled);
     readJsonOpt(j, "accessibilityEnabled", accessibilityEnabled);
@@ -469,6 +473,8 @@ bool AppConfig::save() const {
     j["lockPicturePath"] = lockPicturePath;
     j["actionHintsVisible"] = actionHintsVisible;
     j["showPageArrows"] = showPageArrows;
+    j["homeStripRow"] = homeStripRow;
+    j["homeStripAlign"] = homeStripAlign;
     j["giftWrapNewInstalls"] = giftWrapNewInstalls;
     j["webClockSyncEnabled"] = webClockSyncEnabled;
     j["accessibilityEnabled"] = accessibilityEnabled;

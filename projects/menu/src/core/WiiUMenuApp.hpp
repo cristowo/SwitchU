@@ -865,6 +865,7 @@ private:
     void placeOrientationButton();
     void placeNetworkPill();
     void wireNetworkPillNavigation();
+    void wireStripNavigation();
     void placeTitlePill();
     void wireOrientationButtonNavigation();
     // Tall Poster tiles + icon loader preference for single-row only.
@@ -888,6 +889,9 @@ private:
     void updateLayoutTransition(float dt);
     void layoutPrefetchWindow(int& page, int& pageSize) const;
     void configureDynamicLineNavigation(bool animateSidebar = true);
+    // HOME's own view, also while a folder shows another one.
+    bool homeSingleRow() const;
+    switchu::sidebar::StripSetup stripSetup() const;
     void cycleSortMode();
     std::string sortModeLabel() const;
     AppLayoutMode appLayoutMode() const { return m_appLayoutMode; }
@@ -1008,9 +1012,7 @@ private:
         "sdmc:/config/SwitchU/mem_inventory";
     float                    m_memInventoryAccumSec = 0.f;
     bool                     m_memInventoryEnabled = false;
-    float                    m_memInventoryRecheckSec = 0.f;
     static constexpr float   kMemInventoryIntervalSec = 15.f;
-    static constexpr float   kMemInventoryFlagRecheckSec = 5.f;
     float                    m_autoThemeCheckTimer = 0.f;
 
     struct GeoFetchResult {

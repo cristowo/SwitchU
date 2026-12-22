@@ -1,5 +1,6 @@
 #pragma once
 #include "SidebarAnimation.hpp"
+#include "StripLayout.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
 #include "widgets/AppletButton.hpp"
 #include <nxui/core/Texture.hpp>
@@ -46,7 +47,8 @@ public:
     // The dynamic-line HOME layout turns the two side columns into one
     // horizontal control strip between the profile bar and the applications.
     // Pass animate=false to snap (e.g. splash handoff / return from title).
-    void setDynamicLineLayout(bool enabled, bool animate = true);
+    void setDynamicLineLayout(bool enabled, const switchu::sidebar::StripPlace& strip,
+                              bool animate = true);
     // The panel's buttons in order: the built-in six by name ("album", "mii",
     // "controllers", "sleep", "themes", "settings") and software by title ID
     // (16 hex digits). At most kMaxPerColumn a side. Software icons come from
@@ -171,5 +173,4 @@ private:
     bool m_assetsLoaded = false;
     float m_canvasW = 1280.f;
     float m_canvasH = 720.f;
-    bool m_dynamicLine = false;
 };

@@ -2663,6 +2663,7 @@ void WiiUMenuApp::createThemeShop() {
     refreshAutoThemeSummary();
     m_themeShop->setCursorMotionModeState(m_config.cursorMotionMode);
     m_themeShop->setShowPageArrowsState(m_config.showPageArrows);
+    m_themeShop->setHomeStripState(stripSetup());
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
     m_themeShop->setAccessibilityVoiceEnabled(m_config.accessibilityEnabled);
@@ -2752,6 +2753,13 @@ void WiiUMenuApp::createThemeShop() {
             return;
         m_config.showPageArrows = enabled;
         queueConfigSave();
+    });
+    m_themeShop->onHomeStripChange([this](const switchu::sidebar::StripSetup& setup) {
+        m_config.homeStripRow = static_cast<int>(setup.row);
+        m_config.homeStripAlign = static_cast<int>(setup.align);
+        queueConfigSave();
+        configureDynamicLineNavigation();
+        syncSteamGridDbLogoArea();
     });
     m_themeShop->onGiftWrapNewInstallsChange([this](bool enabled) {
         if (m_config.giftWrapNewInstalls == enabled)
@@ -3978,6 +3986,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setThemeMusicPlayOnApplyState(m_config.themeMusicPlayOnApply);
     m_themeShop->setCursorMotionModeState(m_config.cursorMotionMode);
     m_themeShop->setShowPageArrowsState(m_config.showPageArrows);
+    m_themeShop->setHomeStripState(stripSetup());
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,

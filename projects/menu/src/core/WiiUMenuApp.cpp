@@ -1469,6 +1469,12 @@ bool WiiUMenuApp::onCreate() {
     // (Must NOT decide later in tickFrameTap — by then FT is always up.)
     // Opt-out for keeping art while a viewer streams (see
     // frameTapHeadroomCoveredWithoutReclaim): an empty file restores the reclaim.
+    // Looked for once: every 5 s on this thread, it waited up to 125 ms behind
+    // whatever else was reading the SD card.
+    if (FILE* f = std::fopen(kMemInventoryFlag, "rb")) {
+        std::fclose(f);
+        m_memInventoryEnabled = true;
+    }
     if (FILE* f = std::fopen(kFtViewerReclaimFlag, "rb")) {
         std::fclose(f);
         m_ftViewerReclaimForced = true;
@@ -2631,10 +2637,7 @@ void WiiUMenuApp::reflowHomeShell() {
     if (m_profileCarousel) m_profileCarousel->setCanvasSize(canvasW, canvasH);
     if (m_textEntry) m_textEntry->setCanvasSize(canvasW, canvasH);
 
-    // Portrait single-row keeps side columns (SidebarManager skips the top strip).
-    const bool dynamicLine = m_appLayoutMode == AppLayoutMode::DynamicLine
-        && m_openFolderId == 0;
-    m_sidebar.setDynamicLineLayout(dynamicLine);
+    m_sidebar.setDynamicLineLayout(homeSingleRow(), placeStrip(stripSetup()));
     placeLayoutFlipButton();
 
     if (m_grid) {
@@ -2674,6 +2677,7 @@ void WiiUMenuApp::wireOrientationButtonNavigation() {
         return;
     auto* orient = m_orientationBtn.get();
     orient->setCustomNavigation(nxui::FocusDirection::UP, orient);
+    orient->setCustomNavigation(nxui::FocusDirection::DOWN, nullptr);
     orient->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
     orient->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
     orient->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
@@ -2794,6 +2798,7 @@ void WiiUMenuApp::wireLayoutFlipNavigation() {
     // UP/DOWN only — LEFT/RIGHT neighbors are owned by wireProfileLockNavigation
     // so this helper cannot clobber the chrome strip.
     flip->setCustomNavigation(nxui::FocusDirection::UP, flip);
+    flip->setCustomNavigation(nxui::FocusDirection::DOWN, nullptr);
     flip->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
     flip->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
     flip->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
@@ -2906,16 +2911,75 @@ void WiiUMenuApp::wireProfileLockNavigation() {
             next->setCustomNavigation(nxui::FocusDirection::LEFT, chip);
         nxui::Widget* down = lock->getCustomNavigation(nxui::FocusDirection::DOWN);
         chip->setCustomNavigation(nxui::FocusDirection::DOWN, down);
+        chip->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
+        chip->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
+        chip->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
         if (!down) {
-            chip->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
-            chip->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
-            chip->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
             chip->addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
                 focusHomeGridFallback();
             });
         }
     }
     wireNetworkPillNavigation();
+    if (m_openFolderId == 0 && homeSingleRow())
+        wireStripNavigation();
+}
+
+// The one-row view's side buttons, where they are not the row under the bar
+// that the wiring above expects.
+void WiiUMenuApp::wireStripNavigation() {
+    using D = nxui::FocusDirection;
+    const auto setup = stripSetup();
+    const auto shown = [](nxui::Widget* w) { return w && w->isVisible() ? w : nullptr; };
+    nxui::Widget* clock = shown(m_layoutFlip.get());
+    nxui::Widget* rotate = shown(m_orientationBtn.get());
+
+    if (placeStrip(setup).inBar) {
+        // One line with everything in the bar; down goes to the games (the
+        // buttons themselves already do).
+        std::vector<nxui::Widget*> line{m_profileLock.get(), shown(m_musicChip.get())};
+        for (const auto& b : m_sidebar.leftButtons()) line.push_back(b.get());
+        line.push_back(rotate);
+        line.push_back(clock);
+        for (const auto& b : m_sidebar.rightButtons()) line.push_back(b.get());
+        line.push_back(shown(m_network.get()));
+        line.push_back(shown(m_battery.get()));
+        line.erase(std::remove(line.begin(), line.end(), nullptr), line.end());
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            line[i]->setCustomNavigation(D::LEFT, line[i > 0 ? i - 1 : 0]);
+            line[i]->setCustomNavigation(D::RIGHT, line[std::min(i + 1, line.size() - 1)]);
+            line[i]->setCustomNavigation(D::UP, line[i]);
+        }
+        for (nxui::Widget* w : {static_cast<nxui::Widget*>(m_profileLock.get()),
+                                shown(m_musicChip.get()), shown(m_network.get()),
+                                shown(m_battery.get())}) {
+            if (!w) continue;
+            w->setCustomNavigation(D::DOWN, nullptr);
+            w->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
+            w->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
+            w->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
+            w->addDirectionAction(D::DOWN, [this]() { focusHomeGridFallback(); });
+        }
+        return;
+    }
+
+    // Right between the clock and the games: up and down stop there too.
+    std::vector<nxui::Widget*> icons;
+    for (const auto* side : {&m_sidebar.leftButtons(), &m_sidebar.rightButtons()})
+        for (const auto& b : *side) icons.push_back(b.get());
+    if (setup.align != switchu::sidebar::StripAlign::Center || icons.empty())
+        return;
+    nxui::Widget* middle = icons[(icons.size() - 1) / 2];
+    for (nxui::Widget* w : {rotate, clock}) {
+        if (!w) continue;
+        w->removeAction(static_cast<uint64_t>(nxui::Button::DDown));
+        w->removeAction(static_cast<uint64_t>(nxui::Button::LStickD));
+        w->removeAction(static_cast<uint64_t>(nxui::Button::RStickD));
+        w->setCustomNavigation(D::DOWN, middle);
+        middle->setCustomNavigation(D::UP, w);
+    }
+    if (m_grid)
+        m_grid->setDynamicLineUpTarget(middle);
 }
 
 void WiiUMenuApp::loadNextProfile() {
@@ -6049,10 +6113,25 @@ void WiiUMenuApp::cycleSortMode() {
     reflowHomeGrid();
 }
 
+bool WiiUMenuApp::homeSingleRow() const {
+    return (m_openFolderId != 0 ? m_config.appLayoutMode : m_appLayoutMode)
+        == AppLayoutMode::DynamicLine;
+}
+
+switchu::sidebar::StripSetup WiiUMenuApp::stripSetup() const {
+    return {static_cast<switchu::sidebar::StripRow>(m_config.homeStripRow),
+            static_cast<switchu::sidebar::StripAlign>(m_config.homeStripAlign),
+            m_homeLayout.logicalW(), m_homeLayout.isPortrait(), m_config.homeOrientationButton,
+            static_cast<int>(m_sidebar.leftButtons().size()),
+            static_cast<int>(m_sidebar.rightButtons().size())};
+}
+
 void WiiUMenuApp::configureDynamicLineNavigation(bool animateSidebar) {
     const bool dynamicLine = m_appLayoutMode == AppLayoutMode::DynamicLine;
     const bool inFolder = (m_openFolderId != 0);
-    m_sidebar.setDynamicLineLayout(dynamicLine, animateSidebar);
+    // Hidden inside a folder, they stay in HOME's places: laid out for the
+    // folder's view, they flew back in on the way out.
+    m_sidebar.setDynamicLineLayout(homeSingleRow(), placeStrip(stripSetup()), animateSidebar);
     placeLayoutFlipButton();
 
     if (m_grid) {
@@ -7155,8 +7234,9 @@ void WiiUMenuApp::syncSteamGridDbLogoArea() {
     // Single-row (HOME + folders): center tiles when logos are off.
     if (m_grid)
         m_grid->setLineVerticallyCentered(!logosOn);
-    // Below the panel's row (98..168) on HOME; folders have no panel row.
-    const bool stripRow = m_openFolderId == 0;
+    // Below the panel's row (98..168) on HOME, unless it is in the top bar;
+    // folders have no panel row.
+    const bool stripRow = m_openFolderId == 0 && !placeStrip(stripSetup()).inBar;
     const nxui::Rect kCenteredLogo = stripRow ? nxui::Rect{370.f, 180.f, 540.f, 120.f}
                                               : nxui::Rect{370.f, 149.f, 540.f, 150.f};
 
@@ -11536,22 +11616,6 @@ void WiiUMenuApp::releaseLeaveSplashGpu(const char* reason) {
 }
 
 void WiiUMenuApp::tickMemInventory(float dt) {
-    m_memInventoryRecheckSec += dt;
-    if (m_memInventoryRecheckSec >= kMemInventoryFlagRecheckSec) {
-        m_memInventoryRecheckSec = 0.f;
-        FILE* f = std::fopen(kMemInventoryFlag, "rb");
-        const bool on = f != nullptr;
-        if (f)
-            std::fclose(f);
-        if (on != m_memInventoryEnabled) {
-            m_memInventoryEnabled = on;
-            m_memInventoryAccumSec = 0.f;
-            DebugLog::log("[mem] inventory %s (flag %s)",
-                          on ? "ON" : "OFF", kMemInventoryFlag);
-            if (on)
-                logMemInventory("enable");
-        }
-    }
     if (!m_memInventoryEnabled)
         return;
     m_memInventoryAccumSec += dt;

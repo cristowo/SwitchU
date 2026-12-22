@@ -2,6 +2,7 @@
 
 #include "ThemeCatalogClient.hpp"
 #include "settings/TabbedOverlayScreen.hpp"
+#include "sidebar/StripLayout.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
 #include "widgets/LockClockFonts.hpp"
 
@@ -114,6 +115,12 @@ public:
     void onAutoThemeOpen(VoidCb cb) { m_autoThemeOpenCb = std::move(cb); }
     void onCursorMotionModeChange(IntCb cb) { m_cursorMotionModeCb = std::move(cb); }
     void onShowPageArrowsChange(BoolCb cb) { m_showPageArrowsCb = std::move(cb); }
+    // Where the one-row view's side buttons go; the rest of the setup is only
+    // what the preview draws.
+    void setHomeStripState(const switchu::sidebar::StripSetup& setup) { m_homeStrip = setup; }
+    void onHomeStripChange(std::function<void(const switchu::sidebar::StripSetup&)> cb) {
+        m_homeStripCb = std::move(cb);
+    }
     void onGiftWrapNewInstallsChange(BoolCb cb) { m_giftWrapNewInstallsCb = std::move(cb); }
     void onPageTransitionModeChange(IntCb cb) { m_pageTransitionModeCb = std::move(cb); }
     void onNextTrack(VoidCb cb)          { m_nextTrackCb = std::move(cb); }
@@ -506,6 +513,7 @@ private:
     VoidCb m_autoThemeOpenCb;
     IntCb m_cursorMotionModeCb;
     BoolCb m_showPageArrowsCb;
+    std::function<void(const switchu::sidebar::StripSetup&)> m_homeStripCb;
     BoolCb m_giftWrapNewInstallsCb;
     IntCb m_pageTransitionModeCb;
     VoidCb m_nextTrackCb;
@@ -562,6 +570,7 @@ private:
     std::string m_autoThemeSummary;
     int m_cursorMotionMode = 0;
     bool m_showPageArrows = true;
+    switchu::sidebar::StripSetup m_homeStrip;
     bool m_giftWrapNewInstalls = true;
     int m_pageTransitionMode = 0;
     std::string m_searchQuery;

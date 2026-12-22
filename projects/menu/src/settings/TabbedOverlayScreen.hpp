@@ -225,6 +225,8 @@ public:
         bool                     wrapLabel = false;
         // Optional large sample under the row (Theme Shop lock clock fonts).
         float                    extraHeight = 0.f;
+        // Draws in the extraHeight strip under the text (a preview).
+        std::function<void(nxui::Renderer&, const nxui::Rect&, const nxui::Theme&, float opacity)> drawExtra;
         nxui::Font*              previewFont = nullptr;
         std::string              previewText;
         // Destructive actions (delete/uninstall/wipe) — red link, no chevron.

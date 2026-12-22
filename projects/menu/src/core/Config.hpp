@@ -100,6 +100,9 @@ struct AppConfig {
     // HOME page chevrons beside the grid. ZL/ZR and swipe still page when off;
     // the add-page (+) and delete-page affordances stay visible.
     bool  showPageArrows = true;
+    // One-row view's side buttons (switchu::sidebar::StripRow / StripAlign).
+    int   homeStripRow = 0;
+    int   homeStripAlign = 0;
     // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.
     // On by default; only titles seen after the first catalog seed are wrapped.
     bool  giftWrapNewInstalls = true;

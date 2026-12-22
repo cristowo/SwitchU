@@ -633,7 +633,9 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     const nxui::Rect previewRect = {cursorX, row.y, previewW, row.height};
     if (previewW > 0.f)
         cursorX += previewW + kColumnGap;
-    const nxui::Rect rightRect = {cursorX, row.y, rightW, row.height};
+    // Checkboxes and previews go in a strip under the text (extraHeight).
+    const float textRowH = row.height - (item.isChecks() || item.drawExtra ? item.extraHeight : 0.f);
+    const nxui::Rect rightRect = {cursorX, row.y, rightW, textRowH};
 
     // Text stack: title (optionally wrapped) + up to two lines of description.
     nxui::Font* font = ctx.font;
@@ -665,8 +667,6 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     const float totalTextH = labelH + (showDesc ? kLabelGap + descH : 0.f);
     // Keep a little air above/below the title+subtitle stack inside the row.
     const float vPad = showDesc ? kTextPadY : 0.f;
-    // Checkbox rows keep their boxes in a strip under the text (extraHeight).
-    const float textRowH = row.height - (item.isChecks() ? item.extraHeight : 0.f);
     const float textTop = row.y + vPad + std::max(0.f, (textRowH - vPad * 2.f - totalTextH) * 0.5f);
 
     const nxui::Theme* theme = ctx.theme;
@@ -697,10 +697,12 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
             break;
         case IT::Slider:   drawSlider(ren, item, rightRect, ctx, op); break;
         case IT::Progress: drawProgress(ren, item, rightRect, ctx, op); break;
-        case IT::Selector: drawSelector(ren, item, rightRect, row.height, ctx, op); break;
+        case IT::Selector: drawSelector(ren, item, rightRect, textRowH, ctx, op); break;
         case IT::Action:   drawAction(ren, item, rightRect, row, ctx, contentOp); break;
         default: break;
     }
+    if (item.drawExtra && theme)
+        item.drawExtra(ren, {innerX, row.y + textRowH, innerW, item.extraHeight - 6.f}, *theme, contentOp);
 }
 
 // Same tumble cube as Theme Shop / Icon Shop catalog loading.

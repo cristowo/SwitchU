@@ -534,6 +534,9 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "cover_first": "tiene prioridad sobre las otras",
+    "cover_instead": "se ve:",
+    "cover_changing": "Cambiando:",
     "danger_zone": "Quitar",
     "background_would": "También cambiaría el fondo de HOME.",
     "background_no": "El fondo de HOME no cambia.",
@@ -869,6 +872,14 @@
       "grid_actions": "Cruz direccional para navegar. A abre detalles. B vuelve a las pestañas."
     },
     "options": {
+      "strip_center": "Hacia el centro",
+      "strip_middle": "Centrados",
+      "strip_edges": "Hacia los extremos",
+      "strip_align": "Alineación de los iconos laterales",
+      "strip_bar": "En la barra superior",
+      "strip_below": "Debajo de la barra",
+      "strip_row_desc": "En vertical van siempre debajo de la barra: arriba no caben.",
+      "strip_row": "Iconos laterales en la vista de fila",
       "theme_music_play_desc": "Si no se reemplaza la lista y se añadió su música, empieza esa canción al aplicar el tema.",
       "theme_music_play": "Reproducir la música del tema al aplicarlo",
       "theme_music_override_desc": "Sí: un tema con música cambia tu lista por la suya. No: conserva la tuya y usa las opciones de abajo.",
