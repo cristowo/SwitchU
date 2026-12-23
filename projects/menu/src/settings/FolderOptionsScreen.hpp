@@ -15,9 +15,8 @@ public:
         std::string gridLabel;
         // HOME grid span: 0=1x1, 1=2x1, 2=4x2, 3=2x2, 4=2x3 (same as games).
         int tileSizeIndex = 0;
+        // Of every folder (Customize), for the picture in the header.
         int styleIndex = 0;
-        // 0 = Auto, 1 = Grid, 2 = Single-row. Global for all folders.
-        int defaultViewIndex = 0;
         bool showCover = false;
         bool hasCustomIcon = false;
         bool hasCustomSquareCover = false;
@@ -41,9 +40,6 @@ public:
     void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
     void setGridLabel(const std::string& label);
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
-    void onStyleChange(IntCb cb) { m_styleCb = std::move(cb); }
-    void onDefaultViewChange(IntCb cb) { m_defaultViewCb = std::move(cb); }
-    void onCoverChange(BoolCb cb) { m_coverCb = std::move(cb); }
     void onCustomIconSelect(VoidCb cb) { m_customIconSelectCb = std::move(cb); }
     void onCustomIconClear(VoidCb cb) { m_customIconClearCb = std::move(cb); }
     void onCustomSquareCoverSelect(VoidCb cb) { m_customSquareCoverSelectCb = std::move(cb); }
@@ -83,9 +79,6 @@ private:
     IntCb m_colorCb;
     VoidCb m_gridPickCb;
     IntCb m_tileSizeCb;
-    IntCb m_styleCb;
-    IntCb m_defaultViewCb;
-    BoolCb m_coverCb;
     VoidCb m_customIconSelectCb;
     VoidCb m_customIconClearCb;
     VoidCb m_customSquareCoverSelectCb;

@@ -1,5 +1,6 @@
 #include "TabbedOverlayScreen.hpp"
 #include "core/DebugLog.hpp"
+#include <nxui/core/I18n.hpp>
 
 #include <algorithm>
 
@@ -149,6 +150,19 @@ void TabbedOverlayScreen::requestToast(const std::string& msg, float holdSeconds
     m_trackToastHold = std::max(0.f, holdSeconds);
     m_trackToastFading = false;
     m_trackToastAnim.setImmediate(1.f);
+}
+
+TabbedOverlayScreen::SettingItem TabbedOverlayScreen::movedRow(std::string label, CustomizeTab tab) {
+    auto& i18n = nxui::I18n::instance();
+    SettingItem it;
+    it.type = ItemType::Action;
+    it.label = std::move(label);
+    it.description = i18n.tr("settings.moved", "Now in Customize.");
+    it.buttonLabel = i18n.tr("button.open", "Open");
+    it.onChange = [this, tab](SettingItem&) {
+        if (m_openCustomizeCb) m_openCustomizeCb(tab);
+    };
+    return it;
 }
 
 void TabbedOverlayScreen::warmup() {

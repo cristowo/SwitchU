@@ -1,4 +1,5 @@
 #include "ThemeShopTabBuilders.hpp"
+#include "settings/tabs/TabBuilders.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
@@ -76,36 +77,19 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
     auto& i18n = nxui::I18n::instance();
 
     Tab t;
-    t.name = i18n.tr("themeshop.tabs.interface", "Interface");
+    t.name = i18n.tr("page_tools.home", "HOME menu");
     t.glyph = ThemeShopScreen::TabGlyph::Interface;
 
-    {
+    const auto addSection = [&t](std::string title) {
         SettingItem it;
-        const bool ft = screen.m_frameTapLiteEngaged;
-        it.label = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged", "Frame Tap Engaged")
-            : i18n.tr("themeshop.options.battery_saver", "Battery Saver");
-        it.description = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged_desc",
-                      "Lite mode is held while Frame Tap is streaming. "
-                      "Disconnect the viewer to change Battery Saver.")
-            : i18n.tr("themeshop.options.battery_saver_desc",
-                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
-        it.type = ItemType::Toggle;
-        it.enabled = !ft;
-        it.boolVal = screen.m_batterySaver || ft;
-        it.anim01 = it.boolVal ? 1.f : 0.f;
-        it.onChange = [&screen](SettingItem& self) {
-            if (screen.m_frameTapLiteEngaged)
-                return;
-            screen.m_batterySaver = self.boolVal;
-            if (screen.m_batterySaverCb) screen.m_batterySaverCb(self.boolVal);
-        };
+        it.type = ItemType::Section;
+        it.label = std::move(title);
         t.items.push_back(std::move(it));
-    }
-
+    };
+    addSection(i18n.tr("page_tools.view_grid", "Grid"));
+    const std::size_t gridIndex = t.items.size();
     // HOME grid size: the same picker as the page menu (hold +), so both
-    // places look and behave alike. Item 1: onUpdate refreshes its label.
+    // places look and behave alike.
     {
         SettingItem it;
         it.label = i18n.tr("page_tools.grid", "Grid size");
@@ -121,13 +105,38 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    // The one-row view: its covers, its logo and its side buttons, with HOME in small.
-    const auto addSection = [&t](std::string title) {
+    {
         SettingItem it;
-        it.type = ItemType::Section;
-        it.label = std::move(title);
+        it.label = i18n.tr("settings.display.page_arrows", "Page arrows");
+        it.description = i18n.tr("settings.display.page_arrows_desc",
+            "Show the arrows beside HOME pages. ZL/ZR still turn pages.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_showPageArrows;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_showPageArrows = self.boolVal;
+            if (screen.m_showPageArrowsCb)
+                screen.m_showPageArrowsCb(self.boolVal);
+        };
         t.items.push_back(std::move(it));
-    };
+    }
+
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.sort_large_tiles", "Sort Large Tiles Too");
+        it.description = i18n.tr("themeshop.options.sort_large_tiles_desc",
+                                 "A-Z and Recent also move applications that use a larger tile size.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_sortLargeTiles;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_sortLargeTiles = self.boolVal;
+            if (screen.m_sortLargeTilesCb) screen.m_sortLargeTilesCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    // Its covers, its logo and its side buttons, with HOME in small.
     addSection(i18n.tr("themeshop.options.row_section", "One-row view"));
     {
         SettingItem it;
@@ -205,22 +214,6 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    addSection(i18n.tr("themeshop.options.home_section", "HOME"));
-    {
-        SettingItem it;
-        it.label = i18n.tr("themeshop.options.sort_large_tiles", "Sort Large Tiles Too");
-        it.description = i18n.tr("themeshop.options.sort_large_tiles_desc",
-                                 "A-Z and Recent also move applications that use a larger tile size.");
-        it.type = ItemType::Toggle;
-        it.boolVal = screen.m_sortLargeTiles;
-        it.anim01 = it.boolVal ? 1.f : 0.f;
-        it.onChange = [&screen](SettingItem& self) {
-            screen.m_sortLargeTiles = self.boolVal;
-            if (screen.m_sortLargeTilesCb) screen.m_sortLargeTilesCb(self.boolVal);
-        };
-        t.items.push_back(std::move(it));
-    }
-
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.icon_contrast", "Adaptive icon contrast");
@@ -238,24 +231,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    {
-        SettingItem it;
-        it.label = i18n.tr("themeshop.options.theme_icon_override",
-                           "Allow themes to replace my icons");
-        it.description = i18n.tr(
-            "themeshop.options.theme_icon_override_desc",
-            "Themes with icons can switch your Icons pack.");
-        it.type = ItemType::Toggle;
-        it.boolVal = screen.m_themeIconPackOverride;
-        it.anim01 = it.boolVal ? 1.f : 0.f;
-        it.onChange = [&screen](SettingItem& self) {
-            screen.m_themeIconPackOverride = self.boolVal;
-            if (screen.m_themeIconPackOverrideCb)
-                screen.m_themeIconPackOverrideCb(self.boolVal);
-        };
-        t.items.push_back(std::move(it));
-    }
-
+    addSection(i18n.tr("themeshop.options.both_section", "In both views"));
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.action_hints", "Action Hints");
@@ -277,37 +253,6 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
 
     {
         SettingItem it;
-        it.label = i18n.tr("themeshop.options.auto_theme", "Automatic Theme");
-        it.description = screen.m_autoThemeSummary.empty()
-            ? i18n.tr("themeshop.options.auto_theme_desc",
-                      "Switch between a day theme and a night theme automatically.")
-            : screen.m_autoThemeSummary;
-        it.type = ItemType::Action;
-        it.onChange = [&screen](SettingItem&) {
-            if (screen.m_autoThemeOpenCb)
-                screen.m_autoThemeOpenCb();
-        };
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SettingItem it;
-        it.label = i18n.tr("settings.display.page_arrows", "Page arrows");
-        it.description = i18n.tr("settings.display.page_arrows_desc",
-            "Show the arrows beside HOME pages. ZL/ZR still turn pages.");
-        it.type = ItemType::Toggle;
-        it.boolVal = screen.m_showPageArrows;
-        it.anim01 = it.boolVal ? 1.f : 0.f;
-        it.onChange = [&screen](SettingItem& self) {
-            screen.m_showPageArrows = self.boolVal;
-            if (screen.m_showPageArrowsCb)
-                screen.m_showPageArrowsCb(self.boolVal);
-        };
-        t.items.push_back(std::move(it));
-    }
-
-    {
-        SettingItem it;
         it.label = i18n.tr("themeshop.options.gift_wrap", "Gift wrap new installs");
         it.description = i18n.tr(
             "themeshop.options.gift_wrap_desc",
@@ -323,71 +268,14 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    {
-        SettingItem it;
-        it.label = i18n.tr("settings.display.cursor_motion", "Cursor Movement");
-        it.type = ItemType::Selector;
-        it.description = i18n.tr(
-            "settings.display.cursor_motion_desc",
-            "Choose whether the selection cursor slides or teleports with a visual pulse.");
-        it.options = {
-            i18n.tr("settings.display.cursor_translate", "Translate"),
-            i18n.tr("settings.display.cursor_teleport", "Teleport")
-        };
-        it.intVal = std::clamp(screen.m_cursorMotionMode, 0, 1);
-        it.onChange = [&screen](SettingItem& self) {
-            screen.m_cursorMotionMode = std::clamp(self.intVal, 0, 1);
-            if (screen.m_cursorMotionModeCb)
-                screen.m_cursorMotionModeCb(screen.m_cursorMotionMode);
-        };
-        t.items.push_back(std::move(it));
-    }
+    addSection(i18n.tr("settings.sections.orientation", "HOME orientation"));
+    const std::size_t firstCycle = settings::tabs::HomeRows::addOrientation(t, *screen.m_console);
 
-    {
-        SettingItem it;
-        it.label = i18n.tr("settings.display.page_transition", "Page Transition");
-        it.type = ItemType::Selector;
-        it.description = i18n.tr(
-            "settings.display.page_transition_desc",
-            "How the grid changes when you switch pages.");
-        it.options = {
-            i18n.tr("settings.display.page_translate", "Translate"),
-            i18n.tr("settings.display.anim_pop", "Pop In"),
-            i18n.tr("settings.display.anim_fade", "Fade"),
-            i18n.tr("settings.display.anim_none", "None"),
-            i18n.tr("settings.display.anim_fall", "Fall"),
-        };
-        it.intVal = std::clamp(screen.m_pageTransitionMode, 0, 4);
-        it.onChange = [&screen](SettingItem& self) {
-            screen.m_pageTransitionMode = std::clamp(self.intVal, 0, 4);
-            if (screen.m_pageTransitionModeCb)
-                screen.m_pageTransitionModeCb(screen.m_pageTransitionMode);
-        };
-        t.items.push_back(std::move(it));
-    }
-
-    t.onUpdate = [&screen, logoIndex](Tab& tab, TabbedOverlayScreen&) {
-        if (tab.items.empty())
-            return;
-        if (tab.items.size() > 1)
-            tab.items[1].buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
-                + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
-        auto& it = tab.items[0];
+    t.onUpdate = [&screen, gridIndex, logoIndex, firstCycle](Tab& tab, TabbedOverlayScreen&) {
+        settings::tabs::HomeRows::syncOrientation(tab, firstCycle, *screen.m_console);
+        tab.items[gridIndex].buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
+            + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
         auto& i18n = nxui::I18n::instance();
-        const bool ft = screen.m_frameTapLiteEngaged;
-        const bool wantOn = screen.m_batterySaver || ft;
-        it.enabled = !ft;
-        it.boolVal = wantOn;
-        it.anim01 = wantOn ? 1.f : 0.f;
-        it.label = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged", "Frame Tap Engaged")
-            : i18n.tr("themeshop.options.battery_saver", "Battery Saver");
-        it.description = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged_desc",
-                      "Lite mode is held while Frame Tap is streaming. "
-                      "Disconnect the viewer to change Battery Saver.")
-            : i18n.tr("themeshop.options.battery_saver_desc",
-                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
         auto& logo = tab.items[logoIndex];
         logo.enabled = screen.m_steamGridDbEnabled;
         logo.description = logo.enabled

@@ -15,7 +15,6 @@
       "menu": "Menu contextuel",
       "profile_selection": "Sélection du profil",
       "settings": "Paramètres",
-      "themes": "Thèmes",
       "main_menu": "Menu principal",
       "dynamic_line": "Ligne centrale",
       "page": "page",
@@ -153,13 +152,13 @@
     }
   },
   "sidebar": {
+    "customize": "Personnaliser",
     "album": "Album",
     "mii_editor": "Editeur Mii",
     "settings": "Paramètres",
     "controllers": "Manettes",
     "sleep": "Veille",
-    "music": "Musique",
-    "theme_shop": "Boutique de thèmes"
+    "music": "Musique"
   },
   "hint": {
     "repeat": "Répéter",
@@ -435,8 +434,7 @@
       "restart_music_desc": "S'il ne répond plus : son service en arrière-plan se ferme et redémarre. La chanson s'arrête.",
       "restart": "Redémarrer",
       "lock_album": "Pochette sur l'écran de verrouillage",
-      "lock_album_desc": "Pendant la lecture, la pochette du morceau occupe le centre de l'écran de verrouillage, avec un disque qui tourne et les barres en dessous. Pas avec un mot de passe, qui a besoin du centre.",
-      "lock_more": "Écran de verrouillage"
+      "lock_album_desc": "Pendant la lecture, la pochette du morceau occupe le centre de l'écran de verrouillage, avec un disque qui tourne et les barres en dessous. Pas avec un mot de passe, qui a besoin du centre."
     },
     "theme": {
       "preset": "Preset",

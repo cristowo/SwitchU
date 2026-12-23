@@ -19,12 +19,22 @@ public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
 };
 
-class SoundsTab {
+class ThemeChangeTab {
 public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
 };
 
 class InterfaceTab {
+public:
+    static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
+};
+
+class FoldersTab {
+public:
+    static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
+};
+
+class EffectsTab {
 public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
 };

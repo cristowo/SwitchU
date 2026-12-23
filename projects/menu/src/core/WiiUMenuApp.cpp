@@ -4577,19 +4577,41 @@ bool WiiUMenuApp::saveFoldersOrReport(const char* operation) {
     return false;
 }
 
-void WiiUMenuApp::openThemeShop(int tab) {
+void WiiUMenuApp::openSettings() {
+    m_audio.playSfx(Sfx::ModalShow);
+    if (m_settings) {
+        m_navigator.navigate(switchu::navigation::Route::Settings);
+        if (m_themeShop && m_themeShop->isActive())
+            m_themeShop->hide();
+        m_settings->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
+        m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
+                                  m_config.musicResumePosition);
+        // Show what is already built; the open tab refreshes off-thread.
+        m_settings->markTabsStale();
+        m_settings->show();
+        focusManager().setFocus(m_settings.get());
+    }
+}
+
+void WiiUMenuApp::openThemeShop(ThemeShopBack back, int tab) {
     m_audio.playSfx(Sfx::ModalShow);
     if (!m_themeShop) return;
-    m_themeShopFromMenu = tab >= 0;
+    m_themeShopBack = back;
     if (tab >= 0) m_themeShop->selectTab(tab);
+    // HOME's own button turns it too.
+    m_settings->setHomeOrientationState(m_config.homeOrientation, m_config.homeOrientationButton,
+                                        m_config.homeOrientationCycle, m_config.separatePortraitLayout);
+    m_settings->startLockPictures();
     // Theme Shop is memory-heavy: while FT is capturing, drop browse
     // caches first so the Applet pool stays above FT's tight stop margin
     // (avoids donor teardown freezes mid-stream).
     if (m_frameTapStatus.viewerConnected())
         reclaimForFrameTapLaunch("theme-shop");
     m_navigator.navigate(switchu::navigation::Route::ThemeShop);
-    if (m_settings && m_settings->isActive())
+    if (m_settings->isActive())
         m_settings->hide();
+    if (m_folderOptions && m_folderOptions->isActive())
+        m_folderOptions->hide();
     {
         PerfProbe probeOpen("themeshop.open (refresh+show)", 15);
         refreshThemeShopState(true, /*forceEntries=*/false);
@@ -9602,21 +9624,7 @@ void WiiUMenuApp::buildGrid() {
     sidebarActions.onMiiEditor   = [this]() { m_audio.playSfx(Sfx::Activate); };
     sidebarActions.onControllers = [this]() { m_audio.playSfx(Sfx::Activate); };
 #endif
-    sidebarActions.onSettings = [this]() {
-        m_audio.playSfx(Sfx::ModalShow);
-        if (m_settings) {
-            m_navigator.navigate(switchu::navigation::Route::Settings);
-            if (m_themeShop && m_themeShop->isActive())
-                m_themeShop->hide();
-            m_settings->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
-            m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
-                                      m_config.musicResumePosition);
-            // Show what is already built; the open tab refreshes off-thread.
-            m_settings->markTabsStale();
-            m_settings->show();
-            focusManager().setFocus(m_settings.get());
-        }
-    };
+    sidebarActions.onSettings = [this]() { openSettings(); };
     sidebarActions.onSleep = [this]() {
         if (!m_dialog) return;
         auto& i18n = nxui::I18n::instance();
@@ -9862,7 +9870,6 @@ void WiiUMenuApp::buildGrid() {
                 info.colorIndex = folder->colorIndex;
                 info.gridLabel = folderGridLabel(*folder);
                 info.styleIndex = m_config.folderStyle;
-                info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
                 info.showCover = m_config.folderShowCover;
                 const auto tile = gameGridSize(titleId, AppLayoutMode::Grid);
                 if (tile.columns == 2 && tile.rows == 1) info.tileSizeIndex = 1;
@@ -13512,7 +13519,9 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
 
     if (m_settingsNeedRefresh && m_settings) {
         m_settingsNeedRefresh = false;
-        m_settings->refreshTranslations();
+        // Some of its rows show in Customize. Closed, it reloads when it opens.
+        if (m_themeShop && m_themeShop->isActive()) m_themeShop->refreshTranslations();
+        else m_settings->refreshTranslations();
     }
 
     if (m_pendingNetConnect) {
@@ -15143,7 +15152,7 @@ void WiiUMenuApp::showPageMenu(int selected) {
             }, true);
     add(0xE429, i18n.tr("page_tools.more", "More options"), {}, [this]() { // tune
         m_contextMenu->hide();
-        openThemeShop(ThemeShopScreen::kInterfaceTab);
+        openThemeShop(ThemeShopBack::Tile, ThemeShopScreen::kHomeTab);
     }, !hidden);
     m_contextMenu->show(anchor, i18n.tr("page_tools.home", "HOME menu"), std::move(items), selected);
     if (!refresh) m_audio.playSfx(Sfx::ModalShow);
@@ -15450,7 +15459,7 @@ void WiiUMenuApp::showPackIconSlots(const std::string& selectFile) {
         {"mii_editor.png", panel, i18n.tr("sidebar.mii_editor", "Mii Editor")},
         {"controller.png", panel, i18n.tr("sidebar.controllers", "Controllers")},
         {"power.png", panel, i18n.tr("sidebar.sleep", "Sleep")},
-        {"themes.png", panel, i18n.tr("sidebar.theme_shop", "Theme Shop")},
+        {"themes.png", panel, i18n.tr("sidebar.customize", "Customize")},
         {"settings.png", panel, i18n.tr("sidebar.settings", "Settings")},
         {packSlotFile(PackSlot::Music), bar, i18n.tr("music.title", "Music")},
         {packSlotFile(PackSlot::Spotify), bar, i18n.tr("quicksettings.source_spotify", "Spotify")},

@@ -6,13 +6,13 @@
     "disabled": "Uit"
   },
   "sidebar": {
+    "customize": "Aanpassen",
     "album": "Album",
     "mii_editor": "Mii-editor",
     "settings": "Instellingen",
     "controllers": "Controllers",
     "sleep": "Slaapstand",
-    "music": "Muziek",
-    "theme_shop": "Themawinkel"
+    "music": "Muziek"
   },
   "settings": {
     "tabs": {
@@ -193,8 +193,7 @@
       "restart_music_desc": "Als het niet meer reageert: de achtergronddienst sluit en start opnieuw. Het nummer stopt.",
       "restart": "Herstarten",
       "lock_album": "Hoes op het vergrendelscherm",
-      "lock_album_desc": "Tijdens het afspelen neemt de hoes van het nummer het midden van het vergrendelscherm in, met een draaiende plaat en de balken eronder. Niet met een wachtwoord, dat het midden nodig heeft.",
-      "lock_more": "Vergrendelscherm"
+      "lock_album_desc": "Tijdens het afspelen neemt de hoes van het nummer het midden van het vergrendelscherm in, met een draaiende plaat en de balken eronder. Niet met een wachtwoord, dat het midden nodig heeft."
     },
     "theme": {
       "preset": "Voorinstelling",
@@ -460,7 +459,6 @@
       "dialog": "Dialoog",
       "profile_selection": "Profielkeuze",
       "settings": "Instellingen",
-      "themes": "Thema’s",
       "main_menu": "Hoofdmenu",
       "page": "pagina",
       "of": "van",

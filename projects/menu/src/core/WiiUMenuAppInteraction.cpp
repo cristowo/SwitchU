@@ -94,7 +94,7 @@ std::string WiiUMenuApp::accessibilityContextFor(nxui::Widget* w) const {
     if (m_settings && m_settings->isActive() && w == m_settings.get())
         return i18n.tr("accessibility.context.settings", "Settings");
     if (m_themeShop && m_themeShop->isActive() && w == m_themeShop.get())
-        return i18n.tr("accessibility.context.themes", "Themes");
+        return i18n.tr("sidebar.customize", "Customize");
     if (w->tag() == "glossy_icon" && m_grid) {
         if (m_appLayoutMode == AppLayoutMode::DynamicLine)
             return i18n.tr("accessibility.context.main_menu", "Main menu")
@@ -2818,7 +2818,6 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         info.colorIndex = folder.colorIndex;
         info.gridLabel = folderGridLabel(folder);
         info.styleIndex = m_config.folderStyle;
-        info.defaultViewIndex = std::clamp(m_config.folderDefaultView, 0, 2);
         info.showCover = m_config.folderShowCover;
         const auto tile = gameGridSize(pseudo, AppLayoutMode::Grid);
         if (tile.columns == 2 && tile.rows == 1) info.tileSizeIndex = 1;
@@ -2908,36 +2907,6 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         }
         applyFolderCoversToIcons();
         showFocusedSteamGridDbArtwork(true);
-    });
-    m_folderOptions->onStyleChange([this](int styleIndex) {
-        const int clamped = std::clamp(styleIndex, 0, switchu::folders::kFolderStyleCount - 1);
-        if (m_config.folderStyle == clamped)
-            return;
-        m_config.folderStyle = clamped;
-        queueConfigSave();
-        if (!m_grid)
-            return;
-        const auto& icons = m_grid->allIcons();
-        for (int i = 0; i < m_model.count() && i < static_cast<int>(icons.size()); ++i) {
-            if (!m_model.at(i).isFolder() || !icons[static_cast<std::size_t>(i)])
-                continue;
-            icons[static_cast<std::size_t>(i)]->setFolderStyleIndex(clamped);
-        }
-        applyFolderCoversToIcons();
-    });
-    m_folderOptions->onDefaultViewChange([this](int viewIndex) {
-        const int clamped = std::clamp(viewIndex, 0, 2);
-        if (m_config.folderDefaultView == clamped)
-            return;
-        m_config.folderDefaultView = clamped;
-        queueConfigSave();
-    });
-    m_folderOptions->onCoverChange([this](bool showCover) {
-        if (m_config.folderShowCover == showCover)
-            return;
-        m_config.folderShowCover = showCover;
-        queueConfigSave();
-        applyFolderCoversToIcons();
     });
     m_folderOptions->onCustomIconSelect([this, folderId, name]() {
         const std::uint64_t pseudo = folderTitleId(folderId);

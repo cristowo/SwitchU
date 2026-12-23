@@ -21,13 +21,17 @@
 #include <unordered_map>
 #include <vector>
 
+class SettingsScreen;
+
 namespace themeshop::tabs {
 class InstalledTab;
 class CommunityTab;
 class IconsTab;
-class SoundsTab;
+class ThemeChangeTab;
 class InterfaceTab;
+class FoldersTab;
 class ArtworkTab;
+class EffectsTab;
 class LockScreenTab;
 }
 
@@ -274,11 +278,19 @@ public:
         m_pageTransitionMode = std::clamp(mode, 0, 4);
     }
 
+    // Holds the lock screen, glass and orientation values. Set once, before the first tab.
+    void setConsoleSettings(SettingsScreen* settings) { m_console = settings; }
+    void setFolderState(int style, int view, bool showCover) {
+        m_folderStyle = style; m_folderView = view; m_folderShowCover = showCover;
+    }
+    void onFolderStyleChange(IntCb cb) { m_folderStyleCb = std::move(cb); }
+    void onFolderViewChange(IntCb cb) { m_folderViewCb = std::move(cb); }
+    void onFolderCoverChange(BoolCb cb) { m_folderCoverCb = std::move(cb); }
+
     void setThreadPool(nxui::ThreadPool* pool);
     void setRenderContext(nxui::GpuDevice* gpu, nxui::Renderer* renderer);
     void show() override;
-    // The tab it opens on next (see buildTabs for the order).
-    static constexpr int kInterfaceTab = 3;
+    // The tab it opens on next (a CustomizeTab).
     void selectTab(int tab) { m_tabIndex = tab; }
     void refreshCommunityCatalog(bool forceNetwork = false);
     void requestRenderDiagnostics(int frames = 6) {
@@ -359,7 +371,9 @@ private:
     friend class themeshop::tabs::InstalledTab;
     friend class themeshop::tabs::CommunityTab;
     friend class themeshop::tabs::IconsTab;
-    friend class themeshop::tabs::SoundsTab;
+    friend class themeshop::tabs::ThemeChangeTab;
+    friend class themeshop::tabs::FoldersTab;
+    friend class themeshop::tabs::EffectsTab;
     friend class themeshop::tabs::InterfaceTab;
     friend class themeshop::tabs::ArtworkTab;
     friend class themeshop::tabs::LockScreenTab;
@@ -565,6 +579,13 @@ private:
     BoolCb m_themeMusicPlayOnApplyCb;
     IconPackTintCb m_iconPackTintCb;
     VoidCb m_autoThemeOpenCb;
+    SettingsScreen* m_console = nullptr;
+    int m_folderStyle = 0;
+    int m_folderView = 0;
+    bool m_folderShowCover = false;
+    IntCb m_folderStyleCb;
+    IntCb m_folderViewCb;
+    BoolCb m_folderCoverCb;
     IntCb m_cursorMotionModeCb;
     BoolCb m_showPageArrowsCb;
     std::function<void(const switchu::sidebar::StripSetup&)> m_homeStripCb;

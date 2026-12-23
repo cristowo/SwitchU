@@ -1,17 +1,53 @@
 #include "ThemeShopTabBuilders.hpp"
+#include "settings/tabs/TabBuilders.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
 
-ThemeShopScreen::Tab themeshop::tabs::SoundsTab::build(ThemeShopScreen& screen) {
+ThemeShopScreen::Tab themeshop::tabs::ThemeChangeTab::build(ThemeShopScreen& screen) {
     using Tab = ThemeShopScreen::Tab;
     using SettingItem = ThemeShopScreen::SettingItem;
     using ItemType = ThemeShopScreen::ItemType;
     auto& i18n = nxui::I18n::instance();
 
     Tab t;
-    t.name = i18n.tr("themeshop.tabs.sounds", "Sounds");
-    t.glyph = ThemeShopScreen::TabGlyph::Sounds;
+    t.name = i18n.tr("themeshop.tabs.theme_change", "Theme change");
+    t.glyph = ThemeShopScreen::TabGlyph::ThemeChange;
+
+    settings::tabs::addSection(t, i18n.tr("themeshop.options.auto_section", "Automatic theme"));
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.auto_theme", "Automatic Theme");
+        it.description = screen.m_autoThemeSummary.empty()
+            ? i18n.tr("themeshop.options.auto_theme_desc",
+                      "Switch between a day theme and a night theme automatically.")
+            : screen.m_autoThemeSummary;
+        it.type = ItemType::Action;
+        it.onChange = [&screen](SettingItem&) {
+            if (screen.m_autoThemeOpenCb)
+                screen.m_autoThemeOpenCb();
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    settings::tabs::addSection(t, i18n.tr("themeshop.options.allow_section", "What a theme can change"));
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.theme_icon_override",
+                           "Allow themes to replace my icons");
+        it.description = i18n.tr(
+            "themeshop.options.theme_icon_override_desc",
+            "Themes with icons can switch your Icons pack.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_themeIconPackOverride;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_themeIconPackOverride = self.boolVal;
+            if (screen.m_themeIconPackOverrideCb)
+                screen.m_themeIconPackOverrideCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
 
     {
         SettingItem it;

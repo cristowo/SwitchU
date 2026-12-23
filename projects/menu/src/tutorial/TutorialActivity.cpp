@@ -194,7 +194,7 @@ void TutorialActivity::buildSteps() {
         {
             StepKind::Text,
             i18n.tr("tutorial.themes.title", "Themes"),
-            i18n.tr("tutorial.themes.body", "Themes can change colors, images, and sounds. Open Themes from the sidebar to install or apply a style."),
+            i18n.tr("tutorial.themes.body", "Themes can change colors, images, and sounds. Open Customize from the sidebar to install or apply a style."),
             ""
         },
         {

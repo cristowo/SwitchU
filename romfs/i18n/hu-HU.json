@@ -15,7 +15,6 @@
       "menu": "Helyi menü",
       "profile_selection": "Profilválasztás",
       "settings": "Beállítások",
-      "themes": "Témák",
       "main_menu": "Főmenü",
       "dynamic_line": "Középső sor",
       "page": "oldal",
@@ -152,11 +151,11 @@
     }
   },
   "sidebar": {
+    "customize": "Testreszabás",
     "album": "Album",
     "mii_editor": "Mii-szerkesztő",
     "settings": "Beállítások",
     "controllers": "Kontrollerek",
-    "theme_shop": "Témák",
     "sleep": "Kikapcsolási módok",
     "music": "Zene"
   },
@@ -761,8 +760,6 @@
       "installed": "Telepítve",
       "community": "Közösségi",
       "options": "Beállítások",
-      "sounds": "Hangok",
-      "interface": "Felület",
       "themes": "Témák",
 	  "theme_shop": "Témabolt",
 	  "icons": "Ikonok",

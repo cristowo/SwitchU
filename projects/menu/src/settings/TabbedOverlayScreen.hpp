@@ -72,9 +72,11 @@ public:
         ThemeShop,
         ThemeIcons,
         IconShop,
-        Sounds,
+        ThemeChange,
         Interface,
         LockScreen,
+        Folders,
+        Effects,
     };
 
     // When iconFont is set, draws a Material Icon codepoint; else line-art fallback.
@@ -284,6 +286,14 @@ public:
         std::vector<SettingItem> items;
         std::function<void(Tab&, TabbedOverlayScreen&)> onUpdate;
     };
+
+    // Customize's tabs, in its order (ThemeShopScreen::buildTabs): the other
+    // screens link to them.
+    enum CustomizeTab { kThemeChangeTab = 2, kHomeTab, kFoldersTab, kArtworkTab, kLockTab, kEffectsTab };
+    void onOpenCustomize(IntCb cb) { m_openCustomizeCb = std::move(cb); }
+    // The row left where an option was: opens its new place.
+    SettingItem movedRow(std::string label, CustomizeTab tab);
+    bool dropdownOpen() const { return m_dropdownOpen || m_dropdownClosing; }
 
 protected:
     virtual void buildTabs() = 0;
@@ -526,6 +536,7 @@ protected:
     // Starts finished so rows are never hidden outside a switch.
     float m_contentStaggerT = kContentStaggerDone;
 
+    IntCb m_openCustomizeCb;
     bool m_dropdownOpen = false;
     bool m_dropdownClosing = false;
     int  m_dropdownRawIdx = -1;

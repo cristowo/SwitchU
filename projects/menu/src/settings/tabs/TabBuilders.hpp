@@ -19,6 +19,9 @@ inline void addSection(SettingsScreen::Tab& tab, std::string title) {
     tab.items.push_back(std::move(it));
 }
 
+void addSourceSelector(SettingsScreen::Tab& tab, const std::string& label,
+                       const std::string& desc, int& sources, SettingsScreen::IntCb& callback);
+
 class SystemTab {
 public:
     static SettingsScreen::Tab build(SettingsScreen& screen);
@@ -66,6 +69,23 @@ public:
 class SleepTab {
 public:
     static SettingsScreen::Tab build(SettingsScreen& screen);
+};
+
+// Shown in Customize (themeshop/), not in Settings.
+class LockTab {
+public:
+    static SettingsScreen::Tab build(SettingsScreen& screen);
+
+private:
+    static void fillPictures(SettingsScreen& screen, SettingsScreen::SettingItem& item);
+};
+
+class HomeRows {
+public:
+    static void addGlass(SettingsScreen::Tab& tab, SettingsScreen& screen);
+    static std::size_t addOrientation(SettingsScreen::Tab& tab, SettingsScreen& screen);
+    static void syncOrientation(SettingsScreen::Tab& tab, std::size_t firstCycle,
+                                const SettingsScreen& screen);
 };
 
 class StorageTab {

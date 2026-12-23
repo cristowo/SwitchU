@@ -6,6 +6,31 @@
 #include <string>
 #include <vector>
 
+// One row per option, one box per music it applies to. The bits are the
+// source mask (Config.hpp: 1 HOME's own songs, 2 Spotify, 4 YouTube).
+void settings::tabs::addSourceSelector(SettingsScreen::Tab& tab, const std::string& label,
+                                       const std::string& desc, int& sources,
+                                       SettingsScreen::IntCb& callback) {
+    auto& i18n = nxui::I18n::instance();
+    SettingsScreen::SettingItem it;
+    it.label = label;
+    it.type = SettingsScreen::ItemType::Toggle;
+    it.description = desc;
+    it.options = {i18n.tr("quicksettings.source_local", "Songs"),
+                  i18n.tr("quicksettings.source_spotify", "Spotify"),
+                  i18n.tr("quicksettings.source_youtube", "YouTube")};
+    // music_note, headphones, smart_display (Material Icons)
+    it.checkGlyphs = {0xE405, 0xF01F, 0xF06A};
+    it.extraHeight = 54.f; // the boxes go under the text, full width
+    it.intVal = std::clamp(sources, 0, kMusicSourceAll);
+    it.onChange = [&sources, &callback](SettingsScreen::SettingItem& self) {
+        sources = std::clamp(self.intVal, 0, kMusicSourceAll);
+        if (callback)
+            callback(sources);
+    };
+    tab.items.push_back(std::move(it));
+}
+
 SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
     using Tab = SettingsScreen::Tab;
     using SettingItem = SettingsScreen::SettingItem;
@@ -60,74 +85,13 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    // One row per option, one box per music it applies to. The bits are the
-    // source mask (Config.hpp: 1 HOME's own songs, 2 Spotify, 4 YouTube).
-    const std::vector<std::string> sourceNames{
-        i18n.tr("quicksettings.source_local", "Songs"),
-        i18n.tr("quicksettings.source_spotify", "Spotify"),
-        i18n.tr("quicksettings.source_youtube", "YouTube"),
-    };
-    // music_note, headphones, smart_display (Material Icons)
-    const std::vector<std::uint32_t> sourceGlyphs{0xE405, 0xF01F, 0xF06A};
-    const auto addSourceSelector = [&](const std::string& label, const std::string& desc,
-                                       int& sources, auto& callback) {
-        SettingItem it; it.label = label; it.type = ItemType::Toggle;
-        it.description = desc;
-        it.options = sourceNames;
-        it.checkGlyphs = sourceGlyphs;
-        it.extraHeight = 54.f; // the boxes go under the text, full width
-        it.intVal = std::clamp(sources, 0, kMusicSourceAll);
-        it.onChange = [&sources, &callback](SettingItem& self) {
-            sources = std::clamp(self.intVal, 0, kMusicSourceAll);
-            if (callback)
-                callback(sources);
-        };
-        t.items.push_back(std::move(it));
-    };
-
-    addSourceSelector(i18n.tr("settings.sleep.music_chip", "Song Tile in HOME"),
+    addSourceSelector(t, i18n.tr("settings.sleep.music_chip", "Song Tile in HOME"),
         i18n.tr("settings.sleep.music_chip_desc",
             "At the top left of HOME, next to the profile: the cover and bars of the song that is playing."),
         screen.m_musicChip, screen.m_musicChipCb);
-    addSourceSelector(i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"),
-        i18n.tr("settings.sleep.lock_music_desc",
-            "While a song plays on the lock screen: bars, its name and cover, and controls on L, R and ZR. The screen stays on while it plays."),
-        screen.m_lockMusic, screen.m_lockMusicCb);
-    addSourceSelector(i18n.tr("settings.sleep.lock_album", "Cover on the Lock Screen"),
-        i18n.tr("settings.sleep.lock_album_desc",
-            "While it plays, the song's cover takes the middle of the lock screen, with a spinning record and the bars below. Not with a password, which needs the middle."),
-        screen.m_lockStyle, screen.m_lockStyleCb);
-    addSourceSelector(i18n.tr("settings.sleep.lock_hidden", "Lock Screen Without the Song"),
-        i18n.tr("settings.sleep.lock_hidden_desc",
-            "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off."),
-        screen.m_lockHidden, screen.m_lockHiddenCb);
-    // What shows the song and what hides it: ticking one clears the other's box.
-    {
-        const std::size_t hidden = t.items.size() - 1; // after "music" and "cover"
-        const auto yields = [&screen](int SettingsScreen::* mask, SettingsScreen::IntCb SettingsScreen::* changed, int to) {
-            if (!(screen.*mask & to)) return;
-            screen.*mask &= ~to;
-            if (screen.*changed) (screen.*changed)(screen.*mask);
-        };
-        for (std::size_t row = hidden - 2; row <= hidden; ++row)
-            t.items[row].onChange = [yields, hides = row == hidden,
-                                     set = std::move(t.items[row].onChange)](SettingItem& self) {
-                if (hides) {
-                    yields(&SettingsScreen::m_lockMusic, &SettingsScreen::m_lockMusicCb, self.intVal);
-                    yields(&SettingsScreen::m_lockStyle, &SettingsScreen::m_lockStyleCb, self.intVal);
-                } else {
-                    yields(&SettingsScreen::m_lockHidden, &SettingsScreen::m_lockHiddenCb, self.intVal);
-                }
-                set(self);
-            };
-        t.onUpdate = [hidden](SettingsScreen::Tab& tab, TabbedOverlayScreen& base) {
-            auto& owner = static_cast<SettingsScreen&>(base);
-            tab.items[hidden - 2].intVal = owner.m_lockMusic;
-            tab.items[hidden - 1].intVal = owner.m_lockStyle;
-            tab.items[hidden].intVal = owner.m_lockHidden;
-        };
-    }
-    addSourceSelector(i18n.tr("settings.sleep.screen_off_music", "Music With the Screen Off"),
+    t.items.push_back(screen.movedRow(i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"),
+                                      SettingsScreen::kLockTab));
+    addSourceSelector(t, i18n.tr("settings.sleep.screen_off_music", "Music With the Screen Off"),
         i18n.tr("settings.sleep.screen_off_music_desc",
             "In HOME, handheld: while music plays, the power button only turns the screen off. The console stays awake and uses more battery than in sleep mode."),
         screen.m_screenOffMusic, screen.m_screenOffMusicCb);

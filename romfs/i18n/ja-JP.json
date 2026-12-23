@@ -15,7 +15,6 @@
       "menu": "コンテキストメニュー",
       "profile_selection": "プロフィール選択",
       "settings": "設定",
-      "themes": "テーマ",
       "main_menu": "メインメニュー",
       "dynamic_line": "中央ライン",
       "page": "ページ",
@@ -152,11 +151,11 @@
     }
   },
   "sidebar": {
+    "customize": "カスタマイズ",
     "album": "アルバム",
     "mii_editor": "Miiエディター",
     "settings": "設定",
     "controllers": "コントローラー",
-    "theme_shop": "テーマショップ",
     "sleep": "スリープ",
     "music": "ミュージック"
   },
@@ -741,8 +740,6 @@
       "installed": "インストール済み",
       "community": "コミュニティ",
       "options": "オプション",
-      "sounds": "サウンド",
-      "interface": "インターフェース",
       "lock_screen": "ロック画面"
     },
     "options": {

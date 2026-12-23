@@ -6,13 +6,13 @@
     "disabled": "Deaktiviert"
   },
   "sidebar": {
+    "customize": "Anpassen",
     "album": "Album",
     "mii_editor": "Mii-Editor",
     "settings": "Einstellungen",
     "controllers": "Controller",
     "sleep": "Standby-Modus",
-    "music": "Musik",
-    "theme_shop": "Theme-Shop"
+    "music": "Musik"
   },
   "settings": {
     "tabs": {
@@ -193,8 +193,7 @@
       "restart_music_desc": "Wenn es nicht mehr reagiert: Sein Hintergrunddienst wird beendet und neu gestartet. Der Song stoppt.",
       "restart": "Neu starten",
       "lock_album": "Cover auf dem Sperrbildschirm",
-      "lock_album_desc": "Während der Wiedergabe nimmt das Cover des Songs die Mitte des Sperrbildschirms ein, mit drehender Schallplatte und den Balken darunter. Nicht mit Passwort, das die Mitte braucht.",
-      "lock_more": "Sperrbildschirm"
+      "lock_album_desc": "Während der Wiedergabe nimmt das Cover des Songs die Mitte des Sperrbildschirms ein, mit drehender Schallplatte und den Balken darunter. Nicht mit Passwort, das die Mitte braucht."
     },
     "theme": {
       "preset": "Voreinstellung",
@@ -460,7 +459,6 @@
       "dialog": "Dialog",
       "profile_selection": "Profilauswahl",
       "settings": "Einstellungen",
-      "themes": "Themes",
       "main_menu": "Hauptmenü",
       "page": "Seite",
       "of": "von",

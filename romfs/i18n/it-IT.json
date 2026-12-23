@@ -6,13 +6,13 @@
     "disabled": "Disattivato"
   },
   "sidebar": {
+    "customize": "Personalizza",
     "album": "Album",
     "mii_editor": "Editor Mii",
     "settings": "Impostazioni",
     "controllers": "Controller",
     "sleep": "Sospensione",
-    "music": "Musica",
-    "theme_shop": "Negozio temi"
+    "music": "Musica"
   },
   "settings": {
     "tabs": {
@@ -193,8 +193,7 @@
       "restart_music_desc": "Se smette di rispondere: il suo servizio in background si chiude e riparte. Il brano si ferma.",
       "restart": "Riavvia",
       "lock_album": "Copertina nella schermata di blocco",
-      "lock_album_desc": "Durante la riproduzione, la copertina del brano occupa il centro della schermata di blocco, con un disco che gira e le barre sotto. Non con una password, che ha bisogno del centro.",
-      "lock_more": "Schermata di blocco"
+      "lock_album_desc": "Durante la riproduzione, la copertina del brano occupa il centro della schermata di blocco, con un disco che gira e le barre sotto. Non con una password, che ha bisogno del centro."
     },
     "theme": {
       "preset": "Preset",
@@ -460,7 +459,6 @@
       "dialog": "Dialogo",
       "profile_selection": "Selezione profilo",
       "settings": "Impostazioni",
-      "themes": "Temi",
       "main_menu": "Menu principale",
       "page": "pagina",
       "of": "di",

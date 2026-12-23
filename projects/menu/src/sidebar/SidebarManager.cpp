@@ -98,7 +98,7 @@ void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
     m_builtins[1] = makeBtn(&m_icons[1], "sidebar.mii_editor", "Mii Editor", actions.onMiiEditor);
     m_builtins[2] = makeBtn(&m_icons[2], "sidebar.controllers", "Controllers", actions.onControllers);
     m_builtins[3] = makeBtn(&m_icons[3], "sidebar.sleep", "Sleep", actions.onSleep);
-    m_builtins[4] = makeBtn(&m_icons[4], "sidebar.theme_shop", "Theme Shop", actions.onMiiverse);
+    m_builtins[4] = makeBtn(&m_icons[4], "sidebar.customize", "Customize", actions.onMiiverse);
     m_builtins[5] = makeBtn(&m_icons[5], "sidebar.settings", "Settings", actions.onSettings);
     m_albumButton = m_builtins[0].get();
     m_themeShopButton = m_builtins[4].get();

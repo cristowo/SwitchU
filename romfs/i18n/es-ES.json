@@ -83,6 +83,7 @@
     "none": "Ninguno"
   },
   "sidebar": {
+    "customize": "Personalizar",
     "change_icon": "Cambiar icono",
     "original_icon": "Usar el icono del juego",
     "no_pictures": "No hay imágenes en la carpeta de iconos.",
@@ -90,12 +91,14 @@
     "mii_editor": "Editor Mii",
     "settings": "Ajustes",
     "controllers": "Mandos",
-    "theme_shop": "Tienda de temas",
     "sleep": "Suspender",
     "music": "Música"
   },
   "settings": {
+    "moved": "Ahora está en Personalizar.",
     "sections": {
+      "lock_look": "Aspecto",
+      "lock_unlock": "Bloqueo y desbloqueo",
       "screen": "Pantalla",
       "tv": "Televisor",
       "captures": "Capturas y vídeos",
@@ -361,7 +364,6 @@
       "restart": "Reiniciar",
       "lock_album": "Carátula en la pantalla de bloqueo",
       "lock_album_desc": "Mientras suena, la carátula de la canción ocupa el centro de la pantalla de bloqueo, con un disco girando y las barras debajo. No con contraseña, que necesita el centro.",
-      "lock_more": "Pantalla de bloqueo",
       "lock_shapes": "Tema animado en el bloqueo",
       "lock_shapes_desc": "Muestra las formas animadas del tema, como sus luciérnagas, en el bloqueo. Gasta algo más de batería."
     },
@@ -776,11 +778,12 @@
       "options": "Opciones"
     },
     "tabs": {
+      "effects": "Efectos",
+      "folders": "Carpetas",
+      "theme_change": "Al cambiar de tema",
       "artwork": "Carátulas",
       "themes": "Temas",
-      "sounds": "Sonidos",
       "lock_screen": "Pantalla de bloqueo",
-      "interface": "Interfaz",
       "icons": "Iconos",
       "installed": "Instalados",
       "community": "Comunidad",
@@ -883,7 +886,11 @@
       "grid_actions": "Cruz direccional para navegar. A abre detalles. B vuelve a las pestañas."
     },
     "options": {
-      "home_section": "Menú principal",
+      "performance_section": "Rendimiento",
+      "motion_section": "Movimiento",
+      "both_section": "En las dos vistas",
+      "allow_section": "Qué puede cambiar un tema",
+      "auto_section": "Tema automático",
       "row_section": "Vista de una fila",
       "row_shape_desc": "El juego que no tenga una carátula de esa forma muestra su icono.",
       "row_shape": "Forma de las carátulas",
@@ -1018,7 +1025,6 @@
       "dialog": "Diálogo",
       "profile_selection": "Selección de perfil",
       "settings": "Ajustes",
-      "themes": "Temas",
       "main_menu": "Menú principal",
       "page": "página",
       "of": "de",
@@ -1135,7 +1141,7 @@
     },
     "themes": {
       "title": "Temas",
-      "body": "Los temas cambian colores, imágenes y sonidos. Abre Temas desde la barra lateral para instalar o aplicar estilos."
+      "body": "Los temas cambian colores, imágenes y sonidos. Abre Personalizar desde la barra lateral para instalar o aplicar estilos."
     },
     "support": {
       "title": "Ayuda",
@@ -1242,6 +1248,7 @@
     "set_default": "Establecer como predeterminado"
   },
   "folder": {
+    "all_folders": "Estilo, vista y portada de todas",
     "tile_size_desc": "Cambia el tamaño de la carpeta en HOME.",
     "tile_size": "Tamaño de casilla",
     "steamgriddb": "SteamGridDB",

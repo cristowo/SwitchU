@@ -586,8 +586,10 @@ private:
     std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
     void showPageMenu(int selected = 0);
     int m_pageMenuRow = 0; // where B goes back to from one of its lists
-    void openThemeShop(int tab = -1); // -1: the tab it was left on
-    bool m_themeShopFromMenu = false; // closing it goes back to the tile
+    enum class ThemeShopBack { Panel, Tile, Settings }; // where B leaves you
+    void openThemeShop(ThemeShopBack back = ThemeShopBack::Panel, int tab = -1); // -1: the last one
+    ThemeShopBack m_themeShopBack = ThemeShopBack::Panel;
+    void openSettings();
     void changeRowShape(RowShape shape);
     void movePage(int delta);
     void fillPage();

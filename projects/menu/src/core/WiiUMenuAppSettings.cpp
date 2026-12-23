@@ -372,10 +372,9 @@ void WiiUMenuApp::createSettings() {
                                                 m_config.homeOrientationButton,
                                                 m_config.homeOrientationCycle,
                                                 m_config.separatePortraitLayout);
-            // Rebuild chrome for the new canvas; stash/restore keeps Display
+            // Rebuild chrome for the new canvas; stash/restore keeps the
             // focus + scroll (cancels if the user leaves that tab early).
-            if (m_settings->isActive())
-                m_settingsNeedRefresh = true;
+            m_settingsNeedRefresh = true;
         }
     });
     m_settings->onHomeOrientationButtonChange([this](bool enabled) {
@@ -762,10 +761,12 @@ void WiiUMenuApp::createSettings() {
                 });
             focusManager().setFocus(m_dialog.get());
         });
+    m_settings->onOpenCustomize([this](int tab) { openThemeShop(ThemeShopBack::Settings, tab); });
     m_settings->onClosed([this]() {
         m_navigator.routeDidClose(switchu::navigation::Route::Settings);
         queueConfigSave();
         DebugLog::log("[config] save queued");
+        if (m_navigator.route() != switchu::navigation::Route::Home) return; // another screen took over
         paceShelfAfterOverlayClose();
         if (isCurrentFocusableWidget(m_sidebar.settingsButton())) {
             m_suppressNextNavigateSfx = true;
@@ -1761,8 +1762,6 @@ void WiiUMenuApp::syncSteamGridDb() {
                             info.colorIndex = folder->colorIndex;
                             info.gridLabel = folderGridLabel(*folder);
                             info.styleIndex = m_config.folderStyle;
-                            info.defaultViewIndex =
-                                std::clamp(m_config.folderDefaultView, 0, 2);
                             info.showCover = m_config.folderShowCover;
                             const auto tile = gameGridSize(result.titleId, AppLayoutMode::Grid);
                             if (tile.columns == 2 && tile.rows == 1) info.tileSizeIndex = 1;
@@ -1815,8 +1814,6 @@ void WiiUMenuApp::syncSteamGridDb() {
                         info.colorIndex = folder->colorIndex;
                         info.gridLabel = folderGridLabel(*folder);
                         info.styleIndex = m_config.folderStyle;
-                        info.defaultViewIndex =
-                            std::clamp(m_config.folderDefaultView, 0, 2);
                         info.showCover = m_config.folderShowCover;
                         const auto tile = gameGridSize(result.titleId, AppLayoutMode::Grid);
                         if (tile.columns == 2 && tile.rows == 1) info.tileSizeIndex = 1;
@@ -2218,8 +2215,10 @@ void WiiUMenuApp::createFolderOptions() {
             m_accessibility.announceStructuredFocus(context, position, summary,
                                                     forceRepeat, forceContext);
         });
+    m_folderOptions->onOpenCustomize([this](int tab) { openThemeShop(ThemeShopBack::Tile, tab); });
     m_folderOptions->onClosed([this]() {
         m_navigator.routeDidClose(switchu::navigation::Route::FolderOptions);
+        if (m_navigator.route() != switchu::navigation::Route::Home) return; // another screen took over
         paceShelfAfterOverlayClose();
         if (focusTitle(folderTitleId(m_folderOptionsId))) {
             if (auto* focused = m_grid->focusManager().current())
@@ -2452,7 +2451,7 @@ void WiiUMenuApp::createThemeShop() {
         const auto* entry = m_themeShop->findCommunityThemeEntry(themeId);
         if (!entry) {
             auto& i18n = nxui::I18n::instance();
-            showThemeShopInfo(i18n.tr("sidebar.theme_shop", "Theme Shop"),
+            showThemeShopInfo(i18n.tr("themeshop.themes.shop_item", "Theme Shop"),
                               i18n.tr("themeshop.community.selected_missing",
                                       "The selected community theme is no longer available in the catalog."));
             return;
@@ -2543,6 +2542,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setTheme(&m_theme);
     m_themeShop->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
     m_themeShop->setInstantCursorMotion(m_config.cursorMotionMode == 1);
+    m_themeShop->setConsoleSettings(m_settings.get());
     m_themeShop->setThreadPool(&m_threadPool);
     m_themeShop->setRenderContext(&app().gpu(), &app().renderer());
     m_themeShop->setGridLayoutState(m_config.gridColumns, m_config.gridRows);
@@ -2596,6 +2596,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setShowPageArrowsState(m_config.showPageArrows);
     m_themeShop->setHomeStripState(stripSetup());
     m_themeShop->setRowShapeState(m_config.rowShape);
+    m_themeShop->setFolderState(m_config.folderStyle, m_config.folderDefaultView, m_config.folderShowCover);
     syncArtworkSettings();
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
@@ -2686,6 +2687,36 @@ void WiiUMenuApp::createThemeShop() {
             return;
         m_config.showPageArrows = enabled;
         queueConfigSave();
+    });
+    m_themeShop->onFolderStyleChange([this](int styleIndex) {
+        const int clamped = std::clamp(styleIndex, 0, switchu::folders::kFolderStyleCount - 1);
+        if (m_config.folderStyle == clamped)
+            return;
+        m_config.folderStyle = clamped;
+        queueConfigSave();
+        if (!m_grid)
+            return;
+        const auto& icons = m_grid->allIcons();
+        for (int i = 0; i < m_model.count() && i < static_cast<int>(icons.size()); ++i) {
+            if (!m_model.at(i).isFolder() || !icons[static_cast<std::size_t>(i)])
+                continue;
+            icons[static_cast<std::size_t>(i)]->setFolderStyleIndex(clamped);
+        }
+        applyFolderCoversToIcons();
+    });
+    m_themeShop->onFolderViewChange([this](int viewIndex) {
+        const int clamped = std::clamp(viewIndex, 0, 2);
+        if (m_config.folderDefaultView == clamped)
+            return;
+        m_config.folderDefaultView = clamped;
+        queueConfigSave();
+    });
+    m_themeShop->onFolderCoverChange([this](bool showCover) {
+        if (m_config.folderShowCover == showCover)
+            return;
+        m_config.folderShowCover = showCover;
+        queueConfigSave();
+        applyFolderCoversToIcons();
     });
     m_themeShop->onRowShapeChange([this](RowShape shape) { changeRowShape(shape); });
     m_themeShop->onSteamGridDbEnabledChange([this](bool enabled) {
@@ -3033,13 +3064,19 @@ void WiiUMenuApp::createThemeShop() {
         focusManager().setFocus(m_dialog.get());
     });
     m_themeShop->onClosed([this, clearCompletedThemeTransferState]() {
+        // HOME and the screens that open over it leave the route first.
+        const bool byUser = m_navigator.route() == switchu::navigation::Route::ThemeShop;
         m_navigator.routeDidClose(switchu::navigation::Route::ThemeShop);
         queueConfigSave();
         DebugLog::log("[config] save queued");
         clearCompletedThemeTransferState();
-        nxui::Widget* back = m_themeShopFromMenu && m_grid ? m_grid->focusManager().current()
-                                                           : m_sidebar.themeShopButton();
-        m_themeShopFromMenu = false;
+        if (byUser && m_themeShopBack == ThemeShopBack::Settings) {
+            openSettings();
+            return;
+        }
+        if (m_navigator.route() != switchu::navigation::Route::Home) return; // another screen took over
+        nxui::Widget* back = m_themeShopBack == ThemeShopBack::Panel || !m_grid
+            ? m_sidebar.themeShopButton() : m_grid->focusManager().current();
         if (isCurrentFocusableWidget(back)) {
             m_suppressNextNavigateSfx = true;
             focusManager().setFocus(back);
@@ -4015,6 +4052,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setShowPageArrowsState(m_config.showPageArrows);
     m_themeShop->setHomeStripState(stripSetup());
     m_themeShop->setRowShapeState(m_config.rowShape);
+    m_themeShop->setFolderState(m_config.folderStyle, m_config.folderDefaultView, m_config.folderShowCover);
     syncArtworkSettings();
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);

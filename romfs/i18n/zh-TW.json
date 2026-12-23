@@ -15,7 +15,6 @@
       "menu": "內容選單",
       "profile_selection": "使用者選擇",
       "settings": "設定",
-      "themes": "主題",
       "main_menu": "主選單",
       "dynamic_line": "中央列",
       "page": "頁",
@@ -152,11 +151,11 @@
     }
   },
   "sidebar": {
+    "customize": "個人化",
     "album": "相簿",
     "mii_editor": "Mii 編輯器",
     "settings": "設定",
     "controllers": "控制器",
-    "theme_shop": "主題商店",
     "sleep": "睡眠",
     "music": "音樂"
   },
@@ -741,8 +740,6 @@
       "installed": "已安裝",
       "community": "社群",
       "options": "選項",
-      "sounds": "音效",
-      "interface": "介面",
       "lock_screen": "鎖定畫面"
     },
     "options": {

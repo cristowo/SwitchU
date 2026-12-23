@@ -15,7 +15,6 @@
       "menu": "컨텍스트 메뉴",
       "profile_selection": "프로필 선택",
       "settings": "설정",
-      "themes": "테마",
       "main_menu": "메인 메뉴",
       "dynamic_line": "중앙 라인",
       "page": "페이지",
@@ -152,11 +151,11 @@
     }
   },
   "sidebar": {
+    "customize": "꾸미기",
     "album": "앨범",
     "mii_editor": "Mii 편집기",
     "settings": "설정",
     "controllers": "컨트롤러",
-    "theme_shop": "테마 샵",
     "sleep": "절전",
     "music": "음악"
   },
@@ -741,8 +740,6 @@
       "installed": "설치됨",
       "community": "커뮤니티",
       "options": "옵션",
-      "sounds": "사운드",
-      "interface": "인터페이스",
       "lock_screen": "잠금 화면"
     },
     "options": {

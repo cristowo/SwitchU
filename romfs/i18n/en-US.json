@@ -28,7 +28,6 @@
       "menu": "Context menu",
       "profile_selection": "Profile selection",
       "settings": "Settings",
-      "themes": "Themes",
       "main_menu": "Main menu",
       "dynamic_line": "Center line",
       "page": "page",
@@ -150,7 +149,7 @@
     },
     "themes": {
       "title": "Themes",
-      "body": "Themes can change colors, images, and sounds. Open Themes from the sidebar to install or apply a style."
+      "body": "Themes can change colors, images, and sounds. Open Customize from the sidebar to install or apply a style."
     },
     "cursor": {
       "title": "Cursor",
@@ -172,6 +171,7 @@
     }
   },
   "sidebar": {
+    "customize": "Customize",
     "change_icon": "Change icon",
     "original_icon": "Use the game's icon",
     "no_pictures": "No pictures in the icons folder.",
@@ -179,7 +179,6 @@
     "mii_editor": "Mii Editor",
     "settings": "Settings",
     "controllers": "Controllers",
-    "theme_shop": "Theme Shop",
     "sleep": "Sleep",
     "music": "Music"
   },
@@ -224,7 +223,10 @@
     "hold_close": "Hold close"
   },
   "settings": {
+    "moved": "Now in Customize.",
     "sections": {
+      "lock_look": "Look",
+      "lock_unlock": "Lock and unlock",
       "screen": "Screen",
       "tv": "TV",
       "captures": "Screenshots and videos",
@@ -568,7 +570,6 @@
       "restart": "Restart",
       "lock_album": "Cover on the Lock Screen",
       "lock_album_desc": "While it plays, the song's cover takes the middle of the lock screen, with a spinning record and the bars below. Not with a password, which needs the middle.",
-      "lock_more": "Lock Screen",
       "lock_shapes": "Animated Theme on Lock Screen",
       "lock_shapes_desc": "Shows the theme's moving shapes, like its fireflies, on the lock screen. Uses a little more battery."
     },
@@ -752,6 +753,7 @@
     "rename_desc": "Give this software another name on the HOME menu."
   },
   "folder": {
+    "all_folders": "Style, view and cover of every folder",
     "create": "Create folder",
     "create_hint": "A to create a folder.",
     "open": "Open",
@@ -994,16 +996,21 @@
       "unknown": "Unknown"
     },
     "tabs": {
+      "effects": "Effects",
+      "folders": "Folders",
+      "theme_change": "Theme change",
       "artwork": "Artwork",
       "installed": "Installed",
       "community": "Community",
       "options": "Options",
-      "sounds": "Sounds",
-      "interface": "Interface",
       "lock_screen": "Lock Screen"
     },
     "options": {
-      "home_section": "HOME",
+      "performance_section": "Performance",
+      "motion_section": "Movement",
+      "both_section": "In both views",
+      "allow_section": "What a theme can change",
+      "auto_section": "Automatic theme",
       "row_section": "One-row view",
       "row_shape_desc": "A game without a cover of that shape shows its icon.",
       "row_shape": "Cover shape",

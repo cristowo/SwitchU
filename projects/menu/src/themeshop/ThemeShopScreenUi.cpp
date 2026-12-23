@@ -1134,44 +1134,22 @@ int ThemeShopScreen::topRailSlotCount() const {
     return std::max(1, (int)m_tabs.size()) + 2;
 }
 
+// The shops go after Themes and after Icons; the rest are the tabs in order.
+static int railSlotTab(int slot) { return slot < 4 ? slot / 2 : slot - 2; }
+
 TabbedOverlayScreen::TabGlyph ThemeShopScreen::topRailSlotGlyph(int slot) const {
-    switch (slot) {
-    case 0: return TabGlyph::Themes;
-    case 1: return TabGlyph::ThemeShop;
-    case 2: return TabGlyph::ThemeIcons;
-    case 3: return TabGlyph::IconShop;
-    case 4: return TabGlyph::Sounds;
-    case 5: return TabGlyph::Interface;
-    case 6: return TabGlyph::SteamGridDb;
-    default: return TabGlyph::None;
-    }
+    if (slot == 1) return TabGlyph::ThemeShop;
+    if (slot == 3) return TabGlyph::IconShop;
+    const std::size_t tab = static_cast<std::size_t>(railSlotTab(slot));
+    return tab < m_tabs.size() ? m_tabs[tab].glyph : TabGlyph::None;
 }
 
 std::string ThemeShopScreen::topRailSlotTitle(int slot) const {
     auto& i18n = nxui::I18n::instance();
-    switch (slot) {
-    case 0:
-        return (m_tabs.size() > 0) ? m_tabs[0].name
-            : i18n.tr("themeshop.tabs.themes", "Themes");
-    case 1:
-        return i18n.tr("themeshop.themes.shop_item", "Theme Shop");
-    case 2:
-        return (m_tabs.size() > 1) ? m_tabs[1].name
-            : i18n.tr("themeshop.tabs.icons", "Icons");
-    case 3:
-        return i18n.tr("themeshop.icons.shop_item", "Icon Shop");
-    case 4:
-        return (m_tabs.size() > 2) ? m_tabs[2].name
-            : i18n.tr("themeshop.tabs.sounds", "Sounds");
-    case 5:
-        return (m_tabs.size() > 3) ? m_tabs[3].name
-            : i18n.tr("themeshop.tabs.interface", "Interface");
-    case 6:
-        return (m_tabs.size() > 4) ? m_tabs[4].name
-            : i18n.tr("themeshop.tabs.artwork", "Artwork");
-    default:
-        return {};
-    }
+    if (slot == 1) return i18n.tr("themeshop.themes.shop_item", "Theme Shop");
+    if (slot == 3) return i18n.tr("themeshop.icons.shop_item", "Icon Shop");
+    const std::size_t tab = static_cast<std::size_t>(railSlotTab(slot));
+    return tab < m_tabs.size() ? m_tabs[tab].name : std::string{};
 }
 
 int ThemeShopScreen::topRailFocusIndex() const {
@@ -1845,7 +1823,7 @@ void ThemeShopScreen::currentAccessibilityParts(std::string& context,
     auto& i18n = nxui::I18n::instance();
     const std::string tabName = m_tabs[(size_t)m_tabIndex].name;
     if (m_focusArea == FocusArea::Tabs) {
-        context = i18n.tr("accessibility.context.themes", "Themes");
+        context = i18n.tr("sidebar.customize", "Customize");
         if (m_accessibilitySpeakPosition) {
             position = std::to_string(m_tabIndex + 1) + " "
                      + i18n.tr("accessibility.context.of", "of") + " "

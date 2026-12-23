@@ -27,9 +27,6 @@ void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     switchu::folders::colorToHsv(switchu::folders::colorForIndex(m_folder.colorIndex),
                                  m_hsv[0], m_hsv[1], m_hsv[2]);
     m_folder.tileSizeIndex = std::clamp(m_folder.tileSizeIndex, 0, 4);
-    m_folder.styleIndex = std::clamp(m_folder.styleIndex, 0,
-                                     switchu::folders::kFolderStyleCount - 1);
-    m_folder.defaultViewIndex = std::clamp(m_folder.defaultViewIndex, 0, 2);
     m_tabs.clear();
     warmup();
 }
@@ -82,24 +79,6 @@ void FolderOptionsScreen::buildTabs() {
     Tab appearance;
     appearance.name = i18n.tr("folder.appearance", "Appearance");
     appearance.glyph = TabGlyph::Themes;
-
-    SettingItem defaultView;
-    defaultView.label = i18n.tr("folder.default_view", "Default folder view");
-    defaultView.description = i18n.tr(
-        "folder.default_view_desc",
-        "Layout used when any folder is opened.");
-    defaultView.type = ItemType::Selector;
-    defaultView.options = {
-        i18n.tr("folder.default_view_auto", "Auto"),
-        i18n.tr("folder.default_view_grid", "Grid"),
-        i18n.tr("folder.default_view_line", "Single-row"),
-    };
-    defaultView.intVal = m_folder.defaultViewIndex;
-    defaultView.onChange = [this](SettingItem& self) {
-        m_folder.defaultViewIndex = std::clamp(self.intVal, 0, 2);
-        if (m_defaultViewCb) m_defaultViewCb(m_folder.defaultViewIndex);
-    };
-    appearance.items.push_back(std::move(defaultView));
 
     SettingItem color;
     color.label = i18n.tr("folder.color", "Folder color");
@@ -159,29 +138,6 @@ void FolderOptionsScreen::buildTabs() {
     };
     appearance.items.push_back(std::move(size));
 
-    SettingItem style;
-    style.label = i18n.tr("folder.style", "Folder style");
-    style.description = i18n.tr(
-        "folder.style_desc",
-        "Change look and feel (of all folders)");
-    style.type = ItemType::Selector;
-    style.options = {
-        i18n.tr("folder.style_classic", "Classic"),
-        i18n.tr("folder.style_simple", "Simple"),
-        i18n.tr("folder.style_minimal", "Minimal"),
-        i18n.tr("folder.style_tab", "Tab"),
-        i18n.tr("folder.style_ring", "Ring"),
-        i18n.tr("folder.style_manila", "Manila"),
-        i18n.tr("folder.style_label", "Label"),
-    };
-    style.intVal = m_folder.styleIndex;
-    style.onChange = [this](SettingItem& self) {
-        m_folder.styleIndex = std::clamp(self.intVal, 0,
-                                         switchu::folders::kFolderStyleCount - 1);
-        if (m_styleCb) m_styleCb(m_folder.styleIndex);
-    };
-    appearance.items.push_back(std::move(style));
-
     SettingItem tileSize;
     tileSize.label = i18n.tr("folder.tile_size", "Tile size");
     tileSize.description = i18n.tr(
@@ -196,19 +152,8 @@ void FolderOptionsScreen::buildTabs() {
     };
     appearance.items.push_back(std::move(tileSize));
 
-    SettingItem cover;
-    cover.label = i18n.tr("folder.show_cover", "Show cover");
-    cover.description = i18n.tr(
-        "folder.show_cover_desc",
-        "Show first apps icon on folders.");
-    cover.type = ItemType::Toggle;
-    cover.boolVal = m_folder.showCover;
-    cover.anim01 = cover.boolVal ? 1.f : 0.f;
-    cover.onChange = [this](SettingItem& self) {
-        m_folder.showCover = self.boolVal;
-        if (m_coverCb) m_coverCb(m_folder.showCover);
-    };
-    appearance.items.push_back(std::move(cover));
+    appearance.items.push_back(movedRow(
+        i18n.tr("folder.all_folders", "Style, view and cover of every folder"), kFoldersTab));
     m_tabs.push_back(std::move(appearance));
 
     Tab artwork;

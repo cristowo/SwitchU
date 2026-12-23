@@ -279,9 +279,11 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::ThemeShop:     return 0xEA12; // storefront
     case TabGlyph::ThemeIcons:    return 0xE1BD; // widgets (was Icon Shop)
     case TabGlyph::IconShop:      return 0xEA12; // storefront (same shop mark)
-    case TabGlyph::Sounds:        return 0xE3A1; // music_note
+    case TabGlyph::ThemeChange:   return 0xE863; // autorenew
     case TabGlyph::Interface:     return 0xE871; // dashboard
     case TabGlyph::LockScreen:    return 0xE897; // lock
+    case TabGlyph::Folders:       return 0xE2C7; // folder
+    case TabGlyph::Effects:       return 0xE3A5; // blur_on
     case TabGlyph::None:
     default:                      return 0;
     }
@@ -522,19 +524,6 @@ void TabbedOverlayScreen::drawTabGlyph(nxui::Renderer& ren,
         ren.drawRoundedRectOutline({c.x - 7.5f * s, c.y - 1.2f * s, 15.f * s, 8.8f * s},
                                    color, 2.0f * s, t);
         ren.drawRoundedRect({c.x - 3.2f * s, c.y - 7.8f * s, 6.4f * s, 6.4f * s}, color, 1.2f * s);
-        break;
-    }
-    case Glyph::Sounds: {
-        ren.drawRoundedRect({c.x - 8.0f * s, c.y - 2.8f * s, 4.8f * s, 5.6f * s}, color, 1.2f * s);
-        ren.drawTriangle({c.x - 3.4f * s, c.y - 6.2f * s},
-                         {c.x + 2.8f * s, c.y},
-                         {c.x - 3.4f * s, c.y + 6.2f * s}, color);
-        for (float r : {5.5f * s, 8.5f * s}) {
-            ren.drawLine({c.x + 3.5f * s, c.y - r * 0.55f},
-                         {c.x + 3.5f * s + r * 0.35f, c.y - r}, color, t);
-            ren.drawLine({c.x + 3.5f * s, c.y + r * 0.55f},
-                         {c.x + 3.5f * s + r * 0.35f, c.y + r}, color, t);
-        }
         break;
     }
     case Glyph::Interface: {

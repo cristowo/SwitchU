@@ -129,7 +129,7 @@ void TabbedOverlayScreen::currentAccessibilityParts(std::string& context,
     auto& i18n = nxui::I18n::instance();
     if (m_focusArea == FocusArea::Tabs) {
         context = m_mode == ScreenMode::ThemeShop
-            ? i18n.tr("accessibility.context.themes", "Themes")
+            ? i18n.tr("sidebar.customize", "Customize")
             : m_mode == ScreenMode::GameOptions
                 ? i18n.tr("game.options", "Software options")
                 : m_mode == ScreenMode::FolderOptions
@@ -1388,8 +1388,11 @@ void TabbedOverlayScreen::onContentUpdate(float dt) {
         const float totalHeight = tabRailContentHeight();
         const float maxTabScroll = std::max(0.f, totalHeight - tr.height);
         float rowTop = 14.f;
-        for (int i = 0; i < m_tabIndex && i < (int)m_tabs.size(); ++i)
-            rowTop += kTabRowHeight + tabBranchExtraHeight(i);
+        if (railUsesPeerSlots())
+            rowTop += kTabRowHeight * (float)topRailFocusIndex();
+        else
+            for (int i = 0; i < m_tabIndex && i < (int)m_tabs.size(); ++i)
+                rowTop += kTabRowHeight + tabBranchExtraHeight(i);
         float rowBottom = rowTop + (kTabRowHeight - 10.f);
         if (tabBranchConsumesFocus())
             rowBottom += tabBranchExtraHeight(m_tabIndex);

@@ -15,6 +15,8 @@ class InternetTab;
 class ControllersTab;
 class BluetoothTab;
 class SleepTab;
+class LockTab;
+class HomeRows;
 class StorageTab;
 class AboutTab;
 }
@@ -135,6 +137,7 @@ public:
     void setLockHiddenState(int sources) { m_lockHidden = sources; }
     void setMusicChipState(int sources) { m_musicChip = sources; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
+    void startLockPictures(); // reads the Album off the UI thread
     void setLockPictureState(const std::string& path) { m_lockPicturePath = path; }
     void setWebClockSyncState(bool enabled) {
         m_webClockSyncEnabled = enabled;
@@ -169,6 +172,8 @@ private:
     friend class settings::tabs::ControllersTab;
     friend class settings::tabs::BluetoothTab;
     friend class settings::tabs::SleepTab;
+    friend class settings::tabs::LockTab;
+    friend class settings::tabs::HomeRows;
     friend class settings::tabs::StorageTab;
     friend class settings::tabs::AboutTab;
 
@@ -243,6 +248,8 @@ private:
     int m_musicChip = 3;
     bool m_glassEffects = true;
     std::string m_lockPicturePath;
+    std::vector<std::string> m_lockPictures; // the Album's newest, for its list
+    std::future<std::vector<std::string>> m_lockPicturesTask;
     bool m_webClockSyncEnabled = false;
     bool m_clockSyncToastFailureOnly = false;
     bool m_accessibilityEnabled = true;

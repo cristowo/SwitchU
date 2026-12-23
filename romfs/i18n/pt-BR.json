@@ -6,13 +6,13 @@
     "disabled": "Desativado"
   },
   "sidebar": {
+    "customize": "Personalizar",
     "album": "Álbum",
     "mii_editor": "Editor Mii",
     "settings": "Configurações",
     "controllers": "Controles",
     "sleep": "Modo de Descanso",
-    "music": "Música",
-    "theme_shop": "Loja de temas"
+    "music": "Música"
   },
   "settings": {
     "tabs": {
@@ -193,8 +193,7 @@
       "restart_music_desc": "Se parar de responder: o serviço em segundo plano fecha e abre de novo. A música para.",
       "restart": "Reiniciar",
       "lock_album": "Capa na tela de bloqueio",
-      "lock_album_desc": "Enquanto toca, a capa da música ocupa o centro da tela de bloqueio, com um disco girando e as barras embaixo. Não com senha, que precisa do centro.",
-      "lock_more": "Tela de bloqueio"
+      "lock_album_desc": "Enquanto toca, a capa da música ocupa o centro da tela de bloqueio, com um disco girando e as barras embaixo. Não com senha, que precisa do centro."
     },
     "theme": {
       "preset": "Predefinição",
@@ -460,7 +459,6 @@
       "dialog": "Diálogo",
       "profile_selection": "Seleção de perfil",
       "settings": "Configurações",
-      "themes": "Temas",
       "main_menu": "Menu principal",
       "page": "página",
       "of": "de",
