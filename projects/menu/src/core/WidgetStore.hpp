@@ -129,6 +129,10 @@ int calendarDaysInMonth(int year, int month);
 // Empty cells before the 1st, from any known day of the month. Weekdays are 0-6, Sunday first.
 int calendarLeadingBlanks(int monthDay, int weekday, int firstWeekday);
 
+// The first cell from `from` on (then from the start) where a tile of this size
+// fits inside one page of columns x rows without touching a taken cell; -1: none.
+int freeSpot(const std::vector<bool>& taken, int columns, int rows, WidgetSize size, int from);
+
 /// Preferred game/folder tile sizes in demotion order (largest → 1×1).
 /// Starts at `preferred` (legacy 3×2 normalized to 2×2), then steps down the
 /// ladder so a 4×2 can become 2×2 / 2×1 before 1×1. Never writes storage.

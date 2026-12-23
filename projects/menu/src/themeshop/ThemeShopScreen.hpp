@@ -277,6 +277,9 @@ public:
     void setThreadPool(nxui::ThreadPool* pool);
     void setRenderContext(nxui::GpuDevice* gpu, nxui::Renderer* renderer);
     void show() override;
+    // The tab it opens on next (see buildTabs for the order).
+    static constexpr int kInterfaceTab = 3;
+    void selectTab(int tab) { m_tabIndex = tab; }
     void refreshCommunityCatalog(bool forceNetwork = false);
     void requestRenderDiagnostics(int frames = 6) {
         if (frames > m_renderDebugFrames)

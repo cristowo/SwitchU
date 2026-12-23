@@ -1,4 +1,5 @@
 #include "ContextMenu.hpp"
+#include "MaterialIcon.hpp"
 
 #include <nxui/core/Renderer.hpp>
 
@@ -57,6 +58,7 @@ int ContextMenu::firstEnabled(int preferred) const {
 void ContextMenu::show(const nxui::Rect& anchor, std::string title,
                        std::vector<Item> items, int selected,
                        VoidCallback onCancel) {
+    const bool refresh = m_active && !m_gridPicker && title == m_title;
     m_title = std::move(title);
     m_items = std::move(items);
     m_touchSeen = false;
@@ -73,7 +75,7 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
     place(anchor, kPanelPadding * 2.f + titleBand
         + m_visibleItems * kItemHeight
-        + std::max(0, m_visibleItems - 1) * kItemGap);
+        + std::max(0, m_visibleItems - 1) * kItemGap, !refresh);
     setAccessibilityHint("Up and down to choose. A to confirm. B to close.");
     keepSelectedVisible();
 }
@@ -105,17 +107,20 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
                          "A to keep. B to cancel.");
 }
 
-void ContextMenu::place(const nxui::Rect& anchor, float panelHeight) {
+void ContextMenu::place(const nxui::Rect& anchor, float panelHeight, bool animate) {
     constexpr float kScreenPadding = 18.f;
+    const bool values = std::any_of(m_items.begin(), m_items.end(),
+                                    [](const Item& item) { return !item.value.empty(); });
+    const float panelWidth = values ? kValuePanelWidth : kPanelWidth;
     constexpr float kAnchorGap = 16.f;
     const float rightX = anchor.x + anchor.width + kAnchorGap;
-    const float leftX = anchor.x - kAnchorGap - kPanelWidth;
-    const bool fitsRight = rightX + kPanelWidth <= m_canvasW - kScreenPadding;
+    const float leftX = anchor.x - kAnchorGap - panelWidth;
+    const bool fitsRight = rightX + panelWidth <= m_canvasW - kScreenPadding;
     float x = fitsRight ? rightX : leftX;
-    x = std::clamp(x, kScreenPadding, m_canvasW - kScreenPadding - kPanelWidth);
+    x = std::clamp(x, kScreenPadding, m_canvasW - kScreenPadding - panelWidth);
     float y = anchor.y + anchor.height * 0.5f - panelHeight * 0.5f;
     y = std::clamp(y, kScreenPadding, m_canvasH - kScreenPadding - panelHeight);
-    setRect({x, y, kPanelWidth, panelHeight});
+    setRect({x, y, panelWidth, panelHeight});
 
     if (m_theme) {
         setBaseColor(m_theme->panelBase.withAlpha(
@@ -125,8 +130,10 @@ void ContextMenu::place(const nxui::Rect& anchor, float panelHeight) {
     }
     setAccessibilityLabel(m_title.empty() ? "Menu" : m_title);
     setAccessibilityRole("menu");
-    m_reveal.setImmediate(0.86f);
-    m_reveal.set(1.f, 0.16f, nxui::Easing::outBack);
+    if (animate) {
+        m_reveal.setImmediate(0.86f);
+        m_reveal.set(1.f, 0.16f, nxui::Easing::outBack);
+    }
     m_active = true;
     setVisible(true);
 }
@@ -345,19 +352,31 @@ void ContextMenu::render(nxui::Renderer& renderer) {
             renderer.drawRoundedRectOutline(row,
                 accent.withAlpha(0.92f * reveal), 13.f, 2.f);
         }
+        if (item.newGroup && visible > 0)
+            renderer.drawRect({row.x + 8.f, row.y - kItemGap * 0.5f - 0.5f, row.width - 16.f, 1.f},
+                              secondary.withAlpha(0.28f * reveal));
         if (itemFont) {
-            const nxui::Vec2 measure = itemFont->measure(item.label);
-            float scale = 0.88f;
-            if (measure.x > 0.f)
-                scale = std::min(scale, (row.width - 24.f) / measure.x);
-            scale = std::max(0.55f, scale);
-            const float textHeight = measure.y * scale;
-            renderer.drawText(item.label,
-                {row.x + 12.f, row.y + (row.height - textHeight) * 0.5f},
-                itemFont,
-                item.enabled ? primary.withAlpha(reveal)
-                             : secondary.withAlpha(0.42f * reveal),
-                scale);
+            const nxui::Color ink = item.enabled ? primary.withAlpha(reveal)
+                                                 : secondary.withAlpha(0.42f * reveal);
+            float left = row.x + 12.f, right = row.right() - 12.f;
+            if (switchu::material::drawCentered(renderer, m_iconFont, item.glyph,
+                    {left + 11.f, row.y + row.height * 0.5f}, ink, 22.f))
+                left += 32.f;
+            const auto draw = [&](const std::string& text, float size, float width, bool atRight,
+                                  const nxui::Color& color) {
+                const nxui::Vec2 measure = itemFont->measure(text);
+                float scale = size;
+                if (measure.x > 0.f) scale = std::min(scale, width / measure.x);
+                scale = std::max(0.55f, scale);
+                renderer.drawText(text, {atRight ? right - measure.x * scale : left,
+                                         row.y + (row.height - measure.y * scale) * 0.5f},
+                                  itemFont, color, scale);
+                return measure.x * scale;
+            };
+            if (!item.value.empty())
+                right -= draw(item.value, 0.8f, (right - left) * 0.5f, true,
+                              item.enabled ? secondary.withAlpha(reveal) : ink) + 10.f;
+            draw(item.label, 0.88f, right - left, false, ink);
         }
     }
 

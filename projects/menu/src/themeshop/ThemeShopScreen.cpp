@@ -137,6 +137,7 @@ bool matchesSearch(const ThemeCatalogClient::Entry& entry, const std::string& ne
 
 ThemeShopScreen::ThemeShopScreen()
     : TabbedOverlayScreen(ScreenMode::ThemeShop) {
+    m_keepsTab = true;
 }
 
 void ThemeShopScreen::setThreadPool(nxui::ThreadPool* pool) {
@@ -179,8 +180,9 @@ nxui::Font* ThemeShopScreen::ensureLockClockPreviewFont(const std::string& id) {
 void ThemeShopScreen::show() {
     m_catalogNeedsNetworkRefresh = true;
     m_lastCustomTabIndex = -1;
-    m_shopBranchFocused = false;
+    m_shopBranchFocused = showsShelfBranch() && activeShelfMode() == ShelfMode::Shop;
     TabbedOverlayScreen::show();
+    if (m_shopBranchFocused) ensureCommunityCatalogWarm();
 }
 
 void ThemeShopScreen::refreshCommunityCatalog(bool forceNetwork) {

@@ -228,7 +228,9 @@ private:
     void placeFolderHeader(const nxui::Rect& panel);
     void syncSteamGridDbLogoArea();
     void syncFolderHeader();
+    // -1 as the slot (here and for the widgets): wherever there is room.
     void createFolder(int targetSlot = -1);
+    int reserveHomeSlot(switchu::widgets::WidgetSize size);
     void showAddContextMenu(int targetSlot, const nxui::Rect& anchor);
     void showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor);
     void showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
@@ -579,10 +581,14 @@ private:
     bool addPageAvailable();
     bool currentPageEmpty() const;
     bool deletePageAvailable() const;
-    // X on HOME's grid (not on the suspended game, which X closes).
+    // + held on HOME, in both views; inside a folder, the folder's own menu.
     bool pageMenuAvailable() const;
     std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
-    void showPageMenu();
+    void showPageMenu(int selected = 0);
+    int m_pageMenuRow = 0; // where B goes back to from one of its lists
+    void openThemeShop(int tab = -1); // -1: the tab it was left on
+    bool m_themeShopFromMenu = false; // closing it goes back to the tile
+    void changeRowShape(RowShape shape);
     void movePage(int delta);
     void fillPage();
     void undoPageFill();
@@ -596,7 +602,7 @@ private:
     void enterPageMoveMode();
     bool swapHomePages(int a, int b); // model, streamer, grid, layout; false: rebuild
     void openPlusOptions();          // the focused tile's options (+)
-    bool m_plusHoldArmed = false;    // + down on HOME's grid: options, or held, the page menu
+    bool m_plusHoldArmed = false;    // + down on HOME: options, or held, HOME's menu
     float m_plusHoldSeconds = 0.f;
     void openGridPicker();
     void openFolderGridPicker(std::uint32_t folderId);

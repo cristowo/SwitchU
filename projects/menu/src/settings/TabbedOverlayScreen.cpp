@@ -817,12 +817,14 @@ void TabbedOverlayScreen::show() {
     m_showing   = true;
     m_animT     = 0.f;
     m_focusArea  = FocusArea::Tabs;
-    m_tabIndex   = 0;
+    if (!m_keepsTab) {
+        m_tabIndex = 0;
+        m_tabScrollY = 0.f;
+        m_tabScrollTarget = 0.f;
+    }
     m_contentIdx = 0;
     m_scrollY    = 0.f;
     m_scrollTarget = 0.f;
-    m_tabScrollY = 0.f;
-    m_tabScrollTarget = 0.f;
     m_tabReveal.setImmediate(0.f);
     m_tabReveal.set(1.f, 0.24f, nxui::Easing::outCubic);
     m_dropdownOpen = false;

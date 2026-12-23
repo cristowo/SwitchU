@@ -6,6 +6,7 @@
 #include <nxui/core/Input.hpp>
 #include <nxui/Theme.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -16,6 +17,9 @@ public:
         std::string label;
         std::function<void()> onPress;
         bool enabled = true;
+        std::string value = {};      // on the right: what it is set to now
+        std::uint32_t glyph = 0;     // Material Icons, before the label
+        bool newGroup = false;       // a line above it
     };
 
     using VoidCallback = std::function<void()>;
@@ -24,6 +28,7 @@ public:
 
     void setFont(nxui::Font* font) { m_font = font; }
     void setSmallFont(nxui::Font* font) { m_smallFont = font; }
+    void setIconFont(nxui::Font* font) { m_iconFont = font; }
     void setTheme(const nxui::Theme* theme) { m_theme = theme; }
     void setCanvasSize(float width, float height) {
         m_canvasW = width > 1.f ? width : 1280.f;
@@ -33,6 +38,7 @@ public:
     void onActivate(VoidCallback callback) { m_onActivate = std::move(callback); }
     void onClose(VoidCallback callback) { m_onClose = std::move(callback); }
 
+    // The same title while it is up refreshes the list in place.
     void show(const nxui::Rect& anchor, std::string title,
               std::vector<Item> items, int selected = 0,
               VoidCallback onCancel = {});
@@ -66,13 +72,14 @@ private:
     void cancel();
     void keepSelectedVisible();
     int firstEnabled(int preferred) const;
-    void place(const nxui::Rect& anchor, float panelHeight);
+    void place(const nxui::Rect& anchor, float panelHeight, bool animate = true);
     void stepGrid(int columns, int rows);
     nxui::Rect gridScreenRect() const;
     void renderGridPicker(nxui::Renderer& renderer, float reveal);
 
     nxui::Font* m_font = nullptr;
     nxui::Font* m_smallFont = nullptr;
+    nxui::Font* m_iconFont = nullptr;
     const nxui::Theme* m_theme = nullptr;
     std::string m_title;
     std::vector<Item> m_items;
@@ -105,11 +112,12 @@ private:
     float m_canvasH = 720.f;
 
     static constexpr float kPanelWidth = 312.f;
+    static constexpr float kValuePanelWidth = 400.f; // with values on the right
     static constexpr float kPanelPadding = 14.f;
     static constexpr float kTitleHeight = 34.f;
     static constexpr float kItemHeight = 48.f;
     static constexpr float kItemGap = 6.f;
-    static constexpr int kMaximumVisibleItems = 7;
+    static constexpr int kMaximumVisibleItems = 10;
     static constexpr int kPickMaxColumns = 8;
     static constexpr int kPickMaxRows = 5;
     static constexpr float kPickScreenW = 224.f;  // 16:9, like HOME

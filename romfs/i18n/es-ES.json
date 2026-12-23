@@ -73,7 +73,7 @@
     "charging": "Cargando",
     "none": "sin icono"
   },
-  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "needs_personal": "Solo con tu propio orden", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Cuadrícula", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: página"},
+  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
   "common": {
     "auto": "Auto",
     "na": "N/A",

@@ -2687,16 +2687,7 @@ void WiiUMenuApp::createThemeShop() {
         m_config.showPageArrows = enabled;
         queueConfigSave();
     });
-    m_themeShop->onRowShapeChange([this](RowShape shape) {
-        if (m_config.rowShape == shape)
-            return;
-        m_config.rowShape = shape;
-        queueConfigSave();
-        if (m_appLayoutMode != AppLayoutMode::DynamicLine)
-            return;
-        syncSingleRowPosterPresentation(true);
-        syncSteamGridDbLogoArea();
-    });
+    m_themeShop->onRowShapeChange([this](RowShape shape) { changeRowShape(shape); });
     m_themeShop->onSteamGridDbEnabledChange([this](bool enabled) {
         m_config.steamGridDbEnabled = enabled;
         if (m_steamGridDbBackdrop) {
@@ -3046,12 +3037,26 @@ void WiiUMenuApp::createThemeShop() {
         queueConfigSave();
         DebugLog::log("[config] save queued");
         clearCompletedThemeTransferState();
-        if (isCurrentFocusableWidget(m_sidebar.themeShopButton())) {
+        nxui::Widget* back = m_themeShopFromMenu && m_grid ? m_grid->focusManager().current()
+                                                           : m_sidebar.themeShopButton();
+        m_themeShopFromMenu = false;
+        if (isCurrentFocusableWidget(back)) {
             m_suppressNextNavigateSfx = true;
-            focusManager().setFocus(m_sidebar.themeShopButton());
+            focusManager().setFocus(back);
         }
     });
 
+}
+
+void WiiUMenuApp::changeRowShape(RowShape shape) {
+    if (m_config.rowShape == shape)
+        return;
+    m_config.rowShape = shape;
+    queueConfigSave();
+    if (m_appLayoutMode != AppLayoutMode::DynamicLine)
+        return;
+    syncSingleRowPosterPresentation(true);
+    syncSteamGridDbLogoArea();
 }
 
 void WiiUMenuApp::reloadThemePresets() {

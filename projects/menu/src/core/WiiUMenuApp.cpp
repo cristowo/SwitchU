@@ -59,7 +59,7 @@ namespace {
 // cells also hold 0). Returns slots.size() when none is free.
 template <typename SpanOf>
 std::size_t firstFreeSlot(const std::vector<std::uint64_t>& slots, int columns,
-                          int perPage, bool grid, SpanOf spanOf, std::size_t from = 0) {
+                          int perPage, bool grid, SpanOf spanOf) {
     const int rows = std::max(1, perPage / std::max(1, columns));
     std::vector<bool> covered(slots.size(), false);
     if (grid) {
@@ -77,11 +77,8 @@ std::size_t firstFreeSlot(const std::vector<std::uint64_t>& slots, int columns,
                 }
         }
     }
-    // From `from` on (a page's first slot), then the slots before it.
-    for (std::size_t n = 0; n < slots.size(); ++n) {
-        const std::size_t index = (from + n) % slots.size();
+    for (std::size_t index = 0; index < slots.size(); ++index)
         if (slots[index] == 0 && !covered[index]) return index;
-    }
     return slots.size();
 }
 
@@ -3618,17 +3615,17 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
         for (uint64_t itemId : itemOrder) {
             if (itemId == 0 || landPlaced.count(itemId)) continue;
             const std::size_t free = firstFreeSlot(
-                land, landCols, landPerPage, m_appLayoutMode == AppLayoutMode::Grid,
+                land, landCols, landPerPage, true,
                 [&](std::uint64_t id) {
-                    // Landscape pack uses preferred (pre-demote) footprint.
+                    // The grid's own footprint (pre-demote), also in the one-row view.
                     if (const auto* widget = m_widgetStore.find(
                             switchu::widgets::widgetIdFromTitleId(id))) {
                         const auto size = switchu::widgets::validatedSize(
-                            widget->type, widget->size, m_appLayoutMode);
+                            widget->type, widget->size, AppLayoutMode::Grid);
                         return std::pair<int, int>{std::max(1, size.columns),
                                                    std::max(1, size.rows)};
                     }
-                    const auto size = gameGridSize(id, m_appLayoutMode);
+                    const auto size = gameGridSize(id, AppLayoutMode::Grid);
                     return std::pair<int, int>{std::max(1, size.columns),
                                                std::max(1, size.rows)};
                 });
@@ -3884,18 +3881,17 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
     for (const auto& pair : entries) {
         if (std::find(m_layoutSlots.begin(), m_layoutSlots.end(), pair.first) == m_layoutSlots.end()) {
             const std::size_t free = firstFreeSlot(
-                m_layoutSlots, landCols, landPerPage,
-                m_appLayoutMode == AppLayoutMode::Grid,
+                m_layoutSlots, landCols, landPerPage, true,
                 [&](std::uint64_t id) {
-                    // Preferred footprint for landscape storage.
+                    // The grid's own footprint, also in the one-row view.
                     if (const auto* widget = m_widgetStore.find(
                             switchu::widgets::widgetIdFromTitleId(id))) {
                         const auto size = switchu::widgets::validatedSize(
-                            widget->type, widget->size, m_appLayoutMode);
+                            widget->type, widget->size, AppLayoutMode::Grid);
                         return std::pair<int, int>{std::max(1, size.columns),
                                                    std::max(1, size.rows)};
                     }
-                    const auto size = gameGridSize(id, m_appLayoutMode);
+                    const auto size = gameGridSize(id, AppLayoutMode::Grid);
                     return std::pair<int, int>{std::max(1, size.columns),
                                                std::max(1, size.rows)};
                 });
@@ -4581,6 +4577,61 @@ bool WiiUMenuApp::saveFoldersOrReport(const char* operation) {
     return false;
 }
 
+void WiiUMenuApp::openThemeShop(int tab) {
+    m_audio.playSfx(Sfx::ModalShow);
+    if (!m_themeShop) return;
+    m_themeShopFromMenu = tab >= 0;
+    if (tab >= 0) m_themeShop->selectTab(tab);
+    // Theme Shop is memory-heavy: while FT is capturing, drop browse
+    // caches first so the Applet pool stays above FT's tight stop margin
+    // (avoids donor teardown freezes mid-stream).
+    if (m_frameTapStatus.viewerConnected())
+        reclaimForFrameTapLaunch("theme-shop");
+    m_navigator.navigate(switchu::navigation::Route::ThemeShop);
+    if (m_settings && m_settings->isActive())
+        m_settings->hide();
+    {
+        PerfProbe probeOpen("themeshop.open (refresh+show)", 15);
+        refreshThemeShopState(true, /*forceEntries=*/false);
+        m_themeShop->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
+        PerfProbe probeShow("themeshop.open show()", 8);
+        m_themeShop->show();
+    }
+    focusManager().setFocus(m_themeShop.get());
+}
+
+// The first place of "My order" where a tile of this size fits, from the page
+// on screen on; a new page if there is none. The big tiles keep their cells
+// also when the view (one row) does not show them big.
+int WiiUMenuApp::reserveHomeSlot(switchu::widgets::WidgetSize size) {
+    const int columns = landscapeGridColumns(), rows = landscapeGridRows();
+    const int perPage = std::max(1, columns * rows);
+    const int count = static_cast<int>(m_layoutSlots.size());
+    std::vector<bool> taken(m_layoutSlots.size(), false);
+    for (int index = 0; index < count; ++index) {
+        const std::uint64_t id = m_layoutSlots[static_cast<std::size_t>(index)];
+        if (id == 0) continue;
+        const auto* widget = m_widgetStore.find(switchu::widgets::widgetIdFromTitleId(id));
+        const auto span = widget
+            ? switchu::widgets::demoteWidgetTileToFit(widget->type, widget->size,
+                                                      AppLayoutMode::Grid, columns, rows)
+            : switchu::widgets::demoteGameTileToFit(gameGridSize(id, AppLayoutMode::Grid),
+                                                    columns, rows);
+        taken[static_cast<std::size_t>(index)] = true;
+        for (int y = 0; y < span.rows; ++y)
+            for (int x = 0; x < span.columns; ++x)
+                if (const int cell = index + y * columns + x; cell < count)
+                    taken[static_cast<std::size_t>(cell)] = true;
+    }
+    const int from = m_grid && m_appLayoutMode == AppLayoutMode::Grid && !m_homeLayout.isPortrait()
+        ? std::max(0, m_grid->currentPage()) * perPage : 0;
+    if (const int spot = switchu::widgets::freeSpot(taken, columns, rows, size, from); spot >= 0)
+        return spot;
+    const int page = (count + perPage - 1) / perPage * perPage;
+    m_layoutSlots.resize(static_cast<std::size_t>(page + perPage), 0);
+    return page;
+}
+
 void WiiUMenuApp::createFolder(int targetSlot) {
     auto& i18n = nxui::I18n::instance();
     requestTextEntry(i18n.tr("folder.create", "Create folder"),
@@ -4591,8 +4642,16 @@ void WiiUMenuApp::createFolder(int targetSlot) {
                           targetSlot, typed.c_str());
             const std::uint32_t id = m_folderStore.create(typed);
             if (id == 0 || !saveFoldersOrReport("create")) return;
+            if (targetSlot < 0) {
+                m_layoutSlots[static_cast<std::size_t>(reserveHomeSlot({1, 1}))] = folderTitleId(id);
+                m_layoutDirty = true;
+                m_audio.playSfx(Sfx::ConfirmPositive);
+                applyDisplayModel(buildRootFolderModel(), folderTitleId(id), true);
+                saveMenuLayout();
+                return;
+            }
             auto& slots = mutableLayoutSlots();
-            if (targetSlot >= 0 && targetSlot < static_cast<int>(slots.size()) &&
+            if (targetSlot < static_cast<int>(slots.size()) &&
                 slots[static_cast<std::size_t>(targetSlot)] == 0) {
                 slots[static_cast<std::size_t>(targetSlot)] = folderTitleId(id);
                 m_layoutDirty = true;
@@ -5768,7 +5827,8 @@ void WiiUMenuApp::showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor) {
     m_contextMenu->show(anchor, i18n.tr("widget.choose_type", "Choose widget"),
                         std::move(items), 0,
                         [this, targetSlot, anchor]() {
-                            showAddContextMenu(targetSlot, anchor);
+                            if (targetSlot < 0) showPageMenu(m_pageMenuRow);
+                            else showAddContextMenu(targetSlot, anchor);
                         });
     focusManager().setFocus(m_contextMenu.get());
 }
@@ -5778,7 +5838,8 @@ void WiiUMenuApp::showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
     auto& i18n = nxui::I18n::instance();
     std::vector<ContextMenu::Item> items;
     for (const auto size : switchu::widgets::supportedSizes(type, m_appLayoutMode)) {
-        const bool available = canPlaceWidget(targetSlot, size);
+        const bool available = targetSlot >= 0 ? canPlaceWidget(targetSlot, size)
+            : size.columns <= landscapeGridColumns() && size.rows <= landscapeGridRows();
         // ASCII "x" — UTF-8 × was mojibaked in source and showed as ├ù.
         const std::string label = std::to_string(size.columns) + "x"
             + std::to_string(size.rows)
@@ -5837,9 +5898,10 @@ void WiiUMenuApp::createWidget(int targetSlot, switchu::widgets::WidgetType type
                                const std::string& assetRef) {
     size = switchu::widgets::validatedSize(type, size, m_appLayoutMode);
     if (size.columns <= 0 || size.rows <= 0) return;
-    if (!canPlaceWidget(targetSlot, size)) return;
+    if (targetSlot >= 0 && !canPlaceWidget(targetSlot, size)) return;
     const std::uint32_t id = m_widgetStore.create(type, size, assetRef);
     if (id == 0 || !saveWidgetsOrReport("create")) return;
+    if (targetSlot < 0) targetSlot = reserveHomeSlot(size);
     m_layoutSlots[static_cast<std::size_t>(targetSlot)] =
         switchu::widgets::widgetTitleId(id);
     m_layoutDirty = true;
@@ -9290,6 +9352,7 @@ void WiiUMenuApp::buildGrid() {
     m_contextMenu = std::make_shared<ContextMenu>();
     m_contextMenu->setFont(&m_fontNormal);
     m_contextMenu->setSmallFont(&m_fontSmall);
+    m_contextMenu->setIconFont(&m_fontMaterial);
     m_contextMenu->setTheme(&m_theme);
     m_contextMenu->onNavigate([this]() { m_audio.playSfx(Sfx::Navigate); });
     m_contextMenu->onActivate([this]() { m_audio.playSfx(Sfx::Activate); });
@@ -9602,26 +9665,7 @@ void WiiUMenuApp::buildGrid() {
         );
         focusManager().setFocus(m_dialog.get());
     };
-    sidebarActions.onMiiverse = [this]() {
-        m_audio.playSfx(Sfx::ModalShow);
-        if (!m_themeShop) return;
-        // Theme Shop is memory-heavy: while FT is capturing, drop browse
-        // caches first so the Applet pool stays above FT's tight stop margin
-        // (avoids donor teardown freezes mid-stream).
-        if (m_frameTapStatus.viewerConnected())
-            reclaimForFrameTapLaunch("theme-shop");
-        m_navigator.navigate(switchu::navigation::Route::ThemeShop);
-        if (m_settings && m_settings->isActive())
-            m_settings->hide();
-        {
-            PerfProbe probeOpen("themeshop.open (refresh+show)", 15);
-            refreshThemeShopState(true, /*forceEntries=*/false);
-            m_themeShop->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
-            PerfProbe probeShow("themeshop.open show()", 8);
-            m_themeShop->show();
-        }
-        focusManager().setFocus(m_themeShop.get());
-    };
+    sidebarActions.onMiiverse = [this]() { openThemeShop(); };
 
     sidebarActions.onStartMove = [this](AppletButton* button) { startSidebarMove(button); };
     m_sidebar.build(app().gpu(), app().renderer(), SD_ASSETS, sidebarActions);
@@ -12454,9 +12498,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // the focused icon still being attached through every transient grid
     // rebuild, which could make Plus silently disappear after a page/model
     // update even though the icon remained visibly selected.
-    // + opens the focused tile's options. On HOME's grid it waits for the
-    // release: held past kPlusPageHold it opens the page menu instead, and the
-    // page dots swell while it is held.
+    // + opens the focused tile's options, on release: held past kPlusPageHold
+    // it opens HOME's menu instead, and the page dots swell while it is held.
     const bool plusAllowed = m_navigator.route() == switchu::navigation::Route::Home &&
         !m_editMode && !m_pageMoveMode && !m_sidebarMoving &&
         !(m_contextMenu && m_contextMenu->isActive()) &&
@@ -14254,7 +14297,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
     if (pageMenuAvailable())
         add(buttonGlyph(nxui::Button::Plus), m_openFolderId != 0
             ? i18n.tr("folder.hint_hold", "Hold: folder")
-            : i18n.tr("page_tools.hint_hold", "Hold: page"));
+            : i18n.tr("page_tools.hint_hold", "Hold: menu"));
     if (m_navigator.route() == switchu::navigation::Route::Home && !m_editMode) {
         if (deletePageAvailable())
             add(buttonGlyph(nxui::Button::Minus),
@@ -14987,7 +15030,6 @@ void WiiUMenuApp::openPlusOptions() {
 bool WiiUMenuApp::pageMenuAvailable() const {
     // Inside a folder the same hold opens the folder's menu instead.
     return m_grid && !m_editMode && !m_pageMoveMode &&
-           m_appLayoutMode == AppLayoutMode::Grid &&
            m_navigator.route() == switchu::navigation::Route::Home &&
            !(m_contextMenu && m_contextMenu->isActive()) &&
            !(m_dialog && m_dialog->isActive());
@@ -15003,7 +15045,7 @@ std::vector<switchu::widgets::WidgetSize> WiiUMenuApp::gameTileSizesForGrid() co
     return sizes;
 }
 
-void WiiUMenuApp::showPageMenu() {
+void WiiUMenuApp::showPageMenu(int selected) {
     auto& i18n = nxui::I18n::instance();
     if (const auto* folder = m_folderStore.find(m_openFolderId)) {
         const std::uint32_t folderId = folder->id;
@@ -15011,8 +15053,9 @@ void WiiUMenuApp::showPageMenu() {
         const nxui::Rect content = m_grid->contentRect();
         const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
         std::vector<ContextMenu::Item> items;
-        items.push_back({i18n.tr("folder.size", "Folder grid") + ": " + folderGridLabel(*folder),
-            [this, folderId]() { openFolderGridPicker(folderId); }});
+        if (m_appLayoutMode == AppLayoutMode::Grid)
+            items.push_back({i18n.tr("folder.size", "Folder grid") + ": " + folderGridLabel(*folder),
+                [this, folderId]() { openFolderGridPicker(folderId); }});
         items.push_back({i18n.tr("folder.options", "Folder options"),
             [this, folderId]() {
                 // Options can delete the folder: leave it first, like + on its tile.
@@ -15025,37 +15068,85 @@ void WiiUMenuApp::showPageMenu() {
         focusManager().setFocus(m_contextMenu.get());
         return;
     }
-    const int page = m_grid->currentPage();
-    const int pages = m_grid->totalPages();
-    m_contextMenuReturnFocus = focusManager().current();
+    // Changing a value rebuilds the icons and shows this again: back to the
+    // focused one then, not to a destroyed one. The side icons stay as they are.
+    const bool refresh = m_contextMenu->isActive();
+    if (!refresh)
+        m_contextMenuReturnFocus = focusManager().current();
+    else if (!isCurrentFocusableWidget(m_contextMenuReturnFocus) ||
+             m_contextMenuReturnFocus->tag() == "glossy_icon")
+        m_contextMenuReturnFocus = m_grid->focusManager().current();
     const nxui::Rect content = m_grid->contentRect();
     const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
+    const bool grid = m_appLayoutMode == AppLayoutMode::Grid;
     const bool personal = m_config.sortMode == 0;
     std::vector<ContextMenu::Item> items;
-    items.push_back({i18n.tr("page_tools.move", "Move this page"),
-        [this]() { enterPageMoveMode(); }, personal && pages > 1});
-    items.push_back({i18n.tr("page_tools.fill", "Resize games to fill the page"),
-        [this]() { fillPage(); }, personal});
-    items.push_back({i18n.tr("page_tools.grid", "Grid size") + ": " +
-                         std::to_string(std::clamp(m_config.gridColumns, 1, 8)) + "x" +
-                         std::to_string(std::clamp(m_config.gridRows, 1, 5)),
-        [this]() { openGridPicker(); }});
-    if (m_pageFillUndo.page == page)
-        items.push_back({i18n.tr("page_tools.undo_fill", "Undo the resize"),
-            [this]() { undoPageFill(); }});
-    if (!m_config.hiddenApps.empty())
-        items.push_back({i18n.tr("page_tools.hidden", "Hidden from HOME") + " (" +
-                             std::to_string(m_config.hiddenApps.size()) + ")",
-            [this]() { showHiddenAppsMenu(); }});
-    if (!personal)
-        items.push_back({i18n.tr("page_tools.needs_personal",
-                                 "Only with your own order") + " " +
-                             buttonGlyph(nxui::Button::Minus), {}, false});
-    m_contextMenu->show(anchor,
-        i18n.tr("page_tools.title", "Page") + " " + std::to_string(page + 1) + "/" +
-            std::to_string(pages),
-        std::move(items));
-    m_audio.playSfx(Sfx::ModalShow);
+    const auto add = [&items](std::uint32_t glyph, std::string label, std::string value,
+                              std::function<void()> press, bool newGroup = false, bool enabled = true) {
+        items.push_back({std::move(label), std::move(press), enabled, std::move(value), glyph, newGroup});
+    };
+    add(0xE8F0, i18n.tr("page_tools.view", "View"), // view_module
+        grid ? i18n.tr("page_tools.view_grid", "Grid") : i18n.tr("page_tools.view_row", "One row"),
+        [this]() {
+            m_contextMenu->hide(); // the change of view moves the focus
+            toggleAppLayoutMode();
+        });
+    add(0xE164, i18n.tr("page_tools.order", "Order"), sortModeLabel(), // sort
+        [this, row = static_cast<int>(items.size())]() {
+            cycleSortMode();
+            showPageMenu(row);
+        });
+    if (grid) {
+        add(0xE3EC, i18n.tr("page_tools.grid", "Grid size"), // grid_on
+            std::to_string(std::clamp(m_config.gridColumns, 1, 8)) + "x" +
+                std::to_string(std::clamp(m_config.gridRows, 1, 5)),
+            [this]() { openGridPicker(); });
+    } else {
+        const RowShape shape = m_config.rowShape;
+        add(0xE3C5, i18n.tr("page_tools.covers", "Covers"), // crop_portrait
+            shape == RowShape::Tall ? i18n.tr("game.tile_tall", "Tall")
+                : shape == RowShape::Wide ? i18n.tr("game.tile_wide", "Wide")
+                                          : i18n.tr("game.tile_square", "Square"),
+            [this, shape, row = static_cast<int>(items.size())]() {
+                changeRowShape(static_cast<RowShape>((static_cast<int>(shape) + 1) % 3));
+                showPageMenu(row);
+            });
+    }
+    add(0xE2CC, i18n.tr("folder.create", "Create folder"), {}, [this]() { // create_new_folder
+        m_contextMenu->hide();
+        createFolder();
+    }, true);
+    add(0xE1BD, i18n.tr("widget.create", "Create new widget"), {}, // widgets
+        [this, anchor, row = static_cast<int>(items.size())]() {
+            m_pageMenuRow = row;
+            showWidgetTypeMenu(-1, anchor);
+        });
+    if (grid) {
+        const int page = m_grid->currentPage(), pages = m_grid->totalPages();
+        add(0xE8D4, i18n.tr("page_tools.move", "Move this page"), // swap_horiz
+            personal ? std::to_string(page + 1) + "/" + std::to_string(pages)
+                     : i18n.tr("page_tools.only_personal", "Only in My order"),
+            [this]() { enterPageMoveMode(); }, true, personal && pages > 1);
+        add(0xE8F1, i18n.tr("page_tools.fill", "Resize games to fill the page"), {}, // view_quilt
+            [this]() { fillPage(); }, false, personal);
+        if (m_pageFillUndo.page == page)
+            add(0xE166, i18n.tr("page_tools.undo_fill", "Undo the resize"), {}, // undo
+                [this]() { undoPageFill(); });
+    }
+    const bool hidden = !m_config.hiddenApps.empty();
+    if (hidden)
+        add(0xE8F5, i18n.tr("page_tools.hidden", "Hidden from HOME"), // visibility_off
+            std::to_string(m_config.hiddenApps.size()),
+            [this, row = static_cast<int>(items.size())]() {
+                m_pageMenuRow = row;
+                showHiddenAppsMenu();
+            }, true);
+    add(0xE429, i18n.tr("page_tools.more", "More options"), {}, [this]() { // tune
+        m_contextMenu->hide();
+        openThemeShop(ThemeShopScreen::kInterfaceTab);
+    }, !hidden);
+    m_contextMenu->show(anchor, i18n.tr("page_tools.home", "HOME menu"), std::move(items), selected);
+    if (!refresh) m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
 }
 
@@ -15083,7 +15174,8 @@ void WiiUMenuApp::showHiddenAppsMenu() {
             [unhide]() { unhide(std::nullopt); }});
     const nxui::Rect content = m_grid->contentRect();
     m_contextMenu->show({content.x, content.y + content.height * 0.5f, 1.f, 1.f},
-                        i18n.tr("page_tools.hidden", "Hidden from HOME"), std::move(items));
+                        i18n.tr("page_tools.hidden", "Hidden from HOME"), std::move(items), 0,
+                        [this]() { showPageMenu(m_pageMenuRow); });
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
 }
@@ -15601,21 +15693,11 @@ void WiiUMenuApp::hideApp(std::uint64_t titleId) {
 // pages after, then before), and HOME goes to it.
 void WiiUMenuApp::unhideApps(std::vector<std::uint64_t> titleIds) {
     if (!m_grid || titleIds.empty()) return;
-    const int landCols = landscapeGridColumns();
-    const int landPerPage = std::max(1, landCols * landscapeGridRows());
-    const std::size_t from = static_cast<std::size_t>(std::max(0, m_grid->currentPage()))
-        * static_cast<std::size_t>(landPerPage);
     for (const std::uint64_t titleId : titleIds) {
         std::erase(m_config.hiddenApps, titleId);
         m_gameSizes.erase(titleId);
-        const std::size_t free = firstFreeSlot(m_layoutSlots, landCols, landPerPage,
-            m_appLayoutMode == AppLayoutMode::Grid,
-            [&](std::uint64_t id) {
-                const auto size = gameGridSize(id, m_appLayoutMode);
-                return std::pair<int, int>{std::max(1, size.columns), std::max(1, size.rows)};
-            }, from);
-        if (free < m_layoutSlots.size()) m_layoutSlots[free] = titleId;
-        else m_layoutSlots.push_back(titleId);
+        const int slot = reserveHomeSlot({1, 1});
+        m_layoutSlots[static_cast<std::size_t>(slot)] = titleId;
     }
     m_layoutDirty = true;
     queueConfigSave();

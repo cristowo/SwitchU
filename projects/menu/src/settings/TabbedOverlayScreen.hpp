@@ -394,6 +394,7 @@ protected:
     enum class FocusArea { Tabs, Content };
     FocusArea m_focusArea   = FocusArea::Tabs;
     int       m_tabIndex    = 0;
+    bool      m_keepsTab    = false; // opens on the tab it was left on
     int       m_contentIdx  = 0;
     float     m_scrollY     = 0.f;
     float     m_scrollTarget = 0.f;

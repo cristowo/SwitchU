@@ -76,6 +76,14 @@ int main() {
     // 31 Jan 2026 is a Saturday, so the 1st is a Thursday.
     assert(switchu::widgets::calendarLeadingBlanks(31, 6, 0) == 4);
     assert(switchu::widgets::calendarLeadingBlanks(31, 6, 1) == 3);
+    // Room for a new tile: 3x2 pages, the first one full but for its last cell.
+    const std::vector<bool> taken{1, 1, 1, 1, 1, 0,  1, 0, 0, 0, 0, 0};
+    assert(switchu::widgets::freeSpot(taken, 3, 2, {1, 1}, 0) == 5);
+    assert(switchu::widgets::freeSpot(taken, 3, 2, {1, 1}, 6) == 7);
+    assert(switchu::widgets::freeSpot(taken, 3, 2, {2, 2}, 0) == 7); // not across pages
+    assert(switchu::widgets::freeSpot(taken, 3, 2, {2, 1}, 11) == 7); // round to the start
+    assert(switchu::widgets::freeSpot(taken, 3, 2, {3, 2}, 0) == -1);
+    assert(switchu::widgets::freeSpot({}, 3, 2, {1, 1}, 0) == -1);
     // Demote-to-fit keeps preferred size in storage; session span shrinks only.
     assert((switchu::widgets::demoteGameTileToFit({4, 2}, 5, 3) == WidgetSize{4, 2}));
     assert((switchu::widgets::demoteGameTileToFit({4, 2}, 3, 5) == WidgetSize{2, 2}));

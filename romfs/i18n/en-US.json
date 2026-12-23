@@ -11,7 +11,7 @@
     "charging": "Charging",
     "none": "not set"
   },
-  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "needs_personal": "Only with your own order", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: page"},
+  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
   "common": {
     "auto": "Auto",
     "na": "N/A",

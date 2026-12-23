@@ -103,6 +103,24 @@ int calendarLeadingBlanks(int monthDay, int weekday, int firstWeekday) {
     return (weekdayOfFirst - firstWeekday + 7) % 7;
 }
 
+int freeSpot(const std::vector<bool>& taken, int columns, int rows, WidgetSize size, int from) {
+    const int count = static_cast<int>(taken.size()), perPage = columns * rows;
+    const auto fits = [&](int index) {
+        const int cell = index % perPage;
+        if (cell % columns + size.columns > columns || cell / columns + size.rows > rows)
+            return false;
+        for (int y = 0; y < size.rows; ++y)
+            for (int x = 0; x < size.columns; ++x) {
+                const int at = index + y * columns + x;
+                if (at >= count || taken[static_cast<std::size_t>(at)]) return false;
+            }
+        return true;
+    };
+    for (int n = 0; n < count; ++n)
+        if (const int index = (from + n) % count; fits(index)) return index;
+    return -1;
+}
+
 namespace {
 
 struct FillSearch {
