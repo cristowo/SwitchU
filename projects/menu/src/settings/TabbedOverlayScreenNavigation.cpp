@@ -323,7 +323,7 @@ void TabbedOverlayScreen::onPressA() {
 
     if (item.isChecks()) {
         const int box = std::clamp(item.actionButtonFocus, 0, (int)item.checkGlyphs.size() - 1);
-        item.intVal ^= 1 << box;
+        item.intVal = item.drawCard ? 1 << box : item.intVal ^ (1 << box);
         ++m_contentEditGen; // a value may change: drop older refreshes
         if (item.onChange) item.onChange(item);
         if (m_toggleSfxCb && !item.suppressToggleSfx) m_toggleSfxCb((item.intVal >> box) & 1);
@@ -1418,13 +1418,6 @@ void TabbedOverlayScreen::onContentUpdate(float dt) {
     }
 
     updateCustomContent(dt);
-
-    {
-        const float peekTarget = focusedItemPeeksBackground() ? 1.f : 0.f;
-        if (std::abs(m_backgroundPeek.target() - peekTarget) > 0.001f)
-            m_backgroundPeek.set(peekTarget, 0.28f, nxui::Easing::outCubic);
-        m_backgroundPeek.update(dt);
-    }
 
     m_focusCursor.update(dt);
     m_tabReveal.update(std::min(dt, 0.03f));

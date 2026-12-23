@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BulkPlan.hpp"
 #include "core/GridModel.hpp"
 
 #include <atomic>
@@ -13,7 +14,8 @@
 class SteamGridDbManager {
 public:
     using ProgressCallback = std::function<void(const std::string&, float)>;
-    enum class ArtworkKind { None, Hero, Logo, Icon, Poster, GridWide, GridSquare };
+    using ArtworkKind = steamgriddb::ArtworkKind;
+    using ScrapeKinds = steamgriddb::ScrapeKinds;
 
     struct Candidate {
         long long id = 0;
@@ -53,28 +55,21 @@ public:
         std::string message;
     };
 
+    // completed = matched (something new) + failed (nothing found) + the ones
+    // that had it already.
     struct Status {
         bool running = false;
         bool finished = false;
+        bool cancelled = false;
         int completed = 0;
         int total = 0;
         int matched = 0;
         int failed = 0;
         std::string currentTitle;
-        std::string message;
+        std::string error; // why it stopped before the end
         std::uint64_t lastCompletedTitleId = 0;
-        ArtworkKind selectedKind = ArtworkKind::None;
-        int selectedIndex = -1;
-        int selectionCount = 0;
         float progress01 = 0.f;
         std::uint64_t revision = 0;
-    };
-
-    struct ScrapeKinds {
-        bool heroes = true;
-        bool logos = true;
-        bool posters = true;
-        bool gridWide = true;
     };
 
     /// Per-title hero crop for one orientation (HOME landscape vs Flip-Grip).
@@ -98,10 +93,11 @@ public:
     SteamGridDbManager() = default;
     ~SteamGridDbManager();
 
-    bool start(const std::string& apiKey, const std::vector<AppEntry>& apps,
-               ScrapeKinds kinds);
-    bool startSelectNext(const std::string& apiKey, std::uint64_t titleId,
-                         const std::string& title, ArtworkKind kind, int direction);
+    /// Covers for many games: each matched by name, the first image of each
+    /// kind. Files already there are never deleted or replaced.
+    bool start(const std::string& apiKey, std::vector<AppEntry> apps, ScrapeKinds kinds);
+    /// The games whose art the last run changed (once).
+    std::vector<std::uint64_t> takeChanged();
     void wait();
     void cancelAndWait();
     /// Non-blocking: scrape loop stops between titles. Prefer this from UI.
@@ -130,8 +126,8 @@ public:
     static int clearDecodeCaches();
     /// Delete title folders whose id is not in keepTitleIds.
     static int clearUnusedArtwork(const std::vector<std::uint64_t>& keepTitleIds);
-    /// Delete every title folder under kCacheRoot.
-    static int clearAllArtwork();
+    /// Delete every title folder under kCacheRoot; whose they were.
+    static std::vector<std::uint64_t> clearAllArtwork();
     static bool hasIcon(std::uint64_t titleId);
     static bool hasPoster(std::uint64_t titleId);
     // Fill the hasPoster() answer cache for these titles (call off the UI thread).
@@ -179,12 +175,14 @@ public:
 
 private:
     void scrape(std::string apiKey, std::vector<AppEntry> apps, ScrapeKinds kinds);
-    void selectNext(std::string apiKey, std::uint64_t titleId,
-                    std::string title, ArtworkKind kind, int direction);
+    /// One game of scrape(). Throws when the network or the SD fails.
+    enum class Outcome { Had, Changed, NotFound };
+    Outcome scrapeTitle(const std::string& apiKey, const AppEntry& app, const ScrapeKinds& kinds);
     void updateStatus(const std::function<void(Status&)>& change);
 
     mutable std::mutex m_mutex;
     Status m_status;
+    std::vector<std::uint64_t> m_changed;
     std::atomic<bool> m_running{false};
     std::atomic<bool> m_cancelRequested{false};
     std::future<void> m_task;

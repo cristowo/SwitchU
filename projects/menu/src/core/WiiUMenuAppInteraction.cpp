@@ -265,7 +265,8 @@ nxui::Texture* WiiUMenuApp::adoptEditGhostTexture(GlossyIcon* sourceIcon) {
             && SteamGridDbManager::hasPoster(titleId)) {
             path = SteamGridDbManager::posterPath(titleId);
             artW = 400; artH = 600;
-        } else if (switchu::widgets::isLandscapeWideGameTile(cols, rows)) {
+        } else if (rowShape() == RowShape::Wide
+                   || switchu::widgets::isLandscapeWideGameTile(cols, rows)) {
             if (SteamGridDbManager::wideFace(titleId) == SteamGridDbManager::ArtworkKind::GridWide) {
                 path = SteamGridDbManager::gridWidePath(titleId);
                 artW = 460; artH = 215;

@@ -1812,7 +1812,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
             std::strftime(dateBuffer, sizeof(dateBuffer), "%a %d %b", &local);
             primary = timeBuffer;
             // Wide grid clocks and tall single-row posters both get the date.
-            if (m_widgetColumns > 1 || m_posterFrame) secondary = dateBuffer;
+            if (m_widgetColumns > 1 || m_posterFrame || inner.width > inner.height * 1.6f) secondary = dateBuffer;
         }
 
         const nxui::Vec2 primaryMeasure = m_font->measure(primary);
@@ -1905,7 +1905,10 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         args.posterAspect = posterChrome;
         args.coverIsFolderPoster = m_folderCoverIsPoster;
         args.coverIsPeekComposite = m_folderPeekComposite;
-        args.tileColumns = m_widgetColumns;
+        // The row of wide covers: a landscape one fills its tile, as on a 2x1.
+        const bool wideCover = r.width > r.height * 1.6f && m_folderCover && m_folderCover->valid()
+            && m_folderCover->width() > m_folderCover->height() * 1.5f;
+        args.tileColumns = wideCover ? 2 : m_widgetColumns;
         args.tileRows = m_widgetRows;
         switchu::folders::drawFolderStyle(args);
         return;
@@ -1999,9 +2002,28 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         return;
     }
 
+    // Wide tile of the one-row view (a 1x1 span in a long box).
+    const bool wideRowTile = r.width > r.height * 1.6f;
+    // Contain-fit: square icons stay square inside tall and wide tiles instead
+    // of stretching to fill the cell.
+    const auto fitted = [&](float width, float height) {
+        nxui::Rect box = r.shrunk(8.f * s);
+        if (width <= 0.f || height <= 0.f || box.width <= 0.f || box.height <= 0.f)
+            return box;
+        const float k = std::min(box.width / width, box.height / height);
+        return nxui::Rect{box.x + (box.width - width * k) * 0.5f,
+                          box.y + (box.height - height * k) * 0.5f, width * k, height * k};
+    };
+
     if (!m_tex || !m_tex->valid()) {
         if (m_titleId == 0)
             return;
+
+        if (wideRowTile && m_wideThumb && m_wideThumb->valid()) {
+            ren.drawTextureSubRounded(m_wideThumb, m_wideThumbSource, r.shrunk(8.f * s),
+                                      rad - 3.f, nxui::Color::white().withAlpha(m_opacity));
+            return;
+        }
 
         // Square small copy from the atlas. Poster frames keep the spinner: a
         // square cell does not belong in a tall face.
@@ -2012,7 +2034,8 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
                 tint.g = 0.80f;
                 tint.b = 0.80f;
             }
-            ren.drawTextureSubRounded(m_iconThumb, m_iconThumbSource, r.shrunk(8.f * s),
+            ren.drawTextureSubRounded(m_iconThumb, m_iconThumbSource,
+                                      wideRowTile ? fitted(1.f, 1.f) : r.shrunk(8.f * s),
                                       rad - 3.f, tint);
             return;
         }
@@ -2040,24 +2063,8 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         return;
     }
 
-    float inset = 8.f * s;
-    nxui::Rect texRect = r.shrunk(inset);
-    // Contain-fit: square icons stay square inside tall Poster tiles instead
-    // of stretching to fill the 2:3 cell.
-    if (m_tex->width() > 0 && m_tex->height() > 0 && texRect.width > 0.f
-        && texRect.height > 0.f) {
-        const float texAspect = (float)m_tex->width() / (float)m_tex->height();
-        const float boxAspect = texRect.width / texRect.height;
-        if (texAspect > boxAspect) {
-            const float h = texRect.width / texAspect;
-            texRect.y += (texRect.height - h) * 0.5f;
-            texRect.height = h;
-        } else if (texAspect < boxAspect) {
-            const float w = texRect.height * texAspect;
-            texRect.x += (texRect.width - w) * 0.5f;
-            texRect.width = w;
-        }
-    }
+    const nxui::Rect texRect = fitted(static_cast<float>(m_tex->width()),
+                                      static_cast<float>(m_tex->height()));
     nxui::Color iconTint = nxui::Color::white().withAlpha(m_opacity);
     if (m_notLaunchable) {
         iconTint.r = 0.80f;

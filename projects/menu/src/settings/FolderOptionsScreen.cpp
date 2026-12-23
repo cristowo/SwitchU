@@ -1,4 +1,5 @@
 #include "FolderOptionsScreen.hpp"
+#include "SettingItemWidgets.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
@@ -8,15 +9,8 @@
 
 namespace {
 
-std::string ellipsize(nxui::Font* font, std::string text, float maxWidth) {
-    if (!font || font->measure(text).x <= maxWidth)
-        return text;
-    while (!text.empty()) {
-        text.pop_back();
-        if (font->measure(text + "...").x <= maxWidth)
-            return text + "...";
-    }
-    return "...";
+std::string ellipsize(nxui::Font* font, const std::string& text, float maxWidth) {
+    return settings::widgets::fitTextToWidth(font, text, 1.f, maxWidth);
 }
 
 } // namespace

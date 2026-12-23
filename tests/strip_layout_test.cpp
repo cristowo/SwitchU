@@ -31,16 +31,25 @@ int main() {
                && rightEnd <= s.canvasW - 20.f + 0.01f);
         if (p.inBar) {
             assert(row == StripRow::TopBar && p.y >= 20.f && p.y + p.size <= 90.f);
-            assert(p.leftX >= s.leftEnd() + p.gap - 0.01f && leftEnd <= s.clockX() - p.gap + 0.01f);
+            assert(p.leftX >= p.cornerW() + p.gap - 0.01f && leftEnd <= s.clockX() - p.gap + 0.01f);
             assert(p.rightX >= s.clockEnd() + p.gap - 0.01f
-                   && rightEnd <= s.rightStart() - p.gap + 0.01f);
+                   && rightEnd <= s.canvasW - p.cornerW() - p.gap + 0.01f);
+            assert(near(p.barGap, p.gap) && p.barEdge >= 12.f && p.barEdge <= 20.f);
         } else {
             assert(p.y >= 98.f); // clear of the bar
+            assert(near(p.barEdge, 20.f) && near(p.barGap, 12.f)); // which stays as it was
         }
         if (row == StripRow::TopBar && !portrait) {
             assert(p.inBar); // lying down it always fits
-            if (!rotate) assert(near(p.size, 70.f)); // five a side at full size
+            if (!rotate) {
+                assert(near(p.size, 70.f)); // five a side at full size
+                // Up to four nothing moves; with five the corners go out.
+                const bool five = left == 5 || right == 5;
+                assert(near(p.barEdge, five ? 12.f : 20.f) && near(p.gap, five ? 9.f : 12.f));
+            }
         }
+        // As many on each side: one half mirrors the other.
+        if (left == right && !(p.inBar && rotate)) assert(near(p.leftX, s.canvasW - rightEnd));
         if (portrait && left >= 3) assert(!p.inBar);
         if (align == StripAlign::Center && !p.inBar) // one line, in the middle of the screen
             assert(near(p.rightX - leftEnd, p.gap) && near(p.leftX, s.canvasW - rightEnd));

@@ -29,6 +29,11 @@ public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
 };
 
+class ArtworkTab {
+public:
+    static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
+};
+
 class LockScreenTab {
 public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);

@@ -417,6 +417,9 @@ private:
     void dropGameArtwork(std::uint64_t titleId);
     // Its art changed (another file, or another choice): the tile reads it again.
     void reloadTileArtwork(std::uint64_t titleId, SteamGridDbManager::ArtworkKind kind);
+    // The same for the many games a download for all of them changed.
+    void reloadTilesArtwork(const std::vector<std::uint64_t>& titleIds);
+    SteamGridDbManager::ScrapeKinds steamGridDbScanKinds() const;
     void startNextGameArtworkDecode();
     void startGameArtworkDecodeJob();
     void pollGameArtworkAssets();
@@ -480,6 +483,7 @@ private:
     void requestTextEntry(const std::string& title, const std::string& guide,
                           const std::string& initial, int maxLength, bool password,
                           std::function<void(const std::string&)> onAccept);
+    void syncArtworkSettings(); // what Themes > Artwork shows
     void editSteamGridDbApiKey();
     void startSteamGridDbScrape();
     void cancelSteamGridDbScrape();
@@ -636,9 +640,12 @@ private:
     /// Decode borrowed peeks into m_folderPeekCache (budgeted) so streamer
     /// poster swaps cannot overwrite folder stacks mid-display.
     int promoteBorrowedFolderPeeks(int maxPromotions);
+    // A folder with its own wide cover, in the row of wide ones.
+    bool hasWideRowFace(std::uint64_t titleId) const;
     std::uint64_t resolveFolderCoverTitleId(const switchu::folders::Folder& folder,
                                             bool preferPoster) const;
-    bool preferSingleRowPosters() const;
+    RowShape rowShape() const { return rowShapeForMode(m_appLayoutMode); }
+    bool preferSingleRowPosters() const { return rowShape() == RowShape::Tall; }
     /// Single-row streamer posters. Grid 2x3 uses dedicated game-artwork instead.
     bool preferPosterIconData(std::uint64_t titleId) const;
     // centerIndex < 0 or radius < 0 → all folders; otherwise only nearby slots
@@ -864,13 +871,17 @@ private:
     void syncOrientationButtonState();
     void placeOrientationButton();
     void placeNetworkPill();
+    bool placeBarCorners(float dt);
+    float m_barEdge = switchu::sidebar::kBarMargin; // as they are on screen now
+    float m_barGap = switchu::sidebar::kBarGap;
     void wireNetworkPillNavigation();
     void wireStripNavigation();
     void placeTitlePill();
     void wireOrientationButtonNavigation();
     // Tall Poster tiles + icon loader preference for single-row only.
     void syncSingleRowPosterPresentation(bool forceReloadIcons = false);
-    bool preferPosterForMode(AppLayoutMode mode) const;
+    // What the tiles show in that view: Square in the grid, and in lite mode.
+    RowShape rowShapeForMode(AppLayoutMode mode) const;
     // Posters / heroes down: Battery Saver, or Frame Tap mapping its capture
     // memory. A viewer merely watching HOME keeps the art.
     bool frameTapArtSuppressed() const;
@@ -1626,6 +1637,7 @@ private:
 
     AppConfig m_config;
     SteamGridDbManager m_steamGridDb;
+    std::future<std::vector<std::uint64_t>> m_steamGridDbClear; // deleting every cover
     std::future<SteamGridDbManager::BrowseResult> m_steamGridDbBrowseFuture;
     std::vector<std::future<SteamGridDbManager::BrowseResult>> m_steamGridDbRetiredBrowses;
     std::uint64_t m_steamGridDbBrowseGeneration = 0;

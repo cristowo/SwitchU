@@ -39,7 +39,8 @@ public:
     void setPortraitBackdrop(bool portrait);
     bool portraitBackdrop() const { return m_portraitBackdrop; }
     // True when a hero texture is on-screen at meaningful opacity.
-    bool hasDisplayedHero() const;
+    bool hasDisplayedHero() const { return displayedHero() != nullptr; }
+    const nxui::Texture* displayedHero() const;
     // Average relative luminance of the current hero [0..1], or <0 if none.
     float displayedHeroLuminance() const;
     // Screen-space band the logo is centred in (single-row mode only).

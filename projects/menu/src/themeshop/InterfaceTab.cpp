@@ -7,7 +7,7 @@
 namespace {
 // The top of HOME in small, with the side buttons where they would go.
 void drawStripPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme,
-                      float opacity, const switchu::sidebar::StripSetup& s) {
+                      float opacity, const switchu::sidebar::StripSetup& s, RowShape shape) {
     namespace sb = switchu::sidebar;
     constexpr float kShownH = 330.f; // down to the first half of the games
     const float k = std::min(area.width / s.canvasW, area.height / kShownH);
@@ -20,25 +20,52 @@ void drawStripPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::T
     const auto accent = theme.cursorNormal.withAlpha(0.9f * opacity);
     box(0.f, 0.f, s.canvasW, kShownH, theme.panelBorder.withAlpha(0.16f * opacity));
 
-    const float step = sb::kBarTile + sb::kBarGap;
-    for (const float x : {sb::kBarMargin, sb::kBarMargin + step, s.rightStart(), s.rightStart() + step})
+    const auto place = sb::placeStrip(s);
+    const float inner = place.barEdge + sb::kBarTile + place.barGap;
+    for (const float x : {place.barEdge, inner, s.canvasW - inner - sb::kBarTile,
+                          s.canvasW - place.barEdge - sb::kBarTile})
         box(x, sb::kBarMargin, sb::kBarTile, sb::kBarTile, grey);
     if (s.rotateButton)
         box(s.clockX(), sb::kBarMargin, sb::kBarTile, sb::kBarTile, grey);
     box(s.clockEnd() - sb::kBarClockW, sb::kBarMargin, sb::kBarClockW, sb::kBarTile, grey);
 
     const float mid = s.canvasW * 0.5f;
-    box(mid - 105.f, 196.f, 210.f, kShownH - 196.f, tile);
-    for (float x = 125.f; x + 170.f < mid; x += 190.f) {
-        box(mid + x, 222.f, 170.f, kShownH - 222.f, tile);
-        box(mid - x - 170.f, 222.f, 170.f, kShownH - 222.f, tile);
+    // The games, cut by the edge of the preview.
+    const RowTile game = rowTile(shape);
+    const float focusW = game.width * game.scaleFocus, sideW = game.width * game.scaleNear;
+    box(mid - focusW * 0.5f, 196.f, focusW, kShownH - 196.f, tile);
+    for (float x = game.stepFocus; x - sideW * 0.5f < mid; x += game.stepSide) {
+        const float left = x - sideW * 0.5f, shown = std::min(sideW, mid - left);
+        box(mid + left, 222.f, shown, kShownH - 222.f, tile);
+        box(mid - left - shown, 222.f, shown, kShownH - 222.f, tile);
     }
 
-    const auto place = sb::placeStrip(s);
     for (int i = 0; i < s.left; ++i)
         box(place.leftX + i * (place.size + place.gap), place.y, place.size, place.size, accent);
     for (int i = 0; i < s.right; ++i)
         box(place.rightX + i * (place.size + place.gap), place.y, place.size, place.size, accent);
+}
+
+// The one-row view with covers of that shape, all to the same scale.
+void drawRowCard(nxui::Renderer& ren, const nxui::Rect& area, RowShape shape, bool on,
+                 const nxui::Theme& theme, float opacity) {
+    constexpr float kW = 1280.f, kH = 470.f; // the tallest cover fits
+    const float k = std::min(area.width / kW, area.height / kH);
+    const nxui::Vec2 mid = area.center();
+    const RowTile t = rowTile(shape);
+    const auto tile = [&](float x, float scale, const nxui::Color& color) {
+        const float half = t.width * scale * 0.5f, h = t.height * scale;
+        const float left = std::max(x - half, -kW * 0.5f), right = std::min(x + half, kW * 0.5f);
+        if (right > left)
+            ren.drawRoundedRect({mid.x + left * k, mid.y - h * 0.5f * k, (right - left) * k, h * k},
+                                color, 22.f * k);
+    };
+    const auto grey = theme.textSecondary.withAlpha(0.26f * opacity);
+    for (int i = 0; i < 4; ++i)
+        for (const float side : {-1.f, 1.f})
+            tile(side * (t.stepFocus + i * t.stepSide), i == 0 ? t.scaleNear : t.scaleFar, grey);
+    tile(0.f, t.scaleFocus, on ? theme.cursorNormal.withAlpha(0.9f * opacity)
+                               : theme.textSecondary.withAlpha(0.6f * opacity));
 }
 } // namespace
 
@@ -77,30 +104,6 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    t.onUpdate = [&screen](Tab& tab, TabbedOverlayScreen&) {
-        if (tab.items.empty())
-            return;
-        if (tab.items.size() > 1)
-            tab.items[1].buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
-                + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
-        auto& it = tab.items[0];
-        auto& i18n = nxui::I18n::instance();
-        const bool ft = screen.m_frameTapLiteEngaged;
-        const bool wantOn = screen.m_batterySaver || ft;
-        it.enabled = !ft;
-        it.boolVal = wantOn;
-        it.anim01 = wantOn ? 1.f : 0.f;
-        it.label = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged", "Frame Tap Engaged")
-            : i18n.tr("themeshop.options.battery_saver", "Battery Saver");
-        it.description = ft
-            ? i18n.tr("themeshop.options.frame_tap_engaged_desc",
-                      "Lite mode is held while Frame Tap is streaming. "
-                      "Disconnect the viewer to change Battery Saver.")
-            : i18n.tr("themeshop.options.battery_saver_desc",
-                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
-    };
-
     // HOME grid size: the same picker as the page menu (hold +), so both
     // places look and behave alike. Item 1: onUpdate refreshes its label.
     {
@@ -118,7 +121,55 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    // The one-row view's side buttons, with HOME in small under the two rows.
+    // The one-row view: its covers, its logo and its side buttons, with HOME in small.
+    const auto addSection = [&t](std::string title) {
+        SettingItem it;
+        it.type = ItemType::Section;
+        it.label = std::move(title);
+        t.items.push_back(std::move(it));
+    };
+    addSection(i18n.tr("themeshop.options.row_section", "One-row view"));
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.row_shape", "Cover shape");
+        it.description = i18n.tr("themeshop.options.row_shape_desc",
+            "A game without a cover of that shape shows its icon.");
+        it.type = ItemType::Toggle;
+        it.options = {i18n.tr("game.tile_square", "Square"), i18n.tr("game.tile_tall", "Tall"),
+                      i18n.tr("game.tile_wide", "Wide")};
+        it.checkGlyphs.resize(it.options.size()); // their pictures instead
+        it.drawCard = [](nxui::Renderer& ren, const nxui::Rect& area, int index, bool on,
+                         const nxui::Theme& theme, float opacity) {
+            drawRowCard(ren, area, static_cast<RowShape>(index), on, theme, opacity);
+        };
+        it.extraHeight = 160.f;
+        it.intVal = 1 << static_cast<int>(screen.m_rowShape);
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_rowShape = static_cast<RowShape>(self.intVal >> 1); // bit 0, 1 or 2
+            if (screen.m_rowShapeCb) screen.m_rowShapeCb(screen.m_rowShape);
+        };
+        t.items.push_back(std::move(it));
+    }
+    const std::size_t logoIndex = t.items.size();
+    {
+        SettingItem logo;
+        logo.type = ItemType::Toggle;
+        logo.label = i18n.tr("settings.steamgriddb.show_logo_line",
+                             "Show logo in single-row view");
+        logo.description = i18n.tr("settings.steamgriddb.show_logo_line_desc",
+            "Logo above the carousel.");
+        logo.boolVal = screen.m_steamGridDbShowLogoInDynamicLine;
+        logo.anim01 = logo.boolVal ? 1.f : 0.f;
+        logo.enabled = screen.m_steamGridDbEnabled;
+        logo.onChange = [&screen](SettingItem& self) {
+            if (!screen.m_steamGridDbEnabled)
+                return;
+            screen.m_steamGridDbShowLogoInDynamicLine = self.boolVal;
+            if (screen.m_steamGridDbLogoInLineCb)
+                screen.m_steamGridDbLogoInLineCb(self.boolVal);
+        };
+        t.items.push_back(std::move(logo));
+    }
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.strip_row", "Side icons in the row view");
@@ -145,7 +196,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.extraHeight = 150.f;
         it.drawExtra = [&screen](nxui::Renderer& ren, const nxui::Rect& area,
                                  const nxui::Theme& theme, float opacity) {
-            drawStripPreview(ren, area, theme, opacity, screen.m_homeStrip);
+            drawStripPreview(ren, area, theme, opacity, screen.m_homeStrip, screen.m_rowShape);
         };
         it.onChange = [&screen](SettingItem& self) {
             screen.m_homeStrip.align = static_cast<switchu::sidebar::StripAlign>(std::clamp(self.intVal, 0, 2));
@@ -154,6 +205,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
+    addSection(i18n.tr("themeshop.options.home_section", "HOME"));
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.sort_large_tiles", "Sort Large Tiles Too");
@@ -313,6 +365,36 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         };
         t.items.push_back(std::move(it));
     }
+
+    t.onUpdate = [&screen, logoIndex](Tab& tab, TabbedOverlayScreen&) {
+        if (tab.items.empty())
+            return;
+        if (tab.items.size() > 1)
+            tab.items[1].buttonLabel = std::to_string(std::clamp(screen.m_gridColumns, 1, 8))
+                + " × " + std::to_string(std::clamp(screen.m_gridRows, 1, 5));
+        auto& it = tab.items[0];
+        auto& i18n = nxui::I18n::instance();
+        const bool ft = screen.m_frameTapLiteEngaged;
+        const bool wantOn = screen.m_batterySaver || ft;
+        it.enabled = !ft;
+        it.boolVal = wantOn;
+        it.anim01 = wantOn ? 1.f : 0.f;
+        it.label = ft
+            ? i18n.tr("themeshop.options.frame_tap_engaged", "Frame Tap Engaged")
+            : i18n.tr("themeshop.options.battery_saver", "Battery Saver");
+        it.description = ft
+            ? i18n.tr("themeshop.options.frame_tap_engaged_desc",
+                      "Lite mode is held while Frame Tap is streaming. "
+                      "Disconnect the viewer to change Battery Saver.")
+            : i18n.tr("themeshop.options.battery_saver_desc",
+                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
+        auto& logo = tab.items[logoIndex];
+        logo.enabled = screen.m_steamGridDbEnabled;
+        logo.description = logo.enabled
+            ? i18n.tr("settings.steamgriddb.show_logo_line_desc", "The game's logo, above the row.")
+            : i18n.tr("settings.steamgriddb.show_logo_line_off",
+                      "First turn on the SteamGridDB artwork, in Artwork.");
+    };
 
     return t;
 }

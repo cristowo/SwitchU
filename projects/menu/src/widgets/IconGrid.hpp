@@ -50,13 +50,14 @@ public:
     void rebindLayoutMorphAnchor();
     void setDynamicLineUpTarget(nxui::Widget* target);
     void setDynamicLineDownTarget(nxui::Widget* target);
-    // When true, single-row may use per-tile Poster frames (apps with poster.img).
-    void setLinePosterAspect(bool enabled) {
-        if (m_linePosterAspect == enabled) return;
-        m_linePosterAspect = enabled;
+    // Tall: only the tiles with a Poster frame (apps with poster.img); the
+    // others stay square. Wide: every tile, art or not.
+    void setRowShape(RowShape shape) {
+        if (m_rowShape == shape) return;
+        m_rowShape = shape;
         m_lineLayoutCacheCount = -1;
     }
-    bool linePosterAspect() const { return m_linePosterAspect; }
+    RowShape rowShape() const { return m_rowShape; }
     // When true (logos off), single-row tiles sit at mid-band; when false they
     // stay in the lower half so the logo band above remains clear.
     void setLineVerticallyCentered(bool centered) {
@@ -187,20 +188,9 @@ private:
     bool m_layoutMorphing = false;
     int  m_layoutMorphPage = 0;
     static constexpr float kLayoutMorphDuration = 0.40f;
-    // Square single-row tiles (posters off). Sized separately from poster pitch.
-    static constexpr float kLineIconBase = 196.f;
-    // Open step beside the focused tile so the hero border does not cover
-    // neighbours; side pitch stays tighter (edge titles may sit nearer the bezel).
-    static constexpr float kLineIconStepFocus = 236.f;
-    static constexpr float kLineIconStepSide  = 178.f;
-    // Home NX–style ~5-up shelf: open step beside hero, even pitch for sides.
-    // Halfway between the large (300@1.18) and clock-safe (268@1.06) sizes.
-    static constexpr float kPosterBaseW = 284.f;
-    static constexpr float kPosterStepFocus = 302.f; // extra air beside hero
-    static constexpr float kPosterStepSide  = 258.f; // gap between side posters
     nxui::Widget* m_lineUpTarget = nullptr;
     nxui::Widget* m_lineDownTarget = nullptr;
-    bool m_linePosterAspect = false;
+    RowShape m_rowShape = RowShape::Square;
     bool m_lineVerticallyCentered = false;
     std::vector<nxui::Widget*> m_gridLeftTargets;
     std::vector<nxui::Widget*> m_gridRightTargets;

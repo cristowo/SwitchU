@@ -103,6 +103,8 @@ struct AppConfig {
     // One-row view's side buttons (switchu::sidebar::StripRow / StripAlign).
     int   homeStripRow = 0;
     int   homeStripAlign = 0;
+    // One-row view's covers. Themes -> Interface.
+    RowShape rowShape = RowShape::Tall;
     // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.
     // On by default; only titles seen after the first catalog seed are wrapped.
     bool  giftWrapNewInstalls = true;
@@ -119,9 +121,6 @@ struct AppConfig {
     bool  steamGridDbShowInGrid = true;
     bool  steamGridDbShowInDynamicLine = true;
     bool  steamGridDbShowInFolders = true;
-    // Tall SteamGridDB portrait covers (Poster) on the single-row carousel only.
-    // Settings → SteamGridDB toggle; Change View stays grid ↔ single-row.
-    bool  steamGridDbShowPosterInDynamicLine = true;
     // Logo overlay above / beside the single-row carousel.
     bool  steamGridDbShowLogoInDynamicLine = true;
     // Fullscreen hero GPU canvas. Tiles/posters are unchanged.
@@ -135,7 +134,9 @@ struct AppConfig {
     bool  steamGridDbScanHeroes = true;
     bool  steamGridDbScanLogos = true;
     bool  steamGridDbScanPosters = true;
-    bool  steamGridDbScanGridWide = true;
+    int   steamGridDbScanSquare = 0; // bits: 1 square cover, 2 replacement icon
+    int   steamGridDbScanWide = 1;   // bits: 1 wide cover, 2 background with the logo
+    bool  steamGridDbScanAll = false; // also games that already have one
     std::string steamGridDbApiKey;
 
     // 0 keeps the hand-made layout. The other modes are display-only

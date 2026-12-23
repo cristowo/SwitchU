@@ -1142,7 +1142,7 @@ TabbedOverlayScreen::TabGlyph ThemeShopScreen::topRailSlotGlyph(int slot) const 
     case 3: return TabGlyph::IconShop;
     case 4: return TabGlyph::Sounds;
     case 5: return TabGlyph::Interface;
-    case 6: return TabGlyph::LockScreen;
+    case 6: return TabGlyph::SteamGridDb;
     default: return TabGlyph::None;
     }
 }
@@ -1168,7 +1168,7 @@ std::string ThemeShopScreen::topRailSlotTitle(int slot) const {
             : i18n.tr("themeshop.tabs.interface", "Interface");
     case 6:
         return (m_tabs.size() > 4) ? m_tabs[4].name
-            : i18n.tr("themeshop.tabs.lock_screen", "Lock Screen");
+            : i18n.tr("themeshop.tabs.artwork", "Artwork");
     default:
         return {};
     }

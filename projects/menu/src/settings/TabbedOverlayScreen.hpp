@@ -241,9 +241,6 @@ public:
         int actionButtonFocus = 0;
         // Set each frame by the overlay when this row owns content focus.
         bool contentFocused = false;
-        // Fade the rest of the panel so HOME (e.g. a hero) shows through
-        // while this row is focused. Used by the hero blur slider.
-        bool peekBackground = false;
 
         // Filled by ActionRowWidget for touch hit-testing.
         nxui::Rect primaryHit{};
@@ -254,6 +251,10 @@ public:
         // intVal the bitmask, actionButtonFocus the focused box.
         std::vector<std::uint32_t> checkGlyphs;
         std::vector<nxui::Rect>    checkHits; // filled when drawn
+        // Checks of which only one can be on, as big boxes: this draws the
+        // picture of each (the covers of the row view).
+        std::function<void(nxui::Renderer&, const nxui::Rect&, int index, bool on,
+                           const nxui::Theme&, float opacity)> drawCard;
         bool isChecks() const { return type == ItemType::Toggle && !checkGlyphs.empty(); }
         int checkAt(float x, float y) const {
             for (std::size_t i = 0; i < checkHits.size(); ++i)
@@ -405,8 +406,6 @@ protected:
     int rawIndexFromFocusable(int focIdx) const;
     int focusableCount() const;
     bool itemFocusable(const SettingItem& item) const;
-    bool focusedItemPeeksBackground() const;
-    float backgroundPeekAmount() const;
     bool tabIsTextOnly() const;
     void clampContentIdx();
     float visibilityProgress() const;
@@ -514,7 +513,6 @@ protected:
     nxui::AnimatedFloat m_tabReveal;
     nxui::AnimatedFloat m_dropdownAnim;
     nxui::AnimatedFloat m_trackToastAnim;
-    nxui::AnimatedFloat m_backgroundPeek;
     float m_trackToastHold = 0.f;
     bool  m_trackToastFading = false;
     std::string m_toastText;

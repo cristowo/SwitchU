@@ -669,13 +669,13 @@ bool SteamGridDbBackdrop::useFullHeroOpacity() const {
     return m_layoutMode == AppLayoutMode::DynamicLine;
 }
 
-bool SteamGridDbBackdrop::hasDisplayedHero() const {
+const nxui::Texture* SteamGridDbBackdrop::displayedHero() const {
     if (!m_enabled || !isVisible())
-        return false;
+        return nullptr;
     if (m_artworkOpacity.value() <= 0.05f)
-        return false;
+        return nullptr;
     const auto& set = m_sets[m_current];
-    return set.hasHero && set.hero.valid();
+    return set.hasHero && set.hero.valid() ? &set.hero : nullptr;
 }
 
 float SteamGridDbBackdrop::displayedHeroLuminance() const {

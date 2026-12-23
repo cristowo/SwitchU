@@ -1,5 +1,6 @@
 #include "GameOptionsScreen.hpp"
 #include "AchievementsScreen.hpp"
+#include "SettingItemWidgets.hpp"
 #include "steamgriddb/SteamGridDbManager.hpp"
 #include <nxui/core/Input.hpp>
 #include <nxui/core/I18n.hpp>
@@ -37,15 +38,8 @@ nxui::Rect coverSource(const nxui::Texture& texture, const nxui::Rect& destinati
     return {0.f, (h - w / target) * 0.5f, w, w / target};
 }
 
-std::string ellipsize(nxui::Font* font, std::string text, float maxWidth, float scale) {
-    if (!font || font->measure(text).x * scale <= maxWidth)
-        return text;
-    while (!text.empty()) {
-        text.pop_back();
-        if (font->measure(text + "...").x * scale <= maxWidth)
-            return text + "...";
-    }
-    return "...";
+std::string ellipsize(nxui::Font* font, const std::string& text, float maxWidth, float scale) {
+    return settings::widgets::fitTextToWidth(font, text, scale, maxWidth);
 }
 }
 

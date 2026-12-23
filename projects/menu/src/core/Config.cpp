@@ -176,7 +176,14 @@ bool AppConfig::load() {
     readJsonOpt(j, "steamGridDbShowInGrid", steamGridDbShowInGrid);
     readJsonOpt(j, "steamGridDbShowInDynamicLine", steamGridDbShowInDynamicLine);
     readJsonOpt(j, "steamGridDbShowInFolders", steamGridDbShowInFolders);
-    readJsonOpt(j, "steamGridDbShowPosterInDynamicLine", steamGridDbShowPosterInDynamicLine);
+    {
+        // It was a SteamGridDB switch: posters or squares.
+        bool posters = true;
+        readJsonOpt(j, "steamGridDbShowPosterInDynamicLine", posters);
+        int shape = posters && steamGridDbEnabled ? 1 : 0;
+        readJsonOpt(j, "rowShape", shape);
+        rowShape = static_cast<RowShape>(std::clamp(shape, 0, 2));
+    }
     readJsonOpt(j, "steamGridDbShowLogoInDynamicLine", steamGridDbShowLogoInDynamicLine);
     readJsonOpt(j, "steamGridDbHeroQuality", steamGridDbHeroQuality);
     {
@@ -209,7 +216,11 @@ bool AppConfig::load() {
     readJsonOpt(j, "steamGridDbScanHeroes", steamGridDbScanHeroes);
     readJsonOpt(j, "steamGridDbScanLogos", steamGridDbScanLogos);
     readJsonOpt(j, "steamGridDbScanPosters", steamGridDbScanPosters);
-    readJsonOpt(j, "steamGridDbScanGridWide", steamGridDbScanGridWide);
+    readJsonOpt(j, "steamGridDbScanSquare", steamGridDbScanSquare);
+    readJsonOpt(j, "steamGridDbScanWide", steamGridDbScanWide);
+    readJsonOpt(j, "steamGridDbScanAll", steamGridDbScanAll);
+    steamGridDbScanSquare = std::clamp(steamGridDbScanSquare, 0, 3);
+    steamGridDbScanWide = std::clamp(steamGridDbScanWide, 0, 3);
     readJsonOpt(j, "steamGridDbApiKey", steamGridDbApiKey);
     readJsonOpt(j, "sortMode", sortMode);
     readJsonOpt(j, "sortLargeTiles", sortLargeTiles);
@@ -486,7 +497,7 @@ bool AppConfig::save() const {
     j["steamGridDbShowInGrid"] = steamGridDbShowInGrid;
     j["steamGridDbShowInDynamicLine"] = steamGridDbShowInDynamicLine;
     j["steamGridDbShowInFolders"] = steamGridDbShowInFolders;
-    j["steamGridDbShowPosterInDynamicLine"] = steamGridDbShowPosterInDynamicLine;
+    j["rowShape"] = static_cast<int>(rowShape);
     j["steamGridDbShowLogoInDynamicLine"] = steamGridDbShowLogoInDynamicLine;
     j["steamGridDbHeroQuality"] = std::clamp(steamGridDbHeroQuality, 0, 3);
     j["steamGridDbHeroQualityScale"] = 4;
@@ -495,7 +506,9 @@ bool AppConfig::save() const {
     j["steamGridDbScanHeroes"] = steamGridDbScanHeroes;
     j["steamGridDbScanLogos"] = steamGridDbScanLogos;
     j["steamGridDbScanPosters"] = steamGridDbScanPosters;
-    j["steamGridDbScanGridWide"] = steamGridDbScanGridWide;
+    j["steamGridDbScanSquare"] = steamGridDbScanSquare;
+    j["steamGridDbScanWide"] = steamGridDbScanWide;
+    j["steamGridDbScanAll"] = steamGridDbScanAll;
     j["steamGridDbApiKey"] = steamGridDbApiKey;
     j["sortMode"] = std::clamp(sortMode, 0, 2);
     j["sortLargeTiles"] = sortLargeTiles;

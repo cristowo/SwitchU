@@ -642,7 +642,6 @@ TabbedOverlayScreen::TabbedOverlayScreen(ScreenMode mode)
     m_tabReveal.setImmediate(1.f);
     m_dropdownAnim.setImmediate(0.f);
     m_trackToastAnim.setImmediate(0.f);
-    m_backgroundPeek.setImmediate(0.f);
     m_trackToastHold = 0.f;
     m_trackToastFading = false;
     m_contentSlideAnim.setImmediate(1.f);
@@ -1056,21 +1055,19 @@ void TabbedOverlayScreen::onRender(nxui::Renderer& ren) {
     if (m_tabBar) m_tabBar->setRect(tabsRect(p));
     if (m_tabContent) m_tabContent->setRect(contentRect(p));
 
-    const float peek = backgroundPeekAmount();
-    const float chrome = 1.f - peek;
-    drawBackground(ren, p, opacity * 0.72f * chrome);
+    drawBackground(ren, p, opacity * 0.72f);
 
-    if (opacity > 0.01f && chrome > 0.01f) {
+    if (opacity > 0.01f) {
         const nxui::Color panel = m_theme ? m_theme->panelBase : m_base;
         const nxui::Color border = m_theme
             ? m_theme->panelBorder
             : nxui::Color::white().withAlpha(0.18f);
         ren.drawRoundedRect({p.x, p.y + 7.f, p.width, p.height},
-                            nxui::Color(0.f, 0.f, 0.f, 0.16f * opacity * chrome),
+                            nxui::Color(0.f, 0.f, 0.f, 0.16f * opacity),
                             kPanelRadius);
-        ren.drawRoundedRect(p, panel.withAlpha(0.98f * opacity * chrome), kPanelRadius);
+        ren.drawRoundedRect(p, panel.withAlpha(0.98f * opacity), kPanelRadius);
         // Single quiet edge — nested tab/content boxes already frame the interior.
-        ren.drawRoundedRectOutline(p, border.withAlpha(0.42f * opacity * chrome),
+        ren.drawRoundedRectOutline(p, border.withAlpha(0.42f * opacity),
                                    kPanelRadius, 1.15f);
     }
 
@@ -1089,14 +1086,10 @@ void TabbedOverlayScreen::onContentRender(nxui::Renderer& ren) {
     float opacity = visibilityProgress();
     nxui::Rect p = panelRect(scale());
     float textOp = m_showing ? opacity : opacity * opacity;
-    const float peek = backgroundPeekAmount();
-    const float chrome = 1.f - peek;
-    // Tabs stay faintly readable so you can still see which page you are on.
-    const float tabOp = textOp * (0.18f + 0.82f * chrome);
 
     ren.pushClipRect(p);
-    drawOverlayHeader(ren, p, textOp * chrome);
-    drawTabs(ren, p, tabOp);
+    drawOverlayHeader(ren, p, textOp);
+    drawTabs(ren, p, textOp);
     drawContent(ren, p, textOp);
     drawDropdown(ren, p, textOp);
     drawTrackChangedToast(ren, p, textOp);
@@ -1370,18 +1363,16 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
     if (!m_tabContent) return;
 
     nxui::Rect cr = contentRect(panel);
-    const float peek = backgroundPeekAmount();
-    const float chrome = 1.f - peek;
     auto* contentPanel = static_cast<nxui::GlassBox*>(m_tabContent.get());
     contentPanel->setRect(cr);
     contentPanel->setOpacity(opacity);
     contentPanel->setCornerRadius(26.f);
-    contentPanel->setBorderWidth(chrome > 0.01f ? 1.f : 0.f);
+    contentPanel->setBorderWidth(1.f);
     contentPanel->setBaseColor(m_theme->panelBase.withAlpha(
-        (m_theme->mode == nxui::ThemeMode::Dark ? 0.94f : 0.96f) * chrome));
-    contentPanel->setBorderColor(m_theme->panelBorder.withAlpha(0.12f * chrome));
-    contentPanel->setHighlightColor(m_theme->panelHighlight.withAlpha(0.05f * chrome));
-    contentPanel->setPanelOpacity(chrome);
+        m_theme->mode == nxui::ThemeMode::Dark ? 0.94f : 0.96f));
+    contentPanel->setBorderColor(m_theme->panelBorder.withAlpha(0.12f));
+    contentPanel->setHighlightColor(m_theme->panelHighlight.withAlpha(0.05f));
+    contentPanel->setPanelOpacity(1.f);
 
     if (usesCustomContentLayout()) {
         contentPanel->render(ren);
@@ -1421,8 +1412,8 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
         const bool dark = m_theme->mode == nxui::ThemeMode::Dark;
         const nxui::Color fill = nxui::Color::lerp(
             m_theme->panelBase, dark ? nxui::Color::white() : nxui::Color(0.52f, 0.55f, 0.62f, 1.f),
-            dark ? 0.05f : 0.07f).withAlpha(0.9f * reveal * chrome);
-        const nxui::Color edge = m_theme->panelBorder.withAlpha((dark ? 0.22f : 0.16f) * reveal * chrome);
+            dark ? 0.05f : 0.07f).withAlpha(0.9f * reveal);
+        const nxui::Color edge = m_theme->panelBorder.withAlpha((dark ? 0.22f : 0.16f) * reveal);
         const float w = std::max(0.f, cr.width - kContentCardInsetX * 2.f);
         float gy = cr.y + 16.f - m_scrollY, top = -1.f, bottom = 0.f;
         auto flush = [&]() {
@@ -1481,9 +1472,7 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
         ++visibleRank;
 
         itemRect.y += (1.f - rowEase) * 18.f * (float)m_tabSwitchDir;
-        float rowOpacity = reveal * rowEase;
-        if (!selected)
-            rowOpacity *= chrome;
+        const float rowOpacity = reveal * rowEase;
 
         // Dual-button action rows (Select + ×): suppress the full-row card
         // highlight so L/R focus on the buttons themselves stays readable.
@@ -1499,7 +1488,7 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
             while (next < n && items[next].hidden)
                 ++next;
             const float w = std::max(0.f, itemRect.width - 16.f);
-            const float a = div.a * rowOpacity * chrome;
+            const float a = div.a * rowOpacity;
             if (next < n && !isListChromeFree(items[next].type) && w > 1.f && a > 0.002f)
                 ren.drawRect({itemRect.x + 8.f, itemRect.bottom() + 0.5f, w, 1.f}, div.withAlpha(a));
         }
@@ -1528,8 +1517,8 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
         float thumbY = trackY + (trackAreaH - trackH) * std::clamp(m_scrollY / maxScroll, 0.f, 1.f);
         nxui::Rect rail = {trackX, trackY, 3.f, trackAreaH};
         nxui::Rect thumb = {trackX - 0.5f, thumbY, 4.f, trackH};
-        ren.drawRoundedRect(rail, m_theme->panelBorder.withAlpha(0.16f * opacity * chrome), 1.5f);
-        ren.drawRoundedRect(thumb, m_theme->cursorNormal.withAlpha(0.46f * opacity * chrome), 2.f);
+        ren.drawRoundedRect(rail, m_theme->panelBorder.withAlpha(0.16f * opacity), 1.5f);
+        ren.drawRoundedRect(thumb, m_theme->cursorNormal.withAlpha(0.46f * opacity), 2.f);
     }
 }
 
@@ -1627,21 +1616,8 @@ void TabbedOverlayScreen::drawDropdown(nxui::Renderer& ren, const nxui::Rect& pa
         }
 
         nxui::Color tc = active ? m_theme->textPrimary : m_theme->textSecondary;
-        std::string displayText = item.options[idx];
-        float maxWidth = std::max(0.f, rr.width - 16.f);
-        if (!displayText.empty()) {
-            nxui::Vec2 tsz = m_smallFont->measure(displayText);
-            if (tsz.x > maxWidth) {
-                std::string ellipsis = "...";
-                while (!displayText.empty()) {
-                    displayText.pop_back();
-                    tsz = m_smallFont->measure(displayText + ellipsis);
-                    if (tsz.x <= maxWidth || displayText.empty())
-                        break;
-                }
-                displayText += ellipsis;
-            }
-        }
+        const std::string displayText = settings::widgets::fitTextToWidth(
+            m_smallFont, item.options[idx], 0.84f, rr.width - 28.f);
         nxui::Vec2 tsz = m_smallFont->measure(displayText);
         float tx = rr.x + 14.f;
         float ty = rr.y + (rr.height - tsz.y * 0.84f) * 0.5f;

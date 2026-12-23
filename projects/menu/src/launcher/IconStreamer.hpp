@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include "core/AppLayoutMode.hpp"
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/GpuDevice.hpp>
 #include <nxui/core/Renderer.hpp>
@@ -30,6 +31,10 @@ public:
     // CPU-only helper. Safe on a ThreadPool worker; upload stays on the UI thread.
     static DecodedIcon decodeIconData(const std::vector<uint8_t>& data);
 
+    // A title's 2x1 card: its wide cover, or the hero with the logo on it. Empty
+    // when it has neither. For a worker too.
+    static DecodedIcon decodeWideCard(std::uint64_t titleId, int width, int height);
+
     // Prepare icon metadata for all apps after the app list has been fetched.
     void init(int appCount);
     void setIconDataLoader(IconDataLoader loader);
@@ -39,12 +44,11 @@ public:
     void setPreferPosterQuery(PreferPosterQuery query) {
         m_preferPosterQuery = std::move(query);
     }
-    // Prefer tall Poster files vs square icons. When the preference flips,
-    // compressed bytes are dropped and loaded GPU textures are marked stale so
-    // the next onPageChanged() can swap art in place without blanking tiles.
-    // Returns true when the preference actually changed.
-    bool setPreferPosterArt(bool preferPoster);
-    bool preferPosterArt() const { return m_preferPosterArt; }
+    // Which art the tiles take. When it changes, compressed bytes are dropped and
+    // loaded GPU textures are marked stale so the next onPageChanged() can swap
+    // art in place without blanking tiles. Returns true when it changed.
+    bool setArtShape(RowShape shape);
+    RowShape artShape() const { return m_artShape; }
     void setThreadPool(nxui::ThreadPool* pool) { m_threadPool = pool; }
     void setTitleId(int appIndex, uint64_t titleId);
     void setIconData(int appIndex, std::vector<uint8_t> compressed);
@@ -117,7 +121,7 @@ public:
     // tiles. pumpShadowPrefetch() uploads a few GPU textures per frame so the
     // loader animation keeps running; installShadowPrefetch() only attaches.
     void cancelShadowPrefetch();
-    void startShadowPrefetch(bool preferPoster,
+    void startShadowPrefetch(RowShape shape,
                              const std::vector<std::uint64_t>& titleIds,
                              IconDataLoader loader);
     void pumpShadowPrefetch(nxui::GpuDevice& gpu, nxui::Renderer& ren);
@@ -175,7 +179,7 @@ private:
     std::vector<uint64_t> m_titleIds;
     // Per-app: GPU slot still shows the previous art kind and needs a swap-in.
     std::vector<uint8_t> m_artStale;
-    bool m_preferPosterArt = false;
+    RowShape m_artShape = RowShape::Square;
     PreferPosterQuery m_preferPosterQuery;
     IconDataLoader m_iconLoader;
     nxui::ThreadPool* m_threadPool = nullptr;
@@ -193,7 +197,7 @@ private:
         std::future<void> future;
     };
     std::vector<ShadowPrefetchEntry> m_shadowPrefetch;
-    bool m_shadowPreferPoster = false;
+    RowShape m_shadowArtShape = RowShape::Square;
     static constexpr int kShadowUploadsPerPump = 1;
 
     void softInvalidateArt();

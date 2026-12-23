@@ -12,6 +12,7 @@ enum class StripAlign { Edges = 0, Middle = 1, Center = 2 };
 
 // The top bar's pieces, all 70 px: [profile][music] .. [clock] .. [Wi-Fi][battery].
 inline constexpr float kBarMargin = 20.f; // ui::kMargin
+inline constexpr float kBarMinEdge = 12.f; // the corner pairs go no nearer the sides
 inline constexpr float kBarTile = 70.f;
 inline constexpr float kBarGap = 12.f;
 inline constexpr float kBarClockW = 150.f;
@@ -24,13 +25,10 @@ struct StripSetup {
     bool rotateButton = false; // sits left of the clock
     int left = 3;
     int right = 3;
-    // Where the bar's pieces leave off on each side.
-    float leftEnd() const { return kBarMargin + 2.f * kBarTile + kBarGap; }
     float clockX() const {
         return (canvasW - kBarClockW) * 0.5f - (rotateButton ? kBarTile + kBarGap : 0.f);
     }
     float clockEnd() const { return (canvasW + kBarClockW) * 0.5f; }
-    float rightStart() const { return canvasW - leftEnd(); }
 };
 
 struct StripPlace {
@@ -40,6 +38,10 @@ struct StripPlace {
     float y = 98.f;
     float leftX = 0.f;  // first button of each side
     float rightX = 0.f;
+    // The corner pairs: from the screen's side, and between the two.
+    float barEdge = kBarMargin;
+    float barGap = kBarGap;
+    float cornerW() const { return barEdge + 2.f * kBarTile + barGap; }
 };
 
 inline StripPlace placeStrip(const StripSetup& s) {
@@ -55,23 +57,27 @@ inline StripPlace placeStrip(const StripSetup& s) {
     };
 
     if (s.row == StripRow::TopBar) {
-        // The bar's own size and gap. With five a side the gap closes, the same
-        // everywhere; only when that is not enough do the buttons shrink.
+        // One gap for the whole bar, corner pairs included. With five a side the
+        // pairs move out first, both alike, then the gap closes; only when that
+        // is not enough do the buttons shrink.
         constexpr float kMinGap = 6.f, kMinSize = 48.f;
-        p.gap = kBarGap;
-        const float room[2] = {s.clockX() - s.leftEnd(), s.rightStart() - s.clockEnd()};
+        const float room[2] = {s.clockX(), s.canvasW - s.clockEnd()};
         const int count[2] = {s.left, s.right};
         for (int i = 0; i < 2; ++i)
-            p.gap = std::min(p.gap, (room[i] - count[i] * kBarTile) / (count[i] + 1));
-        p.gap = std::max(p.gap, kMinGap);
+            p.barEdge = std::min(p.barEdge, room[i] - (count[i] + 2) * (kBarTile + kBarGap));
+        p.barEdge = std::max(p.barEdge, kBarMinEdge);
+        p.gap = kBarGap;
+        for (int i = 0; i < 2; ++i)
+            p.gap = std::min(p.gap, (room[i] - p.barEdge) / (count[i] + 2) - kBarTile);
+        p.gap = p.barGap = std::max(p.gap, kMinGap);
         for (int i = 0; i < 2; ++i)
             if (count[i] > 0)
-                p.size = std::min(p.size, (room[i] - (count[i] + 1) * p.gap) / count[i]);
+                p.size = std::min(p.size, (room[i] - p.cornerW() - (count[i] + 1) * p.gap) / count[i]);
         if (p.size >= kMinSize) {
             p.inBar = true;
             p.y = kBarMargin + (kBarTile - p.size) * 0.5f;
-            align(s.leftEnd() + p.gap, s.clockX() - p.gap,
-                  s.clockEnd() + p.gap, s.rightStart() - p.gap);
+            align(p.cornerW() + p.gap, s.clockX() - p.gap,
+                  s.clockEnd() + p.gap, s.canvasW - p.cornerW() - p.gap);
             return p;
         }
         p = {}; // held upright there is no room: under the bar

@@ -53,45 +53,6 @@ std::vector<std::uint8_t> bakeIcon(std::uint64_t titleId, const thumbs::AtlasLay
     return cell;
 }
 
-// Same choice as the live wide tile: landscape grid art is a complete face,
-// otherwise hero with the logo on top. Empty when the title has neither.
-std::vector<std::uint8_t> bakeWideCard(std::uint64_t titleId, const thumbs::AtlasLayout& layout) {
-    namespace artwork = steamgriddb::artwork;
-    std::error_code error;
-    const std::string gridWide = SteamGridDbManager::gridWidePath(titleId);
-    std::vector<std::uint8_t> cell(layout.cellBytes());
-    if (SteamGridDbManager::wideFace(titleId) == SteamGridDbManager::ArtworkKind::GridWide) {
-        const auto face = artwork::decode(gridWide, 460, 215, true);
-        if (!face.rgba.empty()) {
-            thumbs::scaleCover(face.rgba.data(), face.width, face.height, cell.data(),
-                               layout.cellWidth, layout.cellHeight);
-            return cell;
-        }
-    }
-    error.clear();
-    const std::string heroPath = SteamGridDbManager::heroPath(titleId);
-    if (!std::filesystem::is_regular_file(heroPath, error)) return {};
-    const auto hero = artwork::decode(heroPath, 640, 360, true);
-    if (hero.rgba.empty()) return {};
-    thumbs::scaleCover(hero.rgba.data(), hero.width, hero.height, cell.data(),
-                       layout.cellWidth, layout.cellHeight);
-    error.clear();
-    const std::string logoPath = SteamGridDbManager::logoPath(titleId);
-    if (std::filesystem::is_regular_file(logoPath, error)) {
-        const auto logo = artwork::decode(logoPath, 384, 192, false);
-        // Fractions of GlossyIcon's logoArea on the wide card.
-        const int boxX = layout.cellWidth * 4 / 100;
-        const int boxY = layout.cellHeight * 58 / 100;
-        const int boxWidth = layout.cellWidth * 58 / 100;
-        const int boxHeight = layout.cellHeight * 32 / 100;
-        if (!logo.rgba.empty())
-            thumbs::blendLogo(logo.rgba.data(), logo.width, logo.height, cell.data(),
-                              layout.cellWidth, layout.cellHeight,
-                              boxX, boxY, boxWidth, boxHeight);
-    }
-    return cell;
-}
-
 } // namespace
 
 void WiiUMenuApp::applyThumbnailsToIcon(GlossyIcon& icon) const {
@@ -141,7 +102,7 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
     m_thumbWideCheckIn -= dt;
     if (!m_wideThumbs.loadStarted() && m_thumbWideCheckIn <= 0.f) {
         m_thumbWideCheckIn = kWideCheckSeconds;
-        const bool anyWide = std::any_of(m_allApps.begin(), m_allApps.end(),
+        const bool anyWide = m_config.rowShape == RowShape::Wide || std::any_of(m_allApps.begin(), m_allApps.end(),
             [this](const AppEntry& entry) {
                 return entry.isApplication() && switchu::widgets::isLandscapeWideGameTile(
                     gameGridSize(entry.titleId, AppLayoutMode::Grid));
@@ -222,8 +183,8 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
             continue;
         const bool wantIcon = m_iconThumbs.needsBake(entry.titleId);
         const bool wantWide = m_wideThumbs.needsBake(entry.titleId) &&
-            switchu::widgets::isLandscapeWideGameTile(
-                gameGridSize(entry.titleId, AppLayoutMode::Grid));
+            (m_config.rowShape == RowShape::Wide || switchu::widgets::isLandscapeWideGameTile(
+                gameGridSize(entry.titleId, AppLayoutMode::Grid)));
         if (!wantIcon && !wantWide)
             continue;
         auto job = std::make_shared<ThumbFillJob>();
@@ -234,7 +195,9 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
         m_threadPool.submit([job, iconLayout = m_iconThumbs.layout(),
                              wideLayout = m_wideThumbs.layout()]() {
             if (job->wantIcon) job->icon = bakeIcon(job->titleId, iconLayout);
-            if (job->wantWide) job->wide = bakeWideCard(job->titleId, wideLayout);
+            if (job->wantWide) 
+                job->wide = IconStreamer::decodeWideCard(job->titleId, wideLayout.cellWidth,
+                                                         wideLayout.cellHeight).rgba;
             job->done.store(true);
         });
         break;

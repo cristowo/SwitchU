@@ -53,7 +53,8 @@ std::string fitTextToWidthUncached(nxui::Font* font, const std::string& text,
     return kEllipsis;
 }
 
-// Returns a fitted string, using a cache to avoid repeated measurements of the same text.
+} // namespace
+
 std::string fitTextToWidth(nxui::Font* font, const std::string& text, float scale, float maxWidth) {
     if (!font || text.empty() || maxWidth <= 4.f)
         return {};
@@ -69,6 +70,8 @@ std::string fitTextToWidth(nxui::Font* font, const std::string& text, float scal
     g_fitCache.emplace(std::move(key), result);
     return result;
 }
+
+namespace {
 
 // Settings secondary copy — keep at/above the prior scale; wrap at most two lines.
 constexpr float kDescScale = 0.78f;
@@ -438,7 +441,9 @@ void drawChecks(nxui::Renderer& ren, Item& item, const nxui::Rect& rr,
     if (!theme)
         return;
     const int n = static_cast<int>(item.checkGlyphs.size());
-    constexpr float kGap = 8.f, kH = 46.f, kBox = 22.f;
+    const bool cards = static_cast<bool>(item.drawCard);
+    constexpr float kGap = 8.f, kBox = 22.f, kLineH = 46.f;
+    const float kH = cards ? rr.height - 8.f : kLineH;
     const float w = (rr.width - kGap * static_cast<float>(n - 1)) / static_cast<float>(n);
     item.checkHits.resize(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
@@ -449,19 +454,29 @@ void drawChecks(nxui::Renderer& ren, Item& item, const nxui::Rect& rr,
             item.primaryHit = chip;
         const bool on = (item.intVal >> i) & 1;
         drawGlass(ren, chip, 12.f, nxui::Color(1.f, 1.f, 1.f, on ? 0.14f : 0.05f), op);
-        const nxui::Rect box = {chip.x + 10.f, chip.y + (kH - kBox) * 0.5f, kBox, kBox};
+        // The box and its label: the whole chip, or the foot of a card.
+        const nxui::Rect line = {chip.x, chip.bottom() - kLineH, w, kLineH};
+        const nxui::Rect box = {chip.x + 10.f, line.y + (kLineH - kBox) * 0.5f, kBox, kBox};
+        const float round = cards ? kBox * 0.5f : 6.f;
+        if (cards) {
+            if (on)
+                ren.drawRoundedRectOutline(chip, theme->cursorNormal.withAlpha(0.8f * op), 12.f, 2.f);
+            item.drawCard(ren, {chip.x + 10.f, chip.y + 10.f, w - 20.f, kH - kLineH - 10.f}, i, on,
+                          *theme, op);
+        }
         if (on) {
-            ren.drawRoundedRect(box, theme->cursorNormal.withAlpha(op), 6.f);
+            ren.drawRoundedRect(box, theme->cursorNormal.withAlpha(op), round);
             switchu::material::drawCentered(ren, ctx.iconFont, 0xE5CA, box.center(),
                                             nxui::Color::white().withAlpha(op), 18.f);
         } else {
-            ren.drawRoundedRectOutline(box, theme->textSecondary.withAlpha(op), 6.f, 2.f);
+            ren.drawRoundedRectOutline(box, theme->textSecondary.withAlpha(op), round, 2.f);
         }
         const nxui::Color ink = on ? theme->textPrimary : theme->textSecondary;
-        switchu::material::drawCentered(ren, ctx.iconFont, item.checkGlyphs[static_cast<std::size_t>(i)],
-                                        {box.right() + 18.f, chip.y + kH * 0.5f}, ink.withAlpha(op), 22.f);
-        const float textX = box.right() + 34.f;
-        const nxui::Rect text = {textX, chip.y, std::max(0.f, chip.right() - 8.f - textX), kH};
+        if (!cards)
+            switchu::material::drawCentered(ren, ctx.iconFont, item.checkGlyphs[static_cast<std::size_t>(i)],
+                                            {box.right() + 18.f, line.y + kLineH * 0.5f}, ink.withAlpha(op), 22.f);
+        const float textX = box.right() + (cards ? 10.f : 34.f);
+        const nxui::Rect text = {textX, line.y, std::max(0.f, chip.right() - 8.f - textX), kLineH};
         if (static_cast<std::size_t>(i) < item.options.size())
             drawLine(ren, ctx.smallFont,
                      fitTextToWidth(ctx.smallFont, trText(item.options[static_cast<std::size_t>(i)]), 0.72f, text.width),

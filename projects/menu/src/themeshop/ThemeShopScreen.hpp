@@ -2,7 +2,9 @@
 
 #include "ThemeCatalogClient.hpp"
 #include "settings/TabbedOverlayScreen.hpp"
+#include "core/AppLayoutMode.hpp"
 #include "sidebar/StripLayout.hpp"
+#include "steamgriddb/BulkPlan.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
 #include "widgets/LockClockFonts.hpp"
 
@@ -25,6 +27,7 @@ class CommunityTab;
 class IconsTab;
 class SoundsTab;
 class InterfaceTab;
+class ArtworkTab;
 class LockScreenTab;
 }
 
@@ -118,6 +121,53 @@ public:
     // Where the one-row view's side buttons go; the rest of the setup is only
     // what the preview draws.
     void setHomeStripState(const switchu::sidebar::StripSetup& setup) { m_homeStrip = setup; }
+    void setRowShapeState(RowShape shape) { m_rowShape = shape; }
+    void onRowShapeChange(std::function<void(RowShape)> cb) { m_rowShapeCb = std::move(cb); }
+    // The Artwork tab (SteamGridDB), and the logo switch of the row view.
+    void onSteamGridDbEnabledChange(BoolCb cb) { m_steamGridDbEnabledCb = std::move(cb); }
+    void onSteamGridDbViewFlagsChange(std::function<void(bool, bool, bool)> cb) {
+        m_steamGridDbViewFlagsCb = std::move(cb);
+    }
+    void onSteamGridDbLogoInLineChange(BoolCb cb) {
+        m_steamGridDbLogoInLineCb = std::move(cb);
+    }
+    void onSteamGridDbHeroQualityChange(IntCb cb) {
+        m_steamGridDbHeroQualityCb = std::move(cb);
+    }
+    void onSteamGridDbHeroBlurChange(IntCb cb) {
+        m_steamGridDbHeroBlurCb = std::move(cb);
+    }
+    void onSteamGridDbApiKeyRequest(VoidCb cb) { m_steamGridDbApiKeyCb = std::move(cb); }
+    void onSteamGridDbScrapeRequest(VoidCb cb) { m_steamGridDbScrapeCb = std::move(cb); }
+    void onSteamGridDbScanKindsChange(std::function<void(const steamgriddb::ScrapeKinds&)> cb) {
+        m_steamGridDbScanKindsCb = std::move(cb);
+    }
+    void onSteamGridDbClearDecodeCaches(VoidCb cb) {
+        m_steamGridDbClearDecodeCachesCb = std::move(cb);
+    }
+    void onSteamGridDbClearUnused(VoidCb cb) { m_steamGridDbClearUnusedCb = std::move(cb); }
+    void onSteamGridDbClearAll(VoidCb cb) { m_steamGridDbClearAllCb = std::move(cb); }
+    void setSteamGridDbState(bool enabled, bool hasApiKey,
+                             bool showInGrid = true,
+                             bool showInDynamicLine = true,
+                             bool showInFolders = true,
+                             bool showLogoInDynamicLine = true,
+                             int heroQuality = 2,
+                             int heroBlur = 0,
+                             const steamgriddb::ScrapeKinds& scan = {}) {
+        m_steamGridDbEnabled = enabled;
+        m_steamGridDbHasApiKey = hasApiKey;
+        m_steamGridDbShowInGrid = showInGrid;
+        m_steamGridDbShowInDynamicLine = showInDynamicLine;
+        m_steamGridDbShowInFolders = showInFolders;
+        m_steamGridDbShowLogoInDynamicLine = showLogoInDynamicLine;
+        m_steamGridDbHeroQuality = std::clamp(heroQuality, 0, 3);
+        m_steamGridDbHeroBlur = std::clamp(heroBlur, 0, 10);
+        m_steamGridDbScan = scan;
+    }
+    void setSteamGridDbRunning(bool running) { m_steamGridDbRunning = running; }
+    // HOME's background as it is now, for the preview of the blur.
+    void setHeroPreview(std::function<const nxui::Texture*()> hero) { m_heroPreview = std::move(hero); }
     void onHomeStripChange(std::function<void(const switchu::sidebar::StripSetup&)> cb) {
         m_homeStripCb = std::move(cb);
     }
@@ -308,6 +358,7 @@ private:
     friend class themeshop::tabs::IconsTab;
     friend class themeshop::tabs::SoundsTab;
     friend class themeshop::tabs::InterfaceTab;
+    friend class themeshop::tabs::ArtworkTab;
     friend class themeshop::tabs::LockScreenTab;
 
     enum class PreviewPhase {
@@ -514,6 +565,19 @@ private:
     IntCb m_cursorMotionModeCb;
     BoolCb m_showPageArrowsCb;
     std::function<void(const switchu::sidebar::StripSetup&)> m_homeStripCb;
+    std::function<void(RowShape)> m_rowShapeCb;
+    BoolCb m_steamGridDbEnabledCb;
+    std::function<void(bool, bool, bool)> m_steamGridDbViewFlagsCb;
+    BoolCb m_steamGridDbLogoInLineCb;
+    IntCb m_steamGridDbHeroQualityCb;
+    IntCb m_steamGridDbHeroBlurCb;
+    VoidCb m_steamGridDbApiKeyCb;
+    VoidCb m_steamGridDbScrapeCb;
+    std::function<void(const steamgriddb::ScrapeKinds&)> m_steamGridDbScanKindsCb;
+    VoidCb m_steamGridDbClearDecodeCachesCb;
+    VoidCb m_steamGridDbClearUnusedCb;
+    VoidCb m_steamGridDbClearAllCb;
+    std::function<const nxui::Texture*()> m_heroPreview;
     BoolCb m_giftWrapNewInstallsCb;
     IntCb m_pageTransitionModeCb;
     VoidCb m_nextTrackCb;
@@ -571,6 +635,17 @@ private:
     int m_cursorMotionMode = 0;
     bool m_showPageArrows = true;
     switchu::sidebar::StripSetup m_homeStrip;
+    RowShape m_rowShape = RowShape::Tall;
+    bool m_steamGridDbEnabled = true;
+    bool m_steamGridDbShowInGrid = true;
+    bool m_steamGridDbShowInDynamicLine = true;
+    bool m_steamGridDbShowInFolders = true;
+    bool m_steamGridDbShowLogoInDynamicLine = true;
+    int m_steamGridDbHeroQuality = 2;
+    int m_steamGridDbHeroBlur = 0;
+    steamgriddb::ScrapeKinds m_steamGridDbScan;
+    bool m_steamGridDbHasApiKey = false;
+    bool m_steamGridDbRunning = false;
     bool m_giftWrapNewInstalls = true;
     int m_pageTransitionMode = 0;
     std::string m_searchQuery;

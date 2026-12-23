@@ -3,6 +3,9 @@
 #include "ArtworkCache.hpp"
 #include "core/ChunkedIo.hpp"
 #include "core/DebugLog.hpp"
+#include <cstdlib>
+#include <chrono>
+#include <thread>
 #include <mutex>
 #include <unordered_map>
 #include "themeshop/ThemeHttp.hpp"
@@ -12,6 +15,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -20,6 +24,7 @@
 #include <set>
 #include <system_error>
 #include <unordered_set>
+#include <utility>
 
 namespace {
 
@@ -218,32 +223,25 @@ nlohmann::json apiData(const std::string& url, const std::list<std::string>& hea
     return json.value("data", nlohmann::json::array());
 }
 
+// The closest name; between equals, the first SteamGridDB lists.
 const nlohmann::json* chooseGame(const nlohmann::json& games, const std::string& title,
-                                 float& outScore, std::string& outClosest,
-                                 bool& outAmbiguous) {
+                                 float& outScore, std::string& outClosest) {
     constexpr float kMinimumMatchScore = 0.78f;
     outScore = 0.f;
     outClosest.clear();
-    outAmbiguous = false;
     if (!games.is_array() || games.empty()) return nullptr;
     const nlohmann::json* best = nullptr;
-    float secondBestScore = 0.f;
     for (const auto& game : games) {
         if (!game.is_object() || !game.contains("id")) continue;
         float score = titleSimilarity(title, game.value("name", std::string()));
         if (game.value("verified", false) && score < 1.f)
             score = std::min(1.f, score + 0.02f);
         if (!best || score > outScore) {
-            secondBestScore = outScore;
             best = &game;
             outScore = score;
             outClosest = game.value("name", std::string());
-        } else if (score > secondBestScore) {
-            secondBestScore = score;
         }
     }
-    outAmbiguous = outScore < 0.999f && secondBestScore >= outScore - 0.04f;
-    if (outAmbiguous) return nullptr;
     return outScore >= kMinimumMatchScore ? best : nullptr;
 }
 
@@ -260,63 +258,6 @@ bool cacheUsesCurrentMatcher(std::uint64_t titleId) {
     } catch (...) {
         return false;
     }
-}
-
-void removeCachedArtwork(std::uint64_t titleId) {
-    std::error_code ec;
-    const std::string hero = SteamGridDbManager::heroPath(titleId);
-    const std::string logo = SteamGridDbManager::logoPath(titleId);
-    const std::string gridWide = SteamGridDbManager::gridWidePath(titleId);
-    std::filesystem::remove(hero, ec);
-    ec.clear();
-    std::filesystem::remove(logo, ec);
-    ec.clear();
-    std::filesystem::remove(gridWide, ec);
-    ec.clear();
-    std::filesystem::remove(hero + ".320x180.rgba-cache", ec);
-    ec.clear();
-    std::filesystem::remove(hero + ".640x360.rgba-cache", ec);
-    ec.clear();
-    std::filesystem::remove(hero + ".1280x720.rgba-cache", ec);
-    ec.clear();
-    std::filesystem::remove(logo + ".384x192.rgba-cache", ec);
-    ec.clear();
-    std::filesystem::remove(logo + ".640x180.rgba-cache", ec); // legacy prep size
-    ec.clear();
-    std::filesystem::remove(gridWide + ".460x215.rgba-cache", ec);
-    ec.clear();
-    std::filesystem::remove(titleDirectory(titleId) + "/metadata.json", ec);
-}
-
-const nlohmann::json* chooseImage(const nlohmann::json& images, bool portrait) {
-    if (!images.is_array()) return nullptr;
-    const nlohmann::json* best = nullptr;
-    long bestScore = -1000000;
-    for (const auto& image : images) {
-        if (!image.is_object() || !image.contains("url")) continue;
-        std::string url = image.value("url", std::string());
-        std::string lowerUrl = url;
-        std::transform(lowerUrl.begin(), lowerUrl.end(), lowerUrl.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        const std::size_t query = lowerUrl.find('?');
-        if (query != std::string::npos) lowerUrl.resize(query);
-        const bool supported = lowerUrl.ends_with(".png")
-                            || lowerUrl.ends_with(".jpg")
-                            || lowerUrl.ends_with(".jpeg");
-        if (!supported) continue;
-        const int w = image.value("width", 0);
-        const int h = image.value("height", 0);
-        const bool orientationOk = portrait ? (h > w) : (w >= h);
-        const long score = image.value("score", 0L)
-                         + image.value("upvotes", 0L)
-                         - image.value("downvotes", 0L)
-                         + (orientationOk ? 100000L : 0L);
-        if (!best || score > bestScore) {
-            best = &image;
-            bestScore = score;
-        }
-    }
-    return best;
 }
 
 std::vector<const nlohmann::json*> rankedImages(const nlohmann::json& images,
@@ -508,17 +449,6 @@ bool saveBytes(const std::string& path, const std::vector<std::uint8_t>& bytes) 
     std::filesystem::rename(tmp, path, ec);
     invalidatePosterPresence();
     return !ec;
-}
-
-bool fetchImage(const nlohmann::json& images, bool portrait,
-                const std::string& path,
-                const themeshop::http::ProgressCallback& onProgress = {},
-                const themeshop::http::AbortCheck& shouldAbort = {}) {
-    const auto* image = chooseImage(images, portrait);
-    if (!image) return false;
-    const std::string url = image->value("url", std::string());
-    if (url.empty()) return false;
-    return saveBytes(path, themeshop::http::getBytes(url, {}, onProgress, shouldAbort));
 }
 
 bool prepareArtwork(SteamGridDbManager::ArtworkKind kind, const std::string& path) {
@@ -850,8 +780,7 @@ void SteamGridDbManager::cancelAndWait() {
 void SteamGridDbManager::requestCancel() {
     m_cancelRequested.store(true);
     updateStatus([](Status& status) {
-        status.message = "Cancelling...";
-        ++status.revision;
+        status.cancelled = true;
     });
 }
 
@@ -1197,11 +1126,35 @@ int SteamGridDbManager::clearDecodeCaches() {
     return removed;
 }
 
+// The title folders under kCacheRoot but the ones to keep.
+static std::vector<std::uint64_t> removeTitleFolders(const std::unordered_set<std::string>& keep) {
+    std::vector<std::uint64_t> removed;
+    // Listed before deleting: a folder read while it changes skips entries. And
+    // tried again: a file some tile was reading at that moment cannot go.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        std::error_code ec;
+        std::vector<std::filesystem::path> folders;
+        for (std::filesystem::directory_iterator it(SteamGridDbManager::kCacheRoot, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            std::error_code type;
+            if (it->is_directory(type) && !keep.count(it->path().filename().string()))
+                folders.push_back(it->path());
+        }
+        bool left = false;
+        for (const auto& folder : folders) {
+            std::error_code failed;
+            std::filesystem::remove_all(folder, failed);
+            if (failed) left = true;
+            else removed.push_back(std::strtoull(folder.filename().string().c_str(), nullptr, 16));
+        }
+        if (!left) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
+    return removed;
+}
+
 int SteamGridDbManager::clearUnusedArtwork(
     const std::vector<std::uint64_t>& keepTitleIds) {
-    std::error_code ec;
-    if (!std::filesystem::exists(kCacheRoot, ec))
-        return 0;
     std::unordered_set<std::string> keep;
     keep.reserve(keepTitleIds.size());
     for (std::uint64_t id : keepTitleIds) {
@@ -1211,53 +1164,23 @@ int SteamGridDbManager::clearUnusedArtwork(
                       static_cast<unsigned long long>(id));
         keep.emplace(buf);
     }
-    int removed = 0;
-    for (std::filesystem::directory_iterator it(kCacheRoot, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (ec) break;
-        if (!it->is_directory(ec)) {
-            ec.clear();
-            continue;
-        }
-        const std::string name = it->path().filename().string();
-        if (keep.count(name))
-            continue;
-        const auto n = std::filesystem::remove_all(it->path(), ec);
-        if (!ec && n > 0)
-            ++removed;
-        ec.clear();
-    }
+    const auto removed = removeTitleFolders(keep);
+    invalidatePosterPresence();
+    return static_cast<int>(removed.size());
+}
+
+std::vector<std::uint64_t> SteamGridDbManager::clearAllArtwork() {
+    auto removed = removeTitleFolders({});
     invalidatePosterPresence();
     return removed;
 }
 
-int SteamGridDbManager::clearAllArtwork() {
-    std::error_code ec;
-    if (!std::filesystem::exists(kCacheRoot, ec))
-        return 0;
-    int removed = 0;
-    for (std::filesystem::directory_iterator it(kCacheRoot, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (ec) break;
-        if (!it->is_directory(ec)) {
-            ec.clear();
-            continue;
-        }
-        const auto n = std::filesystem::remove_all(it->path(), ec);
-        if (!ec && n > 0)
-            ++removed;
-        ec.clear();
-    }
-    invalidatePosterPresence();
-    return removed;
-}
-
-bool SteamGridDbManager::start(const std::string& apiKey,
-                               const std::vector<AppEntry>& apps,
+bool SteamGridDbManager::start(const std::string& apiKey, std::vector<AppEntry> apps,
                                ScrapeKinds kinds) {
-    if (apiKey.empty() || apps.empty()) return false;
-    if (!(kinds.heroes || kinds.logos || kinds.posters || kinds.gridWide))
-        return false;
+    std::erase_if(apps, [](const AppEntry& app) {
+        return !app.isApplication() || app.titleId == 0;
+    });
+    if (apiKey.empty() || apps.empty() || !kinds.any()) return false;
     if (m_running.exchange(true)) return false;
     if (m_task.valid()) m_task.get();
     m_cancelRequested.store(false);
@@ -1267,132 +1190,19 @@ bool SteamGridDbManager::start(const std::string& apiKey,
         m_status = {};
         m_status.running = true;
         m_status.total = static_cast<int>(apps.size());
-        m_status.message = "Starting SteamGridDB scan...";
-        m_status.progress01 = 0.f;
         m_status.revision = nextRevision;
+        m_changed.clear();
     }
     m_task = std::async(std::launch::async,
-                        [this, apiKey, apps, kinds]() mutable {
+                        [this, apiKey, apps = std::move(apps), kinds]() mutable {
                             scrape(std::move(apiKey), std::move(apps), kinds);
                         });
     return true;
 }
 
-bool SteamGridDbManager::startSelectNext(const std::string& apiKey,
-                                         std::uint64_t titleId,
-                                         const std::string& title,
-                                         ArtworkKind kind, int direction) {
-    if (apiKey.empty() || titleId == 0 || title.empty() || kind == ArtworkKind::None
-        || m_running.exchange(true))
-        return false;
-    if (m_task.valid()) m_task.get();
-    m_cancelRequested.store(false);
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        const std::uint64_t nextRevision = m_status.revision + 1;
-        m_status = {};
-        m_status.running = true;
-        m_status.total = 1;
-        m_status.currentTitle = title;
-        m_status.message = "Loading SteamGridDB choices...";
-        m_status.progress01 = 0.f;
-        m_status.selectedKind = kind;
-        m_status.revision = nextRevision;
-    }
-    m_task = std::async(std::launch::async,
-                        [this, apiKey, titleId, title, kind, direction]() mutable {
-                            selectNext(std::move(apiKey), titleId, std::move(title), kind,
-                                       direction < 0 ? -1 : 1);
-                        });
-    return true;
-}
-
-void SteamGridDbManager::selectNext(std::string apiKey, std::uint64_t titleId,
-                                    std::string title, ArtworkKind kind, int direction) {
-    const std::list<std::string> headers = {
-        "Authorization: Bearer " + apiKey,
-        "Accept: application/json",
-    };
-    bool saved = false;
-    int selectedIndex = -1;
-    int selectionCount = 0;
-    std::string message;
-    try {
-        nlohmann::json metadata = readMetadata(titleId);
-        long long gameId = metadata.value("steamGridDbGameId", 0LL);
-        std::string matchedName = metadata.value("steamGridDbName", std::string());
-        float matchScore = metadata.value("matchScore", 0.f);
-        if (gameId <= 0 || metadata.value("matcherVersion", 0) != kMatcherVersion) {
-            const auto games = apiData(std::string(kApiBase) + "/search/autocomplete/"
-                                       + percentEncode(title), headers);
-            std::string closest;
-            bool ambiguous = false;
-            const auto* game = chooseGame(games, title, matchScore, closest, ambiguous);
-            if (!game) throw std::runtime_error("No sufficiently close game match");
-            gameId = game->at("id").get<long long>();
-            matchedName = game->value("name", title);
-        }
-
-        const auto info = kindInfo(kind);
-        const std::string destination = pathForKind(kind, titleId);
-        std::string url = std::string(kApiBase) + info.endpoint + "/game/"
-                        + std::to_string(gameId) + "?nsfw=false&humor=false";
-        if (info.useStaticTypes)
-            url += "&types=static";
-        url += info.querySuffix;
-        const auto images = apiData(url, headers);
-        const auto ranked = rankedImages(images, info.requireLandscape,
-                                         info.requirePortrait);
-        selectionCount = static_cast<int>(ranked.size());
-        if (ranked.empty()) throw std::runtime_error("No artwork available");
-        std::error_code existingEc;
-        const bool hasCurrent = metadata.value(info.flag, false)
-            && std::filesystem::exists(destination, existingEc);
-        const int currentIndex = hasCurrent ? metadata.value(info.indexKey, 0)
-                                           : (direction > 0 ? -1 : 0);
-        selectedIndex = (currentIndex + direction + selectionCount) % selectionCount;
-        const std::string imageUrl = ranked[(size_t)selectedIndex]->value("url", std::string());
-        std::error_code ec;
-        std::filesystem::create_directories(titleDirectory(titleId), ec);
-        if (info.prepareCache)
-            removePreparedArtwork(kind, destination);
-        saved = !imageUrl.empty() && saveBytes(destination, themeshop::http::getBytes(imageUrl));
-        if (!saved) throw std::runtime_error("Artwork download failed");
-        if (!prepareArtwork(kind, destination))
-            throw std::runtime_error("Artwork decode failed");
-
-        metadata["titleId"] = titleId;
-        metadata["title"] = title;
-        metadata["steamGridDbGameId"] = gameId;
-        metadata["steamGridDbName"] = matchedName;
-        metadata["matcherVersion"] = kMatcherVersion;
-        metadata["matchScore"] = matchScore;
-        metadata[info.indexKey] = selectedIndex;
-        metadata[info.flag] = true;
-        writeMetadata(titleId, metadata);
-        message = std::string(info.label) + " " + std::to_string(selectedIndex + 1) + "/"
-                + std::to_string(selectionCount) + " applied";
-    } catch (const std::exception& ex) {
-        message = ex.what();
-        DebugLog::log("[steamgriddb] manual selection '%s' failed: %s",
-                      title.c_str(), ex.what());
-    }
-
-    updateStatus([&](Status& status) {
-        status.running = false;
-        status.finished = true;
-        status.completed = 1;
-        status.matched = saved ? 1 : 0;
-        status.failed = saved ? 0 : 1;
-        status.currentTitle.clear();
-        status.message = message;
-        status.lastCompletedTitleId = titleId;
-        status.selectedKind = kind;
-        status.selectedIndex = selectedIndex;
-        status.selectionCount = selectionCount;
-        status.progress01 = 1.f;
-    });
-    m_running.store(false);
+std::vector<std::uint64_t> SteamGridDbManager::takeChanged() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return std::exchange(m_changed, {});
 }
 
 SteamGridDbManager::Status SteamGridDbManager::status() const {
@@ -1406,281 +1216,206 @@ void SteamGridDbManager::updateStatus(const std::function<void(Status&)>& change
     ++m_status.revision;
 }
 
-void SteamGridDbManager::scrape(std::string apiKey, std::vector<AppEntry> apps,
-                                ScrapeKinds kinds) {
+constexpr const char* kNotSaved = "Artwork not written to the SD card";
+
+SteamGridDbManager::Outcome SteamGridDbManager::scrapeTitle(
+    const std::string& apiKey, const AppEntry& app, const ScrapeKinds& kinds) {
+    const std::uint64_t id = app.titleId;
     const std::list<std::string> headers = {
         "Authorization: Bearer " + apiKey,
         "Accept: application/json",
     };
-    const themeshop::http::AbortCheck shouldAbort = [this]() {
-        return m_cancelRequested.load();
+    const themeshop::http::AbortCheck shouldAbort = [this]() { return m_cancelRequested.load(); };
+    const auto progress = [this](float part) { // of this game, 0..1
+        updateStatus([part](Status& s) {
+            s.progress01 = (static_cast<float>(s.completed) + part) / static_cast<float>(s.total);
+        });
     };
 
-    std::error_code ec;
-    std::filesystem::create_directories(kCacheRoot, ec);
-    std::string fatalError;
+    nlohmann::json metadata = readMetadata(id);
+    steamgriddb::TitleArt has;
+    has.square = hasGridSquare(id);
+    has.icon = hasIcon(id);
+    has.wide = hasGridWide(id);
+    has.poster = hasPoster(id);
+    has.hero = hasHeroFile(id);
+    has.logo = hasLogoFile(id);
+    has.choseOwnIcon = metadataFlag(id, kPresSquareOwn);
+    has.choseHeroTile = metadataFlag(id, kPresWideHero);
+    const steamgriddb::TitlePlan plan = steamgriddb::planTitle(kinds, has);
 
-    for (const auto& app : apps) {
-        if (m_cancelRequested.load()) break;
-        if (!app.isApplication() || app.titleId == 0) {
-            updateStatus([](Status& s) {
-                ++s.completed;
-                s.progress01 = s.total > 0
-                    ? static_cast<float>(s.completed) / static_cast<float>(s.total) : 1.f;
-            });
-            continue;
+    bool changed = false, gotHero = false;
+    std::string failure;
+    if (!plan.get.empty()) {
+        // The game this title was matched to before, or the closest name. An old
+        // matcher's isn't trusted (it took Nintendo Labo for Land).
+        long long gameId = cacheUsesCurrentMatcher(id)
+            ? metadata.value("steamGridDbGameId", 0LL) : 0LL;
+        if (gameId <= 0) {
+            std::string query = metadata.value("searchQuery", std::string());
+            if (query.empty()) query = app.steamGridDbTitle();
+            for (const char* mark : {"\u2122", "\u00AE", "\u00A9"}) // no name there has them
+                for (std::size_t at; (at = query.find(mark)) != std::string::npos;)
+                    query.erase(at, std::strlen(mark));
+            const auto games = apiData(std::string(kApiBase) + "/search/autocomplete/"
+                                       + percentEncode(query), headers, shouldAbort);
+            float score = 0.f;
+            std::string closest;
+            const auto* game = chooseGame(games, query, score, closest);
+            DebugLog::log("[steamgriddb] search='%s' %s '%s' score=%.2f", query.c_str(),
+                          game ? "matched" : "rejected, closest", closest.c_str(), score);
+            if (!game) return Outcome::NotFound;
+            gameId = game->at("id").get<long long>();
+            metadata["titleId"] = id;
+            metadata["title"] = app.title;
+            metadata["steamGridDbGameId"] = gameId;
+            metadata["steamGridDbName"] = closest;
+            metadata["matcherVersion"] = kMatcherVersion;
+            metadata["matchScore"] = score;
         }
 
-        updateStatus([&](Status& s) {
-            s.currentTitle = app.title;
-            s.message = "Searching " + app.title;
-            s.progress01 = s.total > 0
-                ? static_cast<float>(s.completed) / static_cast<float>(s.total) : 0.f;
-        });
-
-        bool matched = false;
-        // Incremental: keep trusted matches, fill missing checked kinds from
-        // the cached SteamGridDB game id.
-        if (hasArtwork(app.titleId)) {
-            bool heroFilled = std::filesystem::exists(heroPath(app.titleId), ec);
-            ec.clear();
-            bool logoFilled = std::filesystem::exists(logoPath(app.titleId), ec);
-            ec.clear();
-            bool posterFilled = hasPoster(app.titleId);
-            bool gridWideFilled = hasGridWide(app.titleId);
-            const bool wantsGridWide = kinds.gridWide
-                && ((app.widgetColumns == 2 && app.widgetRows == 1)
-                    || (app.widgetColumns == 4 && app.widgetRows == 2));
-            bool wrote = false;
+        std::error_code ec;
+        std::filesystem::create_directories(titleDirectory(id), ec);
+        const float step = 0.9f / static_cast<float>(plan.get.size());
+        float done = 0.1f;
+        for (const ArtworkKind kind : plan.get) {
+            if (m_cancelRequested.load()) break;
+            progress(done);
+            const auto info = kindInfo(kind);
+            const std::string destination = pathForKind(kind, id);
             try {
-                nlohmann::json metadata = readMetadata(app.titleId);
-                const long long gameId = metadata.value("steamGridDbGameId", 0LL);
-                if (gameId > 0 && cacheUsesCurrentMatcher(app.titleId)) {
-                    auto fillKind = [&](ArtworkKind kind, bool portrait,
-                                        const std::string& destination,
-                                        const char* metaKey) -> bool {
-                        const auto info = kindInfo(kind);
-                        const std::string url = std::string(kApiBase) + info.endpoint
-                            + "/game/" + std::to_string(gameId)
-                            + "?nsfw=false&humor=false"
-                            + (info.useStaticTypes ? "&types=static" : "")
-                            + info.querySuffix;
-                        const auto images = apiData(url, headers, shouldAbort);
-                        const bool ok = fetchImage(images, portrait, destination,
-                                                   {}, shouldAbort);
-                        if (ok) {
-                            prepareArtwork(kind, destination);
-                            metadata[metaKey] = true;
-                        }
-                        return ok;
-                    };
-                    if (kinds.heroes && !heroFilled)
-                        heroFilled = fillKind(ArtworkKind::Hero, false,
-                                              heroPath(app.titleId), "hero");
-                    if (kinds.logos && !logoFilled)
-                        logoFilled = fillKind(ArtworkKind::Logo, false,
-                                              logoPath(app.titleId), "logo");
-                    if (kinds.posters && !posterFilled)
-                        posterFilled = fillKind(ArtworkKind::Poster, true,
-                                                posterPath(app.titleId), "poster");
-                    if (wantsGridWide && !gridWideFilled)
-                        gridWideFilled = fillKind(ArtworkKind::GridWide, false,
-                                                  gridWidePath(app.titleId), "gridWide");
-                    wrote = (kinds.heroes && heroFilled)
-                         || (kinds.logos && logoFilled)
-                         || (kinds.posters && posterFilled)
-                         || (wantsGridWide && gridWideFilled);
-                    if (wrote) {
-                        writeMetadata(app.titleId, metadata);
+                const auto images = apiData(std::string(kApiBase) + info.endpoint + "/game/"
+                                            + std::to_string(gameId) + "?nsfw=false&humor=false"
+                                            + (info.useStaticTypes ? "&types=static" : "")
+                                            + info.querySuffix, headers, shouldAbort);
+                // The first the picker would show.
+                const auto ranked = rankedImages(images, info.requireLandscape, info.requirePortrait);
+                if (!ranked.empty()) {
+                    const auto bytes = themeshop::http::getBytes(
+                        ranked.front()->value("url", std::string()), {},
+                        [&](std::uint64_t downloaded, std::uint64_t total) {
+                            if (total > 0)
+                                progress(done + step * std::min(1.f, static_cast<float>(downloaded)
+                                                                     / static_cast<float>(total)));
+                        }, shouldAbort);
+                    if (m_cancelRequested.load()) break;
+                    // What an earlier image left prepared.
+                    if (kind == ArtworkKind::Hero) clearHeroDecodeCaches(id);
+                    else removePreparedArtwork(kind, destination);
+                    if (!saveBytes(destination, bytes))
+                        throw std::runtime_error(kNotSaved);
+                    if (!prepareArtwork(kind, destination)) {
+                        std::filesystem::remove(destination, ec); // not an image
+                        invalidatePosterPresence();
+                        DebugLog::log("[steamgriddb] '%s' %s: decode failed",
+                                      app.title.c_str(), info.label);
+                    } else {
+                        metadata[info.flag] = true;
+                        metadata[info.idKey] = ranked.front()->value("id", 0LL);
+                        changed = true;
+                        gotHero = gotHero || kind == ArtworkKind::Hero;
                     }
                 }
             } catch (const std::exception& ex) {
-                if (std::string(ex.what()) == "Cancelled" || m_cancelRequested.load())
-                    break;
-                DebugLog::log("[steamgriddb] '%s' incremental fill-in failed: %s",
-                              app.title.c_str(), ex.what());
-            }
-            updateStatus([&](Status& s) {
-                ++s.completed;
-                ++s.matched;
-                if (wrote)
-                    s.lastCompletedTitleId = app.titleId;
-                s.progress01 = s.total > 0
-                    ? static_cast<float>(s.completed) / static_cast<float>(s.total) : 1.f;
-            });
-            continue;
-        }
-
-        // Version 1 accepted the first autocomplete result as a fallback. Its
-        // cached files cannot be trusted (for example Nintendo Labo -> Land).
-        removeCachedArtwork(app.titleId);
-
-        try {
-            if (m_cancelRequested.load()) break;
-            const std::string& searchTitle = app.steamGridDbTitle();
-            const auto games = apiData(std::string(kApiBase) + "/search/autocomplete/"
-                                       + percentEncode(searchTitle), headers, shouldAbort);
-            if (m_cancelRequested.load()) break;
-            float matchScore = 0.f;
-            std::string closest;
-            bool ambiguous = false;
-            const auto* game = chooseGame(games, searchTitle, matchScore, closest, ambiguous);
-            if (!game) {
-                DebugLog::log("[steamgriddb] display='%s' search='%s' rejected candidates=%d closest='%s' score=%.2f ambiguous=%d",
-                              app.title.c_str(), searchTitle.c_str(),
-                              games.is_array() ? static_cast<int>(games.size()) : 0,
-                              closest.empty() ? "none" : closest.c_str(), matchScore,
-                              ambiguous ? 1 : 0);
-                throw std::runtime_error("No sufficiently close game match");
-            }
-            DebugLog::log("[steamgriddb] display='%s' search='%s' matched '%s' score=%.2f id=%lld",
-                          app.title.c_str(), searchTitle.c_str(),
-                          game->value("name", std::string()).c_str(),
-                          matchScore, game->at("id").get<long long>());
-            const long long gameId = game->at("id").get<long long>();
-
-            const std::string dir = titleDirectory(app.titleId);
-            std::filesystem::create_directories(dir, ec);
-            const std::string gamePath = "/game/" + std::to_string(gameId);
-            auto fetchArtwork = [&](ArtworkKind kind,
-                                    bool portrait,
-                                    const std::string& destination,
-                                    float phaseStart, float phaseSpan) {
-                if (m_cancelRequested.load())
-                    throw std::runtime_error("Cancelled");
-                const auto info = kindInfo(kind);
-                try {
-                    const std::string url = std::string(kApiBase) + info.endpoint + gamePath
-                                          + "?nsfw=false&humor=false"
-                                          + (info.useStaticTypes ? "&types=static" : "")
-                                          + info.querySuffix;
-                    const auto images = apiData(url, headers, shouldAbort);
-                    if (m_cancelRequested.load())
-                        throw std::runtime_error("Cancelled");
-                    auto networkProgress = [&](std::uint64_t downloaded, std::uint64_t total) {
-                        const float fraction = total > 0
-                            ? std::clamp(static_cast<float>(downloaded)
-                                         / static_cast<float>(total), 0.f, 1.f)
-                            : 0.f;
-                        updateStatus([&](Status& s) {
-                            s.message = "Downloading artwork for " + app.title;
-                            s.progress01 = s.total > 0
-                                ? (static_cast<float>(s.completed)
-                                   + phaseStart + phaseSpan * fraction)
-                                    / static_cast<float>(s.total)
-                                : 0.f;
-                        });
-                    };
-                    const bool saved = fetchImage(images, portrait, destination,
-                                                  networkProgress, shouldAbort);
-                    if (m_cancelRequested.load())
-                        throw std::runtime_error("Cancelled");
-                    if (saved && info.prepareCache) {
-                        updateStatus([&](Status& s) {
-                            s.message = "Preparing artwork for " + app.title;
-                            s.progress01 = s.total > 0
-                                ? (static_cast<float>(s.completed) + phaseStart + phaseSpan)
-                                    / static_cast<float>(s.total)
-                                : 0.f;
-                        });
-                        if (!prepareArtwork(kind, destination))
-                            throw std::runtime_error("Artwork decode failed");
-                    }
-                    DebugLog::log("[steamgriddb] '%s' %s candidates=%d saved=%d",
-                                  app.title.c_str(), info.endpoint,
-                                  images.is_array() ? static_cast<int>(images.size()) : 0,
-                                  saved ? 1 : 0);
-                    return saved;
-                } catch (const std::exception& ex) {
-                    if (std::string(ex.what()) == "Cancelled" || m_cancelRequested.load())
-                        throw;
-                    // A missing or unsupported asset must not discard others.
-                    DebugLog::log("[steamgriddb] '%s' %s failed: %s",
-                                  app.title.c_str(), info.endpoint, ex.what());
-                    return false;
-                }
-            };
-
-            const bool heroOk = kinds.heroes
-                && fetchArtwork(ArtworkKind::Hero, false,
-                                heroPath(app.titleId), 0.08f, 0.20f);
-            if (m_cancelRequested.load()) break;
-            const bool logoOk = kinds.logos
-                && fetchArtwork(ArtworkKind::Logo, false,
-                                logoPath(app.titleId), 0.30f, 0.20f);
-            if (m_cancelRequested.load()) break;
-            const bool posterOk = kinds.posters
-                && fetchArtwork(ArtworkKind::Poster, true,
-                                posterPath(app.titleId), 0.52f, 0.20f);
-            if (m_cancelRequested.load()) break;
-            bool gridWideOk = false;
-            if (kinds.gridWide
-                && ((app.widgetColumns == 2 && app.widgetRows == 1)
-                    || (app.widgetColumns == 4 && app.widgetRows == 2))) {
-                gridWideOk = fetchArtwork(ArtworkKind::GridWide, false,
-                                          gridWidePath(app.titleId), 0.74f, 0.20f);
                 if (m_cancelRequested.load()) break;
+                // One kind failing doesn't lose the others.
+                failure = ex.what();
+                DebugLog::log("[steamgriddb] '%s' %s failed: %s", app.title.c_str(), info.label,
+                              ex.what());
             }
-            matched = heroOk || logoOk || posterOk || gridWideOk;
-
-            nlohmann::json metadata;
-            metadata["titleId"] = app.titleId;
-            metadata["title"] = app.title;
-            metadata["searchTitle"] = searchTitle;
-            metadata["steamGridDbGameId"] = gameId;
-            metadata["steamGridDbName"] = game->value("name", app.title);
-            metadata["matcherVersion"] = kMatcherVersion;
-            metadata["matchScore"] = matchScore;
-            metadata["hero"] = heroOk;
-            metadata["logo"] = logoOk;
-            metadata["poster"] = posterOk;
-            metadata["gridWide"] = gridWideOk;
-            writeMetadata(app.titleId, metadata);
-        } catch (const std::exception& ex) {
-            if (std::string(ex.what()) == "Cancelled" || m_cancelRequested.load())
-                break;
-            DebugLog::log("[steamgriddb] '%s' failed: %s", app.title.c_str(), ex.what());
-            const std::string error = ex.what();
-            if (error.find("HTTP error 401") != std::string::npos
-                || error.find("HTTP error 403") != std::string::npos) {
-                fatalError = "The SteamGridDB API key was rejected";
-            } else if (error.find("HTTP error 429") != std::string::npos) {
-                fatalError = "SteamGridDB rate limit reached; try again later";
-            }
+            done += step;
         }
+        if (changed) {
+            metadata["matcherVersion"] = kMatcherVersion;
+            writeMetadata(id, metadata);
+        }
+    }
 
-        if (m_cancelRequested.load())
-            break;
+    // The tiles show what was asked for, once the game has it.
+    const ArtworkKind square = kinds.icon && plan.squareFace != ArtworkKind::None
+        && !hasGridSquare(id) ? ArtworkKind::Icon : plan.squareFace;
+    if ((square == ArtworkKind::GridSquare && hasGridSquare(id))
+        || (square == ArtworkKind::Icon && hasIcon(id))) {
+        if (squareFace(id) != square) {
+            setSquareFace(id, square);
+            changed = true;
+        }
+    }
+    if ((plan.wideFace == ArtworkKind::GridWide && hasGridWide(id))
+        || (plan.wideFace == ArtworkKind::Hero && hasHeroFile(id))) {
+        if (wideFace(id) != plan.wideFace) {
+            setWideFace(id, plan.wideFace);
+            changed = true;
+        }
+    }
+    if (gotHero && plan.heroOnlyForTile)
+        setBackgroundAllowed(id, false);
+
+    if (changed) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_changed.push_back(id);
+    }
+    if (!changed && !failure.empty())
+        throw std::runtime_error(failure);
+    return changed ? Outcome::Changed : plan.get.empty() ? Outcome::Had : Outcome::NotFound;
+}
+
+void SteamGridDbManager::scrape(std::string apiKey, std::vector<AppEntry> apps,
+                                ScrapeKinds kinds) {
+    std::error_code ec;
+    std::filesystem::create_directories(kCacheRoot, ec);
+    auto& i18n = nxui::I18n::instance();
+    std::string stopped;
+    int broken = 0; // games in a row that failed for the connection
+
+    for (const auto& app : apps) {
+        if (m_cancelRequested.load()) break;
+        updateStatus([&](Status& s) { s.currentTitle = app.title; });
+
+        Outcome outcome = Outcome::NotFound;
+        try {
+            outcome = scrapeTitle(apiKey, app, kinds);
+            broken = 0;
+        } catch (const std::exception& ex) {
+            if (m_cancelRequested.load()) break;
+            const std::string error = ex.what();
+            DebugLog::log("[steamgriddb] '%s' failed: %s", app.title.c_str(), error.c_str());
+            if (error.find("HTTP error 401") != std::string::npos
+                || error.find("HTTP error 403") != std::string::npos)
+                stopped = i18n.tr("settings.steamgriddb.key_rejected",
+                                  "SteamGridDB did not accept the API key.");
+            else if (error.find("HTTP error 429") != std::string::npos)
+                stopped = i18n.tr("settings.steamgriddb.rate_limit",
+                                  "SteamGridDB asks to wait. Try again later: it goes on where it left off.");
+            else if (error == kNotSaved)
+                stopped = i18n.tr("settings.steamgriddb.not_saved",
+                                  "It could not be saved on the SD card. Check that it has free space.");
+            else if (error.find("HTTP error") != std::string::npos)
+                broken = 0;
+            else if (++broken >= 3) // not 68 timeouts one after another
+                stopped = friendlySteamGridDbTransportError(error);
+        }
+        if (m_cancelRequested.load()) break;
 
         updateStatus([&](Status& s) {
             ++s.completed;
-            if (matched) ++s.matched;
-            else ++s.failed;
+            if (outcome == Outcome::Changed) ++s.matched;
+            else if (outcome == Outcome::NotFound) ++s.failed;
             s.lastCompletedTitleId = app.titleId;
-            s.progress01 = s.total > 0
-                ? static_cast<float>(s.completed) / static_cast<float>(s.total) : 1.f;
+            s.progress01 = static_cast<float>(s.completed) / static_cast<float>(s.total);
         });
-        if (!fatalError.empty()) {
-            updateStatus([&](Status& s) {
-                s.failed += std::max(0, s.total - s.completed);
-                s.completed = s.total;
-                s.message = fatalError;
-            });
-            break;
-        }
+        if (!stopped.empty()) break;
     }
 
     updateStatus([&](Status& s) {
         s.running = false;
         s.finished = true;
+        s.cancelled = m_cancelRequested.load();
+        s.error = stopped;
         s.currentTitle.clear();
-        if (m_cancelRequested.load())
-            s.message = "SteamGridDB scan cancelled";
-        else if (!fatalError.empty())
-            s.message = fatalError;
-        else
-            s.message = "SteamGridDB scan complete";
-        s.progress01 = 1.f;
     });
+    DebugLog::log("[steamgriddb] all games: %d of %d, %d new, %d not found%s%s", m_status.completed,
+                  m_status.total, m_status.matched, m_status.failed,
+                  stopped.empty() ? "" : ", stopped: ", stopped.c_str());
     m_running.store(false);
 }

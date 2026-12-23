@@ -1,12 +1,14 @@
 #include "IconStreamer.hpp"
 #include "widgets/GlossyIcon.hpp"
 #include "core/DebugLog.hpp"
+#include "core/ThumbnailIndex.hpp"
 #include "steamgriddb/ArtworkCache.hpp"
 #include "steamgriddb/SteamGridDbManager.hpp"
 #include <nxui/third_party/stb/stb_image.h>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <filesystem>
 #include <future>
 #include <limits>
 #include <unordered_map>
@@ -52,8 +54,48 @@ IconStreamer::DecodedIcon decodeCustomIconFromCache(std::uint64_t titleId) {
     return out;
 }
 
+constexpr int kWideCardW = 460;
+constexpr int kWideCardH = 215;
+
 } // namespace
 
+// Same choice as the live wide tile: landscape grid art is a complete face,
+// otherwise hero with the logo on top.
+IconStreamer::DecodedIcon IconStreamer::decodeWideCard(std::uint64_t titleId, int width, int height) {
+    namespace artwork = steamgriddb::artwork;
+    namespace thumbs = switchu::thumbs;
+    DecodedIcon out{};
+    std::vector<std::uint8_t> card(static_cast<std::size_t>(width) * height * 4u);
+    const auto finish = [&] {
+        out.rgba = std::move(card);
+        out.w = width;
+        out.h = height;
+        return std::move(out);
+    };
+    if (SteamGridDbManager::wideFace(titleId) == SteamGridDbManager::ArtworkKind::GridWide) {
+        const auto face = artwork::decode(SteamGridDbManager::gridWidePath(titleId), 460, 215, true);
+        if (!face.rgba.empty()) {
+            thumbs::scaleCover(face.rgba.data(), face.width, face.height, card.data(), width, height);
+            return finish();
+        }
+    }
+    std::error_code error;
+    const std::string heroPath = SteamGridDbManager::heroPath(titleId);
+    if (!std::filesystem::is_regular_file(heroPath, error)) return out;
+    const auto hero = artwork::decode(heroPath, 640, 360, true);
+    if (hero.rgba.empty()) return out;
+    thumbs::scaleCover(hero.rgba.data(), hero.width, hero.height, card.data(), width, height);
+    error.clear();
+    const std::string logoPath = SteamGridDbManager::logoPath(titleId);
+    if (std::filesystem::is_regular_file(logoPath, error)) {
+        const auto logo = artwork::decode(logoPath, 384, 192, false);
+        // Fractions of GlossyIcon's logoArea on the wide card.
+        if (!logo.rgba.empty())
+            thumbs::blendLogo(logo.rgba.data(), logo.width, logo.height, card.data(), width, height,
+                              width * 4 / 100, height * 58 / 100, width * 58 / 100, height * 32 / 100);
+    }
+    return finish();
+}
 
 void IconStreamer::init(int appCount) {
     clear();
@@ -78,12 +120,12 @@ void IconStreamer::softInvalidateArt() {
     m_lastIconsPerPage = -1;
 }
 
-bool IconStreamer::setPreferPosterArt(bool preferPoster) {
+bool IconStreamer::setArtShape(RowShape shape) {
     // Folder / overlay close rebuilds the model often — only soft-invalidate
-    // when poster vs square kind actually flips, so shelf neighbours keep RAM.
-    if (m_preferPosterArt == preferPoster)
+    // when the kind of art actually flips, so shelf neighbours keep RAM.
+    if (m_artShape == shape)
         return false;
-    m_preferPosterArt = preferPoster;
+    m_artShape = shape;
     softInvalidateArt();
     return true;
 }
@@ -146,7 +188,7 @@ void IconStreamer::clear() {
     m_lastPage = -1;
     m_lastIconsPerPage = -1;
     m_pinnedIndex = -1;
-    m_preferPosterArt = false;
+    m_artShape = RowShape::Square;
 }
 
 void IconStreamer::cancelPending() {
@@ -829,12 +871,18 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
         auto state = std::make_shared<DecodeState>();
         IconDataLoader loader = m_iconLoader;
         PreferPosterQuery preferQuery = m_preferPosterQuery;
-        const bool preferPoster = m_preferPosterArt
+        const bool wide = m_artShape == RowShape::Wide;
+        const bool preferPoster = m_artShape == RowShape::Tall
             || (preferQuery && preferQuery(titleId));
-        auto work = [state, titleId, loader, preferPoster,
+        auto work = [state, titleId, loader, preferPoster, wide,
                      compressed = std::move(compressed)]() mutable {
             if (state->cancelled.load())
                 return;
+            if (wide) {
+                state->decoded = decodeWideCard(titleId, kWideCardW, kWideCardH);
+                if (!state->decoded.rgba.empty())
+                    return;
+            }
             if (preferPoster) {
                 state->decoded = decodePosterFromCache(titleId);
                 if (!state->decoded.rgba.empty())
@@ -924,11 +972,11 @@ void IconStreamer::cancelShadowPrefetch() {
     m_shadowPrefetch.clear();
 }
 
-void IconStreamer::startShadowPrefetch(bool preferPoster,
+void IconStreamer::startShadowPrefetch(RowShape shape,
                                        const std::vector<std::uint64_t>& titleIds,
                                        IconDataLoader loader) {
     cancelShadowPrefetch();
-    m_shadowPreferPoster = preferPoster;
+    m_shadowArtShape = shape;
     if (!loader)
         return;
 
@@ -944,13 +992,19 @@ void IconStreamer::startShadowPrefetch(bool preferPoster,
         entry.titleId = titleId;
         entry.state = std::make_shared<DecodeState>();
         auto state = entry.state;
-        const bool titlePreferPoster = preferPoster
+        const bool wide = shape == RowShape::Wide;
+        const bool titlePreferPoster = shape == RowShape::Tall
             || (preferQuery && preferQuery(titleId));
-        auto work = [state, titleId, loader, titlePreferPoster]() {
+        auto work = [state, titleId, loader, titlePreferPoster, wide]() {
             const auto started = std::chrono::steady_clock::now();
             if (state->cancelled.load())
                 return;
             const char* source = "jpeg";
+            if (wide) {
+                state->decoded = decodeWideCard(titleId, kWideCardW, kWideCardH);
+                if (!state->decoded.rgba.empty())
+                    return;
+            }
             if (titlePreferPoster) {
                 state->decoded = decodePosterFromCache(titleId);
                 if (!state->decoded.rgba.empty()) {
@@ -1085,7 +1139,7 @@ void IconStreamer::installShadowPrefetch(
 
     // Destination preference is now live; drop stale bytes so we never re-bind
     // the previous art kind for these titles.
-    m_preferPosterArt = m_shadowPreferPoster;
+    m_artShape = m_shadowArtShape;
     for (auto& bytes : m_compressed)
         bytes.clear();
 

@@ -21,6 +21,8 @@ bool isRetriableClockSyncError(const std::string& error) {
         || error.find("nifmInitialize") != std::string::npos;
 }
 
+constexpr int kBluetoothTab = 7; // see buildTabs
+
 } // namespace
 
 void SettingsScreen::buildTabs() {
@@ -32,7 +34,6 @@ void SettingsScreen::buildTabs() {
         {.name = i18n.tr("settings.tabs.audio", "Audio"), .glyph = TabGlyph::Audio},
         {.name = i18n.tr("settings.tabs.display", "Display"), .glyph = TabGlyph::Display},
         {.name = i18n.tr("settings.tabs.internet", "Internet"), .glyph = TabGlyph::Internet},
-        {.name = i18n.tr("settings.tabs.steamgriddb", "SteamGridDB"), .glyph = TabGlyph::SteamGridDb},
         {.name = i18n.tr("settings.tabs.controllers", "Controllers"), .glyph = TabGlyph::Controllers},
         {.name = i18n.tr("settings.tabs.bluetooth", "Bluetooth"), .glyph = TabGlyph::Bluetooth},
         {.name = i18n.tr("settings.tabs.sleep", "Sleep"), .glyph = TabGlyph::Sleep},
@@ -72,7 +73,7 @@ void SettingsScreen::ensureTabLoaded(int tabIndex) {
         return;
     }
 
-    if (tabIndex == 8 && !bluetooth::IsAvailable()) {
+    if (tabIndex == kBluetoothTab && !bluetooth::IsAvailable()) {
         bluetooth::Initialize();
         DebugLog::log("[settings] Bluetooth audio manager initialized on demand");
     }
@@ -89,11 +90,10 @@ SettingsScreen::Tab SettingsScreen::buildTabNow(int tabIndex) {
         case 3: return settings::tabs::AudioTab::build(*this);
         case 4: return settings::tabs::DisplayTab::build(*this);
         case 5: return settings::tabs::InternetTab::build(*this);
-        case 6: return settings::tabs::SteamGridDbTab::build(*this);
-        case 7: return settings::tabs::ControllersTab::build(*this);
-        case 8: return settings::tabs::BluetoothTab::build(*this);
-        case 9: return settings::tabs::SleepTab::build(*this);
-        case 10: return settings::tabs::AboutTab::build(*this);
+        case 6: return settings::tabs::ControllersTab::build(*this);
+        case kBluetoothTab: return settings::tabs::BluetoothTab::build(*this);
+        case 8: return settings::tabs::SleepTab::build(*this);
+        case 9: return settings::tabs::AboutTab::build(*this);
         default: break;
     }
 
@@ -105,7 +105,7 @@ TabbedOverlayScreen::TabGlyph settingsGlyphForIndex(int tabIndex) {
     using G = TabbedOverlayScreen::TabGlyph;
     static constexpr G kGlyphs[] = {
         G::System, G::Accessibility, G::Storage, G::Audio, G::Display, G::Internet,
-        G::SteamGridDb, G::Controllers, G::Bluetooth, G::Sleep, G::About,
+        G::Controllers, G::Bluetooth, G::Sleep, G::About,
     };
     if (tabIndex < 0 || tabIndex >= (int)(sizeof(kGlyphs) / sizeof(kGlyphs[0])))
         return G::None;
@@ -236,11 +236,7 @@ void SettingsScreen::prefetchOneTab() {
 
         // Keep the optional btmsys client out of the normal menu/application
         // handoff. Initialize it only when the user explicitly visits the tab.
-        if (idx == 8 && idx != static_cast<std::size_t>(m_tabIndex))
-            continue;
-        // ponytail: SteamGridDB reads progress strings the sync updates from
-        // the UI thread; build it only when shown rather than lock them.
-        if (idx == 6 && !isActive())
+        if (idx == kBluetoothTab && idx != static_cast<std::size_t>(m_tabIndex))
             continue;
 
         if (idx != static_cast<std::size_t>(m_tabIndex))

@@ -1842,8 +1842,9 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     const int linkState = (screenOffWanted ? 1 : 0) | (remotePlaying() ? 2 : 0);
     // The system's own auto-sleep (Settings, Sleep) waits while music plays.
     // It belongs to this applet: it ends with HOME, and a game keeps its own.
-    const bool keepAwake = m_config.musicKeepsAwake &&
-        (remotePlaying() || m_switify.status().reloading || m_audio.isPlaying());
+    // Covers for every game take minutes with nobody touching the console.
+    const bool keepAwake = m_steamGridDb.running() || (m_config.musicKeepsAwake &&
+        (remotePlaying() || m_switify.status().reloading || m_audio.isPlaying()));
     // These are IPC into AM. Music starting as a title closes flipped them, and
     // the UI thread waited out the close (250-600 ms). One job at a time keeps
     // them in order; a change while one runs is sent on the next poll.
@@ -1863,7 +1864,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
                 // Media playback also keeps the system from dimming the screen.
                 const Result rcMedia = appletSetMediaPlaybackState(keepAwake);
                 DebugLog::log("[power] auto-sleep %s rc=0x%X media=0x%X",
-                              keepAwake ? "off (music)" : "on", rc, rcMedia);
+                              keepAwake ? "off" : "on", rc, rcMedia);
             }
         });
     }

@@ -89,9 +89,8 @@ bool IconGrid::isDynamicLineScrolling() const {
 
 float IconGrid::lineItemSpacing() const {
     // Drag/flick: blend focus + side steps so stick travel matches the shelf.
-    if (m_linePosterAspect)
-        return (kPosterStepFocus * 0.45f + kPosterStepSide * 0.55f);
-    return (kLineIconStepFocus * 0.45f + kLineIconStepSide * 0.55f);
+    const RowTile tile = rowTile(m_rowShape);
+    return tile.stepFocus * 0.45f + tile.stepSide * 0.55f;
 }
 
 float IconGrid::lineShelfCenterY() const {
@@ -99,23 +98,21 @@ float IconGrid::lineShelfCenterY() const {
 }
 
 float IconGrid::lineFocusedTileHeight() const {
-    if (m_linePosterAspect)
-        return (kPosterBaseW * 1.5f) * 1.08f;
-    return kLineIconBase * 1.18f;
+    const RowTile tile = rowTile(m_rowShape);
+    return tile.height * tile.scaleFocus;
 }
 
 float IconGrid::lineCarouselOffsetX(float d) const {
     // One open step out of focus, then even shelf pitch (tiles and posters).
-    const float stepFocus = m_linePosterAspect ? kPosterStepFocus : kLineIconStepFocus;
-    const float stepSide  = m_linePosterAspect ? kPosterStepSide  : kLineIconStepSide;
+    const RowTile tile = rowTile(m_rowShape);
     const float sign = d >= 0.f ? 1.f : -1.f;
     float rem = std::abs(d);
     float x = 0.f;
     const float take0 = std::min(rem, 1.f);
-    x += take0 * stepFocus;
+    x += take0 * tile.stepFocus;
     rem -= take0;
     if (rem > 0.f)
-        x += rem * stepSide;
+        x += rem * tile.stepSide;
     return sign * x;
 }
 
@@ -498,12 +495,12 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     // Carousel sizing is independent of grid density. Square icons stay square;
     // apps with a Poster and folders (when posters are enabled) use tall 2:3.
     bool poster = false;
-    if (m_linePosterAspect && index >= 0 && index < (int)m_allIcons.size()) {
+    if (m_rowShape == RowShape::Tall && index >= 0 && index < (int)m_allIcons.size()) {
         const auto& icon = m_allIcons[(std::size_t)index];
         poster = icon && icon->usesPosterFrame();
     }
-    const float baseCellW = poster ? kPosterBaseW : kLineIconBase;
-    const float baseCellH = poster ? (kPosterBaseW * 1.5f) : kLineIconBase;
+    const RowTile tile = rowTile(poster ? RowShape::Tall
+        : m_rowShape == RowShape::Wide ? RowShape::Wide : RowShape::Square);
 
     float d = static_cast<float>(index) - offset;
     const float absD = std::abs(d);
@@ -511,9 +508,9 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     float a = 1.f;
     // Posters: Home NX–style near sides + modest hero.
     // Tiles: flatter scale so neighbours stay large and fill the shelf.
-    const float sNear = poster ? 0.84f : 0.92f;
-    const float sFar  = poster ? 0.76f : 0.86f;
-    const float sFocus = poster ? 1.08f : 1.18f;
+    const float sNear = tile.scaleNear;
+    const float sFar  = tile.scaleFar;
+    const float sFocus = tile.scaleFocus;
     float focusBlend = 0.f;
     if (absD <= 1.0f) {
         // Only the focused (and transitioning) tile grows into near-side size.
@@ -542,8 +539,8 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
         }
     }
 
-    const float w = baseCellW * s;
-    const float h = baseCellH * s;
+    const float w = tile.width * s;
+    const float h = tile.height * s;
     float centerY = lineCenterY;
     // Landscape: focused posters rise toward screen mid. Portrait: keep the
     // same baseline as neighbours so the carousel stays level.

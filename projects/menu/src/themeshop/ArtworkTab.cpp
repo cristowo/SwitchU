@@ -1,17 +1,18 @@
-#include "TabBuilders.hpp"
+#include "ThemeShopTabBuilders.hpp"
 
 #include <nxui/core/I18n.hpp>
 
 #include <algorithm>
 #include <cmath>
 
-SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen) {
-    using ItemType = SettingsScreen::ItemType;
-    using SettingItem = SettingsScreen::SettingItem;
+ThemeShopScreen::Tab themeshop::tabs::ArtworkTab::build(ThemeShopScreen& screen) {
+    using ItemType = ThemeShopScreen::ItemType;
+    using SettingItem = ThemeShopScreen::SettingItem;
     auto& i18n = nxui::I18n::instance();
 
-    SettingsScreen::Tab tab;
-    tab.name = i18n.tr("settings.tabs.steamgriddb", "SteamGridDB");
+    ThemeShopScreen::Tab tab;
+    tab.name = i18n.tr("themeshop.tabs.artwork", "Artwork");
+    tab.glyph = ThemeShopScreen::TabGlyph::SteamGridDb;
 
     SettingItem section;
     section.type = ItemType::Section;
@@ -69,44 +70,6 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
                   "Inside open folders.",
                   screen.m_steamGridDbShowInFolders);
 
-    SettingItem poster;
-    poster.type = ItemType::Toggle;
-    poster.label = i18n.tr("settings.steamgriddb.show_poster_line",
-                           "Show Poster artwork in single-row view");
-    poster.description = i18n.tr("settings.steamgriddb.show_poster_line_desc",
-        "Tall covers on the carousel.");
-    poster.boolVal = screen.m_steamGridDbShowPosterInDynamicLine;
-    poster.anim01 = poster.boolVal ? 1.f : 0.f;
-    poster.indentLevel = 1;
-    poster.enabled = screen.m_steamGridDbEnabled;
-    poster.onChange = [&screen](SettingItem& self) {
-        if (!screen.m_steamGridDbEnabled)
-            return;
-        screen.m_steamGridDbShowPosterInDynamicLine = self.boolVal;
-        if (screen.m_steamGridDbPosterInLineCb)
-            screen.m_steamGridDbPosterInLineCb(self.boolVal);
-    };
-    tab.items.push_back(std::move(poster));
-
-    SettingItem logo;
-    logo.type = ItemType::Toggle;
-    logo.label = i18n.tr("settings.steamgriddb.show_logo_line",
-                         "Show logo in single-row view");
-    logo.description = i18n.tr("settings.steamgriddb.show_logo_line_desc",
-        "Logo above the carousel.");
-    logo.boolVal = screen.m_steamGridDbShowLogoInDynamicLine;
-    logo.anim01 = logo.boolVal ? 1.f : 0.f;
-    logo.indentLevel = 1;
-    logo.enabled = screen.m_steamGridDbEnabled;
-    logo.onChange = [&screen](SettingItem& self) {
-        if (!screen.m_steamGridDbEnabled)
-            return;
-        screen.m_steamGridDbShowLogoInDynamicLine = self.boolVal;
-        if (screen.m_steamGridDbLogoInLineCb)
-            screen.m_steamGridDbLogoInLineCb(self.boolVal);
-    };
-    tab.items.push_back(std::move(logo));
-
     SettingItem quality;
     quality.type = ItemType::Selector;
     quality.label = i18n.tr("settings.steamgriddb.hero_quality", "Hero backdrop quality");
@@ -151,7 +114,18 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
     blur.floatVal = std::clamp(screen.m_steamGridDbHeroBlur, 0, 10) / 10.f;
     blur.anim01 = blur.floatVal;
     blur.indentLevel = 1;
-    blur.peekBackground = true;
+    // HOME's background in small: the panel covers the real one.
+    blur.extraHeight = 150.f;
+    blur.drawExtra = [&screen](nxui::Renderer& ren, const nxui::Rect& area,
+                               const nxui::Theme& theme, float opacity) {
+        const nxui::Texture* hero = screen.m_heroPreview ? screen.m_heroPreview() : nullptr;
+        const float aspect = hero ? static_cast<float>(hero->width()) / static_cast<float>(hero->height())
+                                  : 16.f / 9.f;
+        const float w = std::min(area.width, area.height * aspect), h = w / aspect;
+        const nxui::Rect box{area.x + (area.width - w) * 0.5f, area.y + (area.height - h) * 0.5f, w, h};
+        if (hero) ren.drawTextureRounded(hero, box, 12.f, nxui::Color::white().withAlpha(opacity));
+        else ren.drawRoundedRect(box, theme.textSecondary.withAlpha(0.14f * opacity), 12.f);
+    };
     blur.enabled = screen.m_steamGridDbEnabled && screen.m_steamGridDbHeroQuality != 0;
     blur.onChange = [&screen](SettingItem& self) {
         if (!screen.m_steamGridDbEnabled)
@@ -177,15 +151,69 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
 
     SettingItem scanSection;
     scanSection.type = ItemType::Section;
-    scanSection.label = i18n.tr("settings.steamgriddb.scan_section", "Missing art scan");
+    scanSection.label = i18n.tr("settings.steamgriddb.scan_section", "Covers for every game");
     tab.items.push_back(std::move(scanSection));
+
+    // What to download: a row of boxes per kind of tile. They write to the bools.
+    // crop_square, image, panorama, wallpaper, crop_portrait, title (Material Icons)
+    struct Box { bool* on; std::uint32_t glyph; std::string name; };
+    const auto addBoxes = [&](std::string label, std::string desc, std::vector<Box> boxes) {
+        SettingItem item;
+        item.type = ItemType::Toggle;
+        item.label = std::move(label);
+        item.description = std::move(desc);
+        item.extraHeight = 54.f;
+        std::vector<bool*> flags;
+        for (std::size_t i = 0; i < boxes.size(); ++i) {
+            flags.push_back(boxes[i].on);
+            item.checkGlyphs.push_back(boxes[i].glyph);
+            item.options.push_back(std::move(boxes[i].name));
+            item.intVal |= *boxes[i].on << i;
+        }
+        item.onChange = [&screen, flags](SettingItem& self) {
+            for (std::size_t i = 0; i < flags.size(); ++i)
+                *flags[i] = (self.intVal >> i) & 1;
+            if (screen.m_steamGridDbScanKindsCb)
+                screen.m_steamGridDbScanKindsCb(screen.m_steamGridDbScan);
+        };
+        tab.items.push_back(std::move(item));
+    };
+    auto& wanted = screen.m_steamGridDbScan;
+    addBoxes(i18n.tr("settings.steamgriddb.scan_square", "Square tiles"),
+             i18n.tr("settings.steamgriddb.scan_square_desc", "1×1 and 2×2. With both, the cover is shown."),
+             {{&wanted.square, 0xE3C6, i18n.tr("game.cover_square", "Square cover")},
+              {&wanted.icon, 0xE3F4, i18n.tr("game.cover_icon", "Replacement icon")}});
+    addBoxes(i18n.tr("settings.steamgriddb.scan_wide", "Wide tiles"),
+             i18n.tr("settings.steamgriddb.scan_wide_desc", "2×1 and 4×2. With both, the cover is shown."),
+             {{&wanted.wide, 0xE40B, i18n.tr("game.cover_wide", "Wide cover")},
+              {&wanted.heroTile, 0xE1BC, i18n.tr("game.cover_hero", "Background with the logo")}});
+    addBoxes(i18n.tr("settings.steamgriddb.scan_other", "Tall tiles and HOME"),
+             i18n.tr("settings.steamgriddb.scan_other_desc",
+                     "The background isn't downloaded with its quality Off."),
+             {{&wanted.posters, 0xE3C5, i18n.tr("game.cover_tall", "Vertical cover")},
+              {&wanted.heroes, 0xE1BC, i18n.tr("settings.steamgriddb.scan_heroes", "HOME background")},
+              {&wanted.logos, 0xE264, i18n.tr("settings.steamgriddb.scan_logos", "Logos")}});
+
+    SettingItem all;
+    all.type = ItemType::Toggle;
+    all.label = i18n.tr("settings.steamgriddb.scan_all", "Also games that already have a cover");
+    all.description = i18n.tr("settings.steamgriddb.scan_all_desc",
+        "They switch to the kind chosen here; nothing you have is deleted.");
+    all.boolVal = wanted.all;
+    all.anim01 = all.boolVal ? 1.f : 0.f;
+    all.onChange = [&screen](SettingItem& self) {
+        screen.m_steamGridDbScan.all = self.boolVal;
+        if (screen.m_steamGridDbScanKindsCb)
+            screen.m_steamGridDbScanKindsCb(screen.m_steamGridDbScan);
+    };
+    tab.items.push_back(std::move(all));
 
     SettingItem scan;
     scan.type = ItemType::Action;
-    scan.label = i18n.tr("settings.steamgriddb.scan", "Search artwork for missing assets");
-    scan.buttonLabel = i18n.tr("button.search", "Search");
+    scan.label = i18n.tr("settings.steamgriddb.scan", "Download for every game");
+    scan.buttonLabel = i18n.tr("button.download", "Download");
     scan.description = i18n.tr("settings.steamgriddb.scan_desc",
-        "Choose kinds below, then search.");
+        "What is ticked above. Found by name; the first one SteamGridDB shows.");
     scan.onChange = [&screen](SettingItem&) {
         if (screen.m_steamGridDbRunning) {
             screen.requestToast(nxui::I18n::instance().tr(
@@ -197,11 +225,9 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
                 "settings.steamgriddb.need_key", "Configure an API key first."));
             return;
         }
-        const bool any = screen.m_steamGridDbScanHeroes
-            || screen.m_steamGridDbScanLogos
-            || screen.m_steamGridDbScanPosters
-            || screen.m_steamGridDbScanGridWide;
-        if (!any) {
+        auto kinds = screen.m_steamGridDbScan;
+        kinds.heroes = kinds.heroes && screen.m_steamGridDbHeroQuality != 0;
+        if (!kinds.any()) {
             screen.requestToast(nxui::I18n::instance().tr(
                 "settings.steamgriddb.scan_none", "Enable at least one artwork kind."));
             return;
@@ -210,48 +236,18 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
     };
     tab.items.push_back(std::move(scan));
 
-    auto notifyScanKinds = [&screen]() {
-        if (screen.m_steamGridDbScanKindsCb) {
-            screen.m_steamGridDbScanKindsCb(screen.m_steamGridDbScanHeroes,
-                                           screen.m_steamGridDbScanLogos,
-                                           screen.m_steamGridDbScanPosters,
-                                           screen.m_steamGridDbScanGridWide);
-        }
+    SettingItem clearAll;
+    clearAll.type = ItemType::Action;
+    clearAll.label = i18n.tr("settings.steamgriddb.clear_all", "Delete every cover");
+    clearAll.buttonLabel = i18n.tr("button.delete", "Delete");
+    clearAll.description = i18n.tr("settings.steamgriddb.clear_all_desc",
+        "Covers, backgrounds and logos of every game and folder. Asks first.");
+    clearAll.destructive = true;
+    clearAll.onChange = [&screen](SettingItem&) {
+        if (screen.m_steamGridDbClearAllCb)
+            screen.m_steamGridDbClearAllCb();
     };
-
-    auto addScanToggle = [&](const char* labelKey, const char* label,
-                             const char* descKey, const char* desc,
-                             bool& flag) {
-        SettingItem item;
-        item.type = ItemType::Toggle;
-        item.label = i18n.tr(labelKey, label);
-        item.description = i18n.tr(descKey, desc);
-        item.boolVal = flag;
-        item.anim01 = item.boolVal ? 1.f : 0.f;
-        item.indentLevel = 1;
-        item.onChange = [&flag, notifyScanKinds](SettingItem& self) {
-            flag = self.boolVal;
-            notifyScanKinds();
-        };
-        tab.items.push_back(std::move(item));
-    };
-
-    addScanToggle("settings.steamgriddb.scan_heroes", "Heroes",
-                  "settings.steamgriddb.scan_heroes_desc",
-                  "Fullscreen backdrops (skipped when Hero quality is Off).",
-                  screen.m_steamGridDbScanHeroes);
-    addScanToggle("settings.steamgriddb.scan_logos", "Logos",
-                  "settings.steamgriddb.scan_logos_desc",
-                  "Transparent logos for single-row view.",
-                  screen.m_steamGridDbScanLogos);
-    addScanToggle("settings.steamgriddb.scan_posters", "Posters",
-                  "settings.steamgriddb.scan_posters_desc",
-                  "Tall covers for tiles.",
-                  screen.m_steamGridDbScanPosters);
-    addScanToggle("settings.steamgriddb.scan_gridwide", "Wide grids",
-                  "settings.steamgriddb.scan_gridwide_desc",
-                  "Landscape grids for 2×1 / 4×2 tiles.",
-                  screen.m_steamGridDbScanGridWide);
+    tab.items.push_back(std::move(clearAll));
 
     SettingItem storageSection;
     storageSection.type = ItemType::Section;
@@ -285,40 +281,16 @@ SettingsScreen::Tab settings::tabs::SteamGridDbTab::build(SettingsScreen& screen
     };
     tab.items.push_back(std::move(clearUnused));
 
-    SettingItem clearAll;
-    clearAll.type = ItemType::Action;
-    clearAll.label = i18n.tr("settings.steamgriddb.clear_all", "Clear all artwork");
-    clearAll.buttonLabel = i18n.tr("button.clear", "Clear");
-    clearAll.description = i18n.tr("settings.steamgriddb.clear_all_desc",
-        "Delete every downloaded SteamGridDB title folder.");
-    clearAll.destructive = true;
-    clearAll.onChange = [&screen](SettingItem&) {
-        if (screen.m_steamGridDbClearAllCb)
-            screen.m_steamGridDbClearAllCb();
-    };
-    tab.items.push_back(std::move(clearAll));
-
-    tab.onUpdate = [](SettingsScreen::Tab& current, TabbedOverlayScreen& base) {
-        auto& owner = static_cast<SettingsScreen&>(base);
-        // 0 section, 1 master, 2-8 view/quality/blur, 9 API key, then scan/storage.
-        if (current.items.size() < 20) return;
-
-        for (int i = 2; i <= 8; ++i) {
-            current.items[static_cast<std::size_t>(i)].enabled = owner.m_steamGridDbEnabled;
-            current.items[static_cast<std::size_t>(i)].indentLevel = 1;
-        }
-        current.items[8].enabled = owner.m_steamGridDbEnabled
+    tab.onUpdate = [](ThemeShopScreen::Tab& current, TabbedOverlayScreen& base) {
+        auto& owner = static_cast<ThemeShopScreen&>(base);
+        // 0 section, 1 master, 2-6 views/quality/blur, 7 API key, then the download.
+        for (std::size_t i = 2; i <= 6; ++i)
+            current.items[i].enabled = owner.m_steamGridDbEnabled;
+        current.items[6].enabled = owner.m_steamGridDbEnabled
             && owner.m_steamGridDbHeroQuality != 0;
-
-        auto& key = current.items[9];
-        key.description = owner.m_steamGridDbHasApiKey
+        current.items[7].description = owner.m_steamGridDbHasApiKey
             ? nxui::I18n::instance().tr("settings.steamgriddb.api_key_set", "Configured (hidden)")
             : nxui::I18n::instance().tr("settings.steamgriddb.api_key_missing", "Not configured");
-
-        // Scan heroes (after Search action) follows Hero quality Off.
-        // 10=scan section, 11=Search, 12=Heroes, …
-        current.items[12].enabled = owner.m_steamGridDbHeroQuality != 0;
-        (void)base;
     };
 
     return tab;
