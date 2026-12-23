@@ -5798,6 +5798,22 @@ std::string WiiUMenuApp::randomScreenshotPath(std::uint32_t widgetId) const {
     return resolveWidgetAssetRef(assets[index].second);
 }
 
+static std::uint32_t widgetTypeGlyph(switchu::widgets::WidgetType type) {
+    using switchu::widgets::WidgetType;
+    switch (type) {
+        case WidgetType::Clock:            return 0xE8B5; // schedule
+        case WidgetType::RecentlyPlayed:   return 0xE889; // history
+        case WidgetType::RecentPlaytime:   return 0xE425; // timer
+        case WidgetType::RandomScreenshot:
+        case WidgetType::ImagePin:         return 0xE3F4; // image
+        case WidgetType::Batteries:        return 0xE1A4; // battery_full
+        case WidgetType::NowPlaying:       return 0xE405; // music_note
+        case WidgetType::Calendar:         return 0xE935; // calendar_today
+        case WidgetType::SpotifyPlaylists: return 0xE03D; // queue_music
+    }
+    return 0;
+}
+
 void WiiUMenuApp::showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor) {
     auto& i18n = nxui::I18n::instance();
     std::vector<ContextMenu::Item> items;
@@ -5815,14 +5831,14 @@ void WiiUMenuApp::showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor) {
             [this, targetSlot, anchor, type]() {
                 m_widgetMenuForPin = false;
                 showWidgetSizeMenu(targetSlot, anchor, type);
-            }});
+            }, true, {}, widgetTypeGlyph(type)});
     }
     if (m_appLayoutMode == AppLayoutMode::Grid)
         items.push_back({i18n.tr("widget.spotify_pin", "Spotify playlist"),
             [this, targetSlot, anchor]() {
                 m_widgetMenuForPin = true;
                 showWidgetSizeMenu(targetSlot, anchor, switchu::widgets::WidgetType::ImagePin);
-            }});
+            }, true, {}, 0xE030}); // library_music
     m_contextMenu->show(anchor, i18n.tr("widget.choose_type", "Choose widget"),
                         std::move(items), 0,
                         [this]() { showPageMenu(m_pageMenuRow); });
@@ -5848,7 +5864,7 @@ void WiiUMenuApp::showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
                 showWidgetAssetMenu(targetSlot, anchor, type, size);
             else
                 createWidget(targetSlot, type, size);
-        }, available});
+        }, available, {}, 0xE85B}); // aspect_ratio
     }
     m_contextMenu->show(anchor, i18n.tr("widget.choose_size", "Choose size"),
                         std::move(items), 0,
@@ -5879,7 +5895,7 @@ void WiiUMenuApp::showWidgetAssetMenu(int targetSlot, const nxui::Rect& anchor,
     for (auto& [label, reference] : assets) {
         items.push_back({label, [this, targetSlot, type, size, reference]() {
             createWidget(targetSlot, type, size, reference);
-        }});
+        }, true, {}, 0xE3F4}); // image
     }
     m_contextMenu->show(anchor, i18n.tr("widget.choose_image", "Choose image"),
                         std::move(items), 0,
@@ -5933,35 +5949,36 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
         items.push_back({i18n.tr("widget.next", "Next track"), [this]() {
             stepActiveMusic(true);
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE044}); // skip_next
         items.push_back({i18n.tr("widget.previous", "Previous track"), [this]() {
             stepActiveMusic(false);
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE045}); // skip_previous
         items.push_back({nextSource == 0 ? i18n.tr("widget.switch_to_songs", "Switch to songs")
                        : nextSource == 1 ? i18n.tr("widget.switch_to_spotify", "Switch to Spotify")
                                          : i18n.tr("widget.switch_to_youtube", "Switch to YouTube Music"),
             [this, nextSource]() {
                 setMusicSource(nextSource);
                 m_contextMenu->hide();
-            }});
+            }, true, {}, 0xE8D4}); // swap_horiz
     }
     if (widget->type == switchu::widgets::WidgetType::SpotifyPlaylists) {
         items.push_back({i18n.tr("widget.next_playlist", "Next playlist"), [this]() {
             stepPlaylistShelf(1);
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE044}); // skip_next
         items.push_back({i18n.tr("widget.previous_playlist", "Previous playlist"), [this]() {
             stepPlaylistShelf(-1);
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE045}); // skip_previous
         items.push_back({i18n.tr("widget.reload_playlists", "Reload your playlists"), [this]() {
             m_playlistShelf.names.clear();
             m_playlistShelf.details.clear();
             stepPlaylistShelf(0);
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE5D5}); // refresh
     }
+    bool firstSize = true;
     for (const auto size : switchu::widgets::supportedSizes(widget->type, m_appLayoutMode)) {
         const bool available = canPlaceWidget(slot, size, widgetId);
         const std::string label = i18n.tr("widget.resize", "Resize") + " "
@@ -5975,10 +5992,10 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
             m_contextMenu->hide();
             applyDisplayModel(buildRootFolderModel(),
                               switchu::widgets::widgetTitleId(widgetId), false);
-        }, available});
+        }, available, {}, 0xE85B, std::exchange(firstSize, false)}); // aspect_ratio
     }
     items.push_back({i18n.tr("widget.delete", "Delete widget"),
-        [this, widgetId]() { removeWidget(widgetId); }});
+        [this, widgetId]() { removeWidget(widgetId); }, true, {}, 0xE872, true, true}); // delete
     const bool pinned = widget->type == switchu::widgets::WidgetType::ImagePin
         && isSpotifyPinRef(widget->assetRef);
     if (pinned) {
@@ -5986,11 +6003,11 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
             [this, widgetId]() {
                 m_contextMenu->hide();
                 playSpotifyPin(widgetId);
-            }});
+            }, true, {}, 0xE037}); // play_arrow
         items.insert(items.begin() + 1, {i18n.tr("widget.pin_change", "Change playlist"),
             [this, widgetId, anchor]() {
                 startSpotifyPinPicker(0, anchor, {}, widgetId);
-            }});
+            }, true, {}, 0xE03D}); // queue_music
     }
     m_contextMenu->show(anchor,
                         pinned ? i18n.tr("widget.spotify_pin", "Spotify playlist")
@@ -14974,15 +14991,16 @@ void WiiUMenuApp::showPageMenu(int selected) {
         const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
         std::vector<ContextMenu::Item> items;
         if (m_appLayoutMode == AppLayoutMode::Grid)
-            items.push_back({i18n.tr("folder.size", "Folder grid") + ": " + folderGridLabel(*folder),
-                [this, folderId]() { openFolderGridPicker(folderId); }});
+            items.push_back({i18n.tr("folder.size", "Folder grid"),
+                [this, folderId]() { openFolderGridPicker(folderId); },
+                true, folderGridLabel(*folder), 0xE3EC}); // grid_on
         items.push_back({i18n.tr("folder.options", "Folder options"),
             [this, folderId]() {
                 // Options can delete the folder: leave it first, like + on its tile.
                 if (m_contextMenu) m_contextMenu->hide();
                 closeFolder();
                 showFolderContextMenu(folderId);
-            }});
+            }, true, {}, 0xE429}); // tune
         m_contextMenu->show(anchor, folder->name, std::move(items));
         m_audio.playSfx(Sfx::ModalShow);
         focusManager().setFocus(m_contextMenu.get());
@@ -15093,11 +15111,11 @@ void WiiUMenuApp::showHiddenAppsMenu() {
             name = meta.name;
         else
             continue; // uninstalled since
-        items.push_back({name, [unhide, titleId]() { unhide(titleId); }});
+        items.push_back({name, [unhide, titleId]() { unhide(titleId); }, true, {}, 0xE8F4}); // visibility
     }
     if (items.size() > 1)
         items.push_back({i18n.tr("page_tools.show_all_hidden", "Show them all"),
-            [unhide]() { unhide(std::nullopt); }});
+            [unhide]() { unhide(std::nullopt); }, true, {}, 0xE8F4, true});
     const nxui::Rect content = m_grid->contentRect();
     m_contextMenu->show({content.x, content.y + content.height * 0.5f, 1.f, 1.f},
                         i18n.tr("page_tools.hidden", "Hidden from HOME"), std::move(items), 0,
@@ -15251,16 +15269,16 @@ void WiiUMenuApp::showSidebarMenu(AppletButton* button) {
         items.push_back({i18n.tr("game.close_title", "Close game"), [this, button, titleId]() {
             m_contextMenu->hide();
             confirmCloseSoftware(softwareName(titleId), button);
-        }});
+        }, true, {}, 0xE5CD}); // close
     const auto move = [this, button]() {
         m_contextMenu->hide(); // focus back on the button first: moving takes it from there
         if (m_sidebar.isPanelButton(button)) startSidebarMove(button);
     };
-    if (titleId == 0) items.push_back({i18n.tr("button.move", "Move"), move});
+    if (titleId == 0) items.push_back({i18n.tr("button.move", "Move"), move, true, {}, 0xE89F}); // open_with
     if (titleId != 0) items.push_back({i18n.tr("sidebar.change_icon", "Change icon"), [this, key]() {
         m_contextMenu->hide();
         openIconPicker(key);
-    }});
+    }, true, {}, 0xE3F4}); // image
     if (m_config.sidebarIcons.count(key))
         items.push_back({i18n.tr("sidebar.original_icon", "Use the game's icon"), [this, key]() {
             m_config.sidebarIcons.erase(key);
@@ -15269,8 +15287,8 @@ void WiiUMenuApp::showSidebarMenu(AppletButton* button) {
             m_contextMenuReturnFocus = sidebarAppButton(m_sidebar, key);
             m_contextMenu->hide();
             m_audio.playSfx(Sfx::ConfirmPositive);
-        }});
-    if (titleId != 0) items.push_back({i18n.tr("button.move", "Move"), move});
+        }, true, {}, 0xE166}); // undo
+    if (titleId != 0) items.push_back({i18n.tr("button.move", "Move"), move, true, {}, 0xE89F}); // open_with
     if (titleId != 0) items.push_back({i18n.tr("game.sidebar_remove_title", "Remove from the panel"), [this, key]() {
         auto [left, right] = m_sidebar.orderIds();
         const bool onLeft = std::find(left.begin(), left.end(), key) != left.end();
@@ -15290,7 +15308,7 @@ void WiiUMenuApp::showSidebarMenu(AppletButton* button) {
                                  : !other.empty() ? other.front().get() : nullptr;
         m_contextMenu->hide();
         m_audio.playSfx(Sfx::ConfirmPositive);
-    }});
+    }, true, {}, 0xE15C, true}); // remove_circle
     m_contextMenuReturnFocus = button;
     m_contextMenu->show(button->rect(), titleId ? softwareName(titleId) : button->label(), std::move(items));
     m_audio.playSfx(Sfx::ModalShow);
@@ -15513,8 +15531,9 @@ void WiiUMenuApp::showManageUsers() {
             m_profileCarousel->notice(nxui::I18n::instance().tr("profile.games_start_as", "Games start as")
                                       + " " + name + ".");
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE7FD}); // person
     }
+    const std::size_t people = items.size();
     if (isLocked)
         items.push_back({i18n.tr("profile.always_ask", "Ask who's playing each time"), [this]() {
             setLockedProfile(std::nullopt);
@@ -15522,17 +15541,19 @@ void WiiUMenuApp::showManageUsers() {
             m_profileCarousel->notice(nxui::I18n::instance().tr("profile.asks_each_time",
                                                                  "Games ask who's playing."));
             m_contextMenu->hide();
-        }});
+        }, true, {}, 0xE8FD}); // help_outline
 #ifdef SWITCHU_MENU
     if (m_profiles.size() < 8)
         items.push_back({i18n.tr("profile.add_user", "Add a user"), [this]() {
             m_contextMenu->hide();
             m_profileCarousel->hide();
             leaveToNative([this]() { m_launcher.launchUserCreator(); });
-        }});
+        }, true, {}, 0xE7FE}); // person_add
     if (!m_profiles.empty())
-        items.push_back({i18n.tr("profile.remove_user", "Remove a user"), [this]() { showRemoveUser(); }});
+        items.push_back({i18n.tr("profile.remove_user", "Remove a user"), [this]() { showRemoveUser(); },
+                         true, {}, 0xE872, false, true}); // delete
 #endif
+    if (people < items.size()) items[people].newGroup = true;
     m_contextMenuReturnFocus = m_profileCarousel.get();
     m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
                         i18n.tr("profile.who_plays", "Who's playing?"), std::move(items));
@@ -15562,7 +15583,7 @@ void WiiUMenuApp::showRemoveUser() {
                 {{tr.tr("profile.remove_confirm", "Remove for good"), [this, uid, name]() { removeUser(uid, name); }, true},
                  {tr.tr("button.cancel", "Cancel"), {}, true}});
             focusManager().setFocus(m_dialog.get());
-        }});
+        }, true, {}, 0xE7FD}); // person
     }
     m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
                         i18n.tr("profile.remove_which", "Remove which user?"), std::move(items));

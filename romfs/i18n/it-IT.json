@@ -279,6 +279,7 @@
     "title": "Chi sta giocando?"
   },
   "game": {
+    "tab_game": "Gioco",
     "size": "Dimensione",
     "move": "Sposta",
     "move_prefix": "Sposta: ",

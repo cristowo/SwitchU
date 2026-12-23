@@ -20,6 +20,7 @@ public:
         std::string value = {};      // on the right: what it is set to now
         std::uint32_t glyph = 0;     // Material Icons, before the label
         bool newGroup = false;       // a line above it
+        bool destructive = false;    // red: it deletes something
     };
 
     using VoidCallback = std::function<void()>;

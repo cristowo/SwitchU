@@ -515,10 +515,10 @@
     "set_default": "기본으로 설정"
   },
   "game": {
+    "tab_game": "게임",
     "tile_size": "타일 크기",
     "tile_size_desc": "격자에서 이 게임의 크기를 변경합니다.",
     "options": "소프트웨어 옵션",
-    "data_management": "데이터 관리",
     "information": "정보",
     "move": "이동",
     "move_title": "소프트웨어 이동",

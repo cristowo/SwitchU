@@ -77,6 +77,10 @@ public:
         Folders,
         Effects,
         Music, // Settings
+        // A game's options.
+        Game,
+        TileSize,
+        Medals,
     };
 
     // When iconFont is set, draws a Material Icon codepoint; else line-art fallback.

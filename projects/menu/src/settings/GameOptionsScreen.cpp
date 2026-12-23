@@ -135,8 +135,8 @@ void GameOptionsScreen::buildTabs() {
     m_tabs.clear();
 
     Tab data;
-    data.name = i18n.tr("game.data_management", "Data Management");
-    data.glyph = TabGlyph::Storage;
+    data.name = i18n.tr("game.tab_game", "Game");
+    data.glyph = TabGlyph::Game;
 
     if (m_game.suspended) {
         SettingItem close;
@@ -148,16 +148,6 @@ void GameOptionsScreen::buildTabs() {
         data.items.push_back(std::move(close));
     }
 
-    {
-        SettingItem rename;
-        rename.label = i18n.tr("game.rename_title", "Rename");
-        rename.buttonLabel = i18n.tr("button.rename", "Rename");
-        rename.description = i18n.tr("game.rename_desc", "Give this software another name on the HOME menu.");
-        rename.type = ItemType::Action;
-        rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
-        data.items.push_back(std::move(rename));
-    }
-
     if (m_game.canMove) {
         SettingItem move;
         move.label = i18n.tr("game.move_title", "Move software");
@@ -167,7 +157,6 @@ void GameOptionsScreen::buildTabs() {
         move.onChange = [this](SettingItem&) { if (m_moveCb) m_moveCb(); };
         data.items.push_back(std::move(move));
     }
-
 
     {
         SettingItem panel;
@@ -182,6 +171,16 @@ void GameOptionsScreen::buildTabs() {
         panel.type = (!m_game.onSidebar && m_game.sidebarFull) ? ItemType::Info : ItemType::Action;
         panel.onChange = [this](SettingItem&) { if (m_toggleSidebarCb) m_toggleSidebarCb(); };
         data.items.push_back(std::move(panel));
+    }
+
+    {
+        SettingItem rename;
+        rename.label = i18n.tr("game.rename_title", "Rename");
+        rename.buttonLabel = i18n.tr("button.rename", "Rename");
+        rename.description = i18n.tr("game.rename_desc", "Give this software another name on the HOME menu.");
+        rename.type = ItemType::Action;
+        rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
+        data.items.push_back(std::move(rename));
     }
 
     if (m_game.canMove) { // on HOME's pages, not in a folder
@@ -216,53 +215,13 @@ void GameOptionsScreen::buildTabs() {
     if (m_game.canResize && m_game.sizes.size() > 1) {
         Tab size;
         size.name = i18n.tr("game.tile_size", "Tile size");
+        size.glyph = TabGlyph::TileSize;
         m_sizeTab = static_cast<int>(m_tabs.size());
         m_tabs.push_back(std::move(size));
     }
 
-    Tab info;
-    info.name = i18n.tr("game.information", "Information");
-    info.glyph = TabGlyph::About;
-    SettingItem version;
-    version.label = i18n.tr("game.version", "Version");
-    version.type = ItemType::Info;
-    version.infoText = m_game.version;
-    info.items.push_back(std::move(version));
-    if (!m_game.size.empty()) {
-        SettingItem size;
-        size.label = i18n.tr("game.size", "Size");
-        size.type = ItemType::Info;
-        size.infoText = m_game.size;
-        info.items.push_back(std::move(size));
-    }
-
-    char id[17]{};
-    std::snprintf(id, sizeof(id), "%016lX", static_cast<unsigned long>(m_game.titleId));
-    SettingItem titleId;
-    titleId.label = i18n.tr("game.title_id", "Title ID");
-    titleId.type = ItemType::Info;
-    titleId.infoText = id;
-    info.items.push_back(std::move(titleId));
-    m_tabs.push_back(std::move(info));
-
-    if (m_game.playSeconds) { // the HOME user's time in it, from the console
-        Tab medals;
-        medals.name = i18n.tr("medals.tab_overall", "Medals");
-        medals.glyph = TabGlyph::About;
-        SettingItem played;
-        played.type = ItemType::Info;
-        played.label = i18n.tr("medals.played", "Time played");
-        played.infoText = std::to_string(*m_game.playSeconds / 3600) + " h "
-            + std::to_string(*m_game.playSeconds / 60 % 60) + " min";
-        medals.items.push_back(std::move(played));
-        for (const auto& medal : switchu::medals::kPerGame)
-            medals.items.push_back(AchievementsScreen::medalRow(
-                medal, switchu::medals::hours(*m_game.playSeconds)));
-        m_tabs.push_back(std::move(medals));
-    }
-
     Tab artwork;
-    artwork.name = "SteamGridDB";
+    artwork.name = i18n.tr("themeshop.tabs.artwork", "Artwork"); // SteamGridDB's
     artwork.glyph = TabGlyph::SteamGridDb;
     auto addArtworkActions = [this, &artwork, &i18n](const char* labelKey,
                                                      const char* label,
@@ -348,6 +307,47 @@ void GameOptionsScreen::buildTabs() {
                       "Applies to 1x1 and 2x2.",
                       ArtworkKind::SquareCover, m_game.hasSquareCoverArt);
     m_tabs.push_back(std::move(artwork));
+
+    Tab info;
+    info.name = i18n.tr("game.information", "Information");
+    info.glyph = TabGlyph::About;
+    SettingItem version;
+    version.label = i18n.tr("game.version", "Version");
+    version.type = ItemType::Info;
+    version.infoText = m_game.version;
+    info.items.push_back(std::move(version));
+    if (!m_game.size.empty()) {
+        SettingItem size;
+        size.label = i18n.tr("game.size", "Size");
+        size.type = ItemType::Info;
+        size.infoText = m_game.size;
+        info.items.push_back(std::move(size));
+    }
+
+    char id[17]{};
+    std::snprintf(id, sizeof(id), "%016lX", static_cast<unsigned long>(m_game.titleId));
+    SettingItem titleId;
+    titleId.label = i18n.tr("game.title_id", "Title ID");
+    titleId.type = ItemType::Info;
+    titleId.infoText = id;
+    info.items.push_back(std::move(titleId));
+    m_tabs.push_back(std::move(info));
+
+    if (m_game.playSeconds) { // the HOME user's time in it, from the console
+        Tab medals;
+        medals.name = i18n.tr("medals.tab_overall", "Medals");
+        medals.glyph = TabGlyph::Medals;
+        SettingItem played;
+        played.type = ItemType::Info;
+        played.label = i18n.tr("medals.played", "Time played");
+        played.infoText = std::to_string(*m_game.playSeconds / 3600) + " h "
+            + std::to_string(*m_game.playSeconds / 60 % 60) + " min";
+        medals.items.push_back(std::move(played));
+        for (const auto& medal : switchu::medals::kPerGame)
+            medals.items.push_back(AchievementsScreen::medalRow(
+                medal, switchu::medals::hours(*m_game.playSeconds)));
+        m_tabs.push_back(std::move(medals));
+    }
 
     rebuildTabBar();
     rebuildContentItems();

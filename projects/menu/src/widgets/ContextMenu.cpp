@@ -340,6 +340,12 @@ void ContextMenu::render(nxui::Renderer& renderer) {
         return;
     }
 
+    const bool light = m_theme && m_theme->mode == nxui::ThemeMode::Light;
+    const nxui::Color danger = light ? nxui::Color(0.80f, 0.16f, 0.19f, 1.f)
+                                     : nxui::Color(1.f, 0.45f, 0.45f, 1.f);
+    // One icon in the list lines every label up after it.
+    const bool icons = std::any_of(m_items.begin(), m_items.end(),
+                                   [](const Item& item) { return item.glyph != 0; });
     nxui::Font* itemFont = m_smallFont ? m_smallFont : m_font;
     for (int visible = 0; visible < m_visibleItems; ++visible) {
         const int index = m_scroll + visible;
@@ -356,12 +362,12 @@ void ContextMenu::render(nxui::Renderer& renderer) {
             renderer.drawRect({row.x + 8.f, row.y - kItemGap * 0.5f - 0.5f, row.width - 16.f, 1.f},
                               secondary.withAlpha(0.28f * reveal));
         if (itemFont) {
-            const nxui::Color ink = item.enabled ? primary.withAlpha(reveal)
-                                                 : secondary.withAlpha(0.42f * reveal);
+            const nxui::Color ink = !item.enabled ? secondary.withAlpha(0.42f * reveal)
+                                  : (item.destructive ? danger : primary).withAlpha(reveal);
             float left = row.x + 12.f, right = row.right() - 12.f;
-            if (switchu::material::drawCentered(renderer, m_iconFont, item.glyph,
-                    {left + 11.f, row.y + row.height * 0.5f}, ink, 22.f))
-                left += 32.f;
+            switchu::material::drawCentered(renderer, m_iconFont, item.glyph,
+                {left + 11.f, row.y + row.height * 0.5f}, ink, 22.f);
+            if (icons) left += 32.f;
             const auto draw = [&](const std::string& text, float size, float width, bool atRight,
                                   const nxui::Color& color) {
                 const nxui::Vec2 measure = itemFont->measure(text);

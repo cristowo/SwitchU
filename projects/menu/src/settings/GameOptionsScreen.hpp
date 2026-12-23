@@ -88,7 +88,7 @@ public:
 protected:
     void buildTabs() override;
     float overlayHeaderHeight() const override { return 132.f; }
-    // Wide enough for "Data Management" beside its tab icon without shrinking the label.
+    // Wide enough for the longest tab name of any language beside its icon.
     float overlayTabWidth() const override { return 282.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
     bool usesCustomContentLayout() const override { return m_sizeTab >= 0 && m_tabIndex == m_sizeTab; }

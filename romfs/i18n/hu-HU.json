@@ -533,10 +533,10 @@
     "set_default": "Beállítás alapértelmezettként"
   },
   "game": {
+    "tab_game": "Játék",
     "tile_size": "Csempe mérete",
     "tile_size_desc": "A szoftver csempeméretének módosítása a rácsban.",
     "options": "Szoftverbeállítások",
-    "data_management": "Adatkezelés",
     "information": "Információ",
     "move": "Áthelyezés",
     "move_title": "Szoftver áthelyezése",

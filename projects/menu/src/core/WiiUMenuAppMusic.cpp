@@ -878,7 +878,7 @@ void WiiUMenuApp::pollSpotifyPinPicker() {
                 [this, generation = page.generation, index = static_cast<std::uint32_t>(i)]() {
                     m_switify.browse(sw::IpcCommand::BrowseOpen, generation, index);
                     showSpotifyPinPickerLoading();
-                }});
+                }, true, {}, 0xE5CC, pages.empty()}); // chevron_right
             continue;
         }
         anyCollection = true;
@@ -896,7 +896,7 @@ void WiiUMenuApp::pollSpotifyPinPicker() {
                     changeSpotifyPin(replace, pin);
                 else
                     createSpotifyPin(slot, size, pin);
-            }});
+            }, true, {}, 0xE03D}); // queue_music
     }
     DebugLog::log("[pin] library depth=%u items=%zu with a link=%zu pages=%zu",
                   static_cast<unsigned>(page.depth), page.items.size(), items.size(),

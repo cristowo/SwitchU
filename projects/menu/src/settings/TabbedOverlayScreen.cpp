@@ -285,6 +285,9 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::Folders:       return 0xE2C7; // folder
     case TabGlyph::Effects:       return 0xE3A5; // blur_on
     case TabGlyph::Music:         return 0xE405; // music_note
+    case TabGlyph::Game:          return 0xEA28; // sports_esports
+    case TabGlyph::TileSize:      return 0xE85B; // aspect_ratio
+    case TabGlyph::Medals:        return 0xEA3F; // military_tech
     case TabGlyph::None:
     default:                      return 0;
     }

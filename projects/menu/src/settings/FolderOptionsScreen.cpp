@@ -157,7 +157,7 @@ void FolderOptionsScreen::buildTabs() {
     m_tabs.push_back(std::move(appearance));
 
     Tab artwork;
-    artwork.name = i18n.tr("folder.steamgriddb", "SteamGridDB");
+    artwork.name = i18n.tr("themeshop.tabs.artwork", "Artwork");
     artwork.glyph = TabGlyph::SteamGridDb;
 
     // Invoke member callbacks at click time — setFolder/buildTabs often runs

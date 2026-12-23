@@ -662,6 +662,7 @@
     "set_default": "Set as default"
   },
   "game": {
+    "tab_game": "Game",
     "cover_first": "goes before the others",
     "cover_instead": "the tile shows:",
     "cover_changing": "Changing:",
@@ -690,10 +691,9 @@
     "tile_tall": "Tall",
     "tile_apply": "A: use this size",
     "tile_enter": "Press right to try other sizes",
-    "tile_size": "Tile size",
+    "tile_size": "Size",
     "tile_size_desc": "Changes the size of this game on the grid.",
     "options": "Software Options",
-    "data_management": "Data Management",
     "information": "Information",
     "move": "Move",
     "move_title": "Move software",
@@ -830,8 +830,7 @@
     "override_title_heroes": "Override Title Heroes",
     "override_title_heroes_desc": "Use folders hero for all folder items.",
     "tile_size": "Tile size",
-    "tile_size_desc": "Change folder tile size on HOME.",
-    "steamgriddb": "SteamGridDB"
+    "tile_size_desc": "Change folder tile size on HOME."
   },
   "musicchip": {
     "open": "Music controls",

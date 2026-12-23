@@ -60,7 +60,7 @@ void AchievementsScreen::buildTabs() {
 
     Tab overall;
     overall.name = i18n.tr("medals.tab_overall", "Medals");
-    overall.glyph = TabGlyph::About;
+    overall.glyph = TabGlyph::Medals;
     for (const auto& medal : kOverall)
         overall.items.push_back(medalRow(medal, m_summary.progress(medal)));
     m_tabs.push_back(std::move(overall));

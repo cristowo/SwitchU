@@ -279,6 +279,7 @@
     "title": "Quem vai jogar?"
   },
   "game": {
+    "tab_game": "Jogo",
     "size": "Tamanho",
     "move": "Mover",
     "move_prefix": "Mover: ",

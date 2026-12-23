@@ -279,6 +279,7 @@
     "title": "Wie speelt er?"
   },
   "game": {
+    "tab_game": "Spel",
     "size": "Grootte",
     "move": "Verplaatsen",
     "move_prefix": "Verplaatsen: ",

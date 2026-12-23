@@ -515,10 +515,10 @@
     "set_default": "设为默认"
   },
   "game": {
+    "tab_game": "游戏",
     "tile_size": "图块大小",
     "tile_size_desc": "更改此游戏在网格中的大小。",
     "options": "软件选项",
-    "data_management": "数据管理",
     "information": "信息",
     "move": "移动",
     "move_title": "移动软件",

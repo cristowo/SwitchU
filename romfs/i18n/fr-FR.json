@@ -521,10 +521,10 @@
     "set_default": "Définir par défaut"
   },
   "game": {
+    "tab_game": "Jeu",
     "tile_size": "Taille de la tuile",
     "tile_size_desc": "Modifie la taille de ce jeu dans la grille.",
     "options": "Options du logiciel",
-    "data_management": "Gestion des données",
     "information": "Informations",
     "move": "Déplacer",
     "move_title": "Déplacer le logiciel",

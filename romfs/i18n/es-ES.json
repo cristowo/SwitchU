@@ -545,6 +545,7 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "tab_game": "Juego",
     "cover_first": "tiene prioridad sobre las otras",
     "cover_instead": "se ve:",
     "cover_changing": "Cambiando:",
@@ -580,10 +581,9 @@
     "close_prefix": "Cerrar",
     "close_suffix": "?\nSe perderá el progreso no guardado.",
     "replace_message": "Se cerrará el programa que está suspendido.\nSe perderá el progreso no guardado.",
-    "tile_size": "Tamaño del icono",
+    "tile_size": "Tamaño",
     "tile_size_desc": "Cambia el tamaño de este juego en la cuadrícula.",
     "options": "Opciones del software",
-    "data_management": "Gestión de datos",
     "information": "Información",
     "move_title": "Mover software",
     "move_desc": "Mueve la posición en la cuadrícula.",
@@ -1252,7 +1252,6 @@
     "all_folders": "Estilo, vista y portada de todas",
     "tile_size_desc": "Cambia el tamaño de la carpeta en HOME.",
     "tile_size": "Tamaño de casilla",
-    "steamgriddb": "SteamGridDB",
     "override_title_heroes_desc": "El fondo de la carpeta sustituye al de sus juegos.",
     "override_title_heroes": "Usar el fondo de la carpeta",
     "default_view_line": "Una fila",

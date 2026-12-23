@@ -515,10 +515,10 @@
     "set_default": "デフォルトに設定"
   },
   "game": {
+    "tab_game": "ゲーム",
     "tile_size": "タイルサイズ",
     "tile_size_desc": "グリッド上でのこのゲームのサイズを変更します。",
     "options": "ソフトのオプション",
-    "data_management": "データ管理",
     "information": "情報",
     "move": "移動",
     "move_title": "ソフトを移動",

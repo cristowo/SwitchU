@@ -279,6 +279,7 @@
     "title": "Wer spielt?"
   },
   "game": {
+    "tab_game": "Spiel",
     "size": "Größe",
     "move": "Verschieben",
     "move_prefix": "Verschieben: ",

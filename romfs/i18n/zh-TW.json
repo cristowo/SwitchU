@@ -515,10 +515,10 @@
     "set_default": "設為預設"
   },
   "game": {
+    "tab_game": "遊戲",
     "tile_size": "圖塊大小",
     "tile_size_desc": "變更此遊戲在格狀畫面上的大小。",
     "options": "軟體選項",
-    "data_management": "資料管理",
     "information": "資訊",
     "move": "移動",
     "move_title": "移動軟體",
