@@ -25,11 +25,13 @@ struct HomeProfile {
     std::shared_ptr<nxui::Texture> avatar;
 };
 
-// HOME's avatar opens this: CardsNX's profile card. You (picture, friend
-// code, level and medals), your best medals (the shelf), your play, the
-// console's accounts (A: games start as that one) and four buttons that each
-// open their own screen in HOME: Achievements, Add friend, Manage users and
-// Social. (The class keeps its old name: HOME wires it in many places.)
+// HOME's avatar opens this: CardsNX's profile card. An account (picture,
+// friend code, level and medals), its best medals (the shelf), its play, the
+// console's accounts and four buttons that each open their own screen in
+// HOME: Achievements, Add friend, Manage users and Social. The card and the
+// buttons are about the account the ring is on; A there makes games start as
+// it, and once more makes them ask. (The class keeps its old name: HOME
+// wires it in many places.)
 class ProfileCarouselScreen final : public nxui::GlassWidget {
 public:
     using VoidCb = std::function<void()>;
@@ -66,6 +68,7 @@ public:
     // Logical canvas (1280×720 landscape, 720×1280 portrait).
     void setCanvasSize(float width, float height);
     bool onButtons() const { return m_row == 1; }
+    bool onPlayingAccount() const; // games start as the one the ring is on
     // A short line under the accounts ("Games start as …"), a few seconds.
     void notice(std::string text);
     void handleTouch(nxui::Input& input);
@@ -79,7 +82,8 @@ private:
         int tier = 0;
     };
 
-    std::optional<AccountUid> you() const;
+    std::optional<AccountUid> you() const;     // who plays
+    std::optional<AccountUid> focused() const; // the account the ring is on
     const HomeProfile* shownProfile() const;
     void updateShown(float dt);
     void updateCodes(float dt);
@@ -89,11 +93,12 @@ private:
     void setupActions();
     void move(int dx, int dy);
     void activateSelected();
+    void focusAccount(int i);
     void pickAccount(int i);
     void pressButton(int i);
     void announce();
     void buildShelf();
-    std::string codeMissingText() const;
+    std::string codeText(const AccountUid& uid) const;
     void renderYou(nxui::Renderer& ren, const nxui::Rect& box, float a);
 
     void textMid(nxui::Renderer& ren, nxui::Font* font, const std::string& s, float x, float yMid,
@@ -114,14 +119,14 @@ private:
     std::vector<HomeProfile> m_profiles;
     std::optional<AccountUid> m_lockedUid;
 
-    // Every account's friend code, read off the UI thread when the card opens
-    // (a failed one again, a few times).
+    // Every account's friend code (empty: it has none), read off the UI thread
+    // when the card opens (a failed one again, a few times).
     std::future<std::vector<std::pair<AccountUid, std::string>>> m_codesJob;
     std::vector<std::pair<AccountUid, std::string>> m_codes;
     int m_codeTries = 0;
     float m_codeRetryIn = 0.f;
 
-    // Whose play is on the card. Picking another account fades this one out,
+    // Whose play is on the card. Moving to another account fades this one out,
     // waits a moment for the other's numbers and brings it in counting up.
     std::optional<AccountUid> m_shown;
     Stats m_summary;              // null while it is being counted

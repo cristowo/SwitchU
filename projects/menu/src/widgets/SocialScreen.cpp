@@ -301,7 +301,7 @@ void SocialScreen::ensureHistory() {
     m_historyJob = std::async(std::launch::async, [uid, key, installed = m_installed, have]() {
         HistoryResult out;
         if (key == 0) {
-            out.friendCode = loadFriendCode(uid);
+            out.friendCode = loadFriendCode(uid).value_or("");
             out.history.records = loadMyPlayHistory(uid, installed);
         } else {
             out.history.records = loadFriendPlayLog(uid, key, out.history.rc);

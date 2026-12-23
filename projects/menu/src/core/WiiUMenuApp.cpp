@@ -14125,8 +14125,9 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
 
     if (m_profileCarousel && m_profileCarousel->isActive()) {
         add(dpadGlyph(), i18n.tr("hint.move", "Move"));
-        add(buttonGlyph(nxui::Button::A), m_profileCarousel->onButtons()
-            ? i18n.tr("hint.select", "Select") : i18n.tr("profile.play_as", "Play as"));
+        add(buttonGlyph(nxui::Button::A), m_profileCarousel->onButtons() ? i18n.tr("hint.select", "Select")
+            : m_profileCarousel->onPlayingAccount() ? i18n.tr("profile.ask", "Always ask")
+                                                    : i18n.tr("profile.play_as", "Play as"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
         addVoiceControls();
         return hints;
@@ -15508,8 +15509,8 @@ void WiiUMenuApp::openSocial(AccountUid uid) {
     m_audio.playSfx(Sfx::ModalShow);
 }
 
-// Profile > Manage users (CardsNX's "Who's playing?"): who games start as,
-// adding (the console's own creator: nothing else can) and removing users.
+// Profile > Manage users: adding (the console's own creator: nothing else can)
+// and removing them. Who games start as is picked on the card itself.
 void WiiUMenuApp::showManageUsers() {
     if (!m_contextMenu || !m_profileCarousel) return;
     auto& i18n = nxui::I18n::instance();
@@ -15517,31 +15518,7 @@ void WiiUMenuApp::showManageUsers() {
         m_overlayLayer->removeChild(m_contextMenu.get());
         m_overlayLayer->addChild(m_contextMenu);
     }
-    AccountUid locked{};
-    const bool isLocked = m_config.defaultProfileEnabled && hexToAccountUid(m_config.defaultProfileUid, locked);
     std::vector<ContextMenu::Item> items;
-    for (const auto& profile : m_profiles) {
-        const bool playing = isLocked && profile.uid.uid[0] == locked.uid[0] && profile.uid.uid[1] == locked.uid[1];
-        const AccountUid uid = profile.uid;
-        const std::string name = profile.nickname;
-        items.push_back({name + (playing ? "  \xC2\xB7  " + i18n.tr("profile.playing", "plays") : std::string()),
-                         [this, uid, name]() {
-            setLockedProfile(uid);
-            m_audio.playSfx(Sfx::ConfirmPositive);
-            m_profileCarousel->notice(nxui::I18n::instance().tr("profile.games_start_as", "Games start as")
-                                      + " " + name + ".");
-            m_contextMenu->hide();
-        }, true, {}, 0xE7FD}); // person
-    }
-    const std::size_t people = items.size();
-    if (isLocked)
-        items.push_back({i18n.tr("profile.always_ask", "Ask who's playing each time"), [this]() {
-            setLockedProfile(std::nullopt);
-            m_audio.playSfx(Sfx::ConfirmPositive);
-            m_profileCarousel->notice(nxui::I18n::instance().tr("profile.asks_each_time",
-                                                                 "Games ask who's playing."));
-            m_contextMenu->hide();
-        }, true, {}, 0xE8FD}); // help_outline
 #ifdef SWITCHU_MENU
     if (m_profiles.size() < 8)
         items.push_back({i18n.tr("profile.add_user", "Add a user"), [this]() {
@@ -15551,12 +15528,12 @@ void WiiUMenuApp::showManageUsers() {
         }, true, {}, 0xE7FE}); // person_add
     if (!m_profiles.empty())
         items.push_back({i18n.tr("profile.remove_user", "Remove a user"), [this]() { showRemoveUser(); },
-                         true, {}, 0xE872, false, true}); // delete
+                         true, {}, 0xE872, true, true}); // delete
 #endif
-    if (people < items.size()) items[people].newGroup = true;
+    if (items.empty()) return;
     m_contextMenuReturnFocus = m_profileCarousel.get();
     m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
-                        i18n.tr("profile.who_plays", "Who's playing?"), std::move(items));
+                        i18n.tr("profile.manage_users", "Manage users"), std::move(items));
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
 }
@@ -15586,7 +15563,8 @@ void WiiUMenuApp::showRemoveUser() {
         }, true, {}, 0xE7FD}); // person
     }
     m_contextMenu->show({m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f},
-                        i18n.tr("profile.remove_which", "Remove which user?"), std::move(items));
+                        i18n.tr("profile.remove_which", "Remove which user?"), std::move(items), 0,
+                        [this]() { showManageUsers(); });
 }
 
 void WiiUMenuApp::removeUser(AccountUid uid, const std::string& name) {

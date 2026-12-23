@@ -64,6 +64,16 @@ std::optional<AccountUid> ProfileCarouselScreen::you() const {
     return m_homeUser ? m_homeUser() : std::nullopt;
 }
 
+std::optional<AccountUid> ProfileCarouselScreen::focused() const {
+    if (m_account < static_cast<int>(m_profiles.size())) return m_profiles[(size_t)m_account].uid;
+    return you();
+}
+
+bool ProfileCarouselScreen::onPlayingAccount() const {
+    const auto uid = focused();
+    return m_row == 0 && m_lockedUid && uid && sameUid(*m_lockedUid, *uid);
+}
+
 const HomeProfile* ProfileCarouselScreen::shownProfile() const {
     if (!m_shown) return nullptr;
     for (const auto& p : m_profiles)
@@ -84,7 +94,10 @@ void ProfileCarouselScreen::show() {
     m_notice.clear();
     m_codeTries = 0;
     m_codeRetryIn = 0.f;
-    m_shown = you();
+    // One without a code may have got it since.
+    if (!m_codesJob.valid())
+        std::erase_if(m_codes, [](const auto& code) { return code.second.empty(); });
+    m_shown = focused();
     m_summary.reset(); // what was counted last time comes in at the first update
     m_swap.setImmediate(1.f);
     m_leaving = m_openAchievements = false;
@@ -135,7 +148,8 @@ void ProfileCarouselScreen::move(int dx, int dy) {
         const int n = m_row == 0 ? static_cast<int>(m_profiles.size()) : kButtonCount;
         const int next = std::clamp(at + dx, 0, std::max(0, n - 1));
         moved = next != at;
-        at = next;
+        if (m_row == 0) focusAccount(next);
+        else at = next;
     }
     if (!moved) return;
     m_openAchievements = false;
@@ -149,27 +163,32 @@ void ProfileCarouselScreen::activateSelected() {
     else pressButton(m_button);
 }
 
-// An account: games start as it from now on (HOME's profile lock).
+// The ring on an account: the card turns to it.
+void ProfileCarouselScreen::focusAccount(int i) {
+    if (i == m_account) return;
+    m_slideDir = i < m_account ? -1.f : 1.f;
+    m_account = i;
+}
+
+// A on an account: games start as it from now on (HOME's profile lock); on
+// the one they already start as, they ask again.
 void ProfileCarouselScreen::pickAccount(int i) {
     if (i < 0 || i >= static_cast<int>(m_profiles.size())) return;
-    const HomeProfile& p = m_profiles[(size_t)i];
-    if (m_lockedUid && sameUid(*m_lockedUid, p.uid)) return;
-    int from = i;
-    if (const auto uid = you())
-        for (int k = 0; k < static_cast<int>(m_profiles.size()); ++k)
-            if (sameUid(m_profiles[(size_t)k].uid, *uid)) from = k;
-    m_slideDir = i < from ? -1.f : 1.f;
-    m_openAchievements = false;
-    if (m_lockProfileCb) m_lockProfileCb(p.uid);
-    m_lockedUid = p.uid;
+    const AccountUid uid = m_profiles[(size_t)i].uid; // copies: HOME sets the profiles again below
+    const std::string name = m_profiles[(size_t)i].nickname;
+    std::optional<AccountUid> lock;
+    if (!m_lockedUid || !sameUid(*m_lockedUid, uid)) lock = uid;
+    if (m_lockProfileCb) m_lockProfileCb(lock);
+    m_lockedUid = lock;
     if (m_lockSfxCb) m_lockSfxCb();
     auto& i18n = nxui::I18n::instance();
-    notice(i18n.tr("profile.games_start_as", "Games start as") + " " + p.nickname + ".");
+    notice(lock ? i18n.tr("profile.games_start_as", "Games start as") + " " + name + "."
+                : i18n.tr("profile.asks_each_time", "Games ask who's playing."));
     if (m_accessibilityCb) m_accessibilityCb(m_notice);
 }
 
 void ProfileCarouselScreen::pressButton(int i) {
-    const auto uid = you();
+    const auto uid = focused();
     if (!uid || !m_buttonCb) return;
     m_openAchievements = i == kAchievements && !(m_stats && m_stats(*uid));
     if (m_openAchievements) // still counting: it opens by itself when done
@@ -216,10 +235,16 @@ void ProfileCarouselScreen::handleTouch(nxui::Input& input) {
     if (!isOpen() || !input.touchUp()) return;
     const float x = input.touchX(), y = input.touchY();
     for (int i = 0; i < static_cast<int>(m_profiles.size()); ++i)
-        if (accountRect(i).contains(x, y)) {
+        if (accountRect(i).contains(x, y)) { // a tap looks, one more is A
+            if (m_row == 0 && i == m_account) {
+                pickAccount(i);
+                return;
+            }
             m_row = 0;
-            m_account = i;
-            pickAccount(i);
+            m_openAchievements = false;
+            focusAccount(i);
+            if (m_navSfxCb) m_navSfxCb();
+            announce();
             return;
         }
     for (int i = 0; i < kButtonCount; ++i)
@@ -266,7 +291,7 @@ void ProfileCarouselScreen::updateCodes(float dt) {
         nxui::moveToWorkerCores();
         std::vector<std::pair<AccountUid, std::string>> codes;
         for (const AccountUid& uid : missing)
-            if (std::string code = loadFriendCode(uid); !code.empty()) codes.emplace_back(uid, std::move(code));
+            if (auto code = loadFriendCode(uid)) codes.emplace_back(uid, std::move(*code));
         return codes;
     });
 }
@@ -274,7 +299,7 @@ void ProfileCarouselScreen::updateCodes(float dt) {
 void ProfileCarouselScreen::updateShown(float dt) {
     m_swap.update(dt);
     m_count.update(dt);
-    const auto want = you();
+    const auto want = focused();
     const Stats stats = want && m_stats ? m_stats(*want) : nullptr;
     const bool same = want.has_value() == m_shown.has_value() && (!want || sameUid(*want, *m_shown));
     if (!same) {
@@ -395,14 +420,18 @@ void ProfileCarouselScreen::drawGlyph(nxui::Renderer& ren, int button, nxui::Vec
     }
 }
 
-// No code found yet: still asking, or this account has none.
-std::string ProfileCarouselScreen::codeMissingText() const {
+std::string ProfileCarouselScreen::codeText(const AccountUid& uid) const {
     auto& i18n = nxui::I18n::instance();
-    return m_codeTries >= 3 ? i18n.tr("profile.no_friend_code", "No friend code")
-                            : i18n.tr("profile.reading", "Reading...");
+    bool known = m_codeTries >= 3;
+    for (const auto& [owner, code] : m_codes)
+        if (sameUid(owner, uid)) {
+            if (!code.empty()) return code;
+            known = true;
+        }
+    return known ? i18n.tr("profile.no_friend_code", "No friend code") : i18n.tr("profile.reading", "Reading...");
 }
 
-// You: picture, name, code, level, medals, shelf and play.
+// The account: picture, name, code, level, medals, shelf and play.
 void ProfileCarouselScreen::renderYou(nxui::Renderer& ren, const nxui::Rect& box, float a) {
     auto& i18n = nxui::I18n::instance();
     nxui::Font* small = m_smallFont ? m_smallFont : m_font;
@@ -423,12 +452,7 @@ void ProfileCarouselScreen::renderYou(nxui::Renderer& ren, const nxui::Rect& box
     const float tx = ax + 100.f;
     const std::string name = me ? me->nickname : i18n.tr("social.you", "You");
     textMid(ren, m_font, fit(m_font, name, room - 380.f, 1.25f), tx, ay - 40.f, ink.withAlpha(a), 1.25f);
-    std::string code;
-    if (me)
-        for (const auto& [uid, c] : m_codes)
-            if (sameUid(uid, me->uid)) code = c;
-    if (code.empty()) code = codeMissingText();
-    textMid(ren, small, code, tx, ay - 4.f, quiet.withAlpha(a), 0.85f);
+    if (me) textMid(ren, small, codeText(me->uid), tx, ay - 4.f, quiet.withAlpha(a), 0.85f);
     if (stats) {
         const auto points = upTo(stats->points);
         const std::string lv = i18n.tr("profile.level", "Level") + " " + std::to_string(1 + points / 100)
@@ -509,13 +533,14 @@ void ProfileCarouselScreen::render(nxui::Renderer& ren) {
                          m_theme->panelBorder.withAlpha(0.5f), m_theme->panelHighlight.withAlpha(0.22f), 34.f, a);
     const float x0 = box.x + 50.f, y0 = box.y, room = box.width - 100.f;
 
-    // You slide out and in when another account is picked.
+    // The card slides out and in when the ring moves to another account.
     const float swap = m_swap.value();
     nxui::Rect mine = box;
     mine.x += (m_leaving ? -1.f : 1.f) * m_slideDir * 28.f * (1.f - swap);
     renderYou(ren, mine, a * swap);
 
-    // The console's accounts: picture, name, friend code; who games start as filled.
+    // The console's accounts: picture, name and, with room to read it, friend
+    // code (the card above has it too); who games start as filled.
     textMid(ren, small, i18n.tr("profile.accounts", "Accounts"), x0, y0 + 426.f, hueText.withAlpha(a), 0.9f);
     if (m_noticeFor > 0.f && !m_notice.empty()) {
         const float na = a * std::min(1.f, m_noticeFor);
@@ -534,11 +559,10 @@ void ProfileCarouselScreen::render(nxui::Renderer& ren) {
         const float px = t.x + 34.f, py = t.y + t.height * 0.5f;
         drawAvatar(ren, p.avatar.get(), {px, py}, 23.f, a);
         const float text = t.width - 76.f;
-        textMid(ren, small, fit(small, p.nickname, text, 0.85f), px + 32.f, py - 12.f, pInk, 0.85f);
-        std::string c;
-        for (const auto& [uid, fc] : m_codes)
-            if (sameUid(uid, p.uid)) c = fc;
-        if (c.empty()) c = codeMissingText();
+        const bool withCode = t.width >= 200.f; // up to four accounts
+        textMid(ren, small, fit(small, p.nickname, text, 0.85f), px + 32.f, withCode ? py - 12.f : py, pInk, 0.85f);
+        if (!withCode) continue;
+        const std::string c = codeText(p.uid);
         const float cs = std::clamp(text / std::max(1.f, small->measure(c).x), 0.5f, 0.68f);
         textMid(ren, small, fit(small, c, text, cs), px + 32.f, py + 14.f, pQuiet, cs);
     }

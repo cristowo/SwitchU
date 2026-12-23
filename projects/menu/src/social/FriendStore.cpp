@@ -179,18 +179,18 @@ std::vector<FriendEntry> loadFriends(AccountUid uid, Result& rc) {
     return out;
 }
 
-std::string loadFriendCode(AccountUid uid) {
+std::optional<std::string> loadFriendCode(AccountUid uid) {
     FriendsSession fs;
-    if (R_FAILED(fs.rc)) return {};
+    if (R_FAILED(fs.rc)) return std::nullopt;
     auto set = std::make_unique<FriendsUserSetting>();
     std::memset(set.get(), 0, sizeof(*set));
     const Result rc = friendsGetUserSetting(uid, set.get());
     DebugLog::log("[friends] own code rc=0x%X", rc);
-    if (R_FAILED(rc)) return {};
+    if (R_FAILED(rc)) return std::nullopt;
     std::string digits;
     for (const char* c = set->friend_code; c < set->friend_code + sizeof(set->friend_code) && *c; ++c)
         if (*c >= '0' && *c <= '9') digits += *c;
-    if (digits.size() != 12) return {};
+    if (digits.size() != 12) return std::string();
     return "SW-" + digits.substr(0, 4) + "-" + digits.substr(4, 4) + "-" + digits.substr(8, 4);
 }
 
@@ -211,9 +211,18 @@ std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std:
     if (R_SUCCEEDED(rrc))
         for (s32 i = 0; i < total && i < static_cast<s32>(recent.size()); ++i)
             if (std::find(ids.begin(), ids.end(), recent[(size_t)i]) == ids.end()) ids.push_back(recent[(size_t)i]);
+    // The recent list is gone from newer systems, so each software's own query
+    // tells whether pdm is there: a refusal of its own is an answer too.
+    bool answered = ids.empty() || R_SUCCEEDED(rrc);
+    Result refused = 0;
     for (const u64 id : ids) {
         PdmPlayStatistics st{};
-        if (R_FAILED(pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(id, uid, false, &st))) continue;
+        const Result qrc = pdmqryQueryPlayStatisticsByApplicationIdAndUserAccountId(id, uid, false, &st);
+        if (R_SUCCEEDED(qrc) || (R_MODULE(qrc) != Module_Kernel && R_MODULE(qrc) != Module_Libnx)) answered = true;
+        if (R_FAILED(qrc)) {
+            refused = qrc;
+            continue;
+        }
         if (st.total_launches == 0 && st.playtime == 0) continue;
         PlayRecord r;
         r.titleId = id;
@@ -225,9 +234,9 @@ std::vector<PlayRecord> loadMyPlayHistory(AccountUid uid, const std::vector<std:
         out.push_back(r);
     }
     pdmqryExit();
-    if (read) *read = R_SUCCEEDED(rrc) || !out.empty();
-    DebugLog::log("[social] play history: %zu played of %zu (recent rc=0x%X total=%d)", out.size(), ids.size(),
-                  rrc, total);
+    if (read) *read = answered;
+    DebugLog::log("[social] play history: %zu played of %zu (recent rc=0x%X total=%d, refused rc=0x%X)",
+                  out.size(), ids.size(), rrc, total, refused);
     byRecent(out);
     return out;
 }

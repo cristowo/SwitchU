@@ -7,6 +7,7 @@
 #include <switch.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,8 +32,9 @@ struct PlayRecord {
     bool haveTime = false;
 };
 
-// "SW-1234-5678-9012", or empty when the console doesn't know it.
-std::string loadFriendCode(AccountUid uid);
+// "SW-1234-5678-9012", empty when the account has none; nullopt when the
+// console didn't answer.
+std::optional<std::string> loadFriendCode(AccountUid uid);
 // Everything this user played on this console, most recent first: the
 // installed software (as CardsNX: pdm's "recently played" comes back empty
 // here) plus whatever that list does give.
