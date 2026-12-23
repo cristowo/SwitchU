@@ -733,11 +733,10 @@ void WiiUMenuApp::enterEditMode() {
         return;
 
     auto* icon = static_cast<GlossyIcon*>(cur);
-    // A sorted grid (A-Z / Recent) is only a view of "My order": moves resolve
+    // A sorted HOME (A-Z / Recent) is only a view of "My order": moves resolve
     // against the personal slots. Show "My order" and pick the same tile up
     // there; the sorted view never overwrites it.
-    if (m_openFolderId == 0 && m_appLayoutMode == AppLayoutMode::Grid
-        && m_config.sortMode != 0) {
+    if (m_openFolderId == 0 && m_config.sortMode != 0) {
         const std::uint64_t held = icon->titleId();
         DebugLog::log("[edit] sort %d -> My order to move 0x%016lX",
                       m_config.sortMode, static_cast<unsigned long>(held));

@@ -4021,17 +4021,7 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
                 const auto rightOpened = m_config.lastOpenedAt(right);
                 return leftOpened != rightOpened && leftOpened > rightOpened;
             }
-            const auto& leftTitle = entries.at(left).title;
-            const auto& rightTitle = entries.at(right).title;
-            const std::size_t shared = std::min(leftTitle.size(), rightTitle.size());
-            for (std::size_t i = 0; i < shared; ++i) {
-                const auto leftChar = static_cast<unsigned char>(
-                    std::tolower(static_cast<unsigned char>(leftTitle[i])));
-                const auto rightChar = static_cast<unsigned char>(
-                    std::tolower(static_cast<unsigned char>(rightTitle[i])));
-                if (leftChar != rightChar) return leftChar < rightChar;
-            }
-            return leftTitle.size() < rightTitle.size();
+            return titleLess(entries.at(left).title, entries.at(right).title);
         });
 
         if (sortLarge) {
@@ -4168,7 +4158,24 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
         }
     }
     if (m_appLayoutMode == AppLayoutMode::DynamicLine)
-        return compactDynamicLineEntries(model);
+        return homeRowModel(model);
+    return model;
+}
+
+GridModel WiiUMenuApp::homeRowModel(const GridModel& source) const {
+    const GridModel compacted = compactDynamicLineEntries(source);
+    if (m_config.sortMode == 0) return compacted;
+    auto row = compacted.entries();
+    sortHomeRow(row, m_config.sortMode, [this](const AppEntry& entry) {
+        const auto* folder = entry.isFolder() ? m_folderStore.find(entry.folderId) : nullptr;
+        if (!folder) return m_config.lastOpenedAt(entry.titleId);
+        std::uint64_t latest = 0; // a folder is as recent as its last game
+        for (const auto titleId : folder->titleIds)
+            latest = std::max(latest, m_config.lastOpenedAt(titleId));
+        return latest;
+    });
+    GridModel model;
+    for (auto& entry : row) model.addEntry(std::move(entry));
     return model;
 }
 
@@ -6127,8 +6134,7 @@ std::string WiiUMenuApp::sortModeLabel() const {
 }
 
 void WiiUMenuApp::cycleSortMode() {
-    if (m_editMode || m_openFolderId != 0 ||
-        m_appLayoutMode == AppLayoutMode::DynamicLine)
+    if (m_editMode || m_openFolderId != 0)
         return;
     m_config.sortMode = (m_config.sortMode + 1) % 3;
     queueConfigSave();
@@ -6449,7 +6455,9 @@ bool WiiUMenuApp::tryCommitInPlaceLayoutMorph(std::uint64_t focused) {
 
     // Compact the live grid model — avoid buildRootFolderModel / open-folder
     // rebuild (normalizeWidgetPlacements, covers, etc.) on the morph frame.
-    GridModel model = compactDynamicLineEntries(m_model);
+    // A sorted row that is not in the grid's order takes the full rebuild below.
+    GridModel model = m_openFolderId == 0 ? homeRowModel(m_model)
+                                          : compactDynamicLineEntries(m_model);
 
     const auto& prev = m_grid->allIcons();
     std::vector<std::shared_ptr<GlossyIcon>> icons;
@@ -14194,8 +14202,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
 #else
                 add(buttonGlyph(nxui::Button::A), i18n.tr("hint.open", "Open"));
 #endif
-                if (m_openFolderId == 0 &&
-                    m_appLayoutMode != AppLayoutMode::DynamicLine)
+                if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Minus), sortModeLabel());
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));

@@ -8,6 +8,7 @@
 #include "widgets/IconGrid.hpp"
 #include "widgets/GlossyIcon.hpp"
 #include "core/GridModel.hpp"
+#include "core/HomeOrder.hpp"
 #include "widgets/SelectionCursor.hpp"
 #include "widgets/WaraWaraBackground.hpp"
 #include "widgets/DateTimeWidget.hpp"
@@ -179,6 +180,8 @@ private:
     void setLockedProfile(std::optional<AccountUid> uid);
     void composeRootPending(std::vector<PendingApp>& apps);
     GridModel buildRootFolderModel();
+    // The one-row view of HOME's entries: no gaps, in the order chosen with −.
+    GridModel homeRowModel(const GridModel& source) const;
     GridModel buildOpenFolderModel(std::uint32_t folderId) const;
     void applyDisplayModel(GridModel model, std::uint64_t focusId, bool animate,
                            const IconAppearOptions& appear = {},
