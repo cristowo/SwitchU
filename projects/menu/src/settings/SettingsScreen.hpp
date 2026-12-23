@@ -9,6 +9,7 @@
 namespace settings::tabs {
 class SystemTab;
 class AccessibilityTab;
+class MusicTab;
 class AudioTab;
 class DisplayTab;
 class InternetTab;
@@ -18,7 +19,6 @@ class SleepTab;
 class LockTab;
 class HomeRows;
 class StorageTab;
-class AboutTab;
 }
 
 class SettingsScreen : public TabbedOverlayScreen {
@@ -166,6 +166,7 @@ protected:
 private:
     friend class settings::tabs::SystemTab;
     friend class settings::tabs::AccessibilityTab;
+    friend class settings::tabs::MusicTab;
     friend class settings::tabs::AudioTab;
     friend class settings::tabs::DisplayTab;
     friend class settings::tabs::InternetTab;
@@ -175,7 +176,6 @@ private:
     friend class settings::tabs::LockTab;
     friend class settings::tabs::HomeRows;
     friend class settings::tabs::StorageTab;
-    friend class settings::tabs::AboutTab;
 
     BoolCb m_wireframeCb;
     std::function<void(HomeOrientation)> m_homeOrientationCb;

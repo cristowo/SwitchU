@@ -11,7 +11,7 @@
     "charging": "Charging",
     "none": "not set"
   },
-  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_hold": "Hold: menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
+  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_menu": "Menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -62,21 +62,21 @@
     "hints": {
       "open": "A to open.",
       "open_user_page": "A to open the user page.",
-      "grid_empty": "Plus opens the add menu. A places software being moved out of a folder.",
-      "game_launchable": "A to launch. Plus for options. Y to move. ZL or ZR to change page.",
-      "game_blocked": "A to show why this item is blocked. Plus for options.",
-      "gift": "A to unwrap. Plus for gift options.",
-      "widget": "Plus for widget options. Y to move. Minus to change view.",
-      "recently_played_widget": "A to launch the recently played game. Plus for widget options. Y to move.",
-      "now_playing_widget": "A to play or pause. Plus for next, previous, music source and widget options. Y to move.",
-      "playlists_widget": "A to play this playlist. Plus for the next or previous playlist and widget options. Y to move."
+      "grid_empty": "Plus opens the HOME menu. A places software being moved out of a folder.",
+      "game_launchable": "A to launch. X for options. Y to move. ZL or ZR to change page.",
+      "game_blocked": "A to show why this item is blocked. X for options.",
+      "gift": "A to unwrap. X for gift options.",
+      "widget": "X for widget options. Y to move. Minus to change view.",
+      "recently_played_widget": "A to launch the recently played game. X for widget options. Y to move.",
+      "now_playing_widget": "A to play or pause. X for next, previous, music source and widget options. Y to move.",
+      "playlists_widget": "A to play this playlist. X for the next or previous playlist and widget options. Y to move."
     },
     "actions": {
       "edit_mode": "Directional pad to choose the new position. A to place or enter a folder. B to cancel.",
       "edit_mode_folder": "Directional pad to choose the position. A to place. B to leave the folder while keeping the software selected.",
-      "empty_slot": "Directional pad to navigate. Plus opens the add menu. ZL or ZR to change page.",
-      "game_blocked": "A to show the reason. Plus for options. Y to move. ZL or ZR to change page.",
-      "game_launchable": "A to launch. Plus for options. Y to move. ZL or ZR to change page.",
+      "empty_slot": "Directional pad to navigate. Plus opens the HOME menu. ZL or ZR to change page.",
+      "game_blocked": "A to show the reason. X for options. Y to move. ZL or ZR to change page.",
+      "game_launchable": "A to launch. X for options. Y to move. ZL or ZR to change page.",
       "settings": "Up and down to choose a category. A or right to enter. B to close.",
       "themes": "Up and down to navigate. A to choose. B to close.",
       "dialog": "Left and right to change choice. A to confirm. B to cancel.",
@@ -243,6 +243,7 @@
       "reads": "What it reads"
     },
     "tabs": {
+      "power": "Power",
       "system": "System",
       "accessibility": "Accessibility",
       "audio": "Sound",
@@ -250,7 +251,6 @@
       "internet": "Internet",
       "controllers": "Controllers",
       "bluetooth": "Bluetooth",
-      "sleep": "Sleep",
       "music": "Music",
       "theme": "Theme",
       "storage": "Storage",
@@ -555,7 +555,6 @@
       "lock_preview_desc": "See the lock screen as it is set now.",
       "unlock_animation": "Unlock Animation",
       "unlock_animation_desc": "How the icons come back when you unlock. With an animation, the lock screen shows only the theme's background.",
-      "music_section": "Music",
       "music_chip": "Song Tile in HOME",
       "music_chip_desc": "At the top left of HOME, next to the profile: the cover and bars of the song that is playing.",
       "lock_music": "Music on the Lock Screen",
@@ -588,6 +587,8 @@
       "builtin_readonly": "Built-in presets cannot be deleted."
     },
     "music": {
+      "services": "Spotify and YouTube",
+      "while_playing": "While music plays",
       "sound_preset": "Sound Preset",
       "menu_music": "Menu Music",
       "music_volume": "Music Volume",
@@ -682,7 +683,7 @@
     "sidebar_remove_desc": "Take its button off the side panel.",
     "sidebar_full_desc": "The panel holds four. Remove one first.",
     "hide_title": "Hide from HOME",
-    "hide_desc": "It leaves HOME, still installed. Hold + on HOME to bring it back.",
+    "hide_desc": "It leaves HOME, still installed. Press + on HOME to bring it back.",
     "tile_grid": "Your grid",
     "tile_square": "Square",
     "tile_wide": "Wide",
@@ -753,12 +754,13 @@
     "rename_desc": "Give this software another name on the HOME menu."
   },
   "folder": {
+    "hint_menu": "Folder",
     "all_folders": "Style, view and cover of every folder",
     "create": "Create folder",
     "create_hint": "A to create a folder.",
     "open": "Open",
     "open_title": "Open folder",
-    "open_hint": "A to open. Plus for folder options. Y to move.",
+    "open_hint": "A to open. X for folder options. Y to move.",
     "options": "Folder options",
     "rename": "Rename",
     "rename_title": "Folder name",
@@ -802,7 +804,6 @@
     "size": "Folder grid",
     "size_desc": "Columns and rows inside this folder. − goes back to HOME's.",
     "grid_home": "Same as HOME",
-    "hint_hold": "Hold: folder",
     "style": "Folder style",
     "style_desc": "Change look and feel (of all folders)",
     "style_classic": "Classic",
@@ -831,9 +832,6 @@
     "tile_size": "Tile size",
     "tile_size_desc": "Change folder tile size on HOME.",
     "steamgriddb": "SteamGridDB"
-  },
-  "add": {
-    "title": "Add"
   },
   "musicchip": {
     "open": "Music controls",
@@ -880,7 +878,7 @@
     "pin_failed_title": "Could not play",
     "pin_failed_desc": "Check the internet connection and try again.",
     "playlists_loading": "Loading your library...",
-    "playlists_retry": "Plus to try again",
+    "playlists_retry": "X to try again",
     "playlists_a": "A to play",
     "playlists_starting": "Starting...",
     "next_playlist": "Next playlist",

@@ -603,5 +603,6 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    addAbout(t);
     return t;
 }

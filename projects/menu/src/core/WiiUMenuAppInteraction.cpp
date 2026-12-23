@@ -135,29 +135,29 @@ std::string WiiUMenuApp::accessibilityActionsFor(nxui::Widget* w) const {
     if (w->tag() == "glossy_icon") {
         auto* icon = static_cast<GlossyIcon*>(w);
         if (icon->titleId() == 0)
-            return i18n.tr("accessibility.actions.empty_slot", "Directional pad to navigate. Plus for options. Minus to change view.");
+            return i18n.tr("accessibility.actions.empty_slot", "Directional pad to navigate. Plus opens the HOME menu. Minus to change view.");
         const int index = findTitleIndex(icon->titleId());
         if (index >= 0 && m_model.at(index).isFolder())
-            return i18n.tr("folder.open_hint", "A to open. Plus for folder options. Y to move. Minus to change view.");
+            return i18n.tr("folder.open_hint", "A to open. X for folder options. Y to move. Minus to change view.");
         if (index >= 0 && m_model.at(index).isWidget() &&
             m_model.at(index).widgetType == switchu::widgets::WidgetType::RecentlyPlayed &&
             m_widgetStore.recentActivity().titleId != 0)
             return i18n.tr("accessibility.hints.recently_played_widget",
-                           "A to launch the recently played game. Plus for widget options. Y to move.");
+                           "A to launch the recently played game. X for widget options. Y to move.");
         if (index >= 0 && m_model.at(index).isWidget() &&
             m_model.at(index).widgetType == switchu::widgets::WidgetType::NowPlaying)
             return i18n.tr("accessibility.hints.now_playing_widget",
-                           "A to play or pause. Plus for next, previous, music source and widget options. Y to move.");
+                           "A to play or pause. X for next, previous, music source and widget options. Y to move.");
         if (index >= 0 && m_model.at(index).isWidget() &&
             m_model.at(index).widgetType == switchu::widgets::WidgetType::SpotifyPlaylists)
             return i18n.tr("accessibility.hints.playlists_widget",
-                           "A to play this playlist. Plus for the next or previous playlist and widget options. Y to move.");
+                           "A to play this playlist. X for the next or previous playlist and widget options. Y to move.");
         if (index >= 0 && m_model.at(index).isWidget())
             return i18n.tr("accessibility.hints.widget",
-                           "Plus for widget options. Y to move. Minus to change view.");
+                           "X for widget options. Y to move. Minus to change view.");
         return icon->isNotLaunchable()
-            ? i18n.tr("accessibility.actions.game_blocked", "A to show the reason. Plus for options. Y to move. Minus to change view.")
-            : i18n.tr("accessibility.actions.game_launchable", "A to launch. Plus for options. Y to move. Minus to change view.");
+            ? i18n.tr("accessibility.actions.game_blocked", "A to show the reason. X for options. Y to move. Minus to change view.")
+            : i18n.tr("accessibility.actions.game_launchable", "A to launch. X for options. Y to move. Minus to change view.");
     }
     if (m_settings && w == m_settings.get())
         return i18n.tr("accessibility.actions.settings", "Up and down to choose a category. A or right to enter. B to close.");
@@ -756,7 +756,6 @@ void WiiUMenuApp::enterEditMode() {
     m_editHeldTitleId = icon->titleId();
     m_editOriginFolderId = m_openFolderId;
     m_editOriginFolderIndex = m_openFolderId != 0 ? m_editSourceIndex : -1;
-    m_editOriginRootSlot = m_openFolderId == 0 ? m_editSourceIndex : -1;
     m_editHeldTitle = icon->title();
     startEditGhost(icon);
     bindEditActions(icon);
@@ -776,7 +775,6 @@ void WiiUMenuApp::exitEditMode() {
     unbindEditActions();
     m_editSourceIndex = -1;
     m_editTargetIndex = -1;
-    m_editOriginRootSlot = -1;
     m_editOriginFolderIndex = -1;
     m_editOriginFolderId = 0;
     m_editHeldTitleId = 0;
@@ -866,7 +864,6 @@ bool WiiUMenuApp::commitEditModePlacement() {
         visibleOrder.insert(visibleOrder.begin() + static_cast<std::ptrdiff_t>(destinationOrder),
                             held);
 
-        std::vector<std::size_t> visibleSlots;
         if (m_openFolderId != 0) {
             auto* folder = m_folderStore.find(m_openFolderId);
             if (!folder) {
@@ -877,19 +874,9 @@ bool WiiUMenuApp::commitEditModePlacement() {
             if (!saveFoldersOrReport("move_single_row"))
                 return false;
             refreshFolderPeekComposite(m_openFolderId);
-        } else {
-            const std::unordered_set<std::uint64_t> visibleIds(
-                visibleOrder.begin(), visibleOrder.end());
-            visibleSlots.reserve(visibleOrder.size());
-            for (std::size_t index = 0; index < mutableLayoutSlots().size(); ++index) {
-                if (visibleIds.count(mutableLayoutSlots()[index]))
-                    visibleSlots.push_back(index);
-            }
-            if (visibleSlots.size() != visibleOrder.size()) {
-                DebugLog::log("[edit] commit failed: layout has %zu of the row's %zu titles",
-                              visibleSlots.size(), visibleOrder.size());
-                return false;
-            }
+        } else if (!storeRowOrder(m_rowOrder, visibleOrder)) {
+            DebugLog::log("[edit] commit failed: a title of the row has no place in its order");
+            return false;
         }
 
         detachEditSourceIcon();
@@ -900,11 +887,8 @@ bool WiiUMenuApp::commitEditModePlacement() {
             applyDisplayModel(buildOpenFolderModel(m_openFolderId),
                               m_editHeldTitleId, false);
         } else {
-            for (std::size_t index = 0; index < visibleOrder.size(); ++index)
-                mutableLayoutSlots()[visibleSlots[index]] = visibleOrder[index];
             m_editSourceIndex = static_cast<int>(destinationOrder);
             m_editTargetIndex = m_editSourceIndex;
-            m_editOriginRootSlot = m_editSourceIndex;
             m_layoutDirty = true;
             applyDisplayModel(buildRootFolderModel(), m_editHeldTitleId, false);
         }
@@ -1053,7 +1037,6 @@ bool WiiUMenuApp::commitEditModePlacement() {
                 unbindEditActions();
                 mutableLayoutSlots() = std::move(slots);
                 m_editSourceIndex = placeAt;
-                m_editOriginRootSlot = placeAt;
                 m_layoutDirty = true;
                 applyDisplayModel(buildRootFolderModel(), m_editHeldTitleId, false);
                 reattachEditSourceIcon();
@@ -1222,7 +1205,6 @@ bool WiiUMenuApp::commitEditModePlacement() {
             unbindEditActions();
             mutableLayoutSlots() = std::move(slots);
             m_editSourceIndex = placeAt;
-            m_editOriginRootSlot = placeAt;
             m_layoutDirty = true;
             applyDisplayModel(buildRootFolderModel(), m_editHeldTitleId, false);
             reattachEditSourceIcon();
@@ -1396,9 +1378,10 @@ bool WiiUMenuApp::activateEditModeTarget() {
             return false;
         refreshFolderPeekComposite(targetFolderId);
 
-        if (m_editOriginFolderId == 0 && m_editOriginRootSlot >= 0 &&
-            m_editOriginRootSlot < static_cast<int>(mutableLayoutSlots().size())) {
-            mutableLayoutSlots()[static_cast<std::size_t>(m_editOriginRootSlot)] = 0;
+        if (m_editOriginFolderId == 0) {
+            // By id: in the one-row view the tile's index is not its slot.
+            auto& slots = mutableLayoutSlots();
+            std::replace(slots.begin(), slots.end(), m_editHeldTitleId, std::uint64_t{0});
             m_layoutDirty = true;
         }
         const std::uint64_t titleId = m_editHeldTitleId;
@@ -1423,9 +1406,15 @@ bool WiiUMenuApp::activateEditModeTarget() {
             return false;
         refreshFolderPeekComposite(m_editOriginFolderId);
         const std::uint64_t titleId = m_editHeldTitleId;
-        if (dropIntoRootSlot)
+        if (dropAtRootRow) {
+            // Before the tile it was dropped on. Its place in the grid comes
+            // from buildRootFolderModel()'s first-free-slot pass.
+            std::erase(m_rowOrder, titleId);
+            m_rowOrder.insert(std::find(m_rowOrder.begin(), m_rowOrder.end(),
+                                        targetEntry.titleId), titleId);
+        } else {
             mutableLayoutSlots()[static_cast<std::size_t>(target)] = titleId;
-        // Single-row relies on buildRootFolderModel()'s first-free-slot pass.
+        }
         m_layoutDirty = true;
         exitEditMode();
         applyDisplayModel(buildRootFolderModel(), titleId, false);
@@ -1986,7 +1975,7 @@ void WiiUMenuApp::armHomeChordShortcut(HomeChordShortcut which) {
         case HomeChordShortcut::Activate:      self = nxui::Button::A; break;
         case HomeChordShortcut::PagePrev:      self = nxui::Button::ZL; break;
         case HomeChordShortcut::PageNext:      self = nxui::Button::ZR; break;
-        case HomeChordShortcut::Properties:    self = nxui::Button::Plus; break;
+        case HomeChordShortcut::Properties:    self = nxui::Button::X; break;
         case HomeChordShortcut::ChangeView:    self = nxui::Button::Minus; break;
         case HomeChordShortcut::Orientation:   self = nxui::Button::LStick; break;
         case HomeChordShortcut::NavLeft:       self = nxui::Button::DLeft; break;
@@ -2032,7 +2021,7 @@ void WiiUMenuApp::cancelHomeChordShortcuts() {
 void WiiUMenuApp::openFocusedSelectionProperties() {
 #ifdef SWITCHU_MENU
     if (m_navigator.route() != switchu::navigation::Route::Home ||
-        m_editMode ||
+        m_editMode || m_pageMoveMode || m_sidebarMoving ||
         (m_contextMenu && m_contextMenu->isActive()) ||
         (m_dialog && m_dialog->isActive()) ||
         (m_quickSettings && m_quickSettings->isActive()) ||
@@ -2047,6 +2036,10 @@ void WiiUMenuApp::openFocusedSelectionProperties() {
         return;
 
     auto* current = focusManager().current();
+    if (m_sidebar.isPanelButton(current)) {
+        showSidebarMenu(static_cast<AppletButton*>(current));
+        return;
+    }
     if (!current || current->tag() != "glossy_icon" || !m_grid)
         return;
 
@@ -2060,17 +2053,16 @@ void WiiUMenuApp::openFocusedSelectionProperties() {
     if (index < 0 || index >= m_model.count())
         return;
 
-    DebugLog::log("[plus] direct index=%d kind=%u title=0x%016lX",
+    DebugLog::log("[options] index=%d kind=%u title=0x%016lX",
                   index, static_cast<unsigned>(m_model.at(index).kind),
                   static_cast<unsigned long>(m_model.at(index).titleId));
     // titleId=0 is the canonical empty-slot marker. Keep this
     // defensive check even if a stale loader entry carries the
-    // wrong kind so Plus can never route an empty slot as a game.
+    // wrong kind so X can never route an empty slot as a game.
     if (m_model.at(index).titleId == 0 ||
-        m_model.at(index).kind == GridEntryKind::Empty) {
-        if (m_openFolderId == 0) // folders do not nest
-            showAddContextMenu(index, icon->focusRect());
-    } else if (m_model.at(index).isFolder())
+        m_model.at(index).kind == GridEntryKind::Empty)
+        return;
+    if (m_model.at(index).isFolder())
         showFolderContextMenu(m_model.at(index).folderId);
     else if (m_model.at(index).isWidget())
         showWidgetOptionsMenu(m_model.at(index).widgetId,
@@ -2196,15 +2188,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
             }
         }
     }
-    settleTapOnly(HomeChordShortcut::Properties, nxui::Button::Plus, [this]() {
-#ifdef SWITCHU_HOMEBREW
-        if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
-            return;
-        if (handleAccessibilityToggleCombo())
-            return;
-        m_plusExitPending = true;
-        m_plusExitPendingTimer = 0.80f;
-#endif
+    settleTapOnly(HomeChordShortcut::Properties, nxui::Button::X, [this]() {
         openFocusedSelectionProperties();
     });
     {
@@ -2412,49 +2396,42 @@ void WiiUMenuApp::wireGlobalActions() {
     root.addAction(static_cast<uint64_t>(nxui::Button::Plus), [this]() {
         if (m_navigator.route() == switchu::navigation::Route::ControllerTest)
             return;
-        if (handleAccessibilityToggleCombo())
+        if (handleAccessibilityToggleCombo() ||
+            homeChordHasCompanions(app().input(), nxui::Button::Plus))
             return;
+        m_plusExitPending = true;
+        m_plusExitPendingTimer = 0.80f;
+    });
+#endif
+
+    // X: the options of the tile or panel button the ring is on.
+    root.addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
         armHomeChordShortcut(HomeChordShortcut::Properties);
     });
-#endif
+}
 
-#ifdef SWITCHU_MENU
-    root.addAction(static_cast<uint64_t>(nxui::Button::X), [this]() {
-        if (m_editMode) return;
-        auto* cur = focusManager().current();
-        if (!cur || m_launcher.suspendedTitleId() == 0) return;
-        // A HOME tile or a panel button of the suspended software.
-        std::uint64_t titleId = m_sidebar.appTitleId(cur);
-        std::string title = titleId ? static_cast<AppletButton*>(cur)->label() : std::string();
-        if (!titleId && cur->tag() == "glossy_icon") {
-            titleId = static_cast<GlossyIcon*>(cur)->titleId();
-            title = static_cast<GlossyIcon*>(cur)->title();
-        }
-        if (!titleId || !m_launcher.isAppSuspended(titleId))
-            return;
-
-        m_audio.playSfx(Sfx::ModalShow);
-        m_dialogReturnFocus = cur;
-        auto& i18n = nxui::I18n::instance();
-        m_dialog->show(
-            i18n.tr("game.close_title", "Close game"),
-            i18n.tr("game.close_prefix", "Close") + std::string(" ") + title
-                + i18n.tr("game.close_suffix", "?\nUnsaved progress will be lost."),
-            {
-                {i18n.tr("button.cancel", "Cancel"), [this]() {}, true},
-                {i18n.tr("button.close", "Close"),  [this]() {
-                    m_launcher.terminateApplication();
-                    // Keep the visible suspended state until the daemon emits
-                    // ApplicationExited. Clearing it optimistically made a
-                    // failed termination indistinguishable from success.
-                }, true}
-            },
-            1,
-            {}
-        );
-        focusManager().setFocus(m_dialog.get());
-    });
-#endif
+// Before the running software closes: what is not saved is lost.
+void WiiUMenuApp::confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus) {
+    m_audio.playSfx(Sfx::ModalShow);
+    m_dialogReturnFocus = returnFocus;
+    auto& i18n = nxui::I18n::instance();
+    m_dialog->show(
+        i18n.tr("game.close_title", "Close game"),
+        i18n.tr("game.close_prefix", "Close") + std::string(" ") + title
+            + i18n.tr("game.close_suffix", "?\nUnsaved progress will be lost."),
+        {
+            {i18n.tr("button.cancel", "Cancel"), []() {}, true},
+            {i18n.tr("button.close", "Close"), [this]() {
+                // Keep the visible suspended state until the daemon emits
+                // ApplicationExited. Clearing it optimistically made a
+                // failed termination indistinguishable from success.
+                m_launcher.terminateApplication();
+                if (m_gameOptions) m_gameOptions->hide(); // asked from there
+            }, true}
+        },
+        1,
+        {});
+    focusManager().setFocus(m_dialog.get());
 }
 
 namespace {
@@ -2748,7 +2725,9 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         if (m_gameOptions)
             m_gameOptions->hide();
     });
-    m_gameOptions->onCloseSoftware([this]() { m_launcher.terminateApplication(); });
+    m_gameOptions->onCloseSoftware([this, title]() {
+        confirmCloseSoftware(title, m_gameOptions.get());
+    });
     m_gameOptions->onDeleteSoftware([this, titleId, title]() {
         auto& localI18n = nxui::I18n::instance();
         m_dialogReturnFocus = m_gameOptions.get();

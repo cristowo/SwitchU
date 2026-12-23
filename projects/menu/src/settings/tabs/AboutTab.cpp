@@ -5,13 +5,11 @@
 #define SWITCHU_VERSION "unknown"
 #endif
 
-SettingsScreen::Tab settings::tabs::AboutTab::build(SettingsScreen& /* screen */) {
-    using Tab = SettingsScreen::Tab;
+void settings::tabs::addAbout(SettingsScreen::Tab& t) {
     using SettingItem = SettingsScreen::SettingItem;
     using ItemType = SettingsScreen::ItemType;
     auto& i18n = nxui::I18n::instance();
-    Tab t;
-    t.name = i18n.tr("settings.tabs.about", "About");
+    addSection(t, i18n.tr("settings.tabs.about", "About"));
 
     // Application info
     {
@@ -65,6 +63,4 @@ SettingsScreen::Tab settings::tabs::AboutTab::build(SettingsScreen& /* screen */
         it.wrapLabel = true;
         t.items.push_back(std::move(it));
     }
-
-    return t;
 }

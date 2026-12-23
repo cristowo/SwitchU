@@ -181,7 +181,7 @@ private:
     void composeRootPending(std::vector<PendingApp>& apps);
     GridModel buildRootFolderModel();
     // The one-row view of HOME's entries: no gaps, in the order chosen with −.
-    GridModel homeRowModel(const GridModel& source) const;
+    GridModel homeRowModel(const GridModel& source);
     GridModel buildOpenFolderModel(std::uint32_t folderId) const;
     void applyDisplayModel(GridModel model, std::uint64_t focusId, bool animate,
                            const IconAppearOptions& appear = {},
@@ -231,7 +231,6 @@ private:
     // -1 as the slot (here and for the widgets): wherever there is room.
     void createFolder(int targetSlot = -1);
     int reserveHomeSlot(switchu::widgets::WidgetSize size);
-    void showAddContextMenu(int targetSlot, const nxui::Rect& anchor);
     void showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor);
     void showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
                             switchu::widgets::WidgetType type);
@@ -581,7 +580,7 @@ private:
     bool addPageAvailable();
     bool currentPageEmpty() const;
     bool deletePageAvailable() const;
-    // + held on HOME, in both views; inside a folder, the folder's own menu.
+    // + on HOME, in both views; inside a folder, the folder's own menu.
     bool pageMenuAvailable() const;
     std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
     void showPageMenu(int selected = 0);
@@ -603,9 +602,8 @@ private:
     std::shared_ptr<nxui::Widget> m_pageMoveKeys;
     void enterPageMoveMode();
     bool swapHomePages(int a, int b); // model, streamer, grid, layout; false: rebuild
-    void openPlusOptions();          // the focused tile's options (+)
-    bool m_plusHoldArmed = false;    // + down on HOME: options, or held, HOME's menu
-    float m_plusHoldSeconds = 0.f;
+    bool m_plusArmed = false;        // + down on HOME: its menu, unless Minus joins
+    float m_plusHeldSeconds = 0.f;
     void openGridPicker();
     void openFolderGridPicker(std::uint32_t folderId);
     void refreshPageMoveMaps();
@@ -719,7 +717,8 @@ private:
     void cancelHomeChordShortcuts();
     void tickHomeChordShortcutGuards(float dt);
     void tryActivateFocusedHomeIcon();
-    void openFocusedSelectionProperties();
+    void openFocusedSelectionProperties(); // X
+    void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus);
     void toggleAccessibilitySpeech();
     bool handleAccessibilityToggleCombo();
     bool isCurrentFocusableWidget(nxui::Widget* w) const;
@@ -1332,7 +1331,6 @@ private:
     bool m_editPlacementConsumedA = false;
     int  m_editSourceIndex   = -1;
     int  m_editTargetIndex   = -1;
-    int  m_editOriginRootSlot = -1;
     int  m_editOriginFolderIndex = -1;
     std::uint32_t m_editOriginFolderId = 0;
     std::uint64_t m_editHeldTitleId = 0;
@@ -1374,6 +1372,7 @@ private:
         std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize> sizes;
     };
     std::unordered_map<std::string, GridView> m_gridViews;
+    std::vector<uint64_t> m_rowOrder;             // the one-row view's own "My order"
     std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
     std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
     // The A-Z / Recent grid as shown (empty when the personal layout is shown).

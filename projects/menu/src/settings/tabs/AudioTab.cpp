@@ -31,20 +31,32 @@ void settings::tabs::addSourceSelector(SettingsScreen::Tab& tab, const std::stri
     tab.items.push_back(std::move(it));
 }
 
-SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
+namespace {
+void addVolume(SettingsScreen::Tab& tab, const std::string& label, float& volume,
+               SettingsScreen::FloatCb& callback) {
+    SettingsScreen::SettingItem it;
+    it.label = label;
+    it.type = SettingsScreen::ItemType::Slider;
+    it.floatVal = std::clamp(volume, 0.f, 1.f);
+    it.anim01 = it.floatVal;
+    it.onChange = [&volume, &callback](SettingsScreen::SettingItem& self) {
+        self.anim01 = self.floatVal;
+        volume = std::clamp(self.floatVal, 0.f, 1.f);
+        if (callback) callback(volume);
+    };
+    tab.items.push_back(std::move(it));
+}
+} // namespace
+
+SettingsScreen::Tab settings::tabs::MusicTab::build(SettingsScreen& screen) {
     using Tab = SettingsScreen::Tab;
     using SettingItem = SettingsScreen::SettingItem;
     using ItemType = SettingsScreen::ItemType;
     auto& i18n = nxui::I18n::instance();
     Tab t;
-    t.name = i18n.tr("settings.tabs.audio", "Audio");
+    t.name = i18n.tr("settings.tabs.music", "Music");
 
-    {
-        SettingItem it; it.label = i18n.tr("settings.sleep.music_section", "Music"); it.type = ItemType::Section;
-        t.items.push_back(std::move(it));
-    }
-
-    // HOME's own music and sounds (they were in the Theme Shop's Sounds tab).
+    addSection(t, i18n.tr("page_tools.home", "HOME menu"));
     {
         SettingItem it; it.label = i18n.tr("settings.music.menu_music", "Menu Music"); it.type = ItemType::Toggle;
         it.boolVal = screen.m_musicEnabled;
@@ -55,22 +67,8 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         };
         t.items.push_back(std::move(it));
     }
-    for (const bool sfx : {false, true}) {
-        SettingItem it;
-        it.label = sfx ? i18n.tr("settings.music.sfx_volume", "SFX Volume")
-                       : i18n.tr("settings.music.music_volume", "Music Volume");
-        it.type = ItemType::Slider;
-        float& vol = sfx ? screen.m_sfxVolume : screen.m_musicVolume;
-        it.floatVal = std::clamp(vol, 0.f, 1.f);
-        it.anim01 = it.floatVal;
-        it.onChange = [&screen, &vol, sfx](SettingItem& self) {
-            self.anim01 = self.floatVal;
-            vol = std::clamp(self.floatVal, 0.f, 1.f);
-            auto& cb = sfx ? screen.m_sfxVolumeCb : screen.m_musicVolumeCb;
-            if (cb) cb(vol);
-        };
-        t.items.push_back(std::move(it));
-    }
+    addVolume(t, i18n.tr("settings.music.music_volume", "Music Volume"),
+              screen.m_musicVolume, screen.m_musicVolumeCb);
     {
         SettingItem it; it.label = i18n.tr("settings.music.resume_on_home", "Resume music on return home");
         it.description = i18n.tr("settings.music.resume_on_home_desc",
@@ -85,6 +83,7 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    addSection(t, i18n.tr("settings.music.while_playing", "While music plays"));
     addSourceSelector(t, i18n.tr("settings.sleep.music_chip", "Song Tile in HOME"),
         i18n.tr("settings.sleep.music_chip_desc",
             "At the top left of HOME, next to the profile: the cover and bars of the song that is playing."),
@@ -110,6 +109,7 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
+    addSection(t, i18n.tr("settings.music.services", "Spotify and YouTube"));
     // When Spotify or YouTube stops answering: its service starts over.
     for (const int source : {1, 2}) {
         SettingItem it;
@@ -126,10 +126,22 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    {
-        SettingItem it; it.label = i18n.tr("settings.audio.console_section", "Console"); it.type = ItemType::Section;
-        t.items.push_back(std::move(it));
-    }
+    return t;
+}
+
+SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
+    using Tab = SettingsScreen::Tab;
+    using SettingItem = SettingsScreen::SettingItem;
+    using ItemType = SettingsScreen::ItemType;
+    auto& i18n = nxui::I18n::instance();
+    Tab t;
+    t.name = i18n.tr("settings.tabs.audio", "Sound");
+
+    addSection(t, i18n.tr("page_tools.home", "HOME menu"));
+    addVolume(t, i18n.tr("settings.music.sfx_volume", "SFX Volume"),
+              screen.m_sfxVolume, screen.m_sfxVolumeCb);
+
+    addSection(t, i18n.tr("settings.audio.console_section", "Console"));
 
     {
         SettingItem it; it.label = i18n.tr("settings.audio.speaker_auto_mute", "Speaker Auto-Mute"); it.type = ItemType::Toggle;
@@ -182,8 +194,6 @@ SettingsScreen::Tab settings::tabs::AudioTab::build(SettingsScreen& screen) {
         };
         t.items.push_back(std::move(it));
     }
-
-
 
     return t;
 }

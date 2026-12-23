@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 
 namespace {
 
@@ -21,24 +22,41 @@ bool isRetriableClockSyncError(const std::string& error) {
         || error.find("nifmInitialize") != std::string::npos;
 }
 
-constexpr int kBluetoothTab = 7; // see buildTabs
+using Glyph = TabbedOverlayScreen::TabGlyph;
+
+struct TabDef {
+    Glyph glyph;
+    const char* key;
+    const char* name;
+    SettingsScreen::Tab (*build)(SettingsScreen&);
+};
+
+// The rail, top to bottom.
+constexpr TabDef kTabs[] = {
+    {Glyph::Internet, "settings.tabs.internet", "Internet", settings::tabs::InternetTab::build},
+    {Glyph::Bluetooth, "settings.tabs.bluetooth", "Bluetooth", settings::tabs::BluetoothTab::build},
+    {Glyph::Controllers, "settings.tabs.controllers", "Controllers", settings::tabs::ControllersTab::build},
+    {Glyph::Display, "settings.tabs.display", "Display", settings::tabs::DisplayTab::build},
+    {Glyph::Music, "settings.tabs.music", "Music", settings::tabs::MusicTab::build},
+    {Glyph::Audio, "settings.tabs.audio", "Sound", settings::tabs::AudioTab::build},
+    {Glyph::Sleep, "settings.tabs.power", "Power", settings::tabs::SleepTab::build},
+    {Glyph::Storage, "settings.tabs.storage", "Storage", settings::tabs::StorageTab::build},
+    {Glyph::Accessibility, "settings.tabs.accessibility", "Accessibility", settings::tabs::AccessibilityTab::build},
+    {Glyph::System, "settings.tabs.system", "System", settings::tabs::SystemTab::build},
+};
+
+bool isTab(int index, Glyph glyph) {
+    return index >= 0 && index < static_cast<int>(std::size(kTabs)) &&
+           kTabs[index].glyph == glyph;
+}
 
 } // namespace
 
 void SettingsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
-    m_tabs = {
-        {.name = i18n.tr("settings.tabs.system", "System"), .glyph = TabGlyph::System},
-        {.name = i18n.tr("settings.tabs.accessibility", "Accessibility"), .glyph = TabGlyph::Accessibility},
-        {.name = i18n.tr("settings.tabs.storage", "Storage"), .glyph = TabGlyph::Storage},
-        {.name = i18n.tr("settings.tabs.audio", "Audio"), .glyph = TabGlyph::Audio},
-        {.name = i18n.tr("settings.tabs.display", "Display"), .glyph = TabGlyph::Display},
-        {.name = i18n.tr("settings.tabs.internet", "Internet"), .glyph = TabGlyph::Internet},
-        {.name = i18n.tr("settings.tabs.controllers", "Controllers"), .glyph = TabGlyph::Controllers},
-        {.name = i18n.tr("settings.tabs.bluetooth", "Bluetooth"), .glyph = TabGlyph::Bluetooth},
-        {.name = i18n.tr("settings.tabs.sleep", "Sleep"), .glyph = TabGlyph::Sleep},
-        {.name = i18n.tr("settings.tabs.about", "About"), .glyph = TabGlyph::About},
-    };
+    m_tabs.clear();
+    for (const TabDef& def : kTabs)
+        m_tabs.push_back({.name = i18n.tr(def.key, def.name), .glyph = def.glyph});
     m_loadedTabs.assign(m_tabs.size(), false);
     m_loadingTabs.assign(m_tabs.size(), false);
     m_tabTasks.clear();
@@ -73,7 +91,7 @@ void SettingsScreen::ensureTabLoaded(int tabIndex) {
         return;
     }
 
-    if (tabIndex == kBluetoothTab && !bluetooth::IsAvailable()) {
+    if (isTab(tabIndex, Glyph::Bluetooth) && !bluetooth::IsAvailable()) {
         bluetooth::Initialize();
         DebugLog::log("[settings] Bluetooth audio manager initialized on demand");
     }
@@ -83,52 +101,20 @@ void SettingsScreen::ensureTabLoaded(int tabIndex) {
 }
 
 SettingsScreen::Tab SettingsScreen::buildTabNow(int tabIndex) {
-    switch (tabIndex) {
-        case 0: return settings::tabs::SystemTab::build(*this);
-        case 1: return settings::tabs::AccessibilityTab::build(*this);
-        case 2: return settings::tabs::StorageTab::build(*this);
-        case 3: return settings::tabs::AudioTab::build(*this);
-        case 4: return settings::tabs::DisplayTab::build(*this);
-        case 5: return settings::tabs::InternetTab::build(*this);
-        case 6: return settings::tabs::ControllersTab::build(*this);
-        case kBluetoothTab: return settings::tabs::BluetoothTab::build(*this);
-        case 8: return settings::tabs::SleepTab::build(*this);
-        case 9: return settings::tabs::AboutTab::build(*this);
-        default: break;
-    }
-
-    return makeLoadingTab(tabIndex);
+    return kTabs[tabIndex].build(*this);
 }
-
-namespace {
-TabbedOverlayScreen::TabGlyph settingsGlyphForIndex(int tabIndex) {
-    using G = TabbedOverlayScreen::TabGlyph;
-    static constexpr G kGlyphs[] = {
-        G::System, G::Accessibility, G::Storage, G::Audio, G::Display, G::Internet,
-        G::Controllers, G::Bluetooth, G::Sleep, G::About,
-    };
-    if (tabIndex < 0 || tabIndex >= (int)(sizeof(kGlyphs) / sizeof(kGlyphs[0])))
-        return G::None;
-    return kGlyphs[tabIndex];
-}
-} // namespace
 
 SettingsScreen::Tab SettingsScreen::makeLoadingTab(int tabIndex) const {
     Tab tab;
     auto& i18n = nxui::I18n::instance();
-    if (tabIndex >= 0 && tabIndex < static_cast<int>(m_tabs.size())) {
-        tab.name = m_tabs[static_cast<std::size_t>(tabIndex)].name;
-        tab.glyph = m_tabs[static_cast<std::size_t>(tabIndex)].glyph;
-    } else {
-        tab.name = i18n.tr("common.loading", "Loading");
-        tab.glyph = settingsGlyphForIndex(tabIndex);
-    }
+    tab.name = m_tabs[static_cast<std::size_t>(tabIndex)].name;
+    tab.glyph = m_tabs[static_cast<std::size_t>(tabIndex)].glyph;
 
     SettingItem item;
     item.type = ItemType::Loading;
     item.label = i18n.tr("common.loading", "Loading...");
     // Storage scans every title — give it a clearer caption than the generic tab text.
-    item.infoText = (tabIndex == 2)
+    item.infoText = isTab(tabIndex, Glyph::Storage)
         ? i18n.tr("settings.storage.loading", "Scanning installed software...")
         : i18n.tr("settings.loading_tab", "Loading this section...");
     tab.items.push_back(std::move(item));
@@ -183,9 +169,7 @@ void SettingsScreen::pollTabLoaders() {
             continue;
         }
         // Async builders don't set glyphs — keep the chrome from the shell tab.
-        loaded.glyph = (i < m_tabs.size() && m_tabs[i].glyph != TabGlyph::None)
-            ? m_tabs[i].glyph
-            : settingsGlyphForIndex(static_cast<int>(i));
+        loaded.glyph = m_tabs[i].glyph;
         m_tabs[i] = std::move(loaded);
         if (i < m_loadedTabs.size())
             m_loadedTabs[i] = true;
@@ -236,7 +220,7 @@ void SettingsScreen::prefetchOneTab() {
 
         // Keep the optional btmsys client out of the normal menu/application
         // handoff. Initialize it only when the user explicitly visits the tab.
-        if (idx == kBluetoothTab && idx != static_cast<std::size_t>(m_tabIndex))
+        if (isTab(static_cast<int>(idx), Glyph::Bluetooth) && idx != static_cast<std::size_t>(m_tabIndex))
             continue;
 
         if (idx != static_cast<std::size_t>(m_tabIndex))
@@ -264,9 +248,8 @@ void SettingsScreen::backgroundTick() {
 
 void SettingsScreen::syncDisplayBrightnessFromSystem() {
 #ifdef __SWITCH__
-    // Display tab is index 4 (see buildTabs). Brightness is its first slider.
-    constexpr int kDisplayTab = 4;
-    if (m_tabIndex != kDisplayTab || m_tabIndex < 0 || m_tabIndex >= (int)m_tabs.size())
+    // Brightness is the Display tab's first slider.
+    if (!isTab(m_tabIndex, Glyph::Display) || m_tabIndex >= (int)m_tabs.size())
         return;
     if (!m_loadedTabs.empty() && m_tabIndex < (int)m_loadedTabs.size()
         && !m_loadedTabs[(size_t)m_tabIndex])

@@ -88,7 +88,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
     };
     addSection(i18n.tr("page_tools.view_grid", "Grid"));
     const std::size_t gridIndex = t.items.size();
-    // HOME grid size: the same picker as the page menu (hold +), so both
+    // HOME grid size: the same picker as HOME's menu (+), so both
     // places look and behave alike.
     {
         SettingItem it;

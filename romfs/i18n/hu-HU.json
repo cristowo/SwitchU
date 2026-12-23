@@ -46,18 +46,18 @@
     "hints": {
       "open": "A: megnyitás.",
       "open_user_page": "A: felhasználói oldal megnyitása.",
-      "grid_empty": "+: hozzáadás menü. A: a mappából áthelyezett szoftver elhelyezése.",
-      "game_launchable": "A: indítás. +: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
-      "game_blocked": "A: a tiltás okának megtekintése. +: beállítások.",
-      "widget": "+: widgetbeállítások. Y: áthelyezés. −: nézetváltás.",
-      "recently_played_widget": "A: legutóbbi szoftver indítása. +: widgetbeállítások. Y: áthelyezés."
+      "grid_empty": "+: HOME menü. A: a mappából áthelyezett szoftver elhelyezése.",
+      "game_launchable": "A: indítás. X: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
+      "game_blocked": "A: a tiltás okának megtekintése. X: beállítások.",
+      "widget": "X: widgetbeállítások. Y: áthelyezés. −: nézetváltás.",
+      "recently_played_widget": "A: legutóbbi szoftver indítása. X: widgetbeállítások. Y: áthelyezés."
     },
     "actions": {
       "edit_mode": "Iránygombok: új hely kiválasztása. A: elhelyezés vagy mappa megnyitása. B: mégse.",
       "edit_mode_folder": "Iránygombok: hely kiválasztása. A: elhelyezés. B: kilépés a mappából a kijelölés megtartásával.",
-      "empty_slot": "Iránygombok: navigálás. +: hozzáadás. ZL/ZR: lapozás.",
-      "game_blocked": "A: ok megtekintése. +: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
-      "game_launchable": "A: indítás. +: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
+      "empty_slot": "Iránygombok: navigálás. +: HOME menü. ZL/ZR: lapozás.",
+      "game_blocked": "A: ok megtekintése. X: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
+      "game_launchable": "A: indítás. X: beállítások. Y: áthelyezés. ZL/ZR: lapozás.",
       "settings": "Fel/le: kategóriaválasztás. A vagy jobbra: megnyitás. B: bezárás.",
       "themes": "Fel/le: navigálás. A: kiválasztás. B: bezárás.",
       "dialog": "Balra/jobbra: választás. A: megerősítés. B: mégse.",
@@ -182,6 +182,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "Energia",
       "system": "Rendszer",
       "accessibility": "Kisegítő lehetőségek",
       "audio": "Hang",
@@ -189,7 +190,6 @@
       "internet": "Internet",
       "controllers": "Kontrollerek",
       "bluetooth": "Bluetooth",
-      "sleep": "Alvó mód",
       "music": "Zene",
       "theme": "Téma",
       "storage": "Tárhely",
@@ -425,7 +425,6 @@
       "shutdown_title": "Kikapcsolás",
       "reboot_title": "Konzol újraindítása",
       "auto_sleep": "Automatikus alvó mód",
-      "power_actions": "Energiagazdálkodás",
       "reboot": "Újraindítás",
       "reboot_confirm": "Újraindítod a konzolt?",
       "reboot_desc": "A konzol újraindítása.",
@@ -583,7 +582,7 @@
     "create_hint": "A: mappa létrehozása.",
     "open": "Megnyitás",
     "open_title": "Mappa megnyitása",
-    "open_hint": "A: megnyitás. +: mappabeállítások. Y: áthelyezés.",
+    "open_hint": "A: megnyitás. X: mappabeállítások. Y: áthelyezés.",
     "options": "Mappabeállítások",
     "rename": "Átnevezés",
     "rename_title": "Mappa neve",
@@ -641,9 +640,6 @@
     "items": "elem",
     "custom_poster": "Egyéni poszter",
     "custom_poster_desc": "Álló kép keresése a SteamGridDB-ben."
-  },
-  "add": {
-    "title": "Hozzáadás"
   },
   "widget": {
     "title": "Widget",

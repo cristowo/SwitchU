@@ -46,7 +46,7 @@ Lo lento (la SD, la red, los avisos al sistema) ya no frena la pantalla, y la m�
 
 | | |
 | --- | --- |
-| **Iconos** | De 1x1 a 5x2 en la misma página. Cuadrícula a tu medida, y con **+** mantenido mueves y rellenas páginas. |
+| **Iconos** | De 1x1 a 5x2 en la misma página. Cuadrícula a tu medida, y con **+** abres el menú para mover y rellenar páginas. |
 | **Carpetas** | Con su color, el logo como portada y su propia cuadrícula. |
 | **Animaciones** | Elige cómo vuelven los iconos al desbloquear y al cambiar de página: cascada, aparición, fundido o ninguna. |
 | **Bloqueo** | Contraseña opcional, y la música se controla desde ahí (**L / R** y **ZR**). |

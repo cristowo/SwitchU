@@ -26,7 +26,6 @@ class BluetoothTab;
 class SleepTab;
 class ThemeShopInstalledTab;
 class ThemeShopCommunityTab;
-class AboutTab;
 }
 
 class TabbedOverlayScreen : public nxui::GlassWidget {
@@ -77,6 +76,7 @@ public:
         LockScreen,
         Folders,
         Effects,
+        Music, // Settings
     };
 
     // When iconFont is set, draws a Material Icon codepoint; else line-art fallback.

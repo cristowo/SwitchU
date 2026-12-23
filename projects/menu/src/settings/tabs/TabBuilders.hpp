@@ -41,6 +41,11 @@ public:
     static SettingsScreen::Tab build(SettingsScreen& screen);
 };
 
+class MusicTab {
+public:
+    static SettingsScreen::Tab build(SettingsScreen& screen);
+};
+
 class AudioTab {
 public:
     static SettingsScreen::Tab build(SettingsScreen& screen);
@@ -93,9 +98,7 @@ public:
     static SettingsScreen::Tab build(SettingsScreen& screen);
 };
 
-class AboutTab {
-public:
-    static SettingsScreen::Tab build(SettingsScreen& screen);
-};
+// The end of the System tab.
+void addAbout(SettingsScreen::Tab& tab);
 
 }

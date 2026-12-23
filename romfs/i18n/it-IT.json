@@ -16,13 +16,13 @@
   },
   "settings": {
     "tabs": {
+      "power": "Alimentazione",
       "system": "Sistema",
       "audio": "Audio",
       "display": "Schermo",
       "internet": "Internet",
       "controllers": "Controller",
       "bluetooth": "Bluetooth",
-      "sleep": "Sospensione",
       "music": "Musica",
       "theme": "Tema",
       "storage": "Archiviazione",
@@ -174,7 +174,6 @@
       "lock_preview_desc": "Mostra la schermata di blocco con le impostazioni attuali.",
       "unlock_animation": "Animazione di sblocco",
       "unlock_animation_desc": "Come tornano le icone allo sblocco. Con un'animazione, la schermata di blocco mostra solo lo sfondo del tema.",
-      "music_section": "Musica",
       "music_chip": "Icona del brano in HOME",
       "music_chip_desc": "In alto a sinistra in HOME, accanto al profilo: la copertina e le barre del brano in riproduzione.",
       "lock_music": "Musica nella schermata di blocco",
@@ -483,15 +482,15 @@
       "open": "A per aprire.",
       "open_user_page": "A per aprire la pagina utente.",
       "grid_empty": "Usa la croce direzionale per passare a un’altra casella.",
-      "game_launchable": "A per avviare. Plus per opzioni. Y per spostare. ZL o ZR per cambiare pagina.",
+      "game_launchable": "A per avviare. X per opzioni. Y per spostare. ZL o ZR per cambiare pagina.",
       "game_blocked": "A per mostrare il motivo del blocco.",
-      "now_playing_widget": "A per riprodurre o mettere in pausa. Più per successivo, precedente, sorgente musicale e opzioni del widget. Y per spostare."
+      "now_playing_widget": "A per riprodurre o mettere in pausa. X per successivo, precedente, sorgente musicale e opzioni del widget. Y per spostare."
     },
     "actions": {
       "edit_mode": "Croce direzionale per scegliere la nuova posizione. Y per piazzare. B per annullare.",
       "empty_slot": "Croce direzionale per navigare. ZL o ZR per cambiare pagina.",
       "game_blocked": "A per mostrare il motivo. Y per spostare. ZL o ZR per cambiare pagina.",
-      "game_launchable": "A per avviare. Plus per opzioni. Y per spostare. ZL o ZR per cambiare pagina.",
+      "game_launchable": "A per avviare. X per opzioni. Y per spostare. ZL o ZR per cambiare pagina.",
       "settings": "Su e giù per scegliere categoria. A o destra per entrare. B per chiudere.",
       "themes": "Su e giù per navigare. A per scegliere. B per chiudere.",
       "dialog": "Sinistra e destra per cambiare scelta. A conferma. B annulla."

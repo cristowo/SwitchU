@@ -73,7 +73,7 @@
     "charging": "Cargando",
     "none": "sin icono"
   },
-  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_hold": "Mantén: menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
+  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_menu": "Menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -115,13 +115,13 @@
       "reads": "Qué lee"
     },
     "tabs": {
+      "power": "Energía",
       "system": "Sistema",
       "audio": "Sonido",
       "display": "Pantalla",
       "internet": "Internet",
       "controllers": "Mandos",
       "bluetooth": "Bluetooth",
-      "sleep": "Suspender",
       "music": "Música",
       "theme": "Tema",
       "storage": "Almacenamiento",
@@ -326,7 +326,6 @@
       "shutdown_title": "Apagar",
       "reboot_title": "Reiniciar consola",
       "auto_sleep": "Reposo automático",
-      "power_actions": "Energía",
       "reboot": "Reiniciar",
       "reboot_confirm": "¿Reiniciar la consola?",
       "reboot_desc": "Reinicia la consola.",
@@ -349,7 +348,6 @@
       "lock_preview_desc": "Mira la pantalla de bloqueo con los ajustes actuales.",
       "unlock_animation": "Animación al desbloquear",
       "unlock_animation_desc": "Cómo vuelven los iconos al desbloquear. Con una animación, la pantalla de bloqueo muestra solo el fondo del tema.",
-      "music_section": "Música",
       "music_chip": "Icono de la canción en HOME",
       "music_chip_desc": "Arriba a la izquierda en HOME, junto al perfil: la carátula y las barras de la canción que suena.",
       "lock_music": "Música en el bloqueo",
@@ -382,6 +380,8 @@
       "builtin_readonly": "Los preajustes internos no pueden eliminarse."
     },
     "music": {
+      "services": "Spotify y YouTube",
+      "while_playing": "Mientras suena la música",
       "resume_on_home_desc": "Si se puede, continúa la canción donde iba al volver a HOME o reiniciar.",
       "resume_on_home": "Seguir la música al volver a HOME",
       "sound_preset": "Preajuste de sonido",
@@ -567,7 +567,7 @@
     "sidebar_remove_desc": "Quita su botón del panel lateral.",
     "sidebar_full_desc": "En el panel caben cuatro. Quita uno primero.",
     "hide_title": "Ocultar de HOME",
-    "hide_desc": "Sale de HOME pero sigue instalado. Mantén + en HOME para recuperarlo.",
+    "hide_desc": "Sale de HOME pero sigue instalado. Pulsa + en HOME para recuperarlo.",
     "tile_grid": "Tu cuadrícula",
     "tile_square": "Cuadrada",
     "tile_wide": "Horizontal",
@@ -1052,22 +1052,22 @@
       "folder": "carpeta"
     },
     "hints": {
-      "gift": "A para abrir. Más para las opciones del regalo.",
+      "gift": "A para abrir. X para las opciones del regalo.",
       "open": "A para abrir.",
       "open_user_page": "A para abrir la página de usuario.",
       "grid_empty": "Usa la cruz direccional para ir a otra casilla.",
-      "game_launchable": "A para iniciar. Plus para opciones. Y para mover. ZL o ZR para cambiar de página.",
+      "game_launchable": "A para iniciar. X para opciones. Y para mover. ZL o ZR para cambiar de página.",
       "game_blocked": "A para mostrar el motivo del bloqueo.",
-      "widget": "Más para las opciones del widget. Y para mover. Menos para cambiar la vista.",
-      "recently_played_widget": "A para iniciar el juego jugado recientemente. Más para las opciones del widget. Y para mover.",
-      "now_playing_widget": "A para reproducir o pausar. Más para siguiente, anterior, fuente de música y opciones del widget. Y para mover.",
-      "playlists_widget": "A para reproducir esta playlist. Más para la siguiente o la anterior y las opciones del widget. Y para mover."
+      "widget": "X para las opciones del widget. Y para mover. Menos para cambiar la vista.",
+      "recently_played_widget": "A para iniciar el juego jugado recientemente. X para las opciones del widget. Y para mover.",
+      "now_playing_widget": "A para reproducir o pausar. X para siguiente, anterior, fuente de música y opciones del widget. Y para mover.",
+      "playlists_widget": "A para reproducir esta playlist. X para la siguiente o la anterior y las opciones del widget. Y para mover."
     },
     "actions": {
       "edit_mode": "Cruz direccional para elegir la nueva posición. Y para colocar. B para cancelar.",
-      "empty_slot": "Cruz direccional para navegar. ZL o ZR para cambiar de página.",
+      "empty_slot": "Cruz direccional para navegar. Más abre el menú principal. ZL o ZR para cambiar de página.",
       "game_blocked": "A para mostrar el motivo. Y para mover. ZL o ZR para cambiar de página.",
-      "game_launchable": "A para iniciar. Plus para opciones. Y para mover. ZL o ZR para cambiar de página.",
+      "game_launchable": "A para iniciar. X para opciones. Y para mover. ZL o ZR para cambiar de página.",
       "settings": "Arriba y abajo para elegir categoría. A o derecha para entrar. B para cerrar.",
       "themes": "Arriba y abajo para navegar. A para elegir. B para cerrar.",
       "dialog": "Izquierda y derecha para cambiar. A confirma. B cancela.",
@@ -1248,6 +1248,7 @@
     "set_default": "Establecer como predeterminado"
   },
   "folder": {
+    "hint_menu": "Carpeta",
     "all_folders": "Estilo, vista y portada de todas",
     "tile_size_desc": "Cambia el tamaño de la carpeta en HOME.",
     "tile_size": "Tamaño de casilla",
@@ -1265,7 +1266,7 @@
     "create_hint": "A para crear una carpeta.",
     "open": "Abrir",
     "open_title": "Abrir carpeta",
-    "open_hint": "A para abrir. Más para las opciones de la carpeta. Y para mover.",
+    "open_hint": "A para abrir. X para las opciones de la carpeta. Y para mover.",
     "options": "Opciones de la carpeta",
     "rename": "Renombrar",
     "rename_title": "Nombre de la carpeta",
@@ -1309,7 +1310,6 @@
     "size": "Cuadrícula de la carpeta",
     "size_desc": "Columnas y filas dentro de esta carpeta. Con − vuelve a la de HOME.",
     "grid_home": "Igual que HOME",
-    "hint_hold": "Mantén: carpeta",
     "style": "Estilo de carpeta",
     "style_desc": "Se aplica a todas las carpetas, incluidas las nuevas.",
     "style_classic": "Clásico",
@@ -1328,9 +1328,6 @@
     "items": "elementos",
     "move": "Mover",
     "page_added": "Página añadida"
-  },
-  "add": {
-    "title": "Añadir"
   },
   "musicchip": {
     "open": "Controles de música",
@@ -1377,7 +1374,7 @@
     "pin_failed_title": "No se pudo reproducir",
     "pin_failed_desc": "Revisa la conexión a internet e inténtalo de nuevo.",
     "playlists_loading": "Cargando tu biblioteca...",
-    "playlists_retry": "Más para reintentar",
+    "playlists_retry": "X para reintentar",
     "playlists_a": "A para reproducir",
     "playlists_starting": "Empezando...",
     "next_playlist": "Siguiente playlist",

@@ -46,19 +46,19 @@
     "hints": {
       "open": "A pour ouvrir.",
       "open_user_page": "A pour ouvrir la page utilisateur.",
-      "grid_empty": "Plus ouvre le menu d’ajout. A place le logiciel sorti d’un dossier.",
-      "game_launchable": "A pour lancer. Plus pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
-      "game_blocked": "A pour afficher la raison du blocage. Plus pour les options.",
-      "widget": "Plus pour les options du widget. Y grec pour déplacer. Moins pour changer de vue.",
-      "recently_played_widget": "A pour lancer le jeu récent. Plus pour les options du widget. Y grec pour déplacer.",
-      "now_playing_widget": "A pour lire ou mettre en pause. Plus pour suivant, précédent, la source de musique et les options du widget. Y grec pour déplacer."
+      "grid_empty": "Plus ouvre le menu HOME. A place le logiciel sorti d’un dossier.",
+      "game_launchable": "A pour lancer. X pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
+      "game_blocked": "A pour afficher la raison du blocage. X pour les options.",
+      "widget": "X pour les options du widget. Y grec pour déplacer. Moins pour changer de vue.",
+      "recently_played_widget": "A pour lancer le jeu récent. X pour les options du widget. Y grec pour déplacer.",
+      "now_playing_widget": "A pour lire ou mettre en pause. X pour suivant, précédent, la source de musique et les options du widget. Y grec pour déplacer."
     },
     "actions": {
       "edit_mode": "Croix directionnelle pour choisir la nouvelle position. A pour placer ou entrer dans un dossier. B pour annuler.",
       "edit_mode_folder": "Croix directionnelle pour choisir la position. A pour placer. B pour sortir du dossier en gardant le logiciel sélectionné.",
-      "empty_slot": "Croix directionnelle pour naviguer. Plus ouvre le menu d’ajout. ZL ou ZR pour changer de page.",
-      "game_blocked": "A pour afficher la raison. Plus pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
-      "game_launchable": "A pour lancer. Plus pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
+      "empty_slot": "Croix directionnelle pour naviguer. Plus ouvre le menu HOME. ZL ou ZR pour changer de page.",
+      "game_blocked": "A pour afficher la raison. X pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
+      "game_launchable": "A pour lancer. X pour les options. Y grec pour déplacer. ZL ou ZR pour changer de page.",
       "settings": "Haut et bas pour choisir une catégorie. A ou droite pour entrer. B pour fermer.",
       "themes": "Haut et bas pour naviguer. A pour choisir. B pour fermer.",
       "dialog": "Gauche et droite pour changer de choix. A pour valider. B pour annuler.",
@@ -174,6 +174,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "Alimentation",
       "system": "Système",
       "accessibility": "Accessibilité",
       "audio": "Audio",
@@ -181,7 +182,6 @@
       "internet": "Internet",
       "controllers": "Manettes",
       "bluetooth": "Bluetooth",
-      "sleep": "Veille",
       "music": "Musique",
       "theme": "Thème",
       "storage": "Stockage",
@@ -418,7 +418,6 @@
       "lock_preview_desc": "Voir l'écran de verrouillage tel qu'il est réglé.",
       "unlock_animation": "Animation de déverrouillage",
       "unlock_animation_desc": "Comment les icônes reviennent au déverrouillage. Avec une animation, l'écran de verrouillage n'affiche que le fond du thème.",
-      "music_section": "Musique",
       "music_chip": "Vignette du morceau dans HOME",
       "music_chip_desc": "En haut à gauche de HOME, à côté du profil : la pochette et les barres du morceau en cours.",
       "lock_music": "Musique sur l'écran verrouillé",
@@ -568,7 +567,7 @@
     "create_hint": "A pour créer un dossier.",
     "open": "Ouvrir",
     "open_title": "Ouvrir le dossier",
-    "open_hint": "A pour ouvrir. Plus pour les options. Y pour déplacer.",
+    "open_hint": "A pour ouvrir. X pour les options. Y pour déplacer.",
     "options": "Options du dossier",
     "rename": "Renommer",
     "rename_title": "Nom du dossier",
@@ -609,9 +608,6 @@
     "size_medium": "Moyen",
     "size_large": "Grand",
     "items": "éléments"
-  },
-  "add": {
-    "title": "Ajouter"
   },
   "widget": {
     "title": "Widget",

@@ -46,18 +46,18 @@
     "hints": {
       "open": "按 A 開啟。",
       "open_user_page": "按 A 開啟使用者頁面。",
-      "grid_empty": "按 Plus 開啟新增選單。按 A 放置從資料夾移出的軟體。",
-      "game_launchable": "按 A 啟動。按 Plus 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
-      "game_blocked": "按 A 顯示此項目被封鎖的原因。按 Plus 開啟選項。",
-      "widget": "按 Plus 開啟小工具選項。按 Y 移動。按 Minus 切換檢視。",
-      "recently_played_widget": "按 A 啟動最近玩過的遊戲。按 Plus 開啟小工具選項。按 Y 移動。"
+      "grid_empty": "按 Plus 開啟 HOME 選單。按 A 放置從資料夾移出的軟體。",
+      "game_launchable": "按 A 啟動。按 X 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
+      "game_blocked": "按 A 顯示此項目被封鎖的原因。按 X 開啟選項。",
+      "widget": "按 X 開啟小工具選項。按 Y 移動。按 Minus 切換檢視。",
+      "recently_played_widget": "按 A 啟動最近玩過的遊戲。按 X 開啟小工具選項。按 Y 移動。"
     },
     "actions": {
       "edit_mode": "用方向鍵選擇新位置。按 A 放置或進入資料夾。按 B 取消。",
       "edit_mode_folder": "用方向鍵選擇位置。按 A 放置。按 B 離開資料夾並保持選取該軟體。",
-      "empty_slot": "用方向鍵瀏覽。按 Plus 開啟新增選單。按 ZL 或 ZR 切換頁面。",
-      "game_blocked": "按 A 顯示原因。按 Plus 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
-      "game_launchable": "按 A 啟動。按 Plus 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
+      "empty_slot": "用方向鍵瀏覽。按 Plus 開啟 HOME 選單。按 ZL 或 ZR 切換頁面。",
+      "game_blocked": "按 A 顯示原因。按 X 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
+      "game_launchable": "按 A 啟動。按 X 開啟選項。按 Y 移動。按 ZL 或 ZR 切換頁面。",
       "settings": "上下選擇類別。按 A 或右進入。按 B 關閉。",
       "themes": "上下瀏覽。按 A 選擇。按 B 關閉。",
       "dialog": "左右切換選項。按 A 確認。按 B 取消。",
@@ -178,6 +178,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "電源",
       "system": "系統",
       "accessibility": "輔助功能",
       "audio": "音訊",
@@ -185,7 +186,6 @@
       "internet": "網際網路",
       "controllers": "控制器",
       "bluetooth": "藍牙",
-      "sleep": "睡眠",
       "music": "音樂",
       "theme": "主題",
       "storage": "儲存空間",
@@ -564,7 +564,7 @@
     "create_hint": "按 A 建立資料夾。",
     "open": "開啟",
     "open_title": "開啟資料夾",
-    "open_hint": "按 A 開啟。按 Plus 開啟資料夾選項。按 Y 移動。",
+    "open_hint": "按 A 開啟。按 X 開啟資料夾選項。按 Y 移動。",
     "options": "資料夾選項",
     "rename": "重新命名",
     "rename_title": "資料夾名稱",
@@ -622,9 +622,6 @@
     "items": "個項目",
     "custom_poster": "自訂直式圖",
     "custom_poster_desc": "在 SteamGridDB 搜尋直式圖。"
-  },
-  "add": {
-    "title": "新增"
   },
   "widget": {
     "title": "小工具",

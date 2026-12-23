@@ -12,7 +12,7 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
     using ItemType = SettingsScreen::ItemType;
     auto& i18n = nxui::I18n::instance();
     Tab t;
-    t.name = i18n.tr("settings.tabs.sleep", "Sleep");
+    t.name = i18n.tr("settings.tabs.power", "Power");
 
     const std::vector<std::string> handLabels = {
         i18n.tr("settings.sleep.1min", "1 min"),
@@ -35,7 +35,7 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
     setsysGetSleepSettings(&sleep);
 
     {
-        SettingItem it; it.label = i18n.tr("settings.sleep.power_actions", "Power");
+        SettingItem it; it.label = i18n.tr("settings.sections.console", "Console");
         it.type = ItemType::Section;
         t.items.push_back(std::move(it));
     }
@@ -60,25 +60,6 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
     }
 
     {
-        SettingItem it; it.label = i18n.tr("settings.sleep.shutdown_title", "Power Off");
-        it.buttonLabel = i18n.tr("power.shutdown", "Shutdown");
-        it.type = ItemType::Action;
-        it.description = i18n.tr("settings.sleep.shutdown_desc", "Completely power off the console.");
-        it.onChange = [&screen, &i18n](SettingItem&) {
-            screen.requestDialog(
-                i18n.tr("settings.sleep.shutdown", "Shutdown"),
-                i18n.tr("settings.sleep.shutdown_confirm", "Power off the console?"),
-                {
-                    { i18n.tr("settings.sleep.shutdown", "Shutdown"), [&screen]() {
-                        if (screen.m_shutdownCb) screen.m_shutdownCb();
-                    } },
-                    { i18n.tr("button.cancel", "Cancel"), []() {} }
-                });
-        };
-        t.items.push_back(std::move(it));
-    }
-
-    {
         SettingItem it; it.label = i18n.tr("settings.sleep.reboot_title", "Restart Console");
         it.buttonLabel = i18n.tr("power.reboot", "Reboot");
         it.type = ItemType::Action;
@@ -90,6 +71,25 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
                 {
                     { i18n.tr("settings.sleep.reboot", "Reboot"), [&screen]() {
                         if (screen.m_rebootCb) screen.m_rebootCb();
+                    } },
+                    { i18n.tr("button.cancel", "Cancel"), []() {} }
+                });
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it; it.label = i18n.tr("settings.sleep.shutdown_title", "Power Off");
+        it.buttonLabel = i18n.tr("power.shutdown", "Shutdown");
+        it.type = ItemType::Action;
+        it.description = i18n.tr("settings.sleep.shutdown_desc", "Completely power off the console.");
+        it.onChange = [&screen, &i18n](SettingItem&) {
+            screen.requestDialog(
+                i18n.tr("settings.sleep.shutdown", "Shutdown"),
+                i18n.tr("settings.sleep.shutdown_confirm", "Power off the console?"),
+                {
+                    { i18n.tr("settings.sleep.shutdown", "Shutdown"), [&screen]() {
+                        if (screen.m_shutdownCb) screen.m_shutdownCb();
                     } },
                     { i18n.tr("button.cancel", "Cancel"), []() {} }
                 });

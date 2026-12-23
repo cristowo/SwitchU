@@ -46,18 +46,18 @@
     "hints": {
       "open": "A: 열기.",
       "open_user_page": "A: 사용자 페이지 열기.",
-      "grid_empty": "Plus: 추가 메뉴 열기. A: 폴더에서 꺼낸 소프트웨어 배치.",
-      "game_launchable": "A: 실행. Plus: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
-      "game_blocked": "A: 이 항목이 차단된 이유 보기. Plus: 옵션.",
-      "widget": "Plus: 위젯 옵션. Y: 이동. Minus: 보기 전환.",
-      "recently_played_widget": "A: 최근 플레이한 게임 실행. Plus: 위젯 옵션. Y: 이동."
+      "grid_empty": "Plus: HOME 메뉴 열기. A: 폴더에서 꺼낸 소프트웨어 배치.",
+      "game_launchable": "A: 실행. X: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
+      "game_blocked": "A: 이 항목이 차단된 이유 보기. X: 옵션.",
+      "widget": "X: 위젯 옵션. Y: 이동. Minus: 보기 전환.",
+      "recently_played_widget": "A: 최근 플레이한 게임 실행. X: 위젯 옵션. Y: 이동."
     },
     "actions": {
       "edit_mode": "방향 버튼으로 새 위치를 선택합니다. A: 배치 또는 폴더 열기. B: 취소.",
       "edit_mode_folder": "방향 버튼으로 위치를 선택합니다. A: 배치. B: 소프트웨어를 선택한 채로 폴더에서 나가기.",
-      "empty_slot": "방향 버튼으로 이동합니다. Plus: 추가 메뉴 열기. ZL 또는 ZR: 페이지 전환.",
-      "game_blocked": "A: 이유 보기. Plus: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
-      "game_launchable": "A: 실행. Plus: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
+      "empty_slot": "방향 버튼으로 이동합니다. Plus: HOME 메뉴 열기. ZL 또는 ZR: 페이지 전환.",
+      "game_blocked": "A: 이유 보기. X: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
+      "game_launchable": "A: 실행. X: 옵션. Y: 이동. ZL 또는 ZR: 페이지 전환.",
       "settings": "위 또는 아래: 카테고리 선택. A 또는 오른쪽: 들어가기. B: 닫기.",
       "themes": "위 또는 아래: 이동. A: 선택. B: 닫기.",
       "dialog": "왼쪽 또는 오른쪽: 선택 변경. A: 확인. B: 취소.",
@@ -178,6 +178,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "전원",
       "system": "시스템",
       "accessibility": "접근성",
       "audio": "오디오",
@@ -185,7 +186,6 @@
       "internet": "인터넷",
       "controllers": "컨트롤러",
       "bluetooth": "Bluetooth",
-      "sleep": "절전",
       "music": "음악",
       "theme": "테마",
       "storage": "저장 공간",
@@ -564,7 +564,7 @@
     "create_hint": "A: 폴더 만들기.",
     "open": "열기",
     "open_title": "폴더 열기",
-    "open_hint": "A: 열기. Plus: 폴더 옵션. Y: 이동.",
+    "open_hint": "A: 열기. X: 폴더 옵션. Y: 이동.",
     "options": "폴더 옵션",
     "rename": "이름 변경",
     "rename_title": "폴더 이름",
@@ -622,9 +622,6 @@
     "items": "개 항목",
     "custom_poster": "사용자 지정 포스터",
     "custom_poster_desc": "SteamGridDB에서 세로 아트를 검색합니다."
-  },
-  "add": {
-    "title": "추가"
   },
   "widget": {
     "title": "위젯",

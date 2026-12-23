@@ -3306,6 +3306,7 @@ void WiiUMenuApp::reflowHomeGrid() {
 
 void WiiUMenuApp::loadMenuLayout() {
     m_layoutSlots.clear();
+    m_rowOrder.clear();
     m_portraitLayoutSlots.clear();
     m_derivedPortraitSlots.clear();
     m_gameSizes.clear();
@@ -3368,6 +3369,7 @@ void WiiUMenuApp::loadMenuLayout() {
             readSlotArray(*it, out);
     };
     readSlots("slots", m_layoutSlots);
+    readSlots("rowOrder", m_rowOrder);
     readSlots("portraitSlots", m_portraitLayoutSlots);
     // Each grid size's view: {"slots": [...], "gameSizes": [...]}. Views saved
     // as a bare slot array shared one set of sizes; they keep the current one.
@@ -3396,8 +3398,8 @@ void WiiUMenuApp::saveMenuLayout() {
 
 // Writes the layout as it is now; runs on a worker (takeSaves).
 std::function<void()> WiiUMenuApp::menuLayoutWriter() const {
-  return [slots = m_layoutSlots, portraitSlots = m_portraitLayoutSlots, gridViews = m_gridViews,
-          gameSizes = m_gameSizes]() {
+  return [slots = m_layoutSlots, rowOrder = m_rowOrder, portraitSlots = m_portraitLayoutSlots,
+          gridViews = m_gridViews, gameSizes = m_gameSizes]() {
     std::error_code ec;
     std::filesystem::create_directory("sdmc:/config", ec);
     ec.clear();
@@ -3431,6 +3433,7 @@ std::function<void()> WiiUMenuApp::menuLayoutWriter() const {
     nlohmann::json j;
     j["version"] = 1;
     writeSlots("slots", slots, j);
+    writeSlots("rowOrder", rowOrder, j);
     writeSlots("portraitSlots", portraitSlots, j);
     j["gridViews"] = nlohmann::json::object();
     for (const auto& [key, view] : gridViews) {
@@ -4158,10 +4161,10 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
     return model;
 }
 
-GridModel WiiUMenuApp::homeRowModel(const GridModel& source) const {
-    const GridModel compacted = compactDynamicLineEntries(source);
-    if (m_config.sortMode == 0) return compacted;
-    auto row = compacted.entries();
+GridModel WiiUMenuApp::homeRowModel(const GridModel& source) {
+    if (learnRowOrder(m_rowOrder, viewLayoutSlots())) saveMenuLayout();
+    auto row = compactDynamicLineEntries(source).entries();
+    applyRowOrder(row, m_rowOrder);
     sortHomeRow(row, m_config.sortMode, [this](const AppEntry& entry) {
         const auto* folder = entry.isFolder() ? m_folderStore.find(entry.folderId) : nullptr;
         if (!folder) return m_config.lastOpenedAt(entry.titleId);
@@ -4664,23 +4667,15 @@ void WiiUMenuApp::createFolder(int targetSlot) {
                           targetSlot, typed.c_str());
             const std::uint32_t id = m_folderStore.create(typed);
             if (id == 0 || !saveFoldersOrReport("create")) return;
-            if (targetSlot < 0) {
-                m_layoutSlots[static_cast<std::size_t>(reserveHomeSlot({1, 1}))] = folderTitleId(id);
-                m_layoutDirty = true;
-                m_audio.playSfx(Sfx::ConfirmPositive);
-                applyDisplayModel(buildRootFolderModel(), folderTitleId(id), true);
-                saveMenuLayout();
-                return;
-            }
-            auto& slots = mutableLayoutSlots();
-            if (targetSlot < static_cast<int>(slots.size()) &&
-                slots[static_cast<std::size_t>(targetSlot)] == 0) {
-                slots[static_cast<std::size_t>(targetSlot)] = folderTitleId(id);
-                m_layoutDirty = true;
-                saveMenuLayout();
-            }
+            const bool free = targetSlot >= 0 &&
+                targetSlot < static_cast<int>(m_layoutSlots.size()) &&
+                m_layoutSlots[static_cast<std::size_t>(targetSlot)] == 0;
+            const int slot = free ? targetSlot : reserveHomeSlot({1, 1});
+            m_layoutSlots[static_cast<std::size_t>(slot)] = folderTitleId(id);
+            m_layoutDirty = true;
             m_audio.playSfx(Sfx::ConfirmPositive);
             applyDisplayModel(buildRootFolderModel(), folderTitleId(id), true);
+            saveMenuLayout();
         });
 }
 
@@ -5803,24 +5798,6 @@ std::string WiiUMenuApp::randomScreenshotPath(std::uint32_t widgetId) const {
     return resolveWidgetAssetRef(assets[index].second);
 }
 
-void WiiUMenuApp::showAddContextMenu(int targetSlot, const nxui::Rect& anchor) {
-    if (!m_contextMenu || m_openFolderId != 0) return;
-    auto& i18n = nxui::I18n::instance();
-    if (!m_contextMenu->isActive())
-        m_contextMenuReturnFocus = focusManager().current();
-    m_contextMenu->show(anchor, i18n.tr("add.title", "Add"), {
-        {i18n.tr("folder.create", "Create new folder"),
-         [this, targetSlot]() {
-             m_contextMenu->hide();
-             createFolder(targetSlot);
-         }},
-        {i18n.tr("widget.create", "Create new widget"),
-         [this, targetSlot, anchor]() { showWidgetTypeMenu(targetSlot, anchor); }},
-    });
-    m_audio.playSfx(Sfx::ModalShow);
-    focusManager().setFocus(m_contextMenu.get());
-}
-
 void WiiUMenuApp::showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor) {
     auto& i18n = nxui::I18n::instance();
     std::vector<ContextMenu::Item> items;
@@ -5848,10 +5825,7 @@ void WiiUMenuApp::showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor) {
             }});
     m_contextMenu->show(anchor, i18n.tr("widget.choose_type", "Choose widget"),
                         std::move(items), 0,
-                        [this, targetSlot, anchor]() {
-                            if (targetSlot < 0) showPageMenu(m_pageMenuRow);
-                            else showAddContextMenu(targetSlot, anchor);
-                        });
+                        [this]() { showPageMenu(m_pageMenuRow); });
     focusManager().setFocus(m_contextMenu.get());
 }
 
@@ -5860,8 +5834,8 @@ void WiiUMenuApp::showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
     auto& i18n = nxui::I18n::instance();
     std::vector<ContextMenu::Item> items;
     for (const auto size : switchu::widgets::supportedSizes(type, m_appLayoutMode)) {
-        const bool available = targetSlot >= 0 ? canPlaceWidget(targetSlot, size)
-            : size.columns <= landscapeGridColumns() && size.rows <= landscapeGridRows();
+        const bool available = size.columns <= landscapeGridColumns() &&
+                               size.rows <= landscapeGridRows();
         // ASCII "x" — UTF-8 × was mojibaked in source and showed as ├ù.
         const std::string label = std::to_string(size.columns) + "x"
             + std::to_string(size.rows)
@@ -5920,10 +5894,10 @@ void WiiUMenuApp::createWidget(int targetSlot, switchu::widgets::WidgetType type
                                const std::string& assetRef) {
     size = switchu::widgets::validatedSize(type, size, m_appLayoutMode);
     if (size.columns <= 0 || size.rows <= 0) return;
-    if (targetSlot >= 0 && !canPlaceWidget(targetSlot, size)) return;
     const std::uint32_t id = m_widgetStore.create(type, size, assetRef);
     if (id == 0 || !saveWidgetsOrReport("create")) return;
-    if (targetSlot < 0) targetSlot = reserveHomeSlot(size);
+    // Too big for the cell it was asked on: the first place where it fits.
+    if (targetSlot < 0 || !canPlaceWidget(targetSlot, size)) targetSlot = reserveHomeSlot(size);
     m_layoutSlots[static_cast<std::size_t>(targetSlot)] =
         switchu::widgets::widgetTitleId(id);
     m_layoutDirty = true;
@@ -8830,7 +8804,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         icon->setAccessibilityRole(i18n.tr("accessibility.roles.slot", "slot"));
         icon->setAccessibilityHint(i18n.tr(
             "accessibility.hints.grid_empty",
-            "Plus opens the add menu. A places software being moved out of a folder."));
+            "Plus opens the HOME menu. A places software being moved out of a folder."));
         icon->setNotLaunchable(false);
         icon->setCornerRadius(m_theme.iconCornerRadius);
         icon->setPanelOpacity(0.96f);
@@ -8890,7 +8864,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
             applyNowPlayingWidget(*icon);
             icon->setAccessibilityHint(i18n.tr(
                 "accessibility.hints.now_playing_widget",
-                "A to play or pause. Plus for next, previous, music source and widget options. Y to move."));
+                "A to play or pause. X for next, previous, music source and widget options. Y to move."));
             icon->setOnActivate([this]() {
                 toggleActiveMusic();
                 m_audio.playSfx(Sfx::Activate);
@@ -8909,7 +8883,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
             applyPlaylistShelfWidget(*icon);
             icon->setAccessibilityHint(i18n.tr(
                 "accessibility.hints.playlists_widget",
-                "A to play this playlist. Plus for the next or previous playlist and widget options. Y to move."));
+                "A to play this playlist. X for the next or previous playlist and widget options. Y to move."));
             icon->setOnActivate([this]() {
                 playPlaylistShelf();
                 m_audio.playSfx(Sfx::Activate);
@@ -8941,7 +8915,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
             recent.titleId != 0) {
             icon->setAccessibilityHint(i18n.tr(
                 "accessibility.hints.recently_played_widget",
-                "A to launch the recently played game. Plus for widget options. Y to move."));
+                "A to launch the recently played game. X for widget options. Y to move."));
 #ifdef SWITCHU_MENU
             GlossyIcon* raw = icon.get();
             const std::uint64_t recentTitleId = recent.titleId;
@@ -8958,7 +8932,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         } else if (entry.widgetType != switchu::widgets::WidgetType::NowPlaying &&
                    entry.widgetType != switchu::widgets::WidgetType::SpotifyPlaylists) {
             icon->setAccessibilityHint(i18n.tr(
-                "accessibility.hints.widget", "Plus for widget options. Y to move."));
+                "accessibility.hints.widget", "X for widget options. Y to move."));
         }
         // Match folders: tall frame in single-row when posters are enabled.
         icon->setPosterFrame(preferSingleRowPosters());
@@ -8977,7 +8951,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         auto& i18n = nxui::I18n::instance();
         icon->setAccessibilityRole(i18n.tr("accessibility.roles.folder", "folder"));
         icon->setAccessibilityHint(i18n.tr(
-            "folder.open_hint", "A to open. Plus for folder options. Y to move."));
+            "folder.open_hint", "A to open. X for folder options. Y to move."));
         const std::uint32_t folderId = entry.folderId;
         icon->setOnActivate([this, folderId]() {
             requestOpenFolder(folderId);
@@ -9020,7 +8994,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         ? i18n.tr("accessibility.roles.game_card", "game card")
         : i18n.tr("accessibility.roles.game", "game"));
     icon->setAccessibilityHint(entry.isLaunchable()
-        ? i18n.tr("accessibility.hints.game_launchable", "A to launch. Plus for options. Y to move. ZL or ZR to change page.")
+        ? i18n.tr("accessibility.hints.game_launchable", "A to launch. X for options. Y to move. ZL or ZR to change page.")
         : i18n.tr("accessibility.hints.game_blocked", "A to show why this item is blocked."));
     applyThumbnailsToIcon(*icon);
     // Texture is set by IconStreamer::onPageChanged() — not here.
@@ -12505,8 +12479,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // the focused icon still being attached through every transient grid
     // rebuild, which could make Plus silently disappear after a page/model
     // update even though the icon remained visibly selected.
-    // + opens the focused tile's options, on release: held past kPlusPageHold
-    // it opens HOME's menu instead, and the page dots swell while it is held.
+    // + opens HOME's menu (inside a folder, the folder's), on release or after
+    // a moment held: + with Minus is the voice combo.
     const bool plusAllowed = m_navigator.route() == switchu::navigation::Route::Home &&
         !m_editMode && !m_pageMoveMode && !m_sidebarMoving &&
         !(m_contextMenu && m_contextMenu->isActive()) &&
@@ -12520,32 +12494,20 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         !(m_controllerTest && m_controllerTest->isActive()) &&
         !(m_profileCarousel && m_profileCarousel->isActive()) &&
         !(m_userSelect && m_userSelect->isActive());
-    constexpr float kPlusPageHold = 0.55f;
+    constexpr float kPlusHold = 0.30f;
     if (plusAllowed && app().input().isDown(nxui::Button::Plus) &&
-        !app().input().isDown(nxui::Button::Minus)) {
-        if (pageMenuAvailable()) {
-            m_plusHoldArmed = true;
-            m_plusHoldSeconds = 0.f;
-        } else {
-            openPlusOptions();
-        }
+        !app().input().isDown(nxui::Button::Minus) && pageMenuAvailable()) {
+        m_plusArmed = true;
+        m_plusHeldSeconds = 0.f;
     }
-    if (m_plusHoldArmed) {
+    if (m_plusArmed) {
+        m_plusHeldSeconds += dt;
         if (!plusAllowed || app().input().isHeld(nxui::Button::Minus)) {
-            m_plusHoldArmed = false; // + with Minus is the voice combo
-        } else if (app().input().isHeld(nxui::Button::Plus)) {
-            m_plusHoldSeconds += dt;
-            if (m_plusHoldSeconds >= kPlusPageHold) {
-                m_plusHoldArmed = false;
-                showPageMenu();
-            }
-        } else {
-            m_plusHoldArmed = false;
-            openPlusOptions();
+            m_plusArmed = false;
+        } else if (!app().input().isHeld(nxui::Button::Plus) || m_plusHeldSeconds >= kPlusHold) {
+            m_plusArmed = false;
+            showPageMenu();
         }
-        if (m_pageIndicator)
-            m_pageIndicator->setHoldProgress(
-                m_plusHoldArmed ? std::min(1.f, m_plusHoldSeconds / kPlusPageHold) : 0.f);
     }
 #endif
     if (app().input().isDown(nxui::Button::Minus) &&
@@ -14207,11 +14169,10 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
 #ifdef SWITCHU_MENU
         if (const auto id = m_sidebar.appTitleId(cur); id && m_launcher.isAppSuspended(id)) {
             add(buttonGlyph(nxui::Button::A), i18n.tr("hint.resume", "Resume"));
-            add(buttonGlyph(nxui::Button::X), i18n.tr("hint.close", "Close"));
         }
 #endif
 #ifdef SWITCHU_MENU
-        add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
+        add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
 #endif
         add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
     }
@@ -14222,7 +14183,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             const AppEntry* entry = index >= 0 ? &m_model.at(index) : nullptr;
             if (entry && entry->isFolder()) {
                 add(buttonGlyph(nxui::Button::A), i18n.tr("folder.open", "Open"));
-                add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
+                add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
             } else if (entry && entry->isWidget()) {
@@ -14234,12 +14195,12 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                      isSpotifyPinRef(entry->widgetAssetRef)))
                     add(buttonGlyph(nxui::Button::A),
                         i18n.tr("widget.play_playlist", "Play"));
-                add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
+                add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
             } else if (m_giftStore.isGifted(icon->titleId())) {
                 add(buttonGlyph(nxui::Button::A), i18n.tr("gift.unwrap", "Unwrap"));
-                add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
+                add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
             } else {
@@ -14248,9 +14209,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                     m_launcher.isAppSuspended(icon->titleId())
                         ? i18n.tr("hint.resume", "Resume")
                         : i18n.tr("hint.launch", "Launch"));
-                if (m_launcher.isAppSuspended(icon->titleId()))
-                    add(buttonGlyph(nxui::Button::X), i18n.tr("hint.close", "Close"));
-                add(buttonGlyph(nxui::Button::Plus), i18n.tr("hint.options", "Options"));
+                add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
 #else
                 add(buttonGlyph(nxui::Button::A), i18n.tr("hint.open", "Open"));
 #endif
@@ -14261,19 +14220,8 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                 else
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("folder.move", "Move"));
             }
-        } else if (m_openFolderId == 0 && deletePageAvailable()) {
-#ifdef SWITCHU_MENU
+        } else if (deletePageAvailable()) {
             add(buttonGlyph(nxui::Button::A), i18n.tr("page.delete", "Delete page"));
-            add(buttonGlyph(nxui::Button::Plus), i18n.tr("add.title", "Add"));
-#else
-            add(buttonGlyph(nxui::Button::A), i18n.tr("page.delete", "Delete page"));
-#endif
-        } else if (m_openFolderId != 0 && deletePageAvailable()) {
-            add(buttonGlyph(nxui::Button::A), i18n.tr("page.delete", "Delete page"));
-        } else if (m_openFolderId == 0) {
-#ifdef SWITCHU_MENU
-            add(buttonGlyph(nxui::Button::Plus), i18n.tr("add.title", "Add"));
-#endif // in homebrew builds Plus quits the app, so no hint here
         }
     } else if (cur) {
         for (const auto& btn : m_sidebar.leftButtons()) {
@@ -14303,10 +14251,12 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             add(buttonGlyph(nxui::Button::A), i18n.tr("settings.tabs.internet", "Internet"));
     }
 
+#ifdef SWITCHU_MENU // in homebrew builds Plus quits the app
     if (pageMenuAvailable())
         add(buttonGlyph(nxui::Button::Plus), m_openFolderId != 0
-            ? i18n.tr("folder.hint_hold", "Hold: folder")
-            : i18n.tr("page_tools.hint_hold", "Hold: menu"));
+            ? i18n.tr("folder.hint_menu", "Folder")
+            : i18n.tr("page_tools.hint_menu", "Menu"));
+#endif
     if (m_navigator.route() == switchu::navigation::Route::Home && !m_editMode) {
         if (deletePageAvailable())
             add(buttonGlyph(nxui::Button::Minus),
@@ -14998,46 +14948,7 @@ nxui::Texture* WiiUMenuApp::sizePreviewArt(std::uint64_t titleId,
     return nullptr;
 }
 
-void WiiUMenuApp::openPlusOptions() {
-#ifdef SWITCHU_MENU
-    auto* current = focusManager().current();
-    if (m_sidebar.isPanelButton(current)) {
-        showSidebarMenu(static_cast<AppletButton*>(current));
-        return;
-    }
-    if (current && current->tag() == "glossy_icon" && m_grid) {
-        auto* icon = static_cast<GlossyIcon*>(current);
-        const auto& icons = m_grid->allIcons();
-        const auto found = std::find_if(
-            icons.begin(), icons.end(),
-            [icon](const auto& candidate) { return candidate.get() == icon; });
-        const int index = found == icons.end()
-            ? -1 : static_cast<int>(std::distance(icons.begin(), found));
-        if (index >= 0 && index < m_model.count()) {
-            DebugLog::log("[plus] direct index=%d kind=%u title=0x%016lX",
-                          index, static_cast<unsigned>(m_model.at(index).kind),
-                          static_cast<unsigned long>(m_model.at(index).titleId));
-            // titleId=0 is the canonical empty-slot marker. Keep this
-            // defensive check even if a stale loader entry carries the
-            // wrong kind so Plus can never route an empty slot as a game.
-            if (m_model.at(index).titleId == 0 ||
-                m_model.at(index).kind == GridEntryKind::Empty) {
-                if (m_openFolderId == 0) // folders do not nest
-                    showAddContextMenu(index, icon->focusRect());
-            } else if (m_model.at(index).isFolder())
-                showFolderContextMenu(m_model.at(index).folderId);
-            else if (m_model.at(index).isWidget())
-                showWidgetOptionsMenu(m_model.at(index).widgetId,
-                                      index, icon->focusRect());
-            else if (m_model.at(index).isApplication())
-                showGameContextMenu(icon);
-        }
-    }
-#endif
-}
-
 bool WiiUMenuApp::pageMenuAvailable() const {
-    // Inside a folder the same hold opens the folder's menu instead.
     return m_grid && !m_editMode && !m_pageMoveMode &&
            m_navigator.route() == switchu::navigation::Route::Home &&
            !(m_contextMenu && m_contextMenu->isActive()) &&
@@ -15089,6 +15000,12 @@ void WiiUMenuApp::showPageMenu(int selected) {
     const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
     const bool grid = m_appLayoutMode == AppLayoutMode::Grid;
     const bool personal = m_config.sortMode == 0;
+    // A new folder or widget goes to the empty cell the ring is on, if it is on one.
+    int slot = -1;
+    if (grid && personal && !m_homeLayout.isPortrait() && m_contextMenuReturnFocus &&
+        m_contextMenuReturnFocus->tag() == "glossy_icon" &&
+        static_cast<GlossyIcon*>(m_contextMenuReturnFocus)->titleId() == 0)
+        slot = m_grid->focusedGlobalIndex();
     std::vector<ContextMenu::Item> items;
     const auto add = [&items](std::uint32_t glyph, std::string label, std::string value,
                               std::function<void()> press, bool newGroup = false, bool enabled = true) {
@@ -15121,14 +15038,14 @@ void WiiUMenuApp::showPageMenu(int selected) {
                 showPageMenu(row);
             });
     }
-    add(0xE2CC, i18n.tr("folder.create", "Create folder"), {}, [this]() { // create_new_folder
+    add(0xE2CC, i18n.tr("folder.create", "Create folder"), {}, [this, slot]() { // create_new_folder
         m_contextMenu->hide();
-        createFolder();
+        createFolder(slot);
     }, true);
     add(0xE1BD, i18n.tr("widget.create", "Create new widget"), {}, // widgets
-        [this, anchor, row = static_cast<int>(items.size())]() {
+        [this, slot, anchor, row = static_cast<int>(items.size())]() {
             m_pageMenuRow = row;
-            showWidgetTypeMenu(-1, anchor);
+            showWidgetTypeMenu(slot, anchor);
         });
     if (grid) {
         const int page = m_grid->currentPage(), pages = m_grid->totalPages();
@@ -15159,7 +15076,7 @@ void WiiUMenuApp::showPageMenu(int selected) {
     focusManager().setFocus(m_contextMenu.get());
 }
 
-// + held > Hidden from HOME: each one, A brings it back; or all at once.
+// + > Hidden from HOME: each one, A brings it back; or all at once.
 void WiiUMenuApp::showHiddenAppsMenu() {
     if (!m_contextMenu || !m_grid || m_config.hiddenApps.empty()) return;
     auto& i18n = nxui::I18n::instance();
@@ -15330,6 +15247,11 @@ void WiiUMenuApp::showSidebarMenu(AppletButton* button) {
     std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(titleId));
     const std::string key = hex;
     std::vector<ContextMenu::Item> items;
+    if (titleId != 0 && m_launcher.isAppSuspended(titleId))
+        items.push_back({i18n.tr("game.close_title", "Close game"), [this, button, titleId]() {
+            m_contextMenu->hide();
+            confirmCloseSoftware(softwareName(titleId), button);
+        }});
     const auto move = [this, button]() {
         m_contextMenu->hide(); // focus back on the button first: moving takes it from there
         if (m_sidebar.isPanelButton(button)) startSidebarMove(button);
@@ -15474,17 +15396,17 @@ void WiiUMenuApp::showPackIconSlots(const std::string& selectFile) {
         {packSlotFile(PackSlot::Battery25), battery, "25%"},
         {packSlotFile(PackSlot::Battery0), battery, "0%"},
         {packSlotFile(PackSlot::Charging), battery, i18n.tr("packedit.charging", "Charging")},
-        {packSlotFile(PackSlot::SettingsSystem), settings, i18n.tr("settings.tabs.system", "System")},
-        {packSlotFile(PackSlot::SettingsAccessibility), settings, i18n.tr("settings.tabs.accessibility", "Accessibility")},
-        {packSlotFile(PackSlot::SettingsStorage), settings, i18n.tr("settings.tabs.storage", "Storage")},
-        {packSlotFile(PackSlot::SettingsAudio), settings, i18n.tr("settings.tabs.audio", "Audio")},
-        {packSlotFile(PackSlot::SettingsDisplay), settings, i18n.tr("settings.tabs.display", "Display")},
         {packSlotFile(PackSlot::SettingsInternet), settings, i18n.tr("settings.tabs.internet", "Internet")},
-        {packSlotFile(PackSlot::SettingsSteamGridDb), settings, i18n.tr("themeshop.tabs.artwork", "Artwork")},
-        {packSlotFile(PackSlot::SettingsControllers), settings, i18n.tr("settings.tabs.controllers", "Controllers")},
         {packSlotFile(PackSlot::SettingsBluetooth), settings, i18n.tr("settings.tabs.bluetooth", "Bluetooth")},
-        {packSlotFile(PackSlot::SettingsSleep), settings, i18n.tr("settings.tabs.sleep", "Sleep")},
+        {packSlotFile(PackSlot::SettingsControllers), settings, i18n.tr("settings.tabs.controllers", "Controllers")},
+        {packSlotFile(PackSlot::SettingsDisplay), settings, i18n.tr("settings.tabs.display", "Display")},
+        {packSlotFile(PackSlot::SettingsAudio), settings, i18n.tr("settings.tabs.audio", "Sound")},
+        {packSlotFile(PackSlot::SettingsSleep), settings, i18n.tr("settings.tabs.power", "Power")},
+        {packSlotFile(PackSlot::SettingsStorage), settings, i18n.tr("settings.tabs.storage", "Storage")},
+        {packSlotFile(PackSlot::SettingsAccessibility), settings, i18n.tr("settings.tabs.accessibility", "Accessibility")},
+        {packSlotFile(PackSlot::SettingsSystem), settings, i18n.tr("settings.tabs.system", "System")},
         {packSlotFile(PackSlot::SettingsAbout), settings, i18n.tr("settings.tabs.about", "About")},
+        {packSlotFile(PackSlot::SettingsSteamGridDb), settings, i18n.tr("themeshop.tabs.artwork", "Artwork")},
     };
     std::vector<IconPickerScreen::Choice> choices;
     // One row group per section: side panel, top bar, battery, Settings.
@@ -16298,7 +16220,7 @@ void WiiUMenuApp::applyGiftPresentation(GlossyIcon& icon, std::uint64_t titleId,
     icon.setAccessibilityRole(i18n.tr("accessibility.roles.gift", "gift"));
     icon.setAccessibilityHint(i18n.tr(
         "accessibility.hints.gift",
-        "A to unwrap. Plus for gift options."));
+        "A to unwrap. X for gift options."));
     icon.setNotLaunchable(true);
     (void)realTitle;
 }
@@ -16365,7 +16287,7 @@ void WiiUMenuApp::finishUnwrapGift(std::uint64_t titleId, GlossyIcon* icon) {
         icon->setAccessibilityRole(i18n.tr("accessibility.roles.game", "game"));
         icon->setAccessibilityHint(i18n.tr(
             "accessibility.hints.game_launchable",
-            "A to launch. Plus for options. Y to move. ZL or ZR to change page."));
+            "A to launch. X for options. Y to move. ZL or ZR to change page."));
         const bool tallPosterTile = switchu::widgets::isTallPosterGameTile(
             icon->gridSpanColumns(), icon->gridSpanRows());
         icon->setPosterFrame(

@@ -46,18 +46,18 @@
     "hints": {
       "open": "Aで開く。",
       "open_user_page": "Aでユーザーページを開く。",
-      "grid_empty": "Plusで追加メニューを開く。Aでフォルダーから移動中のソフトを配置。",
-      "game_launchable": "Aで起動。Plusでオプション。Yで移動。ZLまたはZRでページ切り替え。",
-      "game_blocked": "Aでこの項目が使えない理由を表示。Plusでオプション。",
-      "widget": "Plusでウィジェットのオプション。Yで移動。Minusで表示切り替え。",
-      "recently_played_widget": "Aで最近遊んだゲームを起動。Plusでウィジェットのオプション。Yで移動。"
+      "grid_empty": "PlusでHOMEメニューを開く。Aでフォルダーから移動中のソフトを配置。",
+      "game_launchable": "Aで起動。Xでオプション。Yで移動。ZLまたはZRでページ切り替え。",
+      "game_blocked": "Aでこの項目が使えない理由を表示。Xでオプション。",
+      "widget": "Xでウィジェットのオプション。Yで移動。Minusで表示切り替え。",
+      "recently_played_widget": "Aで最近遊んだゲームを起動。Xでウィジェットのオプション。Yで移動。"
     },
     "actions": {
       "edit_mode": "十字ボタンで新しい位置を選択。Aで配置またはフォルダーに入る。Bでキャンセル。",
       "edit_mode_folder": "十字ボタンで位置を選択。Aで配置。Bでソフトを選択したままフォルダーを出る。",
-      "empty_slot": "十字ボタンで移動。Plusで追加メニューを開く。ZLまたはZRでページ切り替え。",
-      "game_blocked": "Aで理由を表示。Plusでオプション。Yで移動。ZLまたはZRでページ切り替え。",
-      "game_launchable": "Aで起動。Plusでオプション。Yで移動。ZLまたはZRでページ切り替え。",
+      "empty_slot": "十字ボタンで移動。PlusでHOMEメニューを開く。ZLまたはZRでページ切り替え。",
+      "game_blocked": "Aで理由を表示。Xでオプション。Yで移動。ZLまたはZRでページ切り替え。",
+      "game_launchable": "Aで起動。Xでオプション。Yで移動。ZLまたはZRでページ切り替え。",
       "settings": "上下でカテゴリーを選択。Aまたは右で決定。Bで閉じる。",
       "themes": "上下で移動。Aで選択。Bで閉じる。",
       "dialog": "左右で選択を変更。Aで決定。Bでキャンセル。",
@@ -178,6 +178,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "電源",
       "system": "システム",
       "accessibility": "アクセシビリティ",
       "audio": "オーディオ",
@@ -185,7 +186,6 @@
       "internet": "インターネット",
       "controllers": "コントローラー",
       "bluetooth": "Bluetooth",
-      "sleep": "スリープ",
       "music": "ミュージック",
       "theme": "テーマ",
       "storage": "データ管理",
@@ -564,7 +564,7 @@
     "create_hint": "Aでフォルダーを作成。",
     "open": "開く",
     "open_title": "フォルダーを開く",
-    "open_hint": "Aで開く。Plusでフォルダーのオプション。Yで移動。",
+    "open_hint": "Aで開く。Xでフォルダーのオプション。Yで移動。",
     "options": "フォルダーのオプション",
     "rename": "名前を変更",
     "rename_title": "フォルダー名",
@@ -622,9 +622,6 @@
     "items": "件",
     "custom_poster": "カスタムポスター",
     "custom_poster_desc": "SteamGridDBで縦長アートを検索します。"
-  },
-  "add": {
-    "title": "追加"
   },
   "widget": {
     "title": "ウィジェット",

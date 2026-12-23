@@ -172,8 +172,6 @@ void PageIndicator::onContentRender(nxui::Renderer& ren) {
     const float breath = m_editing ? 0.5f + 0.5f * std::sin(m_editT * 6.28318f * 1.4f) : 0.f;
     if (m_editing)
         activeR = dotR * (1.45f + 0.35f * breath);
-    const float hold = std::clamp(m_hold, 0.f, 1.f);
-    const float holdScale = 1.f + 0.55f * hold;
     // The active dot travels from the page it left (eased like the pop).
     const float travel = 1.f - (1.f - popP) * (1.f - popP) * (1.f - popP);
 
@@ -183,10 +181,6 @@ void PageIndicator::onContentRender(nxui::Renderer& ren) {
         if (i == m_current && popping)
             cx = startX + (m_previous + (m_current - m_previous) * travel) * step + dotR;
         nxui::Color c = (i == m_current) ? active : inactive;
-        if (hold > 0.f && !m_editing) {
-            ren.drawCircle({cx, cy}, dotR * holdScale + 2.f + 6.f * hold,
-                           active.withAlpha(active.a * 0.22f * hold * op), 20);
-        }
         if (m_editing && i == m_current) {
             ren.drawCircle({cx, cy}, activeR + 5.f + 3.f * breath,
                            active.withAlpha(active.a * (0.18f + 0.16f * breath) * op), 24);
@@ -203,7 +197,7 @@ void PageIndicator::onContentRender(nxui::Renderer& ren) {
             ren.drawCircle({cx, cy}, ringR,
                            active.withAlpha(active.a * 0.30f * (1.f - popP) * op), 20);
         }
-        const float r = ((i == m_current) ? activeR : dotR) * (m_editing ? 1.f : holdScale);
+        const float r = i == m_current ? activeR : dotR;
         ren.drawCircle({cx, cy}, r, c.withAlpha(c.a * op), 16);
     }
 

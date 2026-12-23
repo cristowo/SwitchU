@@ -158,7 +158,7 @@ SettingsScreen::Tab settings::tabs::LockTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    addSection(t, i18n.tr("settings.sleep.music_section", "Music"));
+    addSection(t, i18n.tr("settings.tabs.music", "Music"));
 
     addSourceSelector(t, i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"),
         i18n.tr("settings.sleep.lock_music_desc",

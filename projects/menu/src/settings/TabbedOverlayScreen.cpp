@@ -284,6 +284,7 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::LockScreen:    return 0xE897; // lock
     case TabGlyph::Folders:       return 0xE2C7; // folder
     case TabGlyph::Effects:       return 0xE3A5; // blur_on
+    case TabGlyph::Music:         return 0xE405; // music_note
     case TabGlyph::None:
     default:                      return 0;
     }
@@ -336,6 +337,9 @@ void TabbedOverlayScreen::drawTabGlyph(nxui::Renderer& ren,
         case Glyph::Bluetooth:     slot = PackSlot::SettingsBluetooth; break;
         case Glyph::Sleep:         slot = PackSlot::SettingsSleep; break;
         case Glyph::About:         slot = PackSlot::SettingsAbout; break;
+        case Glyph::Music: // HOME's own mark, in a pack that dresses Settings too
+            if (switchu::icons::packGlyph(PackSlot::SettingsAudio)) slot = PackSlot::Music;
+            break;
         default: break;
         }
         if (const auto* g = slot == PackSlot::Count ? nullptr : switchu::icons::packGlyph(slot)) {

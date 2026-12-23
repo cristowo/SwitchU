@@ -16,13 +16,13 @@
   },
   "settings": {
     "tabs": {
+      "power": "Energia",
       "system": "Sistema",
       "audio": "Áudio",
       "display": "Tela",
       "internet": "Internet",
       "controllers": "Controles",
       "bluetooth": "Bluetooth",
-      "sleep": "Modo de Descanso",
       "music": "Música",
       "theme": "Tema",
       "storage": "Armazenamento",
@@ -174,7 +174,6 @@
       "lock_preview_desc": "Veja a tela de bloqueio com os ajustes atuais.",
       "unlock_animation": "Animação ao desbloquear",
       "unlock_animation_desc": "Como os ícones voltam ao desbloquear. Com uma animação, a tela de bloqueio mostra apenas o fundo do tema.",
-      "music_section": "Música",
       "music_chip": "Ícone da música no HOME",
       "music_chip_desc": "No canto superior esquerdo do HOME, ao lado do perfil: a capa e as barras da música que está tocando.",
       "lock_music": "Música na tela de bloqueio",
@@ -483,15 +482,15 @@
       "open": "A para abrir.",
       "open_user_page": "A para abrir a página do usuário.",
       "grid_empty": "Use o direcional para ir para outro espaço.",
-      "game_launchable": "A para iniciar. Plus para opções. Y para mover. ZL ou ZR para mudar de página.",
+      "game_launchable": "A para iniciar. X para opções. Y para mover. ZL ou ZR para mudar de página.",
       "game_blocked": "A para mostrar o motivo do bloqueio.",
-      "now_playing_widget": "A para reproduzir ou pausar. Mais para próxima, anterior, fonte de música e opções do widget. Y para mover."
+      "now_playing_widget": "A para reproduzir ou pausar. X para próxima, anterior, fonte de música e opções do widget. Y para mover."
     },
     "actions": {
       "edit_mode": "Direcional para escolher a nova posição. Y para colocar. B para cancelar.",
       "empty_slot": "Direcional para navegar. ZL ou ZR para mudar de página.",
       "game_blocked": "A para mostrar o motivo. Y para mover. ZL ou ZR para mudar de página.",
-      "game_launchable": "A para iniciar. Plus para opções. Y para mover. ZL ou ZR para mudar de página.",
+      "game_launchable": "A para iniciar. X para opções. Y para mover. ZL ou ZR para mudar de página.",
       "settings": "Cima e baixo para escolher categoria. A ou direita para entrar. B para fechar.",
       "themes": "Cima e baixo para navegar. A para escolher. B para fechar.",
       "dialog": "Esquerda e direita mudam a escolha. A confirma. B cancela."

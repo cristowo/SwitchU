@@ -30,8 +30,6 @@ public:
     // with an arrow either side. The pill grows upward; its bottom stays.
     void setEditing(bool editing);
     void setPageMaps(int columns, int rows, std::vector<std::vector<MiniTile>> pages);
-    // 0..1 while + is held toward the page menu.
-    void setHoldProgress(float progress) { m_hold = progress; }
 
 protected:
     void onContentRender(nxui::Renderer& ren) override;
@@ -49,7 +47,6 @@ private:
     static constexpr float kDotPopDuration = 0.30f;
     float m_popT = kDotPopDuration;
     bool m_editing = false;
-    float m_hold = 0.f;
     int m_previous = 0; // the dot glides from here to m_current
     float m_editT = 0.f;
 

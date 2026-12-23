@@ -138,6 +138,16 @@ void GameOptionsScreen::buildTabs() {
     data.name = i18n.tr("game.data_management", "Data Management");
     data.glyph = TabGlyph::Storage;
 
+    if (m_game.suspended) {
+        SettingItem close;
+        close.label = i18n.tr("game.close_title", "Close software");
+        close.buttonLabel = i18n.tr("button.close", "Close");
+        close.description = i18n.tr("game.close_desc", "Close the running software. Unsaved progress may be lost.");
+        close.type = ItemType::Action;
+        close.onChange = [this](SettingItem&) { if (m_closeSoftwareCb) m_closeSoftwareCb(); };
+        data.items.push_back(std::move(close));
+    }
+
     {
         SettingItem rename;
         rename.label = i18n.tr("game.rename_title", "Rename");
@@ -177,21 +187,11 @@ void GameOptionsScreen::buildTabs() {
     if (m_game.canMove) { // on HOME's pages, not in a folder
         SettingItem hide;
         hide.label = i18n.tr("game.hide_title", "Hide from HOME");
-        hide.description = i18n.tr("game.hide_desc", "It leaves HOME, still installed. Hold + on HOME to bring it back.");
+        hide.description = i18n.tr("game.hide_desc", "It leaves HOME, still installed. Press + on HOME to bring it back.");
         hide.buttonLabel = i18n.tr("button.hide", "Hide");
         hide.type = ItemType::Action;
         hide.onChange = [this](SettingItem&) { if (m_hideCb) m_hideCb(); };
         data.items.push_back(std::move(hide));
-    }
-
-    if (m_game.suspended) {
-        SettingItem close;
-        close.label = i18n.tr("game.close_title", "Close software");
-        close.buttonLabel = i18n.tr("button.close", "Close");
-        close.description = i18n.tr("game.close_desc", "Close the running software. Unsaved progress may be lost.");
-        close.type = ItemType::Action;
-        close.onChange = [this](SettingItem&) { if (m_closeSoftwareCb) m_closeSoftwareCb(); };
-        data.items.push_back(std::move(close));
     }
 
     if (!data.items.empty()) {

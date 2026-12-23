@@ -46,18 +46,18 @@
     "hints": {
       "open": "按 A 打开。",
       "open_user_page": "按 A 打开用户页面。",
-      "grid_empty": "按 Plus 打开添加菜单。按 A 放置正从文件夹中移出的软件。",
-      "game_launchable": "按 A 启动。按 Plus 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
-      "game_blocked": "按 A 查看此项目被阻止的原因。按 Plus 打开选项。",
-      "widget": "按 Plus 打开小组件选项。按 Y 移动。按 Minus 切换视图。",
-      "recently_played_widget": "按 A 启动最近玩过的游戏。按 Plus 打开小组件选项。按 Y 移动。"
+      "grid_empty": "按 Plus 打开 HOME 菜单。按 A 放置正从文件夹中移出的软件。",
+      "game_launchable": "按 A 启动。按 X 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
+      "game_blocked": "按 A 查看此项目被阻止的原因。按 X 打开选项。",
+      "widget": "按 X 打开小组件选项。按 Y 移动。按 Minus 切换视图。",
+      "recently_played_widget": "按 A 启动最近玩过的游戏。按 X 打开小组件选项。按 Y 移动。"
     },
     "actions": {
       "edit_mode": "用方向键选择新位置。按 A 放置或进入文件夹。按 B 取消。",
       "edit_mode_folder": "用方向键选择位置。按 A 放置。按 B 离开文件夹并保持软件选中。",
-      "empty_slot": "用方向键导航。按 Plus 打开添加菜单。按 ZL 或 ZR 切换页面。",
-      "game_blocked": "按 A 查看原因。按 Plus 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
-      "game_launchable": "按 A 启动。按 Plus 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
+      "empty_slot": "用方向键导航。按 Plus 打开 HOME 菜单。按 ZL 或 ZR 切换页面。",
+      "game_blocked": "按 A 查看原因。按 X 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
+      "game_launchable": "按 A 启动。按 X 打开选项。按 Y 移动。按 ZL 或 ZR 切换页面。",
       "settings": "按上下选择分类。按 A 或右进入。按 B 关闭。",
       "themes": "按上下导航。按 A 选择。按 B 关闭。",
       "dialog": "按左右切换选项。按 A 确认。按 B 取消。",
@@ -178,6 +178,7 @@
   },
   "settings": {
     "tabs": {
+      "power": "电源",
       "system": "系统",
       "accessibility": "辅助功能",
       "audio": "音频",
@@ -185,7 +186,6 @@
       "internet": "网络",
       "controllers": "手柄",
       "bluetooth": "蓝牙",
-      "sleep": "休眠",
       "music": "音乐",
       "theme": "主题",
       "storage": "存储",
@@ -564,7 +564,7 @@
     "create_hint": "按 A 创建文件夹。",
     "open": "打开",
     "open_title": "打开文件夹",
-    "open_hint": "按 A 打开。按 Plus 打开文件夹选项。按 Y 移动。",
+    "open_hint": "按 A 打开。按 X 打开文件夹选项。按 Y 移动。",
     "options": "文件夹选项",
     "rename": "重命名",
     "rename_title": "文件夹名称",
@@ -622,9 +622,6 @@
     "items": "项",
     "custom_poster": "自定义竖版图",
     "custom_poster_desc": "在 SteamGridDB 搜索竖版图。"
-  },
-  "add": {
-    "title": "添加"
   },
   "widget": {
     "title": "小组件",
