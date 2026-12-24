@@ -1,32 +1,93 @@
-<!-- Bloque compartido: es el mismo en cristowo/SwitchU y cristowo/Switify. -->
-# SwitchU + Switify (fork de cristowo)
+<p align="center">
+  <img src="screenshots/banner.jpg" alt="SwitchU LilyPad: tus juegos, tu música y unas cuantas ranas" width="100%"/>
+</p>
 
-Un menú HOME estilo Wii U para Switch con **música de tres fuentes**: tus canciones,
-**Spotify** y **YouTube Music**, que suenan mientras navegas, en la pantalla de bloqueo y dentro de los juegos.
+<p align="center">
+  <b>Un menú HOME para tu Switch, con el alma de la Wii U.</b><br/>
+  Carátulas del tamaño que quieras, Spotify y YouTube Music de fondo, y luciérnagas en la charca.
+</p>
 
-| Repositorio | Fork de | Rama | Qué es |
-| --- | --- | --- | --- |
-| [cristowo/SwitchU](https://github.com/cristowo/SwitchU) | [PoloNX/SwitchU](https://github.com/PoloNX/SwitchU) | `master` | El menú HOME |
-| [cristowo/Switify](https://github.com/cristowo/Switify) | [DomazinUS/Switify](https://github.com/DomazinUS/Switify) | `switchu` | El servicio que trae Spotify |
+<p align="center">
+  <a href="../../releases/latest"><b>⬇ Descargar</b></a> ·
+  <a href="#-instalar">Instalar</a> ·
+  <a href="#-música">Música</a> ·
+  <a href="#-el-pack-de-iconos-lilypad">Iconos</a> ·
+  <a href="#-iptv-player-en-el-panel">IPTV</a> ·
+  <a href="#créditos">Créditos</a> ·
+  <a href="#english">English</a>
+</p>
+
+<p align="center">
+  <img src="screenshots/tour.webp" width="85%" alt="HOME, mover páginas, vista de una fila, tamaños, ajustes rápidos, Spotify y pantalla de bloqueo"/>
+</p>
+
+## 🎮 Tu HOME, a tu manera
+
+| Cada juego a su tamaño | Una fila de carátulas | Las páginas se mueven enteras |
+| --- | --- | --- |
+| ![Una página con carátulas de varios tamaños](screenshots/home-games.jpg) | ![La vista de una fila con carátulas verticales](screenshots/row.jpg) | ![Mover una página entre las demás](screenshots/page-move.jpg) |
+| De 1x1 a 5x2, mezclados en la misma página. | Cuadradas, verticales u horizontales, con su propio orden. | Con miniaturas, para saber dónde la dejas. |
+
+| Un menú con **+** | La cuadrícula que quieras | Ves el tamaño antes de elegirlo |
+| --- | --- | --- |
+| ![El menú principal sobre HOME](screenshots/menu.jpg) | ![Elegir columnas y filas](screenshots/grid-size.jpg) | ![Elegir el tamaño y la carátula de un juego](screenshots/tile-size.jpg) |
+| Vista, orden, carpetas, widgets y rellenar la página. | Cambia al momento, detrás del selector. | Con su carátula y tu cuadrícula en pequeño. |
+
+| Widgets | En vertical | Personalizar |
+| --- | --- | --- |
+| ![Widgets de música, baterías, calendario y jugado recientemente](screenshots/widgets.jpg) | <img src="screenshots/portrait.jpg" alt="HOME en vertical" width="220"/> | ![Ajustes del menú principal con vista previa](screenshots/customize.jpg) |
+| Baterías, música, playlists, calendario, lo último que jugaste. | Para Flip Grip, con los iconos donde toca. | Cada ajuste con un dibujo de lo que hace. |
+
+- **Carátulas para todos los juegos de una vez**, desde SteamGridDB: [así se ve](screenshots/covers.jpg).
+- **Medallas por tus horas de juego**, calculadas con el registro de la propia consola.
+- **Cinco temas propios** con luciérnagas, lluvia y nieve animadas, que pueden cambiar solos según la hora.
+
+<p align="center"><img src="screenshots/medals.jpg" width="60%" alt="Vitrina de medallas, horas y juego más jugado"/></p>
 
 ## 🎵 Música
 
-| Canciones del menú | Spotify | YouTube Music |
-| --- | --- | --- |
-| ![Reproductor con las canciones del menú](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-songs.jpg) | ![Reproductor con Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-spotify.jpg) | ![Reproductor con YouTube Music](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-youtube.jpg) |
+Tres fuentes en el mismo tocadiscos. Suenan mientras navegas, en el bloqueo, y Spotify y YouTube también dentro de los juegos.
 
-- **L / R** cambia de fuente. Buscar, playlists, cola (**Y** mueve canciones) y barras de espectro reales.
+| Tus canciones | Spotify | YouTube Music |
+| --- | --- | --- |
+| ![Reproductor con las canciones del menú](screenshots/music-songs.jpg) | ![Reproductor con Spotify](screenshots/music-spotify.jpg) | ![Reproductor con YouTube Music](screenshots/music-youtube.jpg) |
+
+| Pantalla de bloqueo | Ajustes rápidos | Tú eliges qué suena ahí |
+| --- | --- | --- |
+| ![La carátula y el disco en la pantalla de bloqueo](screenshots/lock-album.jpg) | ![Ajustes rápidos con la música, el brillo y la energía](screenshots/quick-settings.jpg) | ![Opciones de música del bloqueo](screenshots/lock-options.jpg) |
+
 - **YouTube Music sin cuenta**: guarda playlists públicas o pega tus enlaces en `config/SwitchU/ytmusic/links.txt`.
-- Suena también en la pantalla de bloqueo. Spotify y YouTube siguen dentro de los juegos y retoman la canción al despertar.
-- La canción está siempre a mano: el icono de arriba a la izquierda y los ajustes rápidos (**L**).
+- **Barras de espectro reales**, búsqueda, playlists y cola (**Y** mueve canciones).
+- Al despertar la consola, sigue la misma canción.
 
-| La cola | Ajustes rápidos | Pantalla de bloqueo |
-| --- | --- | --- |
-| ![La cola de Spotify](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/music-queue.jpg) | ![Ajustes rápidos con la música](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/quick-settings.jpg) | ![Pantalla de bloqueo con la carátula](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock-album.jpg) |
+## 🐸 El pack de iconos LilyPad
+
+<p align="center"><img src="screenshots/icons-lilypad.jpg" width="100%" alt="Los iconos del pack LilyPad, con una rana y un nenúfar"/></p>
+
+Una rana, un nenúfar y un icono para cada rincón: panel lateral, barra de arriba, batería y ajustes.
+
+- **Con SwitchU LilyPad ya viene incluido**: ábrelo en **Personalizar → Iconos → LilyPad**.
+- **¿Solo quieres los iconos?** Descarga `LilyPad-icons.zip` de la [última versión](../../releases/latest) y copia la carpeta
+  `lilypad` en `sdmc:/switch/SwitchU/icons/`.
+- **Cámbialos a tu gusto** con *Editar iconos*, desde la propia consola:
+
+<p align="center"><img src="screenshots/icon-editor.jpg" width="60%" alt="El editor de iconos"/></p>
+
+## 📺 IPTV Player, en el panel
+
+| Nosotros lo tenemos en el panel lateral | Y así es por dentro |
+| --- | --- |
+| ![El icono de la tele en el panel lateral de HOME](screenshots/iptv-sidebar.jpg) | ![IPTV Player: cargar listas, cambiar de canal y seguir viendo](https://raw.githubusercontent.com/cristowo/iptv-player-switch/v2.0.0/docs/screenshots/tour.gif) |
+
+[**IPTV Player**](https://github.com/cristowo/iptv-player-switch) es nuestra otra app: los canales, películas y series del
+servicio que ya tienes, con *seguir viendo* y una pequeña tele que te hace compañía. No trae canales, listas ni cuentas.
+[Descárgala aquí](https://github.com/cristowo/iptv-player-switch/releases/latest).
+
+Para ponerla en el panel (o cualquier juego que esté en HOME): **X** sobre su icono → **Poner en el panel**.
 
 ## ⚡ Más rápido
 
-Medido en la consola, antes y después de este fork:
+Medido en la consola, antes y después de los primeros cambios de este fork:
 
 | | Antes | Ahora |
 | --- | --- | --- |
@@ -36,22 +97,59 @@ Medido en la consola, antes y después de este fork:
 | La música al volver a HOME | ~1,5 s | ~0,75 s |
 | Iconos de la barra lateral | 90–470 ms | 5–7 ms |
 
-Lo lento (la SD, la red, los avisos al sistema) ya no frena la pantalla, y la música se lee por adelantado.
 
-## Y además
+## 💿 Instalar
 
-| HOME | Carpetas | Bloqueo |
+> [!WARNING]
+> **Usa emuMMC.** Es un menú HOME para consolas con [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere). Como cualquier
+> homebrew, usarlo en una sysNAND conectada a los servicios de Nintendo puede acabar en un baneo.
+
+1. Descarga **`SwitchU-LilyPad.zip`** de la [última versión](../../releases/latest).
+2. Extráelo en la **raíz de la SD** y acepta combinar las carpetas `atmosphere`, `switch` y `config`.
+3. Reinicia la consola.
+
+¿Ya usabas SwitchU? Extrae encima: tus ajustes, carpetas y carátulas se conservan. **Para quitarlo**, usa *SwitchU Manager* o
+renombra `atmosphere/contents/0100000000001000` y reinicia: vuelve el HOME de siempre.
+
+<details>
+<summary><b>Añadir Spotify</b> (opcional, necesita Spotify Premium)</summary>
+
+1. Extrae en la raíz de la SD `Switify-0.7.0.zip` y `Switify-Overlay-0.5.0.zip`, de la
+   [release de Switify](https://github.com/DomazinUS/Switify/releases/latest).
+2. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en *Conectar a un dispositivo* de Spotify.
+   Solo se hace una vez.
+3. Reinicia.
+
+Con eso ya suena. Para tener barras reales y que no se corte al despertar hace falta el servicio de
+[nuestro Switify](https://github.com/cristowo/Switify), que por ahora hay que compilar.
+
+| Dentro de un juego | Sigue sonando | Cambiar canción |
 | --- | --- | --- |
-| ![Una página con iconos de varios tamaños](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-page.jpg) | ![Carpeta de Metal Slug en HOME](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/home-folder.jpg) | ![Pantalla de bloqueo](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/fork/lock.jpg) |
+| Spotify | Sí | Botón HOME, o el overlay **Switify** en [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
+| YouTube Music | Sí | Botón HOME |
 
-| | |
-| --- | --- |
-| **Iconos** | De 1x1 a 5x2 en la misma página. Cuadrícula a tu medida, y con **+** abres el menú para mover y rellenar páginas. |
-| **Carpetas** | Con su color, el logo como portada y su propia cuadrícula. |
-| **Animaciones** | Elige cómo vuelven los iconos al desbloquear y al cambiar de página: cascada, aparición, fundido o ninguna. |
-| **Bloqueo** | Contraseña opcional, y la música se controla desde ahí (**L / R** y **ZR**). |
-| **Temas** | Cinco propios, con lluvia y nieve animadas, y rotación al azar o por hora. |
-| **Sistema** | Los menús del sistema se abren con un fundido, cerrar un juego pide confirmación, y los botones de energía incluyen Hekate. |
+</details>
+
+<details>
+<summary><b>Compilar</b></summary>
+
+Con [devkitPro](https://devkitpro.org/wiki/Getting_Started) y [xmake](https://xmake.io/):
+
+```bash
+git clone --recursive https://github.com/cristowo/SwitchU
+cd SwitchU
+xmake f -p cross -m release --toolchain=devkita64
+xmake
+xmake install -o sd_out
+```
+
+GitHub Actions compila cada cambio de `master`. Una etiqueta como `v2.0.1` publica la versión: antes hay que poner el mismo
+número en `xmake.lua` y las novedades en `.github/release-notes.md`.
+
+</details>
+
+Todo lo que ya traía SwitchU (tienda de temas, accesibilidad, mandos, control parental, Frame Tap) está en el
+[README original](docs/SwitchU-original.md).
 
 ## Créditos
 
@@ -63,257 +161,22 @@ Lo lento (la SD, la red, los avisos al sistema) ya no frena la pantalla, y la m�
 | [Switube](https://github.com/dl3g0/Switube) | [dl3g0](https://github.com/dl3g0) | El módulo de YouTube Music (GPL-3.0), en la versión adaptada por HomeNX y CardsNX. |
 | [Switify](https://github.com/DomazinUS/Switify) | HiroshiYamauchi | Spotify (GPL-3.0 / GPL-2.0), sobre [cspot](https://github.com/feelfreelinux/cspot) de feelfreelinux. |
 | [hekate](https://github.com/CTCaer/hekate) | [CTCaer](https://github.com/CTCaer) | El botón Hekate reinicia en su menú. |
+| [iiSU Complete](https://github.com/PoloNX/SwitchU-Themes) | iiSU Team y la comunidad de SwitchU-Themes | El estilo del pack LilyPad y seis de sus iconos (álbum, mando, ajustes, cuadrícula, cara y enchufe). |
 
-Cambios de estos forks: cristowo, con Claude Code (Anthropic). Todo el trabajo original
-pertenece a sus autores y estos forks mantienen sus licencias.
-
-## Instalar
-
-Necesitas una Switch con **Atmosphère**.
-
-**1. SwitchU** (incluye YouTube Music, que no pide cuenta)
-
-Copia en la raíz de la SD las carpetas `atmosphere`, `switch` y `config` de `sd_out`
-(o de la release) y reinicia. SwitchU reemplaza el HOME (`0100000000001000`).
-
-**2. Spotify** (opcional, necesita Spotify Premium)
-
-1. Extrae en la raíz de la SD `Switify-0.7.0.zip` y `Switify-Overlay-0.5.0.zip`, de la
-   [release de Switify](https://github.com/DomazinUS/Switify/releases/latest).
-2. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en
-   *Conectar a un dispositivo* de Spotify. Solo se hace una vez.
-3. Copia el servicio de este fork encima de
-   `atmosphere/contents/4200000000535754/exefs.nsp` (ver *Compilar*). Con el oficial
-   también suena, pero sin barras reales y con cortes al despertar.
-4. Reinicia.
-
-**Dentro de un juego**
-
-| | Sigue sonando | Cambiar canción |
-| --- | --- | --- |
-| Spotify | Sí | Botón HOME, o el overlay **Switify** en [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
-| YouTube Music | Sí | Botón HOME (todavía sin overlay) |
-
-<details>
-<summary><b>Detalles técnicos</b> (Switify, protocolo, compilar)</summary>
-
-### Cambios en el servicio de Switify
-
-El detalle está en `SWITCHU-CHANGES.md` de Switify.
-
-- **Barras reales** (`GetAudioLevels`, comando 38): 32 bandas del audio, solo si alguien las pide.
-- **Retomar tras suspender** (`ReloadCurrent`, comando 39): espera la sesión y sigue la misma canción donde iba.
-- **Playlists fijadas en HOME** (comandos 40 a 43): URI e imagen de una playlist, y reproducirla por su URI.
-- **Sin cortes al reconectar**: guarda unos segundos de canción por adelantado y sigue el mismo stream.
-- **Más estable**: el CDN y los saltos rápidos de canción ya no lo cierran ni cambian de canción.
-- **Menos memoria**: el heap crece en pasos de 2 MiB y cuenta como applet, así abrir HOME sobre un juego no agota la memoria del sistema.
-
-Con el servicio **oficial** de Switify, Spotify también funciona, pero sin barras reales y
-con saltos o silencio al despertar. El overlay y la app oficiales sirven tal cual.
-
-### Protocolo
-
-`phase2/common/include/switify/ipc_protocol.h` (Switify) y
-`projects/menu/src/core/SwitifyProtocol.hpp` (SwitchU) deben coincidir: un comando nuevo va en los dos.
-
-### Compilar
-
-- **SwitchU**: xmake y devkitPro (ver "How to build" más abajo).
-- **Servicio de Switify**: devkitA64 r30 (GCC 16). Desde la raíz de Switify:
-
-  ```
-  cmake -S phase2/sysmodule -B phase2/build_engine -G Ninja -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release
-  ninja -C phase2/build_engine switify-background-package
-  ```
-
-  Copia `phase2/build_engine/switify-background.nsp` como `sdmc:/atmosphere/contents/4200000000535754/exefs.nsp`.
-
-</details>
+Cambios de este fork: [cristowo](https://github.com/cristowo), con Claude Code (Anthropic). Todo el trabajo original
+pertenece a sus autores. Licencia [GPL-3.0](LICENSE).
 
 ---
 
-<!-- Fin del bloque compartido. Abajo sigue el README original del proyecto. -->
+## English
 
-<div align="center">
-<img alt="SwitchU" width="125px" src="https://github.com/user-attachments/assets/5d237f16-684b-46ee-a2e8-9a1c71455c5b" />
+**SwitchU LilyPad** is a Wii U style HOME menu for modded Switch consoles (Atmosphère), based on
+[PoloNX/SwitchU](https://github.com/PoloNX/SwitchU).
 
-# SwitchU
-### Wii U/3DS style custom home menu for Nintendo Switch
+- **Your HOME**: covers from 1x1 to 5x2 on the same page, a grid of your size, a one-row view, folders, widgets and portrait.
+- **Music from three places**: your own songs, Spotify (Premium) and YouTube Music (no account), also on the lock screen and in games.
+- **LilyPad icon pack** included, frog and all. Or get `LilyPad-icons.zip` on its own.
+- **[IPTV Player](https://github.com/cristowo/iptv-player-switch)**, our other app, sits nicely in the side panel.
 
-</div>
-
-<p align="center">
-  <a href="https://github.com/PoloNX/SwitchU/releases/latest"><img src="https://img.shields.io/github/v/release/PoloNX/SwitchU" alt="Latest release"></a>
-  <a href="https://github.com/PoloNX/SwitchU/releases"><img src="https://img.shields.io/github/downloads/PoloNX/SwitchU/total" alt="Downloads"></a>
-  <a href="https://github.com/PoloNX/SwitchU/blob/master/LICENSE"><img src="https://img.shields.io/github/license/PoloNX/SwitchU" alt="License"></a>
-  <a href="https://github.com/PoloNX/SwitchU/actions"><img src="https://img.shields.io/github/actions/workflow/status/PoloNX/SwitchU/switch.yml?branch=master" alt="Build"></a><br>
-  <a href="https://polonx.github.io/SwitchU-Themes/"><img src="https://img.shields.io/badge/Theme%20Studio-polonx.github.io-6364EE" alt="Theme Studio"></a>
-</p>
-
----
-
-SwitchU brings a fully customisable HOME experience to Nintendo Switch, with folders, widgets, artwork, portrait support, a customisable lock screen, built-in music and a community-driven Theme Shop. It runs on Atmosphère and can be turned on or off at any time with the on-console SwitchU Manager.
-
-<p align="center">
-  <a href="#screenshots">Screenshots</a> &nbsp;&middot;&nbsp;
-  <a href="#-features">Features</a> &nbsp;&middot;&nbsp;
-  <a href="#-before-you-install">Before you install</a> &nbsp;&middot;&nbsp;
-  <a href="#-installation">Installation</a> &nbsp;&middot;&nbsp;
-  <a href="#-themes--icon-workshop">Themes</a> &nbsp;&middot;&nbsp;
-  <a href="#-frame-tap-optional">Frame Tap</a> &nbsp;&middot;&nbsp;
-  <a href="#-known-issues">Known issues</a> &nbsp;&middot;&nbsp;
-  <a href="#-how-to-build">Build</a> &nbsp;&middot;&nbsp;
-  <a href="#-credits">Credits</a>
-</p>
-
-## Screenshots
-
-<img width="1280" height="720" alt="2026110414441100-010000000000100D" src="https://github.com/user-attachments/assets/3d080713-d8f0-467d-bf0e-ba076060d512" />
-<img width="1280" height="720" alt="2026110414433200-010000000000100D" src="https://github.com/user-attachments/assets/454a3adb-2b70-4cf2-82cf-af4f1969bfa8" />
-<img width="1280" height="720" alt="2026110414440300-010000000000100D" src="https://github.com/user-attachments/assets/6b031e63-5299-429c-bdd2-4d129abb31d3" />
-
-<details>
-  <summary><b>More screenshots</b></summary>
-
-Folders in grid and single-row views
-<img width="1280" height="720" alt="2026110414432400-010000000000100D" src="https://github.com/user-attachments/assets/2c0dbdd5-5379-42a8-87f1-6a92efc7323b" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/d8011e29-11de-429b-95d0-daf7e945262d" />
-
-Heroes and posters for titles
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/4292389f-a3a1-4bba-93b3-4aaf6aff0218" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/a3f6c8b6-a1a5-48cb-871c-38fb93acb14d" />
-
-Quick Settings sidebar with built-in music player
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/1873f45f-06b9-4f15-863a-e0b300df9d51" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/b0050d53-158c-456a-82f3-b8ef5abb732b" />
-
-Alternate tile sizes in grid view
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/1b830aca-5f70-4d21-a2fb-e64345537773" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/60530c41-a439-4c15-9f17-d8cbd9de6a0c" />
-
-Theme Shop with community themes and icon packs
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/9368fb6e-748c-4ad8-8638-0647841f8718" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/66293182-4cf0-4189-be6c-eae0e2d348fe" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/befe9bd1-ed5b-411a-a434-dc2704a60da3" />
-
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/5051b15b-5f5a-4b52-ab5d-eb4858253308" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/d5e3c14e-2b59-49a0-8adb-679cafef4dd6" />
-<img width="1280" height="720" alt="image" src="https://github.com/user-attachments/assets/5c4c67b9-f898-40d4-96dc-504cb0500415" />
-
-</details>
-
-## ✨ Features
-
-| Area | What you get |
-|------|----------------|
-| **Home menu** | Grid or single-row shelf, folders, 1×1 to 4×2 tiles, instant return to where you left off, touch + trigger navigation |
-| **Widgets** | Clock, batteries (console + controllers), recently played, playtime, random screenshot, image / GIF pins |
-| **Flip-Grip / Portrait** | Upright HOME for Flip-Grip (rotate either way) with its own grid; mirror landscape or keep a separate layout |
-| **Theme Shop** | Browse, preview and install community themes, icon packs (with tint modes), sounds and music |
-| **Theme Studio** | Build and submit themes / icon packs from the web <br> [![Open Theme Studio](https://img.shields.io/badge/Open_Theme_Studio-6364EE?style=for-the-badge)](https://polonx.github.io/SwitchU-Themes/) |
-| **SteamGridDB** | Covers, posters, heroes and logos; hero quality + blur; per-title Customize Hero (crop / pan / zoom) |
-| **Lock Screen** | Clock fonts, transitions, your own picture; optional Sign-in (PIN / password / pattern / combo) |
-| **PlayGuard Support** | Stock parental play timer honoured; blocked launches ask for the parental PIN |
-| **Quick Settings** | Brightness (synced with stock / Tesla), volume, Wi-Fi, Bluetooth audio, sleep and power |
-| **Music** | Player with playlists, shuffle / repeat, fullscreen view, resume on return - put tracks in `sdmc:/switch/SwitchU/music/` |
-| **Controllers** | Joy-Con (incl. single sideways), Pro, GameCube; Wired Communication and Change Grip/Order like stock; controller-layout button legend (R3) |
-| **Display** | Live dock / undock fit; TV Resolution and Screen Size like stock |
-| **Languages** | 13: English, French, German, Spanish, Italian, Dutch, Portuguese (BR), Russian, Hungarian, Japanese, Chinese (Simplified / Traditional), Korean |
-| **Accessibility** | Voice Guidance (text-to-speech) with its own language; toggle with **+** and **−** together |
-| **Clock sync** | Public HTTPS time when Nintendo's servers are blocked |
-| **Performance** | Battery Saver and Performance Boost to trade visuals for power or smoothness |
-| **Frame Tap** | Optional USB HOME capture with [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) (see below) |
-| **Manager** | Enable / disable SwitchU and update it on the console |
-
-> [!NOTE]
-> **Forgot your Lock Sign-in?** Delete `sdmc:/config/SwitchU/lock_auth.bin` on the SD card, then reopen HOME. Sign-in is a privacy lock for shared consoles, not strong security.
-
-## ⚠️ Before you install
-
-> [!WARNING]
-> **Use emuMMC.** SwitchU is a custom HOME menu running on CFW. Like any CFW homebrew, running it on a sysNAND that connects to Nintendo's online services carries a ban risk (see [#114](https://github.com/PoloNX/SwitchU/issues/114)). Keep your sysNAND clean and use emuMMC instead.
-
-- You need a Switch running **[Atmosphère](https://github.com/Atmosphere-NX/Atmosphere)**.
-- Set the console's **date and time** correctly (or use clock sync in Settings). SteamGridDB and the Theme Shop rely on HTTPS.
-
-## 💿 Installation
-
-1. Download **`SwitchU.zip`** from the [latest release](https://github.com/PoloNX/SwitchU/releases/latest).
-2. Extract it to the **root of your SD card**, merging the `atmosphere/` and `switch/` folders.
-3. Eject the SD card safely, then **reboot** into Atmosphère.
-
-```text
-sdmc:/
-├── atmosphere/
-│   └── contents/0100000000001000/   ← SwitchU (replaces the HOME menu)
-└── switch/
-    ├── SwitchU/                      ← menu files, music/, themes/, icons/
-    └── SwitchU-Manager/
-        └── SwitchU-Manager.nro       ← enable / disable, updates
-```
-
-**Updating:** open **SwitchU Manager → Update**, or extract the new ZIP over the old one. Settings, themes, layouts and Sign-in are kept.
-
-**Turning it off:** use SwitchU Manager, or rename `atmosphere/contents/0100000000001000` on the SD card and reboot to get the stock HOME menu back.
-
-## 🎨 Themes & Icon Workshop
-
-[![Open Theme Studio](https://img.shields.io/badge/Open_Theme_Studio-6364EE?style=for-the-badge)](https://polonx.github.io/SwitchU-Themes/)
-
-Browse the live catalogue, edit themes with a live preview (colours, backgrounds, fonts, audio) and submit themes or icon packs with GitHub sign-in. On the Switch, open **Theme Shop** to install and apply them.
-
-**Manual install:** unzip a theme so you have a folder with `theme.json` inside, copy it to `sdmc:/switch/SwitchU/themes/<theme-id>/`, then apply it from **Theme Shop → Installed**.
-
-> [!NOTE]
-> Theme Shop installs go to `sdmc:/config/SwitchU/themes/` (that copy wins if the same id is in both places). Icon packs install under `sdmc:/switch/SwitchU/icons/`. Catalogue repo: [PoloNX/SwitchU-Themes](https://github.com/PoloNX/SwitchU-Themes).
-
-## 📹 Frame Tap (optional)
-
-Stream the SwitchU HOME menu to a PC over USB with **[Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap)** (v0.7.24 or later for HOME audio and screen-off while streaming).
-
-1. Install Frame Tap per its release notes.
-2. In **Frame Tap Manager → Beta**, turn **Stream the HOME menu** on.
-3. Reboot, then connect the Viewer.
-
-SwitchU turns on **Battery Saver** automatically while the Viewer needs memory, so both fit.
-
-<img width="1027" height="730" alt="Frame Tap viewer showing SwitchU" src="https://github.com/user-attachments/assets/701c8f9f-2143-4e2d-9d62-7f6bccde0f66" />
-
-## 🩹 Known issues
-
-- Some settings are not implemented yet.
-- Heavy sysmodule stacks can run HOME short of memory, causing failed boots, black screens or a stopped clock. Trim your stack, or try [Born to Honk's Atmosphère fork](https://github.com/borntohonk/Atmosphere/releases/tag/1.12.1+), which can reclaim more memory on firmware 20+ and doesn't need sys-patch.
-- Screenshots may lag the newest UI; see the [release notes](https://github.com/PoloNX/SwitchU/releases) for the latest visuals.
-
-## 🤝 Contributing
-
-Bug reports and pull requests are welcome: open an [issue](https://github.com/PoloNX/SwitchU/issues) when something breaks, or a PR with a fix or improvement. Theme and icon creators can submit through [Theme Studio](https://polonx.github.io/SwitchU-Themes/).
-
-## 🔨 How to build
-
-Requires [devkitPro](https://devkitpro.org/wiki/Getting_Started) and [Xmake](https://xmake.io/#/).
-
-```bash
-git clone --recursive https://github.com/PoloNX/SwitchU
-cd SwitchU
-
-# HOME menu replacement (use --homebrew=y for a test .nro instead)
-xmake f -p cross --toolchain=devkita64 --homebrew=n --backend=deko3d
-xmake
-```
-
-Outputs go to `build/cross/aarch64/<mode>/`. Clean with `xmake clean`.
-
-## 👾 Credits
-
-- [PoloNX](https://github.com/PoloNX) and everyone who ships SwitchU
-- [bshurikan](https://github.com/bshurikan) and [TomasUribe](https://github.com/TomasUribe) for features, fixes and Frame Tap
-- [Xortroll](https://github.com/Xortroll) / [uLaunch](https://github.com/Xortroll/uLaunch) for inspiration and early help
-- Translators, including [@Kobuhor](https://github.com/Kobuhor) (Hungarian)
-- Theme and icon creators via [SwitchU-Themes](https://github.com/PoloNX/SwitchU-Themes)
-- Community testers and PR authors across the release history
-- Lock screen look and password, the zoom out of a game, non-blocking texture uploads, custom game names, the glass effects switch and the chip temperature reading come from [HomeNX](https://github.com/ad3333m/homenx) by ad3333m (GPL-3.0); its lock screen is by PowerCmptr
-
-## 📄 License
-
-GNU General Public License v3.0. See [LICENSE](https://github.com/PoloNX/SwitchU/blob/master/LICENSE).
+**Install:** download `SwitchU-LilyPad.zip` from the [latest release](../../releases/latest), extract it to the root of the SD
+card and reboot. Use emuMMC: homebrew on a sysNAND that goes online can get the console banned.
