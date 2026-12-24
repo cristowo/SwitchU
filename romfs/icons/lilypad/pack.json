@@ -1,0 +1,43 @@
+{
+  "author": "cristowo",
+  "builtin": false,
+  "colour": true,
+  "description": "Frogs, water lilies and one icon for every corner of the menu. In the style of iiSU; album, controller, settings, grid, face and plug come from the community pack iiSU Complete.",
+  "glyphs": [
+    "album.png",
+    "mii_editor.png",
+    "settings.png",
+    "controller.png",
+    "power.png",
+    "themes.png",
+    "preview.png"
+  ],
+  "id": "lilypad",
+  "name": "LilyPad",
+  "preview": "preview.png",
+  "slots": {
+    "battery0": "batery0.png",
+    "battery100": "batery100.png",
+    "battery25": "batery25.png",
+    "battery50": "batery50.png",
+    "battery75": "batery75.png",
+    "change_view_cover": "mii_editor.png",
+    "change_view_grid": "menu.png",
+    "charging": "power.png",
+    "mii_editor": "mii_editor_old.png",
+    "screen_rotate": "grid.png",
+    "settings_about": "star.png",
+    "settings_accessibility": "accesibilidad.png",
+    "settings_audio": "sonido.png",
+    "settings_bluetooth": "bluetooth.png",
+    "settings_controllers": "controller.png",
+    "settings_display": "pantalla.png",
+    "settings_internet": "wifi.png",
+    "settings_sleep": "moon.png",
+    "settings_steamgriddb": "album.png",
+    "settings_storage": "descarga.png",
+    "settings_system": "settings.png",
+    "themes": "theme.png"
+  },
+  "version": "2.0.0"
+}
