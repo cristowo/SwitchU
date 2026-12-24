@@ -116,10 +116,10 @@ void BatteryWidget::onContentRender(nxui::Renderer& ren) {
     // A pack's battery for this charge shows its own level; a single
     // battery.png replaces only the shell (body + nub), the level filling it.
     using switchu::icons::PackSlot;
-    const PackSlot levelSlot = level >= 0.795f ? PackSlot::Battery100
-                             : level >= 0.595f ? PackSlot::Battery75
-                             : level >= 0.395f ? PackSlot::Battery50
-                             : level >= 0.195f ? PackSlot::Battery25 : PackSlot::Battery0;
+    const PackSlot levelSlot = level >= 0.745f ? PackSlot::Battery100
+                             : level >= 0.395f ? PackSlot::Battery75
+                             : level >= 0.145f ? PackSlot::Battery50
+                             : level >= 0.045f ? PackSlot::Battery25 : PackSlot::Battery0;
     const auto* levelGlyph = known ? switchu::icons::packGlyph(levelSlot) : nullptr;
     if (levelGlyph) {
         switchu::icons::drawPackGlyph(ren, *levelGlyph, {body.x, body.y - 7.f, bw + 6.8f, bh + 14.f},

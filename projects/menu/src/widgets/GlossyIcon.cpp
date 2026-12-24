@@ -3,7 +3,6 @@
 #include "FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
 #include "core/WidgetStore.hpp"
-#include "BatteryDrawing.hpp"
 #include "core/DebugLog.hpp"
 #include "core/UiMetrics.hpp"
 #include <nxui/core/Renderer.hpp>
@@ -28,26 +27,17 @@ struct WidgetGifDecodeState {
     int width = 0;
     int height = 0;
     long decodeMilliseconds = 0;
+    std::vector<std::uint8_t> logo; // over a still picture
+    int logoWidth = 0, logoHeight = 0;
     bool staticImage = false; // PNG/JPG: one frame, uploaded as m_widgetTexture
     std::atomic<bool> cancelled{false};
 };
 
 namespace {
 
-// Widget card caption: caption role from the type scale, shrunk to fit.
-float fitHeaderScale(nxui::Font* font, const std::string& text, float maxWidth, float s) {
-    float scale = ui::fontScale(ui::kCaptionPx, ui::kNormalFontPx) * s;
-    if (font && !text.empty()) {
-        const float w = font->measure(text).x;
-        if (w > 0.f && w * scale > maxWidth)
-            scale = std::max(0.40f * s, maxWidth / w);
-    }
-    return scale;
-}
-
 constexpr int kWidgetAnimationMaximumSide = 192;
 constexpr std::size_t kWidgetAnimationGpuBytes = 1u * 1024u * 1024u;
-constexpr int kWidgetImageMaximumSide = 512;
+constexpr int kWidgetImageMaximumSide = 512; // up to two cells; more, for more
 
 bool hasGifExtension(std::string path) {
     std::transform(path.begin(), path.end(), path.begin(),
@@ -82,13 +72,20 @@ nxui::Rect centeredCoverSource(const nxui::Texture& texture,
 }
 
 void decodeWidgetStaticImage(const std::string& path,
+                             const std::string& logoPath, int side,
                              const std::shared_ptr<WidgetGifDecodeState>& state) {
     if (!state || state->cancelled.load()) return;
     const auto started = std::chrono::steady_clock::now();
+    if (!logoPath.empty()) {
+        if (auto* logo = nxui::image::decodeFile(logoPath.c_str(), 512, state->logoWidth, state->logoHeight)) {
+            state->logo.assign(logo, logo + static_cast<std::size_t>(state->logoWidth) * state->logoHeight * 4u);
+            std::free(logo);
+        }
+    }
     // Size-checked (a huge picture is refused, big ones decode one at a time)
     // and fitted to the widget's largest side.
     int outputWidth = 0, outputHeight = 0;
-    std::uint8_t* decoded = nxui::image::decodeFile(path.c_str(), kWidgetImageMaximumSide,
+    std::uint8_t* decoded = nxui::image::decodeFile(path.c_str(), side,
                                                     outputWidth, outputHeight);
     if (!decoded) return;
     if (state->cancelled.load()) {
@@ -314,259 +311,6 @@ void decodeWidgetWebp(const std::string& path,
         std::chrono::steady_clock::now() - started).count();
 }
 
-// One item of a comma-separated translation.
-std::string listItem(const std::string& list, int index) {
-    std::size_t start = 0;
-    for (; index > 0; --index) {
-        start = list.find(',', start);
-        if (start == std::string::npos) return {};
-        ++start;
-    }
-    return list.substr(start, list.find(',', start) - start);
-}
-
-void drawCentered(nxui::Renderer& ren, nxui::Font& font, const std::string& text,
-                  const nxui::Rect& area, float scale, const nxui::Color& color) {
-    const nxui::Vec2 size = font.measure(text);
-    if (size.x > 0.f)
-        scale = std::min(scale, area.width / size.x);
-    ren.drawText(text, {area.x + (area.width - size.x * scale) * 0.5f,
-                        area.y + (area.height - size.y * scale) * 0.5f},
-                 &font, color, scale);
-}
-
-void drawCalendar(nxui::Renderer& ren, nxui::Font& font, const nxui::Rect& inner,
-                  bool month, const nxui::Color& accent, float opacity) {
-    auto& i18n = nxui::I18n::instance();
-    std::time_t now = std::time(nullptr);
-    std::tm local{};
-    localtime_r(&now, &local);
-    const nxui::Color ink = nxui::Color::white().withAlpha(0.96f * opacity);
-    const nxui::Color soft = nxui::Color::white().withAlpha(0.68f * opacity);
-
-    if (!month) {
-        static constexpr const char* kDayKeys[7][2] = {
-            {"lockscreen.sunday", "Sunday"},       {"lockscreen.monday", "Monday"},
-            {"lockscreen.tuesday", "Tuesday"},     {"lockscreen.wednesday", "Wednesday"},
-            {"lockscreen.thursday", "Thursday"},   {"lockscreen.friday", "Friday"},
-            {"lockscreen.saturday", "Saturday"},
-        };
-        const auto& day = kDayKeys[local.tm_wday % 7];
-        drawCentered(ren, font, i18n.tr(day[0], day[1]),
-                     {inner.x + 8.f, inner.y + inner.height * 0.10f, inner.width - 16.f, inner.height * 0.24f},
-                     0.56f, soft);
-        drawCentered(ren, font, std::to_string(local.tm_mday),
-                     {inner.x + 8.f, inner.y + inner.height * 0.34f, inner.width - 16.f, inner.height * 0.56f},
-                     1.9f, ink);
-        return;
-    }
-
-    const std::string months = i18n.tr("calendar.months",
-        "January,February,March,April,May,June,July,August,September,October,November,December");
-    const std::string weekdays = i18n.tr("calendar.weekdays", "S,M,T,W,T,F,S");
-    const int firstWeekday = i18n.tr("calendar.first_weekday", "0") == "1" ? 1 : 0;
-
-    const float headerH = inner.height * 0.15f;
-    drawCentered(ren, font,
-                 listItem(months, local.tm_mon) + " " + std::to_string(local.tm_year + 1900),
-                 {inner.x + 8.f, inner.y + 4.f, inner.width - 16.f, headerH}, 0.6f, ink);
-
-    // A weekday row and up to six weeks.
-    const float top = inner.y + 4.f + headerH;
-    const float cellW = (inner.width - 12.f) / 7.f;
-    const float cellH = (inner.bottom() - top - 4.f) / 7.f;
-    const auto cell = [&](int column, int row) {
-        return nxui::Rect{inner.x + 6.f + column * cellW, top + row * cellH, cellW, cellH};
-    };
-    for (int column = 0; column < 7; ++column)
-        drawCentered(ren, font, listItem(weekdays, column), cell(column, 0), 0.44f, soft);
-
-    const int blanks = switchu::widgets::calendarLeadingBlanks(
-        local.tm_mday, local.tm_wday, firstWeekday);
-    const int days = switchu::widgets::calendarDaysInMonth(local.tm_year + 1900, local.tm_mon + 1);
-    for (int day = 1; day <= days; ++day) {
-        const int index = blanks + day - 1;
-        const nxui::Rect r = cell(index % 7, index / 7 + 1);
-        const bool today = day == local.tm_mday;
-        if (today)
-            ren.drawCircle({r.x + r.width * 0.5f, r.y + r.height * 0.5f},
-                           std::min(r.width, r.height) * 0.5f, accent.withAlpha(0.95f * opacity));
-        drawCentered(ren, font, std::to_string(day), r, 0.46f, today ? ink : soft);
-    }
-}
-
-enum class BatteryGlyphKind { Console, JoyLeft, JoyRight, Pro };
-
-float textureAspect(nxui::Texture* tex, float fallback) {
-    if (!tex || !tex->valid())
-        return fallback;
-    return static_cast<float>(tex->width()) /
-        std::max(1.f, static_cast<float>(tex->height()));
-}
-
-nxui::Rect containIcon(const nxui::Vec2& center, float maxWidth, float maxHeight,
-                       float aspect) {
-    nxui::Rect iconRect{center.x - maxWidth * 0.5f,
-                        center.y - maxHeight * 0.50f,
-                        maxWidth, maxHeight};
-    if (aspect > maxWidth / maxHeight) {
-        iconRect.height = maxWidth / aspect;
-        iconRect.y += (maxHeight - iconRect.height) * 0.5f;
-    } else {
-        iconRect.width = maxHeight * aspect;
-        iconRect.x += (maxWidth - iconRect.width) * 0.5f;
-    }
-    return iconRect;
-}
-
-void drawSwitchAssembly(nxui::Renderer& ren, const nxui::Rect& bounds,
-                        nxui::Texture* body, nxui::Texture* left,
-                        nxui::Texture* right, const nxui::Color& bodyTint,
-                        const nxui::Color& leftTint, const nxui::Color& rightTint) {
-    // Tablet-only Console_Screen between independently tinted Joy-Cons.
-    // Console.png draws the rails ~95% of the tablet height and centered;
-    // standalone Joy-Con glyphs are taller, so match that composite ratio.
-    constexpr float kJoyHeightFrac = 238.6f / 250.f;
-    const float joyAspect = textureAspect(left, 194.f / 600.f);
-    const float rightAspect = textureAspect(right, joyAspect);
-    const float bodyAspect = textureAspect(body, 431.f / 250.f);
-    float bodyH = bounds.height;
-    float joyH = bodyH * kJoyHeightFrac;
-    float joyW = joyH * joyAspect;
-    float rightW = joyH * rightAspect;
-    float bodyW = bodyH * bodyAspect;
-    float gap = std::max(1.6f, bodyH * 0.028f);
-    float width = joyW + rightW + bodyW + 2.f * gap;
-    if (width > bounds.width && width > 1.f) {
-        const float scale = bounds.width / width;
-        bodyH *= scale;
-        joyH *= scale;
-        joyW *= scale;
-        rightW *= scale;
-        bodyW *= scale;
-        gap *= scale;
-        width = bounds.width;
-    }
-    const float x0 = bounds.x + (bounds.width - width) * 0.5f;
-    const float bodyY = bounds.y + (bounds.height - bodyH) * 0.5f;
-    const float joyY = bodyY + (bodyH - joyH) * 0.5f;
-    if (left && left->valid())
-        ren.drawTexture(left, {x0, joyY, joyW, joyH}, leftTint);
-    if (body && body->valid())
-        ren.drawTexture(body, {x0 + joyW + gap, bodyY, bodyW, bodyH}, bodyTint);
-    if (right && right->valid())
-        ren.drawTexture(right,
-                        {x0 + joyW + gap + bodyW + gap, joyY, rightW, joyH},
-                        rightTint);
-}
-
-void drawBatteryRing(nxui::Renderer& ren, const nxui::Vec2& center,
-                     float radius, int percent, bool charging,
-                     BatteryGlyphKind kind, nxui::Texture* deviceIcon,
-                     const nxui::Color& deviceTint,
-                     nxui::Texture* consoleBody, nxui::Texture* joyLeft,
-                     nxui::Texture* joyRight, const nxui::Color& bodyTint,
-                     const nxui::Color& railLeft, const nxui::Color& railRight,
-                     nxui::Font* font, float opacity,
-                     float percentY, float percentScale,
-                     bool lightTheme) {
-    constexpr int segments = 64;
-    constexpr float tau = 6.28318530718f;
-    constexpr float startAngle = -1.57079632679f;
-    const float thickness = std::max(3.2f, radius * 0.075f);
-    const float progress = std::clamp(percent / 100.f, 0.f, 1.f);
-    const nxui::Color track = lightTheme
-        ? nxui::Color(0.f, 0.f, 0.f, 0.16f * opacity)
-        : nxui::Color::white().withAlpha(0.22f * opacity);
-    const nxui::Color activeColor = percent <= 20
-        ? nxui::Color(1.f, 0.32f, 0.28f, opacity)
-        : nxui::Color(0.18f, 0.86f, 0.48f, opacity);
-    const nxui::Color stage = lightTheme
-        ? nxui::Color(0.f, 0.f, 0.f, 0.05f * opacity)
-        : nxui::Color::white().withAlpha(0.08f * opacity);
-    ren.drawCircle(center, std::max(1.f, radius - thickness), stage, 40);
-    for (int i = 0; i < segments; ++i) {
-        const float a0 = startAngle + tau * static_cast<float>(i) / segments;
-        const float a1 = startAngle + tau * static_cast<float>(i + 1) / segments;
-        ren.drawLine({center.x + std::cos(a0) * radius,
-                      center.y + std::sin(a0) * radius},
-                     {center.x + std::cos(a1) * radius,
-                      center.y + std::sin(a1) * radius},
-                     track, thickness);
-    }
-    if (progress > 0.f) {
-        const int activeSegments = std::max(1,
-            static_cast<int>(std::ceil(progress * segments)));
-        for (int i = 0; i < activeSegments; ++i) {
-            const float t0 = std::min(progress, static_cast<float>(i) / segments);
-            const float t1 = std::min(progress, static_cast<float>(i + 1) / segments);
-            const float a0 = startAngle + tau * t0;
-            const float a1 = startAngle + tau * t1;
-            ren.drawLine({center.x + std::cos(a0) * radius,
-                          center.y + std::sin(a0) * radius},
-                         {center.x + std::cos(a1) * radius,
-                          center.y + std::sin(a1) * radius},
-                         activeColor, thickness);
-        }
-        const float endAngle = startAngle + tau * progress;
-        const float cap = thickness * 0.5f;
-        ren.drawCircle({center.x, center.y - radius}, cap, activeColor, 16);
-        ren.drawCircle({center.x + std::cos(endAngle) * radius,
-                        center.y + std::sin(endAngle) * radius},
-                       cap, activeColor, 16);
-    }
-
-    const nxui::Color tint = deviceTint.withAlpha(opacity);
-    if (kind == BatteryGlyphKind::Console) {
-        // Keep a clear air gap vs the ring (same breathing room as Joy-Cons).
-        const nxui::Rect assembly{center.x - radius * 0.82f,
-                                  center.y - radius * 0.34f,
-                                  radius * 1.64f, radius * 0.68f};
-        drawSwitchAssembly(ren, assembly, consoleBody, joyLeft, joyRight,
-                           bodyTint.withAlpha(opacity),
-                           railLeft.withAlpha(opacity),
-                           railRight.withAlpha(opacity));
-    } else if (deviceIcon && deviceIcon->valid()) {
-        const bool landscape = kind == BatteryGlyphKind::Pro;
-        const float maxWidth = radius * (landscape ? 1.58f : 0.58f);
-        const float maxHeight = radius * (landscape ? 1.08f : 1.52f);
-        const float aspect = textureAspect(deviceIcon, landscape ? 1.44f : 0.33f);
-        ren.drawTexture(deviceIcon,
-                        containIcon(center, maxWidth, maxHeight, aspect), tint);
-    } else if (kind == BatteryGlyphKind::Pro) {
-        const nxui::Rect hull{center.x - radius * 0.64f,
-                              center.y - radius * 0.24f,
-                              radius * 1.28f, radius * 0.48f};
-        ren.drawRoundedRect(hull, tint, hull.height * 0.42f);
-    } else {
-        const float jw = radius * 0.42f;
-        const float jh = radius * 1.28f;
-        const nxui::Rect joy{center.x - jw * 0.5f, center.y - jh * 0.5f, jw, jh};
-        ren.drawRoundedRect(joy, tint, jw * 0.46f);
-    }
-    // Console charging is already shown in the top HUD; keep the bolt for
-    // controller rings only so the handheld glyph stays uncluttered.
-    if (charging && kind != BatteryGlyphKind::Console) {
-        const nxui::Rect bolt{center.x + radius * 0.42f,
-                              center.y - radius * 0.62f,
-                              radius * 0.22f, radius * 0.30f};
-        switchu::battery_drawing::drawLightningBolt(
-            ren, bolt, nxui::Color(1.f, 0.86f, 0.18f, opacity),
-            nxui::Color(1.f, 0.64f, 0.08f, opacity * 0.72f),
-            std::max(0.8f, radius * 0.018f));
-    }
-    if (font) {
-        const std::string text = std::to_string(percent) + "%";
-        const auto measured = font->measure(text);
-        const nxui::Color textColor = lightTheme
-            ? nxui::Color(0.12f, 0.14f, 0.18f, 0.92f * opacity)
-            : nxui::Color::white().withAlpha(0.94f * opacity);
-        ren.drawText(text,
-                     {center.x - measured.x * percentScale * 0.5f, percentY}, font,
-                     textColor, percentScale);
-    }
-}
-
 } // namespace
 
 
@@ -590,60 +334,41 @@ GlossyIcon::~GlossyIcon() {
     completeGiftUnwrapNow();
 }
 
-void GlossyIcon::setWidgetData(switchu::widgets::WidgetType type,
-                               int columns, int rows,
-                               std::string primary, std::string secondary,
-                               const std::string& assetPath,
-                               nxui::GpuDevice* gpu, nxui::Renderer* renderer,
-                               bool deferAssetLoad) {
-    m_widgetType = type;
-    m_widgetColumns = std::max(1, columns);
-    m_widgetRows = std::max(1, rows);
-    m_widgetPrimary = std::move(primary);
-    m_widgetSecondary = std::move(secondary);
-    if (m_widgetGifDecode)
-        m_widgetGifDecode->cancelled.store(true);
-    m_widgetGifDecode.reset();
-    m_widgetGifDecodeFuture = {};
-    m_widgetGifUploadIndex = 0;
-    m_widgetAssetPath = assetPath;
-    m_widgetAssetLoadAttempted = false;
-    m_widgetTexture.reset();
-    m_widgetAnimation.clear();
-    m_widgetExternalTexture = nullptr;
-    if (assetPath.empty() || !gpu || !renderer || deferAssetLoad) return;
+void GlossyIcon::setWidget(const switchu::widgets::WidgetFace& face,
+                           const switchu::widgets::FaceLive* live,
+                           const std::string& picturePath, const std::string& logoPath) {
+    m_face = face;
+    m_faceLive = live;
+    m_widgetColumns = std::max(1, face.columns);
+    m_widgetRows = std::max(1, face.rows);
+    // Sharp at the size it shows: ~256 px a cell from three cells on.
+    const int side = std::clamp(256 * std::max(m_widgetColumns, m_widgetRows),
+                                kWidgetImageMaximumSide, kWidgetImageMaximumSide * 2);
+    if (picturePath == m_widgetAssetPath && logoPath == m_widgetLogoPath && side <= m_widgetAssetSide)
+        return;
+    unloadWidgetImageAsset();
+    m_widgetAssetPath = picturePath;
+    m_widgetLogoPath = logoPath;
+    m_widgetAssetSide = side;
+}
 
-    loadWidgetImageAsset(*gpu, *renderer);
+const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
+    m_face.columns = m_widgetColumns;
+    m_face.rows = m_widgetRows;
+    m_face.picture = m_widgetExternalTexture ? m_widgetExternalTexture
+        : m_widgetAnimation.hasFrames() ? m_widgetAnimation.currentFrame() : m_widgetTexture.get();
+    m_face.logo = m_widgetExternalLogo ? m_widgetExternalLogo : m_widgetLogoTexture.get();
+    m_face.loading = !m_widgetAssetPath.empty()
+        && (isWidgetImageAssetLoading() || !m_widgetAssetLoadAttempted);
+    m_face.accent = m_loadingColor;
+    m_face.light = m_themeMode == nxui::ThemeMode::Light;
+    m_face.poster = m_posterFrame;
+    return m_face;
 }
 
 bool GlossyIcon::isWidgetImageAssetLoaded() const {
     return m_widgetAnimation.hasFrames() ||
            (m_widgetTexture && m_widgetTexture->valid());
-}
-
-bool GlossyIcon::loadWidgetImageAsset(nxui::GpuDevice& gpu,
-                                      nxui::Renderer& renderer) {
-    if (m_widgetAssetPath.empty()) return false;
-    if (isWidgetImageAssetLoaded()) return true;
-
-    m_widgetAssetLoadAttempted = true;
-
-    std::string extension = m_widgetAssetPath;
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    if ((extension.ends_with(".webp") || extension.ends_with(".gif")) &&
-        m_widgetAnimation.load(gpu, renderer, m_widgetAssetPath,
-                               kWidgetAnimationMaximumSide,
-                               kWidgetAnimationGpuBytes)) {
-        if (m_widgetAnimation.frameCount() > 0) return true;
-    }
-
-    auto texture = std::make_unique<nxui::Texture>();
-    if (texture->loadFromFile(gpu, renderer, m_widgetAssetPath, kWidgetImageMaximumSide)) {
-        m_widgetTexture = std::move(texture);
-        return true;
-    }
-    return false;
 }
 
 bool GlossyIcon::startWidgetImageAssetLoad(nxui::ThreadPool& threadPool,
@@ -659,9 +384,9 @@ bool GlossyIcon::startWidgetImageAssetLoad(nxui::ThreadPool& threadPool,
     state->staticImage = !webp && !hasGifExtension(m_widgetAssetPath);
     m_widgetGifDecode = state;
     const std::string path = m_widgetAssetPath;
-    m_widgetGifDecodeFuture = threadPool.submit([state, path, webp]() {
+    m_widgetGifDecodeFuture = threadPool.submit([state, path, webp, side = m_widgetAssetSide, logo = m_widgetLogoPath]() {
         if (state->staticImage)
-            decodeWidgetStaticImage(path, state);
+            decodeWidgetStaticImage(path, logo, side, state);
         else if (webp)
             decodeWidgetWebp(path, state);
         else
@@ -707,6 +432,11 @@ bool GlossyIcon::pollWidgetImageAssetLoad(nxui::GpuDevice& gpu,
         if (texture->loadFromPixels(gpu, renderer, state->frames.front().data(),
                                     state->width, state->height))
             m_widgetTexture = std::move(texture);
+        if (!state->logo.empty()) {
+            auto logo = std::make_unique<nxui::Texture>();
+            if (logo->loadFromPixels(gpu, renderer, state->logo.data(), state->logoWidth, state->logoHeight))
+                m_widgetLogoTexture = std::move(logo);
+        }
         m_widgetGifDecode.reset();
         m_widgetGifUploadIndex = 0;
         return true;
@@ -752,61 +482,10 @@ bool GlossyIcon::unloadWidgetImageAsset() {
     m_widgetAnimation.clear();
     m_widgetTexture.reset();
     m_widgetExternalTexture = nullptr;
+    m_widgetLogoTexture.reset();
+    m_widgetExternalLogo = nullptr;
     m_widgetAssetLoadAttempted = false;
     return hadGpuAsset;
-}
-
-void GlossyIcon::setWidgetGameAssets(std::uint64_t titleId,
-                                     const std::string& heroPath,
-                                     const std::string& logoPath,
-                                     const std::vector<std::uint8_t>& iconData,
-                                     nxui::GpuDevice* gpu,
-                                     nxui::Renderer* renderer) {
-    m_widgetGameTitleId = titleId;
-    m_widgetHeroTexture.reset();
-    m_widgetLogoTexture.reset();
-    m_widgetGameIconTexture.reset();
-    m_widgetHero = nullptr;
-    m_widgetLogo = nullptr;
-    m_widgetGameIcon = nullptr;
-    if (titleId == 0 || !gpu || !renderer) return;
-
-    std::error_code error;
-    if (!heroPath.empty() && std::filesystem::is_regular_file(heroPath, error)) {
-        auto hero = std::make_unique<nxui::Texture>();
-        if (hero->loadFromFile(*gpu, *renderer, heroPath, 640)) {
-            m_widgetHeroTexture = std::move(hero);
-            m_widgetHero = m_widgetHeroTexture.get();
-        }
-    }
-    error.clear();
-    if (!logoPath.empty() && std::filesystem::is_regular_file(logoPath, error)) {
-        auto logo = std::make_unique<nxui::Texture>();
-        if (logo->loadFromFile(*gpu, *renderer, logoPath, 384)) {
-            m_widgetLogoTexture = std::move(logo);
-            m_widgetLogo = m_widgetLogoTexture.get();
-        }
-    }
-    if (!iconData.empty()) {
-        auto gameIcon = std::make_unique<nxui::Texture>();
-        if (gameIcon->loadFromMemory(*gpu, *renderer,
-                                     iconData.data(), iconData.size(), 192)) {
-            m_widgetGameIconTexture = std::move(gameIcon);
-            m_widgetGameIcon = m_widgetGameIconTexture.get();
-            m_tex = m_widgetGameIcon;
-        }
-    }
-}
-
-void GlossyIcon::setWidgetGameTextures(std::uint64_t titleId,
-                                       nxui::Texture* hero,
-                                       nxui::Texture* logo,
-                                       nxui::Texture* gameIcon) {
-    m_widgetGameTitleId = titleId;
-    m_widgetHero = hero;
-    m_widgetLogo = logo;
-    m_widgetGameIcon = gameIcon;
-    if (gameIcon) m_tex = gameIcon;
 }
 
 void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
@@ -825,34 +504,17 @@ void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
     m_folderPeekRows = source.m_folderPeekRows;
     m_folderCoverTitleId = source.m_folderCoverTitleId;
     m_themeMode = source.m_themeMode;
-    m_widgetType = source.m_widgetType;
+    m_face = source.m_face;
+    m_faceLive = source.m_faceLive;
     m_widgetColumns = source.m_widgetColumns;
     m_widgetRows = source.m_widgetRows;
-    m_widgetPrimary = source.m_widgetPrimary;
-    m_widgetSecondary = source.m_widgetSecondary;
-    m_widgetHeader = source.m_widgetHeader;
-    m_widgetProgress = source.m_widgetProgress;
-    m_widgetPlaying = source.m_widgetPlaying;
-    m_widgetTime = source.m_widgetTime;
-    m_consoleBatteryPercent = source.m_consoleBatteryPercent;
-    m_consoleBatteryCharging = source.m_consoleBatteryCharging;
-    m_controllerBatteries = source.m_controllerBatteries;
-    m_batteryConsoleIcon = source.m_batteryConsoleIcon;
-    m_batteryJoyconLeftIcon = source.m_batteryJoyconLeftIcon;
-    m_batteryJoyconRightIcon = source.m_batteryJoyconRightIcon;
-    m_batteryProIcon = source.m_batteryProIcon;
-    m_batteryRailLeft = source.m_batteryRailLeft;
-    m_batteryRailRight = source.m_batteryRailRight;
-    m_widgetGameTitleId = source.m_widgetGameTitleId;
-    m_widgetHero = source.m_widgetHero;
-    m_widgetLogo = source.m_widgetLogo;
-    m_widgetGameIcon = source.m_widgetGameIcon;
     m_wideGameHero = source.m_wideGameHero;
     m_wideGameLogo = source.m_wideGameLogo;
     m_tallGamePoster = source.m_tallGamePoster;
     m_widgetExternalTexture = source.m_widgetAnimation.hasFrames()
         ? source.m_widgetAnimation.currentFrame()
         : source.m_widgetTexture.get();
+    m_widgetExternalLogo = source.m_widgetLogoTexture.get();
     m_font = source.m_font;
     m_loadingColor = source.m_loadingColor;
     m_tex = source.m_tex;
@@ -971,7 +633,40 @@ void GlossyIcon::completeGiftUnwrapNow() {
     setJiggle(false);
 }
 
+nxui::Rect GlossyIcon::cartridgeLabel(const nxui::Rect& body) {
+    const float margin = body.width * 0.0926f;
+    const float side = body.width - margin * 2.f;
+    return {body.x + margin, body.y + body.width * 0.1667f, side, side};
+}
+
+// Our own shell: a grip on top, a bed for the icon and three ribs at the foot,
+// all on its middle line.
+void GlossyIcon::drawCartridgeBody(nxui::Renderer& ren, const nxui::Rect& b, float light) const {
+    const float u = b.width / 108.f;
+    const float a = m_opacity * std::min(1.f, m_cartridge);
+    const auto grey = [&](float v, float alpha = 1.f) {
+        return nxui::Color(v * light, v * light, v * 1.04f * light, alpha * a);
+    };
+    ren.drawRoundedGradient(b, grey(0.31f), grey(0.23f), cornerRadius());
+    ren.drawRoundedRectOutline(b, grey(0.52f), cornerRadius(), std::max(1.f, 1.1f * u));
+    const float mid = b.center().x;
+    const auto groove = [&](float width, float y, float height) {
+        ren.drawRoundedRect({mid - width * 0.5f * u, y, width * u, height * u}, grey(0.14f),
+                            height * 0.5f * u);
+    };
+    groove(30.f, b.y + 7.f * u, 4.f);
+    for (int i = 0; i < 3; ++i)
+        groove(43.f, b.bottom() - (24.f - i * 6.f) * u, 2.4f);
+    ren.drawRoundedRect(cartridgeLabel(b).expanded(2.5f * u), grey(0.14f), 9.f * u);
+}
+
 void GlossyIcon::onContentUpdate(float dt) {
+    const nxui::Vec2 left = m_leanTarget - m_lean;
+    if (left.x != 0.f || left.y != 0.f) {
+        m_lean += left * (1.f - std::exp(-dt * 13.f));
+        if (std::abs(left.x) + std::abs(left.y) < 0.002f)
+            m_lean = m_leanTarget;
+    }
     if (m_appearing) {
         m_appearTimer += dt;
         if (m_appearTimer >= m_appearDelay) {
@@ -1151,6 +846,20 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     float savedOp = m_opacity;
     m_opacity = a * savedOp;
 
+    // Turned: everything from here to endTilt(), its edge first.
+    const nxui::Vec2 angles{m_turn + m_lean.x, m_lean.y};
+    const bool turned = std::abs(angles.x) + std::abs(angles.y) > 0.001f;
+    const float cart = std::clamp(m_cartridge, 0.f, 1.f);
+    m_light = turned && cart > 0.f ? 1.f - 0.3f * std::abs(std::sin(angles.x)) : 1.f;
+    if (turned) {
+        ren.beginTilt({drawRect.center(), angles});
+        const nxui::Color shell(0.27f, 0.27f, 0.28f, 1.f);
+        const nxui::Color glass = nxui::Color::lerp(baseColor().withAlpha(1.f), shell, 0.45f);
+        ren.drawTiltSides(drawRect, cornerRadius(),
+                          nxui::lerpf(10.f, drawRect.width * kCartridgeDepth, cart),
+                          nxui::Color::lerp(glass, shell, cart).withAlpha(m_opacity));
+    }
+
     ren.drawRoundedRect({drawRect.x + 1.f, drawRect.y + 6.f,
                          drawRect.width, drawRect.height},
                         nxui::Color(0.02f, 0.04f, 0.06f,
@@ -1181,6 +890,22 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
             ren.drawRoundedRectOutline(drawRect.shrunk(1.f),
                 highlightColor().withAlpha(highlightColor().a * 0.55f * m_opacity),
                 std::max(0.f, cornerRadius() - 1.f), 1.f);
+    } else if (cart > 0.f) {
+        // The tile's art shrinks into the label as the shell closes around it.
+        if (cart < 1.f)
+            nxui::GlassPanel::onRender(ren);
+        drawCartridgeBody(ren, drawRect, m_light);
+        const float radius = cornerRadius();
+        // (the art of a tile keeps 8 px from its edge)
+        const nxui::Rect label = cartridgeLabel(drawRect);
+        m_rect = nxui::Rect::lerp(drawRect, label.expanded(8.f), cart);
+        setCornerRadius(nxui::lerpf(radius, label.width * 0.07f + 3.f, cart));
+        onContentRender(ren);
+        if (m_notLaunchable)
+            ren.drawRoundedRect(label, nxui::Color(0.f, 0.f, 0.f, 0.38f * cart * m_opacity),
+                                label.width * 0.07f);
+        m_rect = drawRect;
+        setCornerRadius(radius);
     } else {
         nxui::GlassWidget::onRender(ren);
     }
@@ -1251,11 +976,13 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
                                    rad + 5.f, 2.f);
     }
 
+    // The marks go on the art.
+    const nxui::Rect face = cart > 0.f ? nxui::Rect::lerp(r, cartridgeLabel(r), cart) : r;
     if (m_isGameCard && !m_notLaunchable && s > 0.5f) {
         float badgeW = 66.f * s;
         float badgeH = 48.f * s;
-        float badgeX = r.x + 1.f * s;
-        float badgeY = r.y + 6.f * s;
+        float badgeX = face.x + 1.f * s;
+        float badgeY = face.y + 6.f * s;
 
         if (m_gameCardTex && m_gameCardTex->valid()) {
             float cardInset = 1.f * s;
@@ -1296,8 +1023,8 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
                                    rad + 2.f * s, 3.2f * s);
 
         float badgeSize = 28.f * s;
-        float badgeX = r.x + r.width  - badgeSize - 4.f * s;
-        float badgeY = r.y + r.height - badgeSize - 4.f * s;
+        float badgeX = face.right()  - badgeSize - 4.f * s;
+        float badgeY = face.bottom() - badgeSize - 4.f * s;
 
         nxui::Vec2 badgeCenter = { badgeX + badgeSize * 0.5f, badgeY + badgeSize * 0.5f };
         ren.drawCircle(badgeCenter, badgeSize * 0.58f,
@@ -1312,6 +1039,8 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         nxui::Vec2 p3 = { badgeCenter.x + triW * 0.65f, badgeCenter.y };
         ren.drawTriangle(p1, p2, p3, glow.withAlpha(0.98f * a));
     }
+    if (turned)
+        ren.endTilt();
 }
 
 void GlossyIcon::onContentRender(nxui::Renderer& ren) {
@@ -1376,484 +1105,10 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         return;
 
     if (m_entryKind == GridEntryKind::Widget) {
-        const nxui::Rect inner = r.shrunk(std::max(8.f, 10.f * s));
-        if (m_widgetType == switchu::widgets::WidgetType::RecentlyPlayed) {
-            const nxui::Rect card = inner;
-            const float contentRadius = std::max(8.f, rad - 5.f);
-            if (m_widgetHero && m_widgetHero->valid()) {
-                ren.drawTextureSubRounded(
-                    m_widgetHero, centeredCoverSource(*m_widgetHero, card), card,
-                    contentRadius, nxui::Color::white().withAlpha(m_opacity));
-            } else {
-                ren.drawRoundedRect(card, m_loadingColor.withAlpha(0.20f * m_opacity),
-                                    contentRadius);
-            }
-            if (m_font && !m_widgetHeader.empty()) {
-                const float headerScale = fitHeaderScale(m_font, m_widgetHeader, card.width - 24.f * s, s);
-                ren.drawText(m_widgetHeader,
-                    {card.x + 12.f * s, card.y + 9.f * s}, m_font,
-                    nxui::Color::white().withAlpha(0.92f * m_opacity),
-                    headerScale);
-            }
-            const nxui::Rect logoArea{card.x + 12.f * s,
-                                      card.y + card.height * 0.58f,
-                                      card.width * 0.58f,
-                                      card.height * 0.32f};
-            if (m_widgetLogo && m_widgetLogo->valid()) {
-                const float aspect = static_cast<float>(m_widgetLogo->width()) /
-                    std::max(1.f, static_cast<float>(m_widgetLogo->height()));
-                nxui::Rect logoRect = logoArea;
-                if (aspect > logoArea.width / logoArea.height) {
-                    logoRect.height = logoArea.width / aspect;
-                    logoRect.y += (logoArea.height - logoRect.height) * 0.5f;
-                } else {
-                    logoRect.width = logoArea.height * aspect;
-                    logoRect.y += 0.f;
-                }
-                ren.drawTexture(m_widgetLogo, logoRect,
-                    nxui::Color::white().withAlpha(0.98f * m_opacity));
-            } else if (m_widgetGameIcon && m_widgetGameIcon->valid()) {
-                const float iconSide = std::min(logoArea.height, 54.f * s);
-                ren.drawTextureRounded(m_widgetGameIcon,
-                    {logoArea.x, logoArea.y + logoArea.height - iconSide,
-                     iconSide, iconSide}, 10.f * s,
-                    nxui::Color::white().withAlpha(m_opacity));
-            } else if (m_font && !m_widgetPrimary.empty()) {
-                const nxui::Vec2 measured = m_font->measure(m_widgetPrimary);
-                float scale = 0.70f * s;
-                if (measured.x > 0.f)
-                    scale = std::min(scale, logoArea.width / measured.x);
-                ren.drawText(m_widgetPrimary,
-                    {logoArea.x, logoArea.y + (logoArea.height - measured.y * scale) * 0.5f},
-                    m_font, nxui::Color::white().withAlpha(0.96f * m_opacity), scale);
-            }
-            return;
-        }
-
-        // Now playing 1x1, "disc": the cover is the tile, the bars rise over its foot.
-        if (m_widgetType == switchu::widgets::WidgetType::NowPlaying &&
-            m_widgetColumns == 1 && m_widgetRows == 1) {
-            const float radius = std::max(9.f, rad - 5.f);
-            if (m_widgetGameIcon && m_widgetGameIcon->valid()) {
-                ren.drawTextureRounded(m_widgetGameIcon, inner, radius,
-                                       nxui::Color::white().withAlpha(m_opacity));
-            } else {
-                ren.drawRoundedRect(inner, m_loadingColor.withAlpha(0.13f * m_opacity), radius);
-                if (m_font && !m_widgetPrimary.empty()) {
-                    const nxui::Vec2 measured = m_font->measure(m_widgetPrimary);
-                    float scale = 0.56f * s;
-                    if (measured.x > 0.f)
-                        scale = std::min(scale, (inner.width - 16.f * s) / measured.x);
-                    ren.drawText(m_widgetPrimary, {inner.x + 8.f * s, inner.y + 10.f * s},
-                                 m_font, nxui::Color::white().withAlpha(0.92f * m_opacity), scale);
-                }
-            }
-            if (m_widgetBars && m_widgetBarCount > 0) {
-                const float step = (inner.width - 16.f * s) / static_cast<float>(m_widgetBarCount);
-                const float maxHeight = inner.height * 0.38f;
-                const float barWidth = step * 0.64f;
-                for (int i = 0; i < m_widgetBarCount; ++i) {
-                    const float level = m_widgetBars[i];
-                    if (level < 0.01f) continue;
-                    const float height = 2.f * s + maxHeight * level;
-                    const nxui::Rect bar{inner.x + 8.f * s + step * static_cast<float>(i) + step * 0.18f,
-                                         inner.bottom() - 8.f * s - height, barWidth, height};
-                    // A shadow keeps them readable on a bright cover.
-                    ren.drawRoundedRect({bar.x + 1.f, bar.y + 1.f, bar.width, bar.height},
-                                        nxui::Color(0.f, 0.f, 0.f, 0.30f * m_opacity), barWidth * 0.5f);
-                    ren.drawRoundedRect(bar, nxui::Color::white().withAlpha((0.55f + 0.4f * level) * m_opacity),
-                                        barWidth * 0.5f);
-                }
-            }
-            if (!m_widgetPlaying) {
-                // Paused: a pause badge in the corner.
-                const float badge = 24.f * s;
-                const nxui::Vec2 c{inner.right() - 8.f * s - badge * 0.5f,
-                                   inner.y + 8.f * s + badge * 0.5f};
-                ren.drawCircle(c, badge * 0.5f, nxui::Color(0.f, 0.f, 0.f, 0.50f * m_opacity));
-                const float barH = badge * 0.42f;
-                const float barW = badge * 0.13f;
-                for (float dx : {-badge * 0.13f, badge * 0.13f})
-                    ren.drawRoundedRect({c.x + dx - barW * 0.5f, c.y - barH * 0.5f, barW, barH},
-                                        nxui::Color::white().withAlpha(0.95f * m_opacity), barW * 0.5f);
-            }
-            return;
-        }
-
-        // Now playing 2x2, "player": cover and song, the bars, then progress.
-        if (m_widgetType == switchu::widgets::WidgetType::NowPlaying && m_widgetRows >= 2) {
-            ren.drawRoundedRect(inner, m_loadingColor.withAlpha(0.13f * m_opacity),
-                                std::max(9.f, rad - 5.f));
-            if (!m_font) return;
-            const float pad = 12.f * s;
-            const float headerScale = 0.46f * s;
-            ren.drawText(m_widgetHeader, {inner.x + pad, inner.y + pad * 0.8f}, m_font,
-                         nxui::Color::white().withAlpha(0.68f * m_opacity), headerScale);
-            const float headerHeight = m_font->measure(m_widgetHeader).y * headerScale;
-            const float side = std::min(inner.height * 0.46f, inner.width * 0.42f);
-            const nxui::Rect cover{inner.x + pad, inner.y + pad + headerHeight + 6.f * s, side, side};
-            if (m_widgetGameIcon && m_widgetGameIcon->valid())
-                ren.drawTextureRounded(m_widgetGameIcon, cover, std::max(8.f, 12.f * s),
-                                       nxui::Color::white().withAlpha(m_opacity));
-            else
-                ren.drawRoundedRect(cover, nxui::Color::white().withAlpha(0.10f * m_opacity),
-                                    std::max(8.f, 12.f * s));
-
-            const float textX = cover.right() + 12.f * s;
-            const float textWidth = std::max(20.f, inner.right() - pad - textX);
-            const auto fitted = [&](const std::string& text, float base) {
-                const nxui::Vec2 measured = m_font->measure(text);
-                float scale = base * s;
-                if (measured.x > 0.f) scale = std::min(scale, textWidth / measured.x);
-                return std::max(0.36f * s, scale);
-            };
-            const float titleScale = fitted(m_widgetPrimary, 0.68f);
-            const float artistScale = fitted(m_widgetSecondary, 0.54f);
-            const float titleHeight = m_font->measure(m_widgetPrimary).y * titleScale;
-            const float artistHeight = m_font->measure(m_widgetSecondary).y * artistScale;
-            const float textTop = cover.y + (cover.height - titleHeight - artistHeight - 6.f * s) * 0.5f;
-            ren.pushClipRect({textX, cover.y, textWidth, cover.height});
-            ren.drawText(m_widgetPrimary, {textX, textTop}, m_font,
-                         nxui::Color::white().withAlpha(0.96f * m_opacity), titleScale);
-            ren.drawText(m_widgetSecondary, {textX, textTop + titleHeight + 6.f * s}, m_font,
-                         nxui::Color::white().withAlpha(0.72f * m_opacity), artistScale);
-            ren.popClipRect();
-
-            const float timeScale = 0.42f * s;
-            const float timeHeight = m_font->measure("0:00").y * timeScale;
-            const float trackY = inner.bottom() - pad - timeHeight - 8.f * s;
-            const float barsTop = cover.bottom() + 8.f * s;
-            const float barsBottom = trackY - 8.f * s;
-            const float barsWidth = inner.width - 2.f * pad;
-            if (m_widgetBars && m_widgetBarCount > 0 && barsBottom > barsTop) {
-                const float step = barsWidth / static_cast<float>(m_widgetBarCount);
-                const float barWidth = step * 0.6f;
-                for (int i = 0; i < m_widgetBarCount; ++i) {
-                    const float level = m_widgetBars[i];
-                    const float height = 2.f * s + (barsBottom - barsTop - 2.f * s) * level;
-                    ren.drawRoundedRect({inner.x + pad + step * static_cast<float>(i) + step * 0.2f,
-                                         barsBottom - height, barWidth, height},
-                                        nxui::Color::white().withAlpha((0.22f + 0.6f * level) * m_opacity),
-                                        barWidth * 0.5f);
-                }
-            }
-            if (m_widgetProgress >= 0.f) {
-                const float trackH = 4.f * s;
-                const nxui::Rect track{inner.x + pad, trackY, barsWidth, trackH};
-                ren.drawRoundedRect(track, nxui::Color::white().withAlpha(0.20f * m_opacity), trackH * 0.5f);
-                const float filled = barsWidth * std::clamp(m_widgetProgress, 0.f, 1.f);
-                if (filled > 0.5f)
-                    ren.drawRoundedRect({track.x, track.y, filled, trackH},
-                                        nxui::Color::white().withAlpha(0.90f * m_opacity), trackH * 0.5f);
-                ren.drawCircle({track.x + filled, track.y + trackH * 0.5f}, trackH * 1.3f,
-                               nxui::Color::white().withAlpha(m_opacity));
-                ren.drawText(m_widgetTime, {track.x, trackY + trackH + 5.f * s}, m_font,
-                             nxui::Color::white().withAlpha(0.66f * m_opacity), timeScale);
-            }
-            return;
-        }
-
-        // Spotify playlists: a record for the cover, the playlist and where it
-        // sits in your library. A plays it; Plus turns to the next one.
-        if (m_widgetType == switchu::widgets::WidgetType::SpotifyPlaylists) {
-            ren.drawRoundedRect(inner, m_loadingColor.withAlpha(0.13f * m_opacity),
-                                std::max(9.f, rad - 5.f));
-            if (!m_font) return;
-            const float pad = 10.f * s;
-            const float headerScale = 0.48f * s;
-            ren.drawText(m_widgetHeader, {inner.x + pad, inner.y + 8.f * s}, m_font,
-                         nxui::Color::white().withAlpha(0.68f * m_opacity), headerScale);
-            const float headerHeight = m_font->measure(m_widgetHeader).y * headerScale;
-            const float bodyTop = inner.y + 12.f * s + headerHeight;
-            const float bodyHeight = std::max(28.f, inner.bottom() - bodyTop - 8.f * s);
-            const float side = std::min(bodyHeight, inner.width * 0.30f);
-            const nxui::Vec2 c{inner.x + pad + side * 0.5f, bodyTop + bodyHeight * 0.5f};
-            // The record: grooves, then a label in the theme's colour.
-            ren.drawCircle(c, side * 0.5f, nxui::Color(0.05f, 0.05f, 0.06f, 0.92f * m_opacity), 48);
-            for (float ring : {0.44f, 0.37f, 0.30f})
-                ren.drawCircle(c, side * ring, nxui::Color(1.f, 1.f, 1.f, 0.05f * m_opacity), 48);
-            ren.drawCircle(c, side * 0.25f, nxui::Color(0.05f, 0.05f, 0.06f, 0.92f * m_opacity), 48);
-            ren.drawCircle(c, side * 0.20f, m_loadingColor.withAlpha(0.95f * m_opacity), 32);
-            ren.drawCircle(c, side * 0.04f, nxui::Color(0.05f, 0.05f, 0.06f, m_opacity), 16);
-            // A shine on the grooves; it turns while a playlist starts.
-            const float angle = m_widgetPlaying ? m_widgetProgress * 6.2831853f : 0.7f;
-            ren.drawCircle({c.x + std::cos(angle) * side * 0.36f, c.y - std::sin(angle) * side * 0.36f},
-                           side * 0.05f, nxui::Color(1.f, 1.f, 1.f, 0.22f * m_opacity), 16);
-
-            const float textX = inner.x + pad + side + 12.f * s;
-            const float textWidth = std::max(20.f, inner.right() - textX - pad);
-            const nxui::Vec2 nameMeasure = m_font->measure(m_widgetPrimary);
-            float nameScale = 0.62f * s;
-            if (nameMeasure.x > 0.f) nameScale = std::min(nameScale, textWidth / nameMeasure.x);
-            nameScale = std::max(0.38f * s, nameScale);
-            const nxui::Vec2 detailMeasure = m_font->measure(m_widgetSecondary);
-            float detailScale = 0.50f * s;
-            if (detailMeasure.x > 0.f) detailScale = std::min(detailScale, textWidth / detailMeasure.x);
-            const float nameHeight = nameMeasure.y * nameScale;
-            const float detailHeight = detailMeasure.y * detailScale;
-            const float textTop = bodyTop + (bodyHeight - nameHeight - detailHeight - 4.f * s) * 0.5f;
-            ren.drawText(m_widgetPrimary, {textX, textTop}, m_font,
-                         nxui::Color::white().withAlpha(0.96f * m_opacity), nameScale);
-            ren.drawText(m_widgetSecondary, {textX, textTop + nameHeight + 4.f * s}, m_font,
-                         nxui::Color::white().withAlpha(0.72f * m_opacity), detailScale);
-            return;
-        }
-
-        // Now playing shares this card: cover art in the icon slot, track and artist.
-        if (m_widgetType == switchu::widgets::WidgetType::RecentPlaytime ||
-            m_widgetType == switchu::widgets::WidgetType::NowPlaying) {
-            ren.drawRoundedRect(inner, m_loadingColor.withAlpha(0.13f * m_opacity),
-                                std::max(9.f, rad - 5.f));
-            if (!m_font) return;
-
-            const float headerScale = fitHeaderScale(m_font, m_widgetHeader, inner.width - 20.f * s, s);
-            ren.drawText(m_widgetHeader, {inner.x + 10.f * s, inner.y + 8.f * s},
-                         m_font, nxui::Color::white().withAlpha(0.68f * m_opacity),
-                         headerScale);
-            const float headerHeight = m_font->measure(m_widgetHeader).y * headerScale;
-            const float bodyTop = inner.y + 12.f * s + headerHeight;
-            const float bodyHeight = std::max(28.f, inner.bottom() - bodyTop - 8.f * s);
-            const float iconSide = std::min(bodyHeight, inner.width * 0.30f);
-            const nxui::Rect iconRect{inner.x + 10.f * s,
-                                      bodyTop + (bodyHeight - iconSide) * 0.5f,
-                                      iconSide, iconSide};
-            if (m_widgetGameIcon && m_widgetGameIcon->valid()) {
-                ren.drawTextureRounded(m_widgetGameIcon, iconRect,
-                    std::max(8.f, 12.f * s),
-                    nxui::Color::white().withAlpha(m_opacity));
-            } else {
-                ren.drawRoundedRect(iconRect,
-                    nxui::Color::white().withAlpha(0.10f * m_opacity),
-                    std::max(8.f, 12.f * s));
-            }
-
-            const float textX = iconRect.right() + 12.f * s;
-            const float textWidth = std::max(20.f, inner.right() - textX - 10.f * s);
-            const nxui::Vec2 nameMeasure = m_font->measure(m_widgetPrimary);
-            float nameScale = 0.70f * s;
-            if (nameMeasure.x > 0.f)
-                nameScale = std::min(nameScale, textWidth / nameMeasure.x);
-            nameScale = std::max(0.38f * s, nameScale);
-            const nxui::Vec2 timeMeasure = m_font->measure(m_widgetSecondary);
-            float timeScale = 0.60f * s;
-            if (timeMeasure.x > 0.f)
-                timeScale = std::min(timeScale, textWidth / timeMeasure.x);
-            const float nameHeight = nameMeasure.y * nameScale;
-            const float timeHeight = timeMeasure.y * timeScale;
-            const float textTop = bodyTop +
-                (bodyHeight - nameHeight - timeHeight - 4.f * s) * 0.5f;
-            // Faint, behind the name: rising from the card's floor beside the cover.
-            if (m_widgetType == switchu::widgets::WidgetType::NowPlaying && m_widgetBars) {
-                const float step = textWidth / static_cast<float>(m_widgetBarCount);
-                const float maxHeight = inner.height * 0.62f;
-                for (int i = 0; i < m_widgetBarCount; ++i) {
-                    const float level = m_widgetBars[i];
-                    if (level < 0.01f) continue;
-                    const float height = maxHeight * level;
-                    ren.drawRoundedRect({textX + step * static_cast<float>(i) + step * 0.2f,
-                                         inner.bottom() - 6.f * s - height, step * 0.6f, height},
-                                        nxui::Color::white().withAlpha((0.10f + 0.20f * level) * m_opacity),
-                                        step * 0.3f);
-                }
-            }
-            ren.drawText(m_widgetPrimary, {textX, textTop}, m_font,
-                         nxui::Color::white().withAlpha(0.96f * m_opacity), nameScale);
-            ren.drawText(m_widgetSecondary,
-                         {textX, textTop + nameHeight + 4.f * s}, m_font,
-                         nxui::Color::white().withAlpha(0.72f * m_opacity), timeScale);
-            return;
-        }
-
-        if (m_widgetType == switchu::widgets::WidgetType::Batteries) {
-            ren.drawRoundedRect(inner,
-                m_loadingColor.withAlpha(0.13f * m_opacity),
-                std::max(12.f, rad - 5.f));
-            const int capacity = m_widgetRows >= 2 ? 4 : 3;
-            const int count = std::min(capacity,
-                1 + static_cast<int>(m_controllerBatteries.size()));
-            const int columns = capacity == 4 ? 2 : 3;
-            const int rows = capacity == 4 ? 2 : 1;
-            const float cellW = inner.width / columns;
-            const float cellH = inner.height / rows;
-            const bool lightTheme = m_themeMode == nxui::ThemeMode::Light;
-            const nxui::Vec2 sample = m_font
-                ? m_font->measure("100%") : nxui::Vec2{48.f, 28.f};
-            const float pad = std::max(8.f, std::min(cellW, cellH) * 0.08f);
-            const float gap = std::max(10.f, cellH * 0.08f);
-            const float usableW = std::max(28.f, cellW - pad * 2.f);
-            const float usableH = std::max(28.f, cellH - pad * 2.f);
-            float percentScale = 0.66f;
-            if (sample.x > 0.f)
-                percentScale = std::min(percentScale, usableW * 0.70f / sample.x);
-            percentScale = std::clamp(percentScale, 0.50f, 0.74f);
-            const float percentH = sample.y * percentScale;
-            const float radius = std::max(18.f, std::min(usableW * 0.48f,
-                (usableH - gap - percentH) * 0.5f));
-            const float contentH = radius * 2.f + gap + percentH;
-            const nxui::Color bodyTint{0.06f, 0.06f, 0.07f, 1.f};
-            for (int i = 0; i < count; ++i) {
-                const int column = i % columns;
-                const int row = i / columns;
-                const float cellX = inner.x + cellW * column;
-                const float cellY = inner.y + cellH * row;
-                const float stackTop = cellY + (cellH - contentH) * 0.5f;
-                const nxui::Vec2 center{cellX + cellW * 0.5f, stackTop + radius};
-                const float percentY = stackTop + radius * 2.f + gap;
-                if (i == 0) {
-                    drawBatteryRing(ren, center, radius,
-                        m_consoleBatteryPercent, m_consoleBatteryCharging,
-                        BatteryGlyphKind::Console, nullptr, bodyTint,
-                        m_batteryConsoleIcon, m_batteryJoyconLeftIcon,
-                        m_batteryJoyconRightIcon, bodyTint,
-                        m_batteryRailLeft, m_batteryRailRight,
-                        m_font, m_opacity, percentY, percentScale, lightTheme);
-                } else {
-                    const auto& controller =
-                        m_controllerBatteries[static_cast<std::size_t>(i - 1)];
-                    BatteryGlyphKind kind = BatteryGlyphKind::Pro;
-                    nxui::Texture* controllerIcon = m_batteryProIcon;
-                    nxui::Color tint = controller.hasColor
-                        ? controller.tint
-                        : (lightTheme
-                            ? nxui::Color(0.16f, 0.18f, 0.22f, 1.f)
-                            : nxui::Color(0.90f, 0.92f, 0.95f, 1.f));
-                    if (controller.kind == GlossyIcon::BatteryDeviceKind::JoyLeft) {
-                        kind = BatteryGlyphKind::JoyLeft;
-                        controllerIcon = m_batteryJoyconLeftIcon;
-                        if (!controller.hasColor)
-                            tint = m_batteryRailLeft;
-                    } else if (controller.kind == GlossyIcon::BatteryDeviceKind::JoyRight) {
-                        kind = BatteryGlyphKind::JoyRight;
-                        controllerIcon = m_batteryJoyconRightIcon;
-                        if (!controller.hasColor)
-                            tint = m_batteryRailRight;
-                    }
-                    drawBatteryRing(ren, center, radius, controller.percent,
-                        controller.charging, kind, controllerIcon, tint,
-                        m_batteryConsoleIcon, m_batteryJoyconLeftIcon,
-                        m_batteryJoyconRightIcon, bodyTint,
-                        m_batteryRailLeft, m_batteryRailRight,
-                        m_font, m_opacity, percentY, percentScale, lightTheme);
-                }
-            }
-            return;
-        }
-
-        if (m_widgetType == switchu::widgets::WidgetType::Calendar) {
-            ren.drawRoundedRect(inner, m_loadingColor.withAlpha(0.13f * m_opacity),
-                                std::max(9.f, rad - 5.f));
-            if (m_font)
-                drawCalendar(ren, *m_font, inner, m_widgetColumns > 1, m_loadingColor, m_opacity);
-            return;
-        }
-
-        const bool imageWidget = m_widgetType == switchu::widgets::WidgetType::ImagePin
-            || m_widgetType == switchu::widgets::WidgetType::RandomScreenshot;
-        nxui::Texture* image = m_widgetExternalTexture
-            ? m_widgetExternalTexture
-            : (m_widgetAnimation.hasFrames()
-                ? m_widgetAnimation.currentFrame() : m_widgetTexture.get());
-        if (imageWidget && image && image->valid()) {
-            const float sourceAspect = static_cast<float>(image->width()) /
-                std::max(1.f, static_cast<float>(image->height()));
-            const float targetAspect = inner.width / std::max(1.f, inner.height);
-            nxui::Rect imageRect = inner;
-            if (sourceAspect > targetAspect) {
-                imageRect.height = inner.width / sourceAspect;
-                imageRect.y += (inner.height - imageRect.height) * 0.5f;
-            } else {
-                imageRect.width = inner.height * sourceAspect;
-                imageRect.x += (inner.width - imageRect.width) * 0.5f;
-            }
-            ren.drawTextureRounded(image, imageRect,
-                                   std::max(8.f, rad - 6.f),
-                                   nxui::Color::white().withAlpha(m_opacity));
-            if (m_widgetDimmed)
-                ren.drawRoundedRect(imageRect, nxui::Color(0.f, 0.f, 0.f, 0.55f * m_opacity),
-                                    std::max(8.f, rad - 6.f));
-            if (!m_widgetCaption.empty() && m_font) {
-                constexpr float kStrip = 30.f;
-                constexpr float kScale = 0.6f;
-                const nxui::Rect strip{imageRect.x, imageRect.y + imageRect.height - kStrip,
-                                       imageRect.width, kStrip};
-                ren.drawRoundedRect(strip, nxui::Color(0.f, 0.f, 0.f, 0.58f * m_opacity),
-                                    std::max(8.f, rad - 6.f));
-                const nxui::Vec2 size = m_font->measure(m_widgetCaption);
-                const float width = size.x * kScale;
-                const float room = strip.width - 16.f;
-                ren.pushClipRect({strip.x + 8.f, strip.y, room, kStrip});
-                ren.drawText(m_widgetCaption,
-                    {width < room ? strip.x + (strip.width - width) * 0.5f : strip.x + 8.f,
-                     strip.y + (kStrip - size.y * kScale) * 0.5f},
-                    m_font, nxui::Color::white().withAlpha(0.96f * m_opacity), kScale);
-                ren.popClipRect();
-            }
-            if (m_focused)
-                ren.drawRoundedRectOutline(inner.expanded(2.f),
-                    nxui::Color::white().withAlpha(0.42f * m_opacity),
-                    std::max(8.f, rad - 4.f), 2.f);
-            return;
-        }
-
-        nxui::Color accent = m_loadingColor;
-        ren.drawRoundedRect(inner, accent.withAlpha(0.13f * m_opacity),
-                            std::max(9.f, rad - 5.f));
-        if (!m_font) return;
-
-        std::string primary = m_widgetPrimary;
-        std::string secondary = m_widgetSecondary;
-        if (m_widgetType == switchu::widgets::WidgetType::Clock) {
-            std::time_t now = std::time(nullptr);
-            std::tm local{};
-            localtime_r(&now, &local);
-            char timeBuffer[16]{};
-            char dateBuffer[48]{};
-            std::strftime(timeBuffer, sizeof(timeBuffer), "%H:%M", &local);
-            std::strftime(dateBuffer, sizeof(dateBuffer), "%a %d %b", &local);
-            primary = timeBuffer;
-            // Wide grid clocks and tall single-row posters both get the date.
-            if (m_widgetColumns > 1 || m_posterFrame || inner.width > inner.height * 1.6f) secondary = dateBuffer;
-        }
-
-        const nxui::Vec2 primaryMeasure = m_font->measure(primary);
-        float primaryScale = 0.78f;
-        if (m_widgetType == switchu::widgets::WidgetType::Clock) {
-            if (m_posterFrame)
-                primaryScale = 1.92f;
-            else if (m_widgetColumns > 1)
-                primaryScale = 1.55f;
-            else
-                primaryScale = 1.18f;
-        }
-        if (primaryMeasure.x > 0.f)
-            primaryScale = std::min(primaryScale,
-                (inner.width - 18.f) / primaryMeasure.x);
-        primaryScale = std::max(0.48f, primaryScale);
-        const float primaryHeight = primaryMeasure.y * primaryScale;
-        float totalHeight = primaryHeight;
-        float secondaryScale = m_posterFrame ? 0.78f : 0.62f;
-        nxui::Vec2 secondaryMeasure{};
-        if (!secondary.empty()) {
-            secondaryMeasure = m_font->measure(secondary);
-            if (secondaryMeasure.x > 0.f)
-                secondaryScale = std::min(secondaryScale,
-                    (inner.width - 18.f) / secondaryMeasure.x);
-            secondaryScale = std::max(0.42f, secondaryScale);
-            totalHeight += (m_posterFrame ? 12.f : 7.f)
-                + secondaryMeasure.y * secondaryScale;
-        }
-        float textY = inner.y + (inner.height - totalHeight) * 0.5f;
-        ren.drawText(primary,
-            {inner.x + (inner.width - primaryMeasure.x * primaryScale) * 0.5f, textY},
-            m_font, nxui::Color::white().withAlpha(0.98f * m_opacity), primaryScale);
-        if (!secondary.empty()) {
-            textY += primaryHeight + (m_posterFrame ? 12.f : 7.f);
-            ren.drawText(secondary,
-                {inner.x + (inner.width - secondaryMeasure.x * secondaryScale) * 0.5f,
-                 textY},
-                m_font, nxui::Color::white().withAlpha(0.72f * m_opacity),
-                secondaryScale);
-        }
+        if (!m_faceLive) return;
+        switchu::widgets::drawWidgetFace(ren, widgetFaceNow(), *m_faceLive,
+                                         r.shrunk(std::max(8.f, 10.f * s)),
+                                         std::max(8.f, rad - 6.f), m_opacity);
         return;
     }
 
@@ -2034,6 +1289,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
                 tint.g = 0.80f;
                 tint.b = 0.80f;
             }
+            tint = {tint.r * m_light, tint.g * m_light, tint.b * m_light, tint.a};
             ren.drawTextureSubRounded(m_iconThumb, m_iconThumbSource,
                                       wideRowTile ? fitted(1.f, 1.f) : r.shrunk(8.f * s),
                                       rad - 3.f, tint);
@@ -2071,5 +1327,6 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         iconTint.g = 0.80f;
         iconTint.b = 0.80f;
     }
+    iconTint = {iconTint.r * m_light, iconTint.g * m_light, iconTint.b * m_light, iconTint.a};
     ren.drawTextureRounded(m_tex, texRect, rad - 3.f, iconTint);
 }

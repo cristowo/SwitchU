@@ -36,6 +36,7 @@ struct PlayStatus {
     bool shuffle = false;
     bool canSeek = false;
     bool reloading = false; // waiting for the connection to load the song again
+    bool refused = false;   // Spotify does not hand over the song's sound
     bool loading = false;   // a song picked, its audio not there yet
     int repeat = 0; // SwitchU MusicRepeatMode numbering
 
@@ -53,7 +54,7 @@ struct NowPlaying : PlayStatus {
     // Everything a static display depends on (no progress/volume).
     bool sameDisplay(const NowPlaying& other) const {
         return state == other.state && hasTrack == other.hasTrack &&
-               playing == other.playing && title == other.title &&
+               playing == other.playing && refused == other.refused && title == other.title &&
                artist == other.artist;
     }
 };

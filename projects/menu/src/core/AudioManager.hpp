@@ -134,6 +134,8 @@ public:
 
     /// Current track's playlist key, or empty if none.
     std::string currentTrackKey() const;
+    /// What plays after this one; empty when nothing (or itself) does.
+    std::string nextTrackTitle();
     /// Drop stale playlist keys and rewrite index/key/position when the saved
     /// resume target is no longer on disk. Returns true if config fields changed.
     bool reconcileResumeConfig(int& trackIndex,

@@ -8,6 +8,7 @@
 // Also used by the game options (StorageTab.cpp).
 std::string formatBytes(std::uint64_t bytes);
 std::uint64_t queryApplicationSize(std::uint64_t titleId);
+bool queryStorageSize(NcmStorageId storageId, std::uint64_t& total, std::uint64_t& freeSpace);
 
 namespace settings::tabs {
 

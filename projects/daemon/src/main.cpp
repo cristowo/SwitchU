@@ -317,9 +317,15 @@ static const char* g_lastMenuLaunchSource = "unknown";
 static s32      g_lastRecordCount = 0;
 static uint64_t g_lastRecordTids[1024] = {};
 static uint32_t g_lastViewFlags[1024]  = {};
+static uint64_t g_lastRecordStamps[1024] = {}; // recordStamp() of each
 
 static constexpr s32 kMaxTrackedApplicationRecords = 1024;
 static constexpr s32 kApplicationRecordChunkCount = 30;
+
+// Changes whenever ns touches a title's record (installed, updated, archived).
+static uint64_t recordStamp(const switchu::ns::ExtApplicationRecord& record) {
+    return (record.last_updated << 16) | (uint64_t{record.last_event} << 8) | record.attributes;
+}
 
 struct DaemonAppCatalogEntry {
     uint64_t titleId = 0;
@@ -837,7 +843,42 @@ struct CatalogRebuildCtx {
     unsigned long viewsDoneMs = 0;
     std::vector<switchu::ns::ExtApplicationRecord> records;
     std::vector<switchu::ns::ExtApplicationView> views;
+    std::vector<switchu::ns::ExtApplicationRecord> stale; // the ones to ask ns about
+    std::vector<size_t> staleAt;                          // and their place in records
 };
+
+// Asking ns about every title takes 1-6 s; a game card in or out showed only
+// after that. A title whose record did not change keeps the flags it had, except
+// game cards and downloads, which change without touching the record. The polls
+// that follow a record event still ask about all of them.
+static void reuseKnownViews(CatalogRebuildCtx& ctx) {
+    ctx.views.assign(ctx.records.size(), switchu::ns::ExtApplicationView{});
+    const uint64_t* const first = g_lastRecordTids;
+    const uint64_t* const last = first + g_lastRecordCount; // sorted, as records are
+    for (size_t i = 0; i < ctx.records.size(); ++i) {
+        const auto& record = ctx.records[i];
+        const uint64_t* const it = std::lower_bound(first, last, record.id);
+        if (it != last && *it == record.id) {
+            const uint32_t flags = g_lastViewFlags[it - first];
+            ctx.views[i].flags = flags; // also what stays if ns does not answer
+            if (flags != 0 && g_lastRecordStamps[it - first] == recordStamp(record) &&
+                !switchu::ns::viewHasFlag(flags, switchu::ns::AppViewFlag_IsGameCard) &&
+                !switchu::ns::viewHasFlag(flags, switchu::ns::AppViewFlag_IsDownloading))
+                continue;
+        }
+        ctx.stale.push_back(record);
+        ctx.staleAt.push_back(i);
+    }
+}
+
+static void queryStaleViews(CatalogRebuildCtx& ctx) {
+    std::vector<switchu::ns::ExtApplicationView> fresh;
+    if (queryApplicationViews(ctx.stale, fresh, "catalog")) {
+        for (size_t i = 0; i < fresh.size(); ++i)
+            ctx.views[ctx.staleAt[i]] = fresh[i];
+    }
+    ctx.viewsDoneMs = elapsedMsSince(ctx.startedAt);
+}
 
 static bool beginCatalogRebuild(const char* reason, CatalogRebuildCtx& ctx) {
     ctx.reason = reason ? reason : "?";
@@ -850,6 +891,7 @@ static bool beginCatalogRebuild(const char* reason, CatalogRebuildCtx& ctx) {
         return false;
     }
     ctx.recordsDoneMs = elapsedMsSince(ctx.startedAt);
+    reuseKnownViews(ctx);
     purgeRemovedControlCache(ctx.records);
     enqueueControlCacheRecords(ctx.records);
     ctx.metaLoadDoneMs = elapsedMsSince(ctx.startedAt);
@@ -897,7 +939,8 @@ static bool finishCatalogRebuild(CatalogRebuildCtx& ctx, bool* outChanged) {
     bool changed = prevCount != count;
     if (!changed) {
         for (s32 i = 0; i < count; ++i) {
-            if (g_lastRecordTids[i] != records[i].id) {
+            // The flags too: a game card in or out leaves the list as it was.
+            if (g_lastRecordTids[i] != records[i].id || g_lastViewFlags[i] != views[i].flags) {
                 changed = true;
                 break;
             }
@@ -907,6 +950,7 @@ static bool finishCatalogRebuild(CatalogRebuildCtx& ctx, bool* outChanged) {
     for (s32 i = 0; i < count; ++i) {
         g_lastRecordTids[i] = records[i].id;
         g_lastViewFlags[i] = views[i].flags;
+        g_lastRecordStamps[i] = recordStamp(records[i]);
     }
     for (s32 i = count; i < prevCount && i < kMaxTrackedApplicationRecords; ++i) {
         g_lastRecordTids[i] = 0;
@@ -920,10 +964,10 @@ static bool finishCatalogRebuild(CatalogRebuildCtx& ctx, bool* outChanged) {
     if (reason && std::strcmp(reason, "boot-deferred") == 0)
         changed = ok && !writeSkipped;
     switchu::FileLog::log(
-        "[catalog] rebuilt %d/%d apps reason=%s write=%d skipped=%d changed=%d "
+        "[catalog] rebuilt %d/%d apps asked=%zu reason=%s write=%d skipped=%d changed=%d "
         "duration_ms=%lu records_ms=%lu meta_load_ms=%lu list_views_ms=%lu "
         "meta_done_ms=%lu tick_ms=%lu",
-        (int)g_appCatalog.size(), (int)count, reason ? reason : "?", ok ? 1 : 0,
+        (int)g_appCatalog.size(), (int)count, ctx.stale.size(), reason ? reason : "?", ok ? 1 : 0,
         writeSkipped ? 1 : 0, changed ? 1 : 0, elapsedMsSince(rebuildStartedAt),
         recordsDoneMs, metaLoadDoneMs, listViewsDoneMs, metaDoneMs, tickMsNow());
     g_appCatalog.clear();
@@ -938,8 +982,7 @@ static bool rebuildAppCatalog(const char* reason, bool* outChanged = nullptr) {
     CatalogRebuildCtx ctx;
     if (!beginCatalogRebuild(reason, ctx))
         return false;
-    queryApplicationViews(ctx.records, ctx.views, "catalog");
-    ctx.viewsDoneMs = elapsedMsSince(ctx.startedAt);
+    queryStaleViews(ctx);
     return finishCatalogRebuild(ctx, outChanged);
 }
 
@@ -1765,7 +1808,8 @@ static bool sendViewFlagsUpdates() {
         return false;
 
     std::vector<switchu::ns::ExtApplicationView> views;
-    queryApplicationViews(records, views, "views");
+    if (!queryApplicationViews(records, views, "views"))
+        return false; // ns did not answer: not a change
 
     const s32 count = static_cast<s32>(records.size());
 
@@ -1795,7 +1839,10 @@ static bool sendViewFlagsUpdates() {
         }
         g_lastRecordTids[i] = records[i].id;
         g_lastViewFlags[i]  = newFlags;
+        g_lastRecordStamps[i] = recordStamp(records[i]);
     }
+    if (pushed > 0)
+        g_appCatalogRefreshPending.store(true); // the file on the SD too, for the next menu
     g_lastRecordCount = count;
 
     switchu::FileLog::log("[views] checked %d titles, pushed %d flag updates",
@@ -3589,8 +3636,7 @@ static void catalogViewsThreadFunc(void* arg) {
             waitSingle(waiterForUEvent(&g_catalogViewsWakeEvent), UINT64_MAX);
             continue;
         }
-        queryApplicationViews(g_asyncCatalog.records, g_asyncCatalog.views, "catalog");
-        g_asyncCatalog.viewsDoneMs = elapsedMsSince(g_asyncCatalog.startedAt);
+        queryStaleViews(g_asyncCatalog);
         g_asyncCatalogDone.store(true);
         ueventSignal(&g_mainWakeEvent);
     }

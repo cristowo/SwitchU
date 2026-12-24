@@ -455,6 +455,7 @@ void Client::pollStatus() {
         now.shuffle = (status.flags & kStatusFlagShuffle) != 0;
         now.canSeek = (status.flags & kStatusFlagCanSeek) != 0;
         now.reloading = (status.flags & kStatusFlagReloading) != 0;
+        now.refused = !m_target.youtube && (status.flags & kStatusFlagRefused) != 0;
         now.loading = now.hasTrack && status.playbackState == 1;
         if (m_target.youtube) {
             if (status.queueIndex != m_queueIndex || status.reserved0 != m_queueRevision)

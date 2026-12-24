@@ -42,6 +42,7 @@
 #include "settings/SteamGridDbPickerScreen.hpp"
 #include "settings/HeroCustomizeScreen.hpp"
 #include "settings/FolderOptionsScreen.hpp"
+#include "settings/WidgetEditScreen.hpp"
 #include "settings/AutoThemeScreen.hpp"
 #include "settings/AchievementsScreen.hpp"
 #include "widgets/SocialScreen.hpp"
@@ -124,11 +125,13 @@ public:
     void onDestroy() override;
     void onUpdate(float dt) override;
     void onRender(nxui::Renderer& ren) override;
+    bool treeCovered() const override;
     bool presentInitialFrame(nxui::Renderer& ren) override;
     void onAfterPresent(nxui::Renderer& ren) override;
 
     nxui::Widget* focusRoot() override;
     bool allowDpadFocusNavigation(nxui::Button button) override;
+    bool rightStickNavigates() override;
 
 private:
     struct GridLayoutMetrics {
@@ -230,32 +233,66 @@ private:
     void syncFolderHeader();
     // -1 as the slot (here and for the widgets): wherever there is room.
     void createFolder(int targetSlot = -1);
-    int reserveHomeSlot(switchu::widgets::WidgetSize size);
-    void showWidgetTypeMenu(int targetSlot, const nxui::Rect& anchor);
-    void showWidgetSizeMenu(int targetSlot, const nxui::Rect& anchor,
-                            switchu::widgets::WidgetType type);
-    void showWidgetAssetMenu(int targetSlot, const nxui::Rect& anchor,
-                             switchu::widgets::WidgetType type,
-                             switchu::widgets::WidgetSize size);
-    void showWidgetOptionsMenu(std::uint32_t widgetId, int slot,
-                               const nxui::Rect& anchor);
-    void createWidget(int targetSlot, switchu::widgets::WidgetType type,
-                      switchu::widgets::WidgetSize size,
-                      const std::string& assetRef = {});
+    // Widgets (WiiUMenuAppWidgets.cpp). Where a tile goes in "My order".
+    std::vector<bool> homeCellsTaken(std::uint64_t ignoringTitleId,
+                                     const std::vector<std::uint64_t>& slots) const;
+    std::vector<std::uint64_t> m_widgetPlanSlots; // HOME as the widget screen previews it
+    int homeSlotFor(int slot, switchu::widgets::WidgetSize size, std::uint64_t ignoringTitleId) const;
+    int reserveHomeSlot(switchu::widgets::WidgetSize size, int slot = -1);
+    // What each one is, shows and does.
+    std::string widgetTitle(const switchu::widgets::Widget& widget) const;
+    std::string widgetActionLabel(const switchu::widgets::Widget& widget) const; // A; empty: nothing
+    std::string widgetHint(const switchu::widgets::Widget& widget) const;
+    AppEntry* installedApp(std::uint64_t titleId) const;
+    GlossyIcon* widgetIcon(std::uint32_t id) const;
+    int photoShape(switchu::widgets::WidgetSize size) const; // 0 square, 1 wide, 2 tall
+    GameOptionsScreen::ArtworkKind photoArtKind(const switchu::widgets::Widget& widget) const;
+    AppEntry* widgetGame(const switchu::widgets::Widget& widget) const; // what A starts
+    std::pair<std::string, std::string> widgetPicturePaths(const switchu::widgets::Widget& widget) const;
+    switchu::widgets::WidgetFace widgetFaceFor(const switchu::widgets::Widget& widget) const;
+    void configureWidgetIcon(GlossyIcon& icon, const AppEntry& entry);
+    void refreshWidgetIcon(std::uint32_t id);
+    void reloadWidgetPicture(std::uint32_t id);
+    void activateWidget(std::uint32_t id);
+    void showWidgetOptionsMenu(std::uint32_t widgetId, const nxui::Rect& anchor);
+    std::uint32_t createWidget(int slot, switchu::widgets::Widget widget);
+    void removeWidget(std::uint32_t widgetId);
+    void applyWidgetLook(const switchu::widgets::Widget& chosen);
+    void changeWidget(const switchu::widgets::Widget& changed, bool save);
+    // The screen that adds and changes them. Id 0: a new one, at m_widgetSlot.
+    void createWidgetEditScreen();
+    void showWidgetScreen(std::uint32_t widgetId = 0, bool atContent = false, bool photo = false);
+    void askWidget(WidgetEditScreen::Ask ask, const switchu::widgets::Widget& widget);
+    void openWidgetArtPicker(const switchu::widgets::Widget& widget, GameOptionsScreen::ArtworkKind kind);
+    void widgetArtArrived(std::uint32_t id, SteamGridDbManager::ArtworkKind kind);
+    void startWidgetPhoto(switchu::widgets::Widget widget, std::string text, std::uint64_t gameId,
+                          std::string assetRef);
+    nxui::Texture* widgetPreviewArt(const std::string& path, int side, bool* loading);
+    const std::pair<std::string, std::string>& widgetPreviewPaths(const switchu::widgets::Widget& widget);
+    switchu::widgets::WidgetFace widgetPreviewFace(const switchu::widgets::Widget& widget);
+    // Which game?
+    void rollRandomGame();
+    void offerRandomGame();
+    // What they show, kept up to date.
+    bool widgetWanted(switchu::widgets::WidgetType type) const;
+    bool widgetOnScreen(switchu::widgets::WidgetType type) const;
+    void updateWidgetLive(float dt);
+    void syncRecentLive();
+    void loadRecentWidgetArt(std::vector<std::uint64_t> ids);
+    void forgetRecentWidgetArt(std::uint64_t titleId);
+    void syncProfileLive();
+    void syncStorageLive();
+    void syncPlaylistLive();
+    void pollPlaylistCover();
+    void loadLargeFont();
     bool saveWidgetsOrReport(const char* operation);
-    bool canPlaceWidget(int targetSlot, switchu::widgets::WidgetSize size,
-                        std::uint32_t ignoringWidgetId = 0) const;
     void normalizeWidgetPlacements();
-    std::vector<std::pair<std::string, std::string>> listWidgetAssets(bool screenshotsOnly) const;
+    std::vector<std::pair<std::string, std::string>> listWidgetAssets() const;
     std::string resolveWidgetAssetRef(const std::string& assetRef) const;
     void syncWidgetPageAssets();
-    std::string randomScreenshotPath(std::uint32_t widgetId) const;
-    std::string widgetTypeLabel(switchu::widgets::WidgetType type) const;
     std::string widgetDurationLabel(std::uint64_t seconds) const;
     void refreshRecentActivityDuration();
-    void ensureRecentWidgetAssets(std::uint64_t titleId);
     void pollRecentWidgetAssets();
-    void syncRecentWidgetTextures();
     // Music sources (WiiUMenuAppMusic.cpp): SD songs or Spotify via Switify.
     struct NowPlayingView {
         std::string header;
@@ -293,6 +330,7 @@ private:
         std::vector<std::string> names;
         std::vector<std::string> details;
         std::vector<std::string> uris; // per name; empty with the official Switify
+        std::vector<std::string> images; // their pictures' addresses
         int index = 0;
         Step step = Step::Idle;
         std::string target;
@@ -306,8 +344,6 @@ private:
     void pollPlaylistShelf();
     void playPlaylistShelf();
     void stepPlaylistShelf(int delta);
-    void applyPlaylistShelfWidget(GlossyIcon& icon) const;
-    void refreshPlaylistShelfWidgets();
     // musicSource: 0 songs, 1 Spotify (Switify), 2 YouTube Music (our module).
     // The last two are "remote": a background service plays them, and the
     // same client and pages serve both.
@@ -341,23 +377,18 @@ private:
     static bool isSpotifyPinRef(const std::string& assetRef);
     bool loadSpotifyPin(const std::string& assetRef, SpotifyPin& pin) const;
     void saveSpotifyPin(const std::string& assetRef, const SpotifyPin& pin) const;
-    void applySpotifyPinWidget(GlossyIcon& icon, const std::string& assetRef) const;
     void refreshSpotifyPinWidgets();
-    // replaceWidgetId: an existing tile gets the chosen playlist instead.
-    void startSpotifyPinPicker(int targetSlot, const nxui::Rect& anchor,
-                               switchu::widgets::WidgetSize size,
-                               std::uint32_t replaceWidgetId = 0);
+    // The playlist this widget keeps from now on.
+    void startSpotifyPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor);
     void showSpotifyPinPickerLoading();
     void pollSpotifyPinPicker();
+    static std::string spotifyPinRef(const std::string& uri);
     std::string prepareSpotifyPin(const SpotifyPin& pin); // its files; the assetRef
     void changeSpotifyPin(std::uint32_t widgetId, const SpotifyPin& pin);
-    void createSpotifyPin(int targetSlot, switchu::widgets::WidgetSize size,
-                          const SpotifyPin& pin);
     void requestSpotifyPinPicture(const std::string& assetRef, const SpotifyPin& pin, bool again);
     void playSpotifyPin(std::uint32_t widgetId);
     void startSpotifyPin(std::uint32_t widgetId);
     void pollSpotifyPins();
-    void removeWidget(std::uint32_t widgetId);
     void pollMusicLink(float dt);
     // HOME's songs stay off over a suspended title; Spotify is not HOME's.
     int activeMusicSource() const {
@@ -388,7 +419,7 @@ private:
     void markThumbnailsStale(std::uint64_t titleId);
     void releaseThumbnailAtlases(const char* reason);
     NowPlayingView currentNowPlayingView() const;
-    void applyNowPlayingWidget(GlossyIcon& icon) const;
+    void computeDiscColours();
     void refreshNowPlayingWidgets(const NowPlayingView& view);
     QuickSettingsOverlay::MusicUiState spotifyMusicState();
     void activateSpotifyRow(int index);
@@ -432,21 +463,11 @@ private:
                                                AppLayoutMode mode) const;
     // Footprint a title occupies in the grid layout. Widgets carry their own
     // size; games may be configured as 2x1, 4x2, 2x2, or 2x3 tiles.
-    switchu::widgets::WidgetSize layoutSlotSpan(std::uint64_t titleId) const;
-    // Anchor cell of the tile covering `cell`, or -1 when the cell is free.
-    int layoutSpanAnchorFor(int cell) const;
-    int layoutSpanAnchorFor(const std::vector<std::uint64_t>& slots, int cell) const;
-    // True when a tile of `size` can be anchored at `anchor` in `slots`
-    // (page bounds respected, every covered cell empty).
-    bool layoutFitsAt(const std::vector<std::uint64_t>& slots, int anchor,
-                      switchu::widgets::WidgetSize size) const;
-    // Best top-left for dropping `size` so the footprint covers `dropCell`
-    // (or is nearest to it). -1 when nothing fits.
-    int layoutDropAnchorFor(const std::vector<std::uint64_t>& slots, int dropCell,
-                            switchu::widgets::WidgetSize size) const;
-    bool canPlaceGridItem(int targetSlot, switchu::widgets::WidgetSize size,
-                          std::uint64_t ignoringTitleId = 0,
-                          std::uint64_t alsoIgnoringTitleId = 0) const;
+    switchu::widgets::WidgetSize layoutSlotSpan(std::uint64_t titleId, int columns,
+                                                int rows) const;
+    // After a tile changed size: finds it room (see resizeTile). Returns the
+    // (previous, new) cells of the tiles on screen that stepped aside.
+    std::vector<std::pair<int, int>> settleResizedTile(std::uint64_t titleId);
 #ifdef SWITCHU_MENU
     void activateApplication(GlossyIcon* source, AppEntry* entry,
                              std::uint64_t titleId,
@@ -628,6 +649,8 @@ private:
     bool  m_deletePageMinusArmed = false; // Minus pressed while empty-page delete is available
     int findTitleIndex(uint64_t titleId) const;
     bool focusTitle(uint64_t titleId, bool instantFocus = false);
+    void focusInsertedCard(std::uint64_t titleId);
+    float m_sinceInput = 0.f; // seconds without a press or a touch
     void markSuspendedIcon(uint64_t titleId);
     void closeActiveOverlays(bool closeFolders = true);
     void handleTouch();
@@ -655,6 +678,8 @@ private:
                                             bool preferPoster) const;
     RowShape rowShape() const { return rowShapeForMode(m_appLayoutMode); }
     bool preferSingleRowPosters() const { return rowShape() == RowShape::Tall; }
+    // Its focused tile stands out of the row (and of a folder's plate).
+    bool rowTileRises() const { return preferSingleRowPosters() || rowShape() == RowShape::Cartridge; }
     /// Single-row streamer posters. Grid 2x3 uses dedicated game-artwork instead.
     bool preferPosterIconData(std::uint64_t titleId) const;
     // centerIndex < 0 or radius < 0 → all folders; otherwise only nearby slots
@@ -718,7 +743,8 @@ private:
     void tickHomeChordShortcutGuards(float dt);
     void tryActivateFocusedHomeIcon();
     void openFocusedSelectionProperties(); // X
-    void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus);
+    void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus,
+                              std::function<void()> onSettings = {}); // adds a Settings button
     void toggleAccessibilitySpeech();
     bool handleAccessibilityToggleCombo();
     bool isCurrentFocusableWidget(nxui::Widget* w) const;
@@ -1131,8 +1157,6 @@ private:
     nxui::Texture m_batteryJoyconLeftTex;
     nxui::Texture m_batteryJoyconRightTex;
     nxui::Texture m_batteryProTex;
-    nxui::Color m_batteryRailLeft{0.043f, 0.725f, 0.902f, 1.f};
-    nxui::Color m_batteryRailRight{0.902f, 0.f, 0.071f, 1.f};
     nxui::AnimatedFloat m_arrowCenterY;
     bool m_arrowCenterInit = false;
 
@@ -1245,6 +1269,8 @@ private:
     nxui::Texture m_gameFrameTex;
     std::unordered_map<std::uint64_t, std::string> m_customNames;
     float m_lockFade = 0.f;
+    unsigned m_lockHiddenFrames = 0; // drawn with nothing of HOME showing
+    bool lockHidesHome() const;
     float m_lockClockTimer = 0.f;
     float m_lockIdleTimer = 0.f;
     bool m_lockMusicShown = false;
@@ -1255,13 +1281,10 @@ private:
     struct PinPicker {
         bool waiting = false; // for the library's page
         float waited = 0.f;
-        int targetSlot = 0;
         nxui::Rect anchor{};
-        switchu::widgets::WidgetSize size{};
-        std::uint32_t replaceWidgetId = 0;
+        std::uint32_t widgetId = 0;
     };
     PinPicker m_pinPicker;
-    bool m_widgetMenuForPin = false; // the size menu leads to the picker
     struct PinPlay {
         std::uint32_t widgetId = 0;
         std::string uri;
@@ -1275,6 +1298,8 @@ private:
         float waited = 0.f;
     };
     std::unordered_map<std::string, PinPicture> m_pinPictures; // by file, on their way
+    // What each pin's text file says, read once (none: it could not be).
+    mutable std::unordered_map<std::string, std::optional<SpotifyPin>> m_pinFiles;
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
     bool m_pinPicturesChecked = false;
     float m_lockDiscAngle = 0.f; // the album lock screen's record, turning
@@ -1292,6 +1317,8 @@ private:
     // its own) and how its grooves fall. Set once per song.
     nxui::Color m_lockDiscColor{0.9f, 0.3f, 0.3f, 1.f};  // the album's main colour
     nxui::Color m_lockDiscColor2{0.3f, 0.3f, 0.9f, 1.f}; // and its second
+    bool m_discColoursKnown = true; // false: only the made-up ones so far
+    float m_discSpeed = 0.f;        // HOME's records speed up and slow down
     std::uint32_t m_lockDiscSeed = 0;
     // Backlight off, console awake, music playing (daemon: enterScreenOff).
     bool m_screenOff = false;
@@ -1430,11 +1457,28 @@ private:
     switchu::folders::FolderStore m_folderStore;
     switchu::gifts::GiftWrapStore m_giftStore;
     switchu::widgets::WidgetStore m_widgetStore;
-    std::uint64_t m_recentWidgetAssetTitleId = 0;
-    std::uint64_t m_recentWidgetLoadedTitleId = 0;
+    // What the widgets show right now. Its textures are owned by the members
+    // around it, which change both at once.
+    switchu::widgets::FaceLive m_faceLive;
+    std::time_t m_widgetSecond = 0; // the last one kept up; 0: at once
+    std::shared_ptr<nxui::Texture> m_faceAvatar;
+    std::vector<std::uint64_t> m_recentWidgetIds; // the last game, then the ones before
     std::unique_ptr<nxui::Texture> m_recentWidgetHero;
     std::unique_ptr<nxui::Texture> m_recentWidgetLogo;
     std::unique_ptr<nxui::Texture> m_recentWidgetIcon;
+    std::vector<std::unique_ptr<nxui::Texture>> m_recentPastIcons;
+    std::future<std::array<std::uint64_t, 4>> m_storageJob;
+    std::chrono::steady_clock::time_point m_storageAgainAt{};
+    std::uint32_t m_diceWidget = 0;
+    std::uint64_t m_diceGame = 0; // the last one offered
+    float m_diceWait = 0.f;       // the die still turns
+    std::shared_ptr<WidgetEditScreen> m_widgetEdit;
+    int m_widgetSlot = -1;            // where the new one goes
+    std::uint32_t m_widgetEditId = 0; // the one on the screen, or just added
+    bool m_widgetEditDirty = false;   // changed, not on the SD yet
+    bool m_widgetArtNext = false;     // a game chosen: its art comes next
+    std::optional<switchu::widgets::Widget> m_widgetPreviewOf;
+    std::pair<std::string, std::string> m_widgetPreviewFiles; // its picture and logo
     switchu::switify::Client m_switify;
     switchu::switify::Client m_youtube{switchu::switify::kYouTubeTarget};
     NowPlayingView m_nowPlayingView;
@@ -1477,10 +1521,10 @@ private:
     float m_spotifyPendingVolume = -1.f;
     std::chrono::steady_clock::time_point m_spotifyPendingVolumeAt{};
     struct RecentWidgetAssetDecodeState {
-        std::uint64_t titleId = 0;
+        std::vector<std::uint64_t> ids;
         steamgriddb::artwork::DecodedImage hero;
         steamgriddb::artwork::DecodedImage logo;
-        IconStreamer::DecodedIcon icon;
+        std::vector<IconStreamer::DecodedIcon> icons;
         std::atomic<bool> cancelled{false};
         std::int64_t elapsedMs = 0;
     };
@@ -1510,6 +1554,9 @@ private:
         std::unique_ptr<nxui::Texture> texture;
     };
     std::unordered_map<int, SizePreviewArt> m_sizePreviewArt; // by ArtworkKind
+    std::unordered_map<std::string, SizePreviewArt> m_widgetPreviewArt; // by file and side
+    SizePreviewArt m_playlistCover;  // the playlist on show
+    std::string m_playlistCoverPath;
     struct GameArtworkDecodeState {
         std::uint64_t titleId = 0;
         bool wantWide = false;
@@ -1542,12 +1589,7 @@ private:
     float m_thumbIdleSeconds = 0.f;
     float m_thumbWideCheckIn = 0.f;
     int m_gameArtworkUploadStage = 0;
-    struct RetainedImagePin {
-        std::string assetRef;
-        std::string assetPath;
-        std::shared_ptr<GlossyIcon> icon;
-    };
-    std::unordered_map<std::uint64_t, RetainedImagePin> m_retainedImagePins;
+    std::unordered_map<std::uint64_t, std::shared_ptr<GlossyIcon>> m_retainedImagePins;
     int m_widgetAssetPage = -1;
     bool m_widgetAssetsWereSliding = false;
     std::vector<std::uint8_t> m_widgetAssetCurrentScratch;
@@ -1555,7 +1597,6 @@ private:
     int m_consoleBatteryPercent = 0;
     bool m_consoleBatteryCharging = false;
     bool m_consoleBatteryKnown = false;
-    std::vector<GlossyIcon::ControllerBattery> m_controllerBatteries;
     float m_controllerBatteryAge = 8.f;
     int m_lastOperationMode = -1;
     std::vector<AppEntry> m_allApps;

@@ -121,6 +121,7 @@ void IconStreamer::softInvalidateArt() {
 }
 
 bool IconStreamer::setArtShape(RowShape shape) {
+    shape = artShapeOf(shape);
     // Folder / overlay close rebuilds the model often — only soft-invalidate
     // when the kind of art actually flips, so shelf neighbours keep RAM.
     if (m_artShape == shape)
@@ -399,14 +400,23 @@ bool IconStreamer::canWarmGridNeighbours(int iconsPerPage, const nxui::GpuDevice
            gpu.imageMemoryAvailable() > kGpuImageReserve + kNeighbourWarmMargin;
 }
 
+int IconStreamer::gridWarmRadius(int totalPages, const nxui::GpuDevice& gpu) const {
+    // Not during a page flip's burst: that is for the page being shown.
+    return m_pageCacheRadiusCap < 0 && !inBurst() &&
+           gpu.imageMemoryAvailable() > kGpuImageReserve + kFarWarmMargin
+        ? std::max(kGridPageCacheRadius, totalPages) : kGridPageCacheRadius;
+}
+
 bool IconStreamer::needsNeighbourLoads(int currentPage, int iconsPerPage,
                                        const nxui::GpuDevice& gpu) const {
     if (m_appToSlot.empty() || !canWarmGridNeighbours(iconsPerPage, gpu))
         return false;
     const int totalApps = static_cast<int>(m_appToSlot.size());
     const int totalPages = (totalApps + iconsPerPage - 1) / iconsPerPage;
-    for (const int page : {currentPage + 1, currentPage - 1}) {
-        if (page < 0 || page >= totalPages)
+    const int radius = gridWarmRadius(totalPages, gpu);
+    for (int page = std::max(0, currentPage - radius);
+         page <= std::min(totalPages - 1, currentPage + radius); ++page) {
+        if (page == currentPage)
             continue;
         const int end = std::min(totalApps, (page + 1) * iconsPerPage);
         for (int i = page * iconsPerPage; i < end; ++i) {
@@ -626,7 +636,7 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
     // SD work does not stack on the first interactive seconds. Grid stays ±1.
     // Single-row uses soft-landing / light-path caps. Grid stays ±1 unless a
     // light/launch cap shrinks it further (cap 0 = focused page only).
-    int cacheRadius = iconsPerPage == 1 ? pageCacheRadius() : kGridPageCacheRadius;
+    int cacheRadius = iconsPerPage == 1 ? pageCacheRadius() : gridWarmRadius(totalPages, gpu);
     if (m_pageCacheRadiusCap >= 0 && cacheRadius > m_pageCacheRadiusCap)
         cacheRadius = m_pageCacheRadiusCap;
     int cacheStartPage  = std::max(0, currentPage - cacheRadius);
@@ -634,34 +644,42 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
     int cacheStartApp   = cacheStartPage * iconsPerPage;
     int cacheEndApp     = std::min(totalApps, (cacheEndPage + 1) * iconsPerPage);
 
-    // 1. Evict textures outside the local page window. This keeps GPU memory
-    //    bounded while preserving quick navigation to nearby pages. Only when
-    //    that memory is needed: a whole library of grid icons fits many times
-    //    over, and dropping them made every page flip read them from the SD again.
-    const bool keepGridPages = iconsPerPage > 1 && m_pageCacheRadiusCap < 0 &&
-        gpu.imageMemoryAvailable() > kNeighbourWarmMargin + kGpuImageReserve;
+    // 1. Evict textures outside the local page window, only while memory is
+    //    needed and the farthest first: dropping them all made every page flip
+    //    read them from the SD again. A free slot's texture counts as room, the
+    //    next upload takes its place.
+    const bool lightPath = m_pageCacheRadiusCap >= 0;
+    std::uint64_t room = gpu.imageMemoryAvailable();
+    for (const int slot : m_freeSlots)
+        if (slot >= 0 && slot < (int)m_pool.size() && m_pool[(size_t)slot])
+            room += m_pool[(size_t)slot]->texture.allocationSize();
+    const auto needsRoom = [&] {
+        return lightPath || room <= kNeighbourWarmMargin + kGpuImageReserve;
+    };
     // Soft landing only slows new loads; what is already loaded stays.
-    const int keepRadius = iconsPerPage == 1 && inSoftLanding() && m_pageCacheRadiusCap < 0
-        ? kPageCacheRadius : cacheRadius;
+    const int keepRadius = iconsPerPage > 1 ? std::min(cacheRadius, kGridPageCacheRadius)
+        : inSoftLanding() && !lightPath ? kPageCacheRadius : cacheRadius;
     const int keepStartApp = std::max(0, currentPage - keepRadius) * iconsPerPage;
     const int keepEndApp = std::min(totalApps,
         (std::min(totalPages - 1, currentPage + keepRadius) + 1) * iconsPerPage);
-    for (int i = 0; !keepGridPages && i < (int)m_pool.size(); ++i) {
-        if (!m_pool[i])
-            continue;
-
-        int app = m_pool[i]->appIndex;
-        if (app < 0 || app == m_pinnedIndex)
-            continue;
-
-        if (app < keepStartApp || app >= keepEndApp) {
-            if (app < (int)allIcons.size())
-                allIcons[app]->setTexture(nullptr);
-            if (app < (int)m_appToSlot.size())
-                m_appToSlot[app] = -1;
-            m_pool[i]->appIndex = -1;
-            m_freeSlots.push_back(i);
-        }
+    std::vector<std::pair<int, int>> far; // distance, slot
+    for (int i = 0; needsRoom() && i < (int)m_pool.size(); ++i) {
+        const int app = m_pool[i] ? m_pool[i]->appIndex : -1;
+        if (app >= 0 && app != m_pinnedIndex && (app < keepStartApp || app >= keepEndApp))
+            far.emplace_back(std::abs(app - visibleStartApp), i);
+    }
+    std::sort(far.rbegin(), far.rend());
+    for (const auto& [distance, i] : far) {
+        if (!needsRoom())
+            break;
+        const int app = m_pool[i]->appIndex;
+        if (app < (int)allIcons.size())
+            allIcons[app]->setTexture(nullptr);
+        if (app < (int)m_appToSlot.size())
+            m_appToSlot[app] = -1;
+        m_pool[i]->appIndex = -1;
+        m_freeSlots.push_back(i);
+        room += m_pool[i]->texture.allocationSize();
     }
 
     // 2. Re-attach already-loaded slots across the cache window. After a
@@ -733,7 +751,8 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
         auto titleIt = std::find(m_titleIds.begin(), m_titleIds.end(), titleId);
         const int appIndex = titleIt == m_titleIds.end()
             ? -1 : static_cast<int>(titleIt - m_titleIds.begin());
-        const bool stillWanted = appIndex >= cacheStartApp && appIndex < cacheEndApp;
+        const bool stillWanted = (appIndex >= cacheStartApp && appIndex < cacheEndApp)
+            || (appIndex >= 0 && iconsPerPage > 1 && !needsRoom());
         auto state = std::move(pending.state);
         m_pendingDecodes[pendingIndex] = std::move(m_pendingDecodes.back());
         m_pendingDecodes.pop_back();
@@ -841,10 +860,13 @@ void IconStreamer::onPageChanged(int currentPage, int iconsPerPage,
         // Queued after the visible page: the next page is ready before the
         // user flips to it, and a flip back finds its icons still resident.
         if (canWarmGridNeighbours(iconsPerPage, gpu)) {
-            for (int appIndex = visibleEndApp; appIndex < cacheEndApp; ++appIndex)
-                loadOrder.push_back(appIndex);
-            for (int appIndex = cacheStartApp; appIndex < visibleStartApp; ++appIndex)
-                loadOrder.push_back(appIndex);
+            for (int distance = 1; distance <= cacheRadius; ++distance) {
+                for (const int page : {currentPage + distance, currentPage - distance}) {
+                    for (int i = std::max(cacheStartApp, page * iconsPerPage);
+                         i < std::min(cacheEndApp, (page + 1) * iconsPerPage); ++i)
+                        loadOrder.push_back(i);
+                }
+            }
         }
     }
     for (int appIndex : loadOrder) {
@@ -976,6 +998,7 @@ void IconStreamer::startShadowPrefetch(RowShape shape,
                                        const std::vector<std::uint64_t>& titleIds,
                                        IconDataLoader loader) {
     cancelShadowPrefetch();
+    shape = artShapeOf(shape);
     m_shadowArtShape = shape;
     if (!loader)
         return;

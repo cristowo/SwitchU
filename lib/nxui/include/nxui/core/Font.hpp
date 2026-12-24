@@ -51,6 +51,9 @@ public:
     std::size_t cacheEntryCount() const { return m_lruList.size(); }
     void trimCache(std::size_t maxEntries = 72,
                    std::size_t maxBytes = 2u * 1024u * 1024u);
+    // Once a frame: a full cache lets go of a couple of strings not drawn for a
+    // while, instead of dozens on the one frame that finds it full.
+    void ageCache();
 
     int ptSize() const { return m_ptSize; }
     std::uint64_t revision() const { return m_revision; }
@@ -89,13 +92,22 @@ private:
 
     static constexpr std::size_t kMaxCacheEntries = 144;
     static constexpr std::size_t kMaxCacheBytes = 4u * 1024u * 1024u;
+    static constexpr std::size_t kSoftCacheEntries = 100;
+    static constexpr std::size_t kSoftCacheBytes = 3u * 1024u * 1024u;
     static constexpr std::size_t kGpuHeadroom = 768u * 1024u;
 
     struct CacheEntry {
         std::string key;
         Texture     tex;
         int         w = 0, h = 0;
+        std::uint32_t lastTick = 0;
     };
+    void evictOldest();
+    std::uint32_t m_tick = 0;
+    // Sizes asked for and not drawn yet: FreeType lays the string out each time,
+    // and lists ask for every row on every frame.
+    mutable std::unordered_map<std::string, Vec2> m_sizes;
+    Vec2 measureUncached(const std::string& text) const;
     using LruList = std::list<CacheEntry>;
     using LruMap  = std::unordered_map<std::string, LruList::iterator>;
 

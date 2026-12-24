@@ -26,6 +26,8 @@ public:
     SettingsScreen();
     ~SettingsScreen() override = default;
 
+    // The tab it opens on next.
+    void selectTab(TabGlyph glyph);
     void onWireframeChange(BoolCb cb)   { m_wireframeCb = std::move(cb); }
     void onHomeOrientationChange(std::function<void(HomeOrientation)> cb) {
         m_homeOrientationCb = std::move(cb);

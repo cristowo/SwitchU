@@ -288,8 +288,8 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::Game:          return 0xEA28; // sports_esports
     case TabGlyph::TileSize:      return 0xE85B; // aspect_ratio
     case TabGlyph::Medals:        return 0xEA3F; // military_tech
-    case TabGlyph::None:
-    default:                      return 0;
+    case TabGlyph::None:          return 0;
+    default:                      return static_cast<std::uint32_t>(glyph);
     }
 }
 
@@ -737,23 +737,21 @@ float TabbedOverlayScreen::itemHeight(const SettingItem& item, float contentWidt
 
     float height = kRowHeight;
     const float labelWidth = std::max(1.f, contentWidth - 104.f);
+    if (!item.wrapLabel && item.description.empty())
+        return height + std::max(0.f, item.extraHeight);
+    // Every row's height is asked for several times a frame.
+    std::string key = wrapHeightCacheKey(m_font, item.label, labelWidth)
+        + (item.wrapLabel ? "\n1" : "\n0")
+        + wrapHeightCacheKey(m_smallFont, item.description, labelWidth);
+    if (const auto cached = g_wrapHeightCache.find(key); cached != g_wrapHeightCache.end())
+        return cached->second + std::max(0.f, item.extraHeight);
     if (item.wrapLabel) {
         // Content card inset (36), card content inset (28), row inset (40).
-        std::string key = wrapHeightCacheKey(m_font, item.label, labelWidth);
-        auto cached = g_wrapHeightCache.find(key);
-        if (cached != g_wrapHeightCache.end()) {
-            height = cached->second;
-        } else {
-            nxui::Label probe(item.label);
-            if (m_font) probe.setFont(m_font);
-            probe.setScale(0.94f);
-            probe.setMultiline(true);
-            height = std::max(kRowHeight, probe.measureWrappedText(labelWidth).y + 34.f);
-
-            if (g_wrapHeightCache.size() >= kWrapHeightCacheLimit)
-                g_wrapHeightCache.clear();
-            g_wrapHeightCache.emplace(std::move(key), height);
-        }
+        nxui::Label probe(item.label);
+        if (m_font) probe.setFont(m_font);
+        probe.setScale(0.94f);
+        probe.setMultiline(true);
+        height = std::max(kRowHeight, probe.measureWrappedText(labelWidth).y + 34.f);
     }
     if (!item.description.empty()) {
         // Title + subtitle need gap + vertical padding; allow up to two desc lines.
@@ -782,6 +780,9 @@ float TabbedOverlayScreen::itemHeight(const SettingItem& item, float contentWidt
         }
         height = std::max(height, labelH + kDescGap + descH + kTextPadY * 2.f + 28.f);
     }
+    if (g_wrapHeightCache.size() >= kWrapHeightCacheLimit)
+        g_wrapHeightCache.clear();
+    g_wrapHeightCache.emplace(std::move(key), height);
     return height + std::max(0.f, item.extraHeight);
 }
 
@@ -1372,11 +1373,18 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
     contentPanel->setHighlightColor(m_theme->panelHighlight.withAlpha(0.05f));
     contentPanel->setPanelOpacity(1.f);
 
+    // While the panel is still opening, raster only a few new strings per
+    // frame (CardsNX-style): rows already cascade in, so text that lands a
+    // frame or two later reads as part of the reveal instead of a hitch.
+    if (m_animating && m_showing)
+        nxui::Font::s_newTextBudget = kOpeningTextBudget;
+
     if (usesCustomContentLayout()) {
         contentPanel->render(ren);
         ren.pushClipRect(cr);
         drawCustomContent(ren, panel, cr, opacity);
         ren.popClipRect();
+        nxui::Font::s_newTextBudget = -1;
         return;
     }
 
@@ -1393,13 +1401,6 @@ void TabbedOverlayScreen::drawContent(nxui::Renderer& ren, const nxui::Rect& pan
     ctx.time = m_uiTime;
     const nxui::Color div = m_theme->panelBorder.withAlpha(
         (m_theme->mode == nxui::ThemeMode::Dark ? 0.16f : 0.12f));
-
-    // While the panel is still opening, raster only a few new strings per
-    // frame (CardsNX-style): rows already cascade in, so text that lands a
-    // frame or two later reads as part of the reveal instead of a hitch.
-    const bool opening = m_animating && m_showing;
-    if (opening)
-        nxui::Font::s_newTextBudget = kOpeningTextBudget;
 
     ren.pushClipRect(cr);
     m_tabContent->render(ren); // content sheet only; rows are drawn below

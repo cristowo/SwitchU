@@ -172,6 +172,14 @@ void Application::dispatchInput() {
         if (m_input.isHeld(button)) heldMask |= bit;
         if (m_input.isDown(button)) pressedMask |= bit;
     }
+    const bool rightStick = !m_activity || m_activity->rightStickNavigates();
+    if (!rightStick) {
+        constexpr uint64_t kRightMask =
+            static_cast<uint64_t>(Button::RStickL) | static_cast<uint64_t>(Button::RStickR) |
+            static_cast<uint64_t>(Button::RStickU) | static_cast<uint64_t>(Button::RStickD);
+        heldMask &= ~kRightMask;
+        pressedMask &= ~kRightMask;
+    }
 
     constexpr uint64_t kStickMask =
         static_cast<uint64_t>(Button::LStickL) | static_cast<uint64_t>(Button::LStickR) |
@@ -243,8 +251,8 @@ void Application::dispatchInput() {
         constexpr float kStickAxisDominance = 1.55f;
         const float lx = m_input.leftStickX();
         const float ly = m_input.leftStickY();
-        const float rx = m_input.rightStickX();
-        const float ry = m_input.rightStickY();
+        const float rx = rightStick ? m_input.rightStickX() : 0.f;
+        const float ry = rightStick ? m_input.rightStickY() : 0.f;
         const float ax = (std::abs(lx) >= std::abs(rx)) ? lx : rx;
         const float ay = (std::abs(ly) >= std::abs(ry)) ? ly : ry;
         const float absX = std::abs(ax);
@@ -252,10 +260,10 @@ void Application::dispatchInput() {
         const bool stickHorizOk = absX >= absY / kStickAxisDominance;
         const bool stickVertOk  = absY >= absX * kStickAxisDominance;
 
-        auto tryDir = [&](Button dpad, Button leftStick, Button rightStick, FocusDirection dir) {
+        auto tryDir = [&](Button dpad, Button leftStick, Button rightDir, FocusDirection dir) {
             bool dpadDown  = m_input.isHeld(dpad);
             bool leftStickDown = m_input.isHeld(leftStick);
-            bool rightStickDown = m_input.isHeld(rightStick);
+            bool rightStickDown = rightStick && m_input.isHeld(rightDir);
 
             const bool vertical = (dir == FocusDirection::UP || dir == FocusDirection::DOWN);
             if (vertical) {
@@ -274,7 +282,7 @@ void Application::dispatchInput() {
             if (cur) {
                 if (dpadDown && cur->fireAction(static_cast<uint64_t>(dpad))) return;
                 if (leftStickDown && cur->fireAction(static_cast<uint64_t>(leftStick))) return;
-                if (rightStickDown && cur->fireAction(static_cast<uint64_t>(rightStick))) return;
+                if (rightStickDown && cur->fireAction(static_cast<uint64_t>(rightDir))) return;
             }
             // Activity may swallow spatial D-pad steps during HOME overlay chords
             // (Ultrahand L+R+Y+D-pad) without delaying solo stick browsing.
@@ -412,7 +420,8 @@ void Application::run() {
                 m_gpu.beginFrame();
                 const uint64_t acquireDone = armGetSystemTick();
                 m_renderer->beginFrame();
-                m_activity->m_rootBox->render(*m_renderer);
+                if (!m_activity->treeCovered())
+                    m_activity->m_rootBox->render(*m_renderer);
                 m_activity->onRender(*m_renderer);
                 m_renderer->endFrame();
                 const uint64_t renderDone = armGetSystemTick();
@@ -429,6 +438,7 @@ void Application::run() {
                     timing.presentMs = static_cast<float>(presentDone - renderDone) * tickToMs;
                     timing.afterMs = static_cast<float>(frameDone - presentDone) * tickToMs;
                     timing.totalMs = static_cast<float>(frameDone - nowTick) * tickToMs;
+                    timing.gpuMs = m_gpu.gpuMs();
                     m_frameObserver(timing);
                 }
 

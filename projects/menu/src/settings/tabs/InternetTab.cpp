@@ -1,5 +1,6 @@
 #include "TabBuilders.hpp"
 #include "core/DebugLog.hpp"
+#include "core/Radios.hpp"
 #include <nxui/core/I18n.hpp>
 #include <switch.h>
 #include <cstdio>
@@ -60,12 +61,11 @@ SettingsScreen::Tab settings::tabs::InternetTab::build(SettingsScreen& screen) {
     {
         SettingItem it; it.label = i18n.tr("settings.internet.wifi", "WiFi"); it.type = ItemType::Toggle;
         it.description = i18n.tr("settings.internet.wifi_desc", "Enable or disable the wireless LAN radio.");
-        bool val = true;
-        setsysGetWirelessLanEnableFlag(&val);
+        const bool val = switchu::radios::wifiOn();
         it.boolVal = val;
         it.anim01 = val ? 1.f : 0.f;
         it.onChange = [](SettingItem& self) {
-            setsysSetWirelessLanEnableFlag(self.boolVal);
+            switchu::radios::setWifi(self.boolVal);
         };
         t.items.push_back(std::move(it));
     }

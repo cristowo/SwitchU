@@ -580,6 +580,8 @@ void WiiUMenuApp::createSettings() {
             m_gameOptions->setAccessibilityVoiceEnabled(enabled);
         if (m_folderOptions)
             m_folderOptions->setAccessibilityVoiceEnabled(enabled);
+        if (m_widgetEdit)
+            m_widgetEdit->setAccessibilityVoiceEnabled(enabled);
         if (enabled) {
             m_accessibility.setEnabled(true);
             // Startup skips espeak init when voice guidance is off, so bring it
@@ -612,6 +614,9 @@ void WiiUMenuApp::createSettings() {
         if (m_folderOptions)
             m_folderOptions->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                                 m_config.accessibilitySpeakPosition);
+        if (m_widgetEdit)
+            m_widgetEdit->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
+                                                            m_config.accessibilitySpeakPosition);
         if (m_dialog)
             m_dialog->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                         m_config.accessibilitySpeakPosition);
@@ -637,6 +642,9 @@ void WiiUMenuApp::createSettings() {
         if (m_folderOptions)
             m_folderOptions->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                                 m_config.accessibilitySpeakPosition);
+        if (m_widgetEdit)
+            m_widgetEdit->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
+                                                            m_config.accessibilitySpeakPosition);
         if (m_dialog)
             m_dialog->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                         m_config.accessibilitySpeakPosition);
@@ -1228,6 +1236,8 @@ void WiiUMenuApp::confirmSteamGridDbClearUnused() {
               }
               for (const auto& folder : m_folderStore.all())
                   keep.push_back(folderTitleId(folder.id));
+              for (const auto& widget : m_widgetStore.all())
+                  keep.push_back(switchu::widgets::widgetTitleId(widget.id));
               const int n = SteamGridDbManager::clearUnusedArtwork(keep);
               if (m_steamGridDbBackdrop) {
                   m_steamGridDbBackdrop->invalidateArtworkCaches();
@@ -1373,6 +1383,7 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
     auto toast = [&](const std::string& msg) {
         if (m_gameOptions && m_gameOptions->isActive()) m_gameOptions->requestToast(msg);
         else if (m_folderOptions && m_folderOptions->isActive()) m_folderOptions->requestToast(msg);
+        else if (m_widgetEdit && m_widgetEdit->isActive()) m_widgetEdit->requestToast(msg);
         else if (m_settings) m_settings->requestToast(msg);
     };
     if (m_config.steamGridDbApiKey.empty()) {
@@ -1441,12 +1452,7 @@ void WiiUMenuApp::reloadTilesArtwork(const std::vector<std::uint64_t>& titleIds)
         m_folderPeekPrefetch.erase(id);
         m_folderPeekBorrowed.erase(id);
         dropGameArtwork(id);
-        if (m_recentWidgetAssetTitleId == id) { // it reads them again
-            m_recentWidgetAssetTitleId = 0;
-            m_recentWidgetHero.reset();
-            m_recentWidgetLogo.reset();
-            m_recentWidgetIcon.reset();
-        }
+        forgetRecentWidgetArt(id);
         if (id >= kFolderTitleIdPrefix) { // a folder's own art
             const auto folderId = static_cast<std::uint32_t>(id & 0xFFFFFFFFu);
             invalidateFolderPeekComposite(folderId);
@@ -1680,7 +1686,9 @@ void WiiUMenuApp::syncSteamGridDb() {
         && m_steamGridDbApplyFuture.wait_for(std::chrono::seconds(0))
             == std::future_status::ready) {
         const auto result = m_steamGridDbApplyFuture.get();
-        if (result.success) {
+        if (result.success && switchu::widgets::isWidgetTitleId(result.titleId)) {
+            widgetArtArrived(switchu::widgets::widgetIdFromTitleId(result.titleId), result.kind);
+        } else if (result.success) {
             // Wide tiles and recent widgets can still be referenced by frames
             // already submitted to deko3d. Drain them before destroying their
             // old textures after a manual artwork replacement.
@@ -1701,12 +1709,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                 SteamGridDbManager::setSquareFace(result.titleId, result.kind);
             dropGameArtwork(result.titleId);
             markThumbnailsStale(result.titleId);
-            if (m_recentWidgetAssetTitleId == result.titleId) {
-                m_recentWidgetAssetTitleId = 0;
-                m_recentWidgetHero.reset();
-                m_recentWidgetLogo.reset();
-                m_recentWidgetIcon.reset();
-            }
+            forgetRecentWidgetArt(result.titleId);
             if ((rowShape() == RowShape::Wide
                  || result.kind == SteamGridDbManager::ArtworkKind::Icon
                  || result.kind == SteamGridDbManager::ArtworkKind::GridSquare
@@ -1903,6 +1906,8 @@ void WiiUMenuApp::syncSteamGridDb() {
                 m_gameOptions->requestToast(msg, 2.6f);
             else if (m_folderOptions && m_folderOptions->isActive())
                 m_folderOptions->requestToast(msg, 2.6f);
+            else if (m_widgetEdit && m_widgetEdit->isActive())
+                m_widgetEdit->requestToast(msg, 2.6f);
             else if (m_settings) m_settings->requestToast(msg, 2.6f);
         };
         if (result.success) {
@@ -2826,6 +2831,7 @@ void WiiUMenuApp::createThemeShop() {
         if (m_themeShop) m_themeShop->setInstantCursorMotion(instant);
         if (m_gameOptions) m_gameOptions->setInstantCursorMotion(instant);
         if (m_folderOptions) m_folderOptions->setInstantCursorMotion(instant);
+        if (m_widgetEdit) m_widgetEdit->setInstantCursorMotion(instant);
         if (m_quickSettings) m_quickSettings->setInstantCursorMotion(instant);
         if (m_dialog) m_dialog->cursor().setInstantMotion(instant);
         if (m_userSelect) m_userSelect->cursor().setInstantMotion(instant);
@@ -3982,8 +3988,10 @@ void WiiUMenuApp::applyIconPack(const std::string& packId) {
     // Bake once with the pack's current HSL (avoid reload → sync → reload).
     applyActivePackHslToSidebar();
     reloadSidebarIcons();
-    if (m_quickSettings)
+    if (m_quickSettings) {
         m_quickSettings->invalidateMusicControlIcons();
+        (void)m_threadPool.submit(m_quickSettings->predecodeIconsTask());
+    }
     syncColourIconContrast();
     refreshThemeShopState();
     if (m_themeShop)
@@ -5048,6 +5056,8 @@ void WiiUMenuApp::applyTheme() {
         m_heroCustomize->setTheme(&m_theme);
     if (m_folderOptions)
         m_folderOptions->setTheme(&m_theme);
+    if (m_widgetEdit)
+        m_widgetEdit->setTheme(&m_theme);
     if (m_controllerTest)
         m_controllerTest->setTheme(&m_theme);
     if (m_quickSettings)

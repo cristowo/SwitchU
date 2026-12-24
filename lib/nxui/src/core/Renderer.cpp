@@ -334,6 +334,7 @@ void Renderer::beginFrame() {
     m_curShader  = ShaderProgram::Basic;
     m_shapeRadius = 0.f;
     m_shapeThickness = 0.f;
+    m_tilted = false;
     m_gpu.resetFsUboRing(slot);
     m_clipStack.clear();
     m_reusableOffscreenCaptureValid = false;
@@ -365,7 +366,7 @@ void Renderer::beginFrame() {
     cmd.bindRasterizerState(dk::RasterizerState{}.setCullMode(DkFace_None));
 
     static const std::array<DkVtxAttribState, 6> attribs = {{
-        DkVtxAttribState{0, 0, offsetof(Vertex2D, x), DkVtxAttribSize_2x32, DkVtxAttribType_Float, 0},
+        DkVtxAttribState{0, 0, offsetof(Vertex2D, x), DkVtxAttribSize_3x32, DkVtxAttribType_Float, 0},
         DkVtxAttribState{0, 0, offsetof(Vertex2D, u), DkVtxAttribSize_2x32, DkVtxAttribType_Float, 0},
         DkVtxAttribState{0, 0, offsetof(Vertex2D, r), DkVtxAttribSize_4x32, DkVtxAttribType_Float, 0},
         DkVtxAttribState{0, 0, offsetof(Vertex2D, sx), DkVtxAttribSize_2x32, DkVtxAttribType_Float, 0},
@@ -820,7 +821,11 @@ void Renderer::addVertex(float x, float y, float u, float v, const Color& c) {
         return;
     }
     auto& vtx  = m_vtxBase[m_vtxCount++];
-    vtx.x = x; vtx.y = y;
+    vtx.x = x; vtx.y = y; vtx.w = 1.f;
+    if (m_tilted) {
+        const auto p = m_tilt.project(x, y, m_tiltZ);
+        vtx.x = p.x; vtx.y = p.y; vtx.w = p.w;
+    }
     vtx.u = u; vtx.v = v;
     vtx.sx = x - m_shapeCentre.x; vtx.sy = y - m_shapeCentre.y;
     vtx.hx = m_shapeHalf.x; vtx.hy = m_shapeHalf.y;

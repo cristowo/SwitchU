@@ -1,6 +1,7 @@
 #include "core/PlayMedals.hpp"
 
 #include <cassert>
+#include <string>
 
 int main() {
     using namespace switchu::medals;
@@ -27,5 +28,12 @@ int main() {
     // Five different games played.
     auto five = summarize({{1, 60}, {2, 60}, {3, 60}, {4, 60}, {5, 60}});
     assert(five.progress(kOverall[4]) == 5 && five.medals[0] == 1);
+
+    // What comes next: the nearest one not earned yet.
+    assert(std::string(nextMedal(none).medal->key) == "total_10h" && nextMedal(none).progress == 0.f);
+    assert(std::string(nextMedal(s).medal->key) == "games_5");  // 2 of 5 beats 12 of 100
+    std::vector<GameTime> all;
+    for (std::uint64_t id = 1; id <= 50; ++id) all.push_back({id, 20 * h});
+    assert(nextMedal(summarize(all)).medal == nullptr && nextMedal(summarize(all)).progress == 1.f);
     return 0;
 }

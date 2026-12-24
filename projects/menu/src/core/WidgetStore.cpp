@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <mutex>
 #include <fstream>
@@ -20,6 +21,24 @@ bool isSafeAssetReference(const std::string& value) {
     if (value.find("..") != std::string::npos || value.find('\\') != std::string::npos)
         return false;
     return value.rfind("theme:", 0) == 0 || value.rfind("widget:", 0) == 0;
+}
+
+// Whatever a file or a screen gives, inside what the tiles can draw.
+void sanitize(Widget& widget) {
+    widget.size = validatedSize(widget.type, widget.size, AppLayoutMode::Grid);
+    widget.refreshSeconds = std::clamp(widget.refreshSeconds, 10, 86400);
+    if (widget.style < 0 || widget.style >= styleCount(widget.type)) widget.style = 0;
+    if (widget.text.size() > kMaxWidgetText) {
+        std::size_t end = kMaxWidgetText; // not in the middle of a character
+        while (end > 0 && (static_cast<unsigned char>(widget.text[end]) & 0xC0) == 0x80) --end;
+        widget.text.resize(end);
+    }
+    const auto within = [](float value, float low, float high, float otherwise) {
+        return std::isfinite(value) ? std::clamp(value, low, high) : otherwise;
+    };
+    widget.zoom = within(widget.zoom, 1.f, 3.f, 1.f);
+    widget.focusX = within(widget.focusX, 0.f, 1.f, 0.5f);
+    widget.focusY = within(widget.focusY, 0.f, 1.f, 0.5f);
 }
 
 } // namespace
@@ -51,20 +70,37 @@ bool WidgetStore::load() {
             WidgetType type;
             try {
                 widget.id = item.value("id", 0u);
-                if (!parseType(item.value("type", std::string()), type)) continue;
+                const std::string key = item.value("type", std::string());
+                if (!parseType(key, type)) continue;
                 widget.type = type;
                 widget.size.columns = item.value("columns", 1);
                 widget.size.rows = item.value("rows", 1);
                 widget.assetRef = item.value("asset", std::string());
-                widget.refreshSeconds = std::clamp(item.value("refreshSeconds", 60), 10, 86400);
+                widget.refreshSeconds = item.value("refreshSeconds", 60);
+                // "Recent playtime" was a widget of its own: now the card
+                // style of the last game's.
+                widget.style = item.value("style", key == "recent_playtime"
+                    ? static_cast<int>(RecentStyle::Card) : 0);
+                widget.text = item.value("text", std::string());
+                widget.date = item.value("date", 0);
+                widget.gameId = item.value("gameId", std::uint64_t{0});
+                widget.fill = item.value("fill", false);
+                widget.zoom = item.value("zoom", 1.f);
+                widget.focusX = item.value("focusX", 0.5f);
+                widget.focusY = item.value("focusY", 0.5f);
+                widget.logo = item.value("logo", false);
+                const auto art = item.value("art", std::vector<int>{});
+                for (std::size_t i = 0; i < widget.art.size() && i < art.size(); ++i)
+                    if (art[i] > 0 && art[i] <= static_cast<int>(PhotoArt::Poster))
+                        widget.art[i] = static_cast<PhotoArt>(art[i]);
+                widget.launch = item.value("launch", true);
+                widget.launchId = item.value("launchId", std::uint64_t{0});
             } catch (...) {
                 continue;
             }
             if (widget.id == 0 || find(widget.id) || !isSafeAssetReference(widget.assetRef))
                 continue;
-            widget.size = validatedSize(widget.type, widget.size, AppLayoutMode::Grid);
-            if (widget.type == WidgetType::ImagePin && widget.assetRef.empty())
-                continue;
+            sanitize(widget);
             m_nextId = std::max(m_nextId, widget.id + 1);
             m_widgets.push_back(std::move(widget));
         }
@@ -118,7 +154,22 @@ std::string WidgetStore::serialize() const {
             {"rows", widget.size.rows},
             {"asset", widget.assetRef},
             {"refreshSeconds", widget.refreshSeconds},
+            {"style", widget.style},
         });
+        auto& item = root["widgets"].back();
+        if (!widget.text.empty()) item["text"] = widget.text;
+        if (widget.date != 0) item["date"] = widget.date;
+        if (widget.type == WidgetType::ImagePin) {
+            item["gameId"] = widget.gameId;
+            item["fill"] = widget.fill;
+            item["zoom"] = widget.zoom;
+            item["focusX"] = widget.focusX;
+            item["focusY"] = widget.focusY;
+            item["logo"] = widget.logo;
+            item["art"] = widget.art;
+            item["launchId"] = widget.launchId;
+        }
+        if (!widget.launch) item["launch"] = false;
     }
     root["recentActivity"] = {
         {"titleId", m_recent.titleId},
@@ -129,7 +180,8 @@ std::string WidgetStore::serialize() const {
         {"totalSeconds", m_recent.totalSeconds},
     };
 
-    return root.dump(2) + "\n";
+    // A name cut in the middle of a character must not stop the save.
+    return root.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
 }
 
 bool WidgetStore::write(const std::string& text, bool durable, std::size_t count,
@@ -202,17 +254,20 @@ const Widget* WidgetStore::find(std::uint32_t id) const {
     return found == m_widgets.end() ? nullptr : &*found;
 }
 
-std::uint32_t WidgetStore::create(WidgetType type, WidgetSize size,
-                                  std::string assetRef) {
-    if (m_widgets.size() >= 64 || !isSafeAssetReference(assetRef)) return 0;
-    if (type == WidgetType::ImagePin && assetRef.empty()) return 0;
-    Widget widget;
+std::uint32_t WidgetStore::create(Widget widget) {
+    if (m_widgets.size() >= 64 || !isSafeAssetReference(widget.assetRef)) return 0;
     widget.id = m_nextId++;
-    widget.type = type;
-    widget.size = validatedSize(type, size, AppLayoutMode::Grid);
-    widget.assetRef = std::move(assetRef);
+    sanitize(widget);
     m_widgets.push_back(std::move(widget));
     return m_widgets.back().id;
+}
+
+bool WidgetStore::update(Widget widget) {
+    Widget* current = find(widget.id);
+    if (!current || !isSafeAssetReference(widget.assetRef)) return false;
+    sanitize(widget);
+    *current = std::move(widget);
+    return true;
 }
 
 bool WidgetStore::remove(std::uint32_t id) {
@@ -220,15 +275,6 @@ bool WidgetStore::remove(std::uint32_t id) {
         [id](const Widget& widget) { return widget.id == id; });
     if (found == m_widgets.end()) return false;
     m_widgets.erase(found);
-    return true;
-}
-
-bool WidgetStore::setSize(std::uint32_t id, WidgetSize size) {
-    Widget* widget = find(id);
-    if (!widget) return false;
-    const WidgetSize valid = validatedSize(widget->type, size, AppLayoutMode::Grid);
-    if (widget->size == valid) return false;
-    widget->size = valid;
     return true;
 }
 

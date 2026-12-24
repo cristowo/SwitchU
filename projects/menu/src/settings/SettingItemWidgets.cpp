@@ -55,6 +55,77 @@ std::string fitTextToWidthUncached(nxui::Font* font, const std::string& text,
 
 } // namespace
 
+int tileFace(switchu::widgets::WidgetSize size) {
+    return switchu::widgets::isLandscapeWideGameTile(size) ? 1
+         : switchu::widgets::isTallPosterGameTile(size) ? 2 : 0;
+}
+
+void drawTileSizeChips(nxui::Renderer& ren, const nxui::Rect& area,
+                       const std::vector<switchu::widgets::WidgetSize>& sizes, int hovered, int current,
+                       bool focused, const nxui::Theme& theme, nxui::Font* font, float opacity,
+                       std::vector<nxui::Rect>& chips) {
+    auto& i18n = nxui::I18n::instance();
+    static const char* const kGroupKeys[] = {"game.tile_square", "game.tile_wide", "game.tile_tall"};
+    static const char* const kGroupNames[] = {"Square", "Wide", "Tall"};
+    constexpr float kChipH = 36.f, kChipGap = 6.f, kGroupGap = 18.f;
+    // Each group as wide as its chips or its name; the chips narrow until the
+    // whole row fits the panel (eleven sizes at full width do not).
+    int groupCount[3]{};
+    for (const auto size : sizes)
+        ++groupCount[tileFace(size)];
+    float labelW[3]{};
+    for (int g = 0; g < 3; ++g)
+        if (groupCount[g] > 0)
+            labelW[g] = font->measure(i18n.tr(kGroupKeys[g], kGroupNames[g])).x * 0.66f;
+    const auto groupWidth = [&](int g, float w) {
+        return std::max(groupCount[g] * w + (groupCount[g] - 1) * kChipGap, labelW[g]);
+    };
+    const float room = area.width - 48.f;
+    float chipW = 58.f;
+    for (; chipW > 36.f; chipW -= 2.f) { // ponytail: 36 px still holds "3x4"
+        float total = -kGroupGap;
+        for (int g = 0; g < 3; ++g)
+            if (groupCount[g] > 0) total += groupWidth(g, chipW) + kGroupGap;
+        if (total <= room) break;
+    }
+    const auto accent = theme.cursorNormal;
+    const int shown = focused ? hovered : current >= 0 ? current : hovered;
+    float x = area.x + 24.f, groupEnd = x;
+    int lastFace = -1;
+    chips.assign(sizes.size(), {});
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        const auto size = sizes[i];
+        const int group = tileFace(size);
+        if (group != lastFace) {
+            if (lastFace >= 0) x = groupEnd + kGroupGap;
+            groupEnd = x + groupWidth(group, chipW);
+            const bool lit = shown >= 0 && shown < static_cast<int>(sizes.size())
+                && group == tileFace(sizes[static_cast<std::size_t>(shown)]);
+            ren.drawText(i18n.tr(kGroupKeys[group], kGroupNames[group]), {x, area.y + 16.f}, font,
+                         (lit ? accent : theme.textSecondary).withAlpha(opacity), 0.66f);
+            lastFace = group;
+        }
+        const nxui::Rect chip{x, area.y + 40.f, chipW, kChipH};
+        chips[i] = chip;
+        const bool here = static_cast<int>(i) == hovered;
+        const bool lit = here && focused;
+        ren.drawRoundedRect(chip, (lit ? accent : theme.panelBorder)
+                                      .withAlpha((lit ? 0.95f : 0.22f) * opacity), 12.f);
+        // Chosen while the ring is elsewhere (its style, the list).
+        if (here && !focused && static_cast<int>(i) != current)
+            ren.drawRoundedRectOutline(chip, accent.withAlpha(0.8f * opacity), 12.f, 1.5f);
+        if (static_cast<int>(i) == current && !lit)
+            ren.drawRoundedRect({chip.x + chip.width * 0.5f - 3.f, chip.bottom() - 7.f, 6.f, 3.f},
+                                accent.withAlpha(opacity), 1.5f);
+        const std::string label = std::to_string(size.columns) + "x" + std::to_string(size.rows);
+        const auto measured = font->measure(label);
+        ren.drawText(label, {chip.x + (chip.width - measured.x * 0.8f) * 0.5f,
+                             chip.y + (chip.height - measured.y * 0.8f) * 0.5f},
+                     font, (lit ? nxui::Color::white() : theme.textPrimary).withAlpha(opacity), 0.8f);
+        x += chipW + kChipGap;
+    }
+}
+
 std::string fitTextToWidth(nxui::Font* font, const std::string& text, float scale, float maxWidth) {
     if (!font || text.empty() || maxWidth <= 4.f)
         return {};

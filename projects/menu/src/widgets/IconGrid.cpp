@@ -345,6 +345,17 @@ void IconGrid::setGridSideTargets(std::vector<nxui::Widget*> left,
         layoutPage();
 }
 
+int IconGrid::spanAnchorAt(nxui::Vec2 center, int columns, int rows) const {
+    const float pitchX = m_cellW + m_padX, pitchY = m_cellH + m_padY;
+    const auto cell = [](float middle, float origin, float pitch, int span, int count) {
+        const float start = (middle - origin) / pitch - span * 0.5f;
+        return std::clamp(static_cast<int>(std::lround(start)), 0, std::max(0, count - span));
+    };
+    return m_page * iconsPerPage()
+        + cell(center.y, m_originY, pitchY, std::max(1, rows), m_rows) * m_cols
+        + cell(center.x, m_originX, pitchX, std::max(1, columns), m_cols);
+}
+
 nxui::Rect IconGrid::gridSpanRect(int globalIndex, int columns, int rows) const {
     if (globalIndex < 0 || globalIndex >= static_cast<int>(m_allIcons.size()))
         return {};
@@ -483,6 +494,39 @@ int IconGrid::focusedGlobalIndex() const {
     return -1;
 }
 
+bool IconGrid::isCartridge(const GlossyIcon& icon) const {
+    return m_rowShape == RowShape::Cartridge
+        && icon.entryKind() == GridEntryKind::Application && !icon.isGifted();
+}
+
+float IconGrid::cartridgeAmount(const GlossyIcon& icon) const {
+    if (!isCartridge(icon)) return 0.f;
+    if (m_layoutMorphing) return clamp01(m_layoutMorph.value());
+    return m_layoutMode == AppLayoutMode::DynamicLine ? 1.f : 0.f;
+}
+
+// The ones at the sides look at the middle; the focused one, at the player.
+float IconGrid::cartridgeTurn(int index) const {
+    const float d = static_cast<float>(index) - m_lineScrollOffset.value();
+    return -std::clamp(d, -1.f, 1.f) * kCartridgeTurn
+        * cartridgeAmount(*m_allIcons[(std::size_t)index]);
+}
+
+void IconGrid::leanFocused(const nxui::Vec2& angles) {
+    const nxui::Widget* focused = m_focus.current();
+    for (auto& icon : m_allIcons)
+        icon->leanTo(icon.get() == focused && !icon->isGifted()
+                         && icon->entryKind() == GridEntryKind::Application
+                     ? angles : nxui::Vec2{});
+}
+
+nxui::Vec2 IconGrid::anglesOf(const nxui::Widget* tile) const {
+    for (int i = 0; i < (int)m_allIcons.size(); ++i)
+        if (m_allIcons[(std::size_t)i].get() == tile)
+            return nxui::Vec2{cartridgeTurn(i), 0.f} + m_allIcons[(std::size_t)i]->lean();
+    return {};
+}
+
 nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
                                      float* outOpacity,
                                      float* outDistance) const {
@@ -499,7 +543,9 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
         const auto& icon = m_allIcons[(std::size_t)index];
         poster = icon && icon->usesPosterFrame();
     }
-    const RowTile tile = rowTile(poster ? RowShape::Tall
+    const bool cartridge = index >= 0 && index < (int)m_allIcons.size()
+        && m_allIcons[(std::size_t)index] && isCartridge(*m_allIcons[(std::size_t)index]);
+    const RowTile tile = rowTile(poster ? RowShape::Tall : cartridge ? RowShape::Cartridge
         : m_rowShape == RowShape::Wide ? RowShape::Wide : RowShape::Square);
 
     float d = static_cast<float>(index) - offset;
@@ -542,10 +588,10 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     const float w = tile.width * s;
     const float h = tile.height * s;
     float centerY = lineCenterY;
-    // Landscape: focused posters rise toward screen mid. Portrait: keep the
+    // Landscape: focused posters and cartridges rise toward screen mid. Portrait: keep the
     // same baseline as neighbours so the carousel stays level.
     const bool portraitLine = m_rect.height > m_rect.width + 0.5f;
-    if (poster && focusBlend > 0.f && !portraitLine) {
+    if ((poster || cartridge) && focusBlend > 0.f && !portraitLine) {
         // Clear the clock capsule (~y 70) and leave room for the title pill.
         constexpr float kTopPad = 100.f;
         constexpr float kBottomPad = 128.f;
@@ -1062,7 +1108,9 @@ void IconGrid::renderDynamicLine(nxui::Renderer& ren) {
 
         icon->setRect(c.rect);
         icon->setOpacity(savedOp * c.a);
+        icon->setCartridge(cartridgeAmount(*icon), cartridgeTurn(c.index));
         icon->render(ren);
+        icon->setCartridge(0.f);
 
         icon->setRect(savedRect);
         icon->setOpacity(savedOp);
@@ -1109,7 +1157,9 @@ void IconGrid::renderLayoutMorph(nxui::Renderer& ren) {
         const float savedOp = icon->opacity();
         icon->setRect(nxui::Rect::lerp(gridRect, lineRect, t));
         icon->setOpacity(savedOp * nxui::lerpf(gridAlpha, lineAlpha, t));
+        icon->setCartridge(cartridgeAmount(*icon), cartridgeTurn(c.index));
         icon->render(ren);
+        icon->setCartridge(0.f);
         icon->setRect(savedRect);
         icon->setOpacity(savedOp);
     }

@@ -21,8 +21,8 @@ enum class PackSlot {
     SettingsSystem, SettingsAccessibility, SettingsStorage, SettingsAudio,
     SettingsDisplay, SettingsInternet, SettingsSteamGridDb, SettingsControllers,
     SettingsBluetooth, SettingsSleep, SettingsAbout,
-    // The battery by charge: 100 for 80-100 %, 75 for 60-80, 50 for 40-60,
-    // 25 for 20-40, 0 below 20. Each shows its own level, so none is filled.
+    // The battery by charge: 100 for 75-100 %, 75 for 40-75, 50 for 15-40,
+    // 25 for 5-15, 0 below 5. Each shows its own level, so none is filled.
     Battery100, Battery75, Battery50, Battery25, Battery0,
     Count,
 };

@@ -53,7 +53,8 @@ public:
     void setCanvasSize(float width, float height);
 
     // Tab glyphs: portrait icon-only rail, and landscape icon+label side rail.
-    enum class TabGlyph : std::uint8_t {
+    // A Material icon's own codepoint is one too.
+    enum class TabGlyph : std::uint32_t {
         None = 0,
         System,
         Accessibility,

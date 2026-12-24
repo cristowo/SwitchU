@@ -54,12 +54,14 @@ class GpuDevice {
 public:
     static constexpr int FB_WIDTH  = 1280;
     static constexpr int FB_HEIGHT = 720;
-    static constexpr int NUM_FB    = 2;
+    // Three: with two, a frame a little over 16.7 ms (CPU and GPU together) had
+    // to wait for the next vblank and showed as a stuck one.
+    static constexpr int NUM_FB    = 3;
 
     static constexpr int MAX_TEXTURES   = 2048;
     static constexpr int MAX_SAMPLERS   = 16;
     static constexpr int MAX_VERTICES   = 32768;
-    static constexpr int VTX_BUF_SIZE   = MAX_VERTICES * 56;
+    static constexpr int VTX_BUF_SIZE   = MAX_VERTICES * 60;
     static constexpr int IDX_BUF_SIZE   = 256;
     static constexpr int VS_UBO_SIZE    = 256;
     static constexpr int FS_UBO_SIZE    = 256;
@@ -78,6 +80,10 @@ public:
     /// idle UI). Free when unchanged; kept across swapchain rebuilds.
     void setSwapInterval(uint32_t interval);
     uint32_t swapInterval() const { return m_swapInterval; }
+
+    /// What the GPU took to draw the latest frame known to be finished (a few
+    /// frames back). 0 = unknown.
+    float gpuMs() const { return m_gpuMs; }
 
     /// Rebuild the deko3d swapchain after a console sleep. The vi layer's
     /// buffer queue goes stale across sleep and PresentQueue::acquireImage()
@@ -162,10 +168,11 @@ public:
     // Always leave this much process free for UI reloads while light.
     static constexpr uint64_t kFrameTapLightUiReserve = 6ull * 1024ull * 1024ull;
     uint64_t imageMemoryUsed() const { return m_imageMemUsed; }
-    uint64_t imageMemoryBudget() const { return kDefaultImageBudget; }
+    uint64_t imageMemoryBudget() const { return m_imageBudget; }
+    // A process that got a larger heap than the one above may hold more images.
+    void setImageMemoryBudget(uint64_t bytes) { m_imageBudget = bytes; }
     uint64_t imageMemoryAvailable() const {
-        return m_imageMemUsed < kDefaultImageBudget
-            ? kDefaultImageBudget - m_imageMemUsed : 0;
+        return m_imageMemUsed < m_imageBudget ? m_imageBudget - m_imageMemUsed : 0;
     }
     uint64_t allocationHeadroom() const { return m_allocationHeadroom; }
     void setAllocationHeadroom(uint64_t bytes) { m_allocationHeadroom = bytes; }
@@ -205,6 +212,7 @@ public:
     bool offscreenReady() const { return false; }
     uint64_t imageMemoryUsed() const { return 0; }
     uint64_t imageMemoryBudget() const { return UINT64_MAX; }
+    void setImageMemoryBudget(uint64_t) {}
     uint64_t imageMemoryAvailable() const { return UINT64_MAX; }
     static constexpr uint64_t kDefaultAllocationHeadroom = 2ull * 1024ull * 1024ull;
     static constexpr uint64_t kFrameTapLightAllocationHeadroom = 16ull * 1024ull * 1024ull;
@@ -215,6 +223,7 @@ public:
 
 private:
     uint32_t m_swapInterval = 1;
+    float m_gpuMs = 0.f;
 #ifdef NXUI_BACKEND_DEKO3D
     void createFramebuffers();
     void createDepthStencil();
@@ -268,10 +277,13 @@ private:
     uint32_t m_vsUboOff[NUM_FB] {};
     uint32_t m_fsUboOff[NUM_FB] {};
     uint32_t m_fsUboRingPos[NUM_FB] {};
+    uint32_t m_timeOff[NUM_FB] {};      // two GPU reports: frame start and end
+    bool     m_timeWritten[NUM_FB] {};
     uint32_t m_imgDescOff = 0;
     uint32_t m_samDescOff = 0;
 
     uint64_t m_imageMemUsed = 0;
+    uint64_t m_imageBudget = kDefaultImageBudget;
     uint64_t m_poolMemUsed  = 0;
     uint64_t m_allocationHeadroom = kDefaultAllocationHeadroom;
     static inline LogSink s_logSink = nullptr;

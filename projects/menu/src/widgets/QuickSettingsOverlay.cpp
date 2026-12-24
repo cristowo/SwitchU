@@ -2,6 +2,8 @@
 #include "MaterialIcon.hpp"
 #include "core/DebugLog.hpp"
 #include "core/PerfProbe.hpp"
+#include "core/Radios.hpp"
+#include "screen_fit.hpp"
 #include "smi_commands.hpp"
 
 #include <nxui/core/Renderer.hpp>
@@ -29,69 +31,11 @@
 namespace {
 
 #ifdef __SWITCH__
-class SettingsNifmSystemSession {
-public:
-    ~SettingsNifmSystemSession() {
-        serviceClose(&m_general);
-        serviceClose(&m_static);
-    }
-
-    Result open() {
-        Result rc = smGetService(&m_static, "nifm:s");
-        if (R_SUCCEEDED(rc))
-            rc = serviceConvertToDomain(&m_static);
-        if (R_SUCCEEDED(rc)) {
-            const u64 reserved = 0;
-            serviceAssumeDomain(&m_static);
-            rc = serviceDispatchIn(&m_static, 5, reserved,
-                .in_send_pid = true,
-                .out_num_objects = 1,
-                .out_objects = &m_general,
-            );
-        }
-        return rc;
-    }
-
-    Result getWirelessCommunicationEnabled(bool* out) {
-        u8 value = 0;
-        serviceAssumeDomain(&m_general);
-        Result rc = serviceDispatchOut(&m_general, 17, value);
-        if (R_SUCCEEDED(rc) && out)
-            *out = (value & 1) != 0;
-        return rc;
-    }
-
-    Result setWirelessCommunicationEnabled(bool enabled) {
-        const u8 value = enabled ? 1 : 0;
-        serviceAssumeDomain(&m_general);
-        return serviceDispatchIn(&m_general, 16, value);
-    }
-
-private:
-    Service m_static{};
-    Service m_general{};
-};
-
-static Result queryAirplaneMode(bool* outAirplaneMode) {
-    SettingsNifmSystemSession session;
-    Result rc = session.open();
-    if (R_SUCCEEDED(rc)) {
-        bool wirelessEnabled = true;
-        rc = session.getWirelessCommunicationEnabled(&wirelessEnabled);
-        if (R_SUCCEEDED(rc) && outAirplaneMode) {
-            *outAirplaneMode = !wirelessEnabled;
-        }
-    }
-    return rc;
-}
-
-static Result setAirplaneModeSetting(bool enableAirplaneMode) {
-    SettingsNifmSystemSession session;
-    Result rc = session.open();
-    if (R_SUCCEEDED(rc)) {
-        rc = session.setWirelessCommunicationEnabled(!enableAirplaneMode);
-    }
-    return rc;
+// Airplane mode is both radios off: Wi-Fi off alone is not.
+static Result setAirplaneModeSetting(bool airplane) {
+    const Result wifiRc = switchu::radios::setWifi(!airplane);
+    const Result bluetoothRc = switchu::radios::setBluetooth(!airplane);
+    return R_FAILED(wifiRc) ? wifiRc : bluetoothRc;
 }
 #endif
 
@@ -2165,6 +2109,11 @@ bool readLiveBrightness(float& out) {
 
 } // namespace
 
+// On the TV the controllers need the Bluetooth. Turning it off still works.
+bool QuickSettingsOverlay::airplaneLocked() const {
+    return !m_airplaneMode && switchu::menu::isConsoleDocked();
+}
+
 void QuickSettingsOverlay::refreshHardwareStatus() {
 #ifdef __SWITCH__
     // Don't yank the knob while the user is editing it (touch or D-pad).
@@ -2177,15 +2126,8 @@ void QuickSettingsOverlay::refreshHardwareStatus() {
             m_brightness = b;
     }
 
-    bool ap = false;
-    if (R_SUCCEEDED(queryAirplaneMode(&ap))) {
-        m_airplaneMode = ap;
-    }
-
-    bool wf = true;
-    if (R_SUCCEEDED(setsysGetWirelessLanEnableFlag(&wf))) {
-        m_wifiEnabled = wf;
-    }
+    m_wifiEnabled = switchu::radios::wifiOn();
+    m_airplaneMode = !m_wifiEnabled && !switchu::radios::bluetoothOn();
 
     u32 pct = 0;
     if (R_SUCCEEDED(psmGetBatteryChargePercentage(&pct))) {
@@ -2279,6 +2221,10 @@ void QuickSettingsOverlay::toggleItem(ItemIndex item) {
     if (item == ItemIndex::AirplaneMode) {
         const bool requested = !m_airplaneMode;
 #ifdef __SWITCH__
+        if (airplaneLocked()) {
+            if (m_callbacks.onToggleOffSfx) m_callbacks.onToggleOffSfx();
+            return;
+        }
         const Result rc = setAirplaneModeSetting(requested);
         if (R_FAILED(rc)) {
             DebugLog::log("[quicksettings] airplane toggle failed: 0x%08X", rc);
@@ -2287,11 +2233,7 @@ void QuickSettingsOverlay::toggleItem(ItemIndex item) {
         }
 #endif
         m_airplaneMode = requested;
-#ifdef __SWITCH__
-        if (m_airplaneMode) {
-            m_wifiEnabled = false;
-        }
-#endif
+        m_wifiEnabled = !requested;
         if (m_callbacks.onAirplaneModeToggled)
             m_callbacks.onAirplaneModeToggled(m_airplaneMode);
 
@@ -2303,18 +2245,15 @@ void QuickSettingsOverlay::toggleItem(ItemIndex item) {
     } else if (item == ItemIndex::Wifi) {
         const bool requested = !m_wifiEnabled;
 #ifdef __SWITCH__
-        if (requested && m_airplaneMode) {
-            const Result airplaneRc = setAirplaneModeSetting(false);
-            if (R_FAILED(airplaneRc)) {
-                DebugLog::log("[quicksettings] airplane disable failed: 0x%08X", airplaneRc);
-                if (m_callbacks.onToggleOffSfx) m_callbacks.onToggleOffSfx();
-                return;
-            }
+        // Out of airplane mode the Bluetooth comes back too.
+        const bool leavesAirplane = requested && m_airplaneMode;
+        const Result wifiRc = leavesAirplane ? setAirplaneModeSetting(false)
+                                             : switchu::radios::setWifi(requested);
+        if (leavesAirplane && R_SUCCEEDED(wifiRc)) {
             m_airplaneMode = false;
             if (m_callbacks.onAirplaneModeToggled)
                 m_callbacks.onAirplaneModeToggled(false);
         }
-        const Result wifiRc = setsysSetWirelessLanEnableFlag(requested);
         if (R_FAILED(wifiRc)) {
             DebugLog::log("[quicksettings] Wi-Fi toggle failed: 0x%08X", wifiRc);
             if (m_callbacks.onToggleOffSfx) m_callbacks.onToggleOffSfx();
@@ -3096,6 +3035,9 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
     const auto started = std::chrono::steady_clock::now();
     const auto rasters = nxui::Font::s_renderCount;
     const auto rasterUs = nxui::Font::s_renderMicros;
+    // As the settings do: while it slides in, a few new strings a frame.
+    if (m_active && open < 1.f)
+        nxui::Font::s_newTextBudget = 6;
     if (m_playerMix < 0.999f) {
         m_animProgress = open * (1.f - m_playerMix);
         renderPanel(ren);
@@ -3105,6 +3047,7 @@ void QuickSettingsOverlay::render(nxui::Renderer& ren) {
         renderPlayer(ren);
     }
     m_animProgress = open;
+    nxui::Font::s_newTextBudget = -1;
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
     if (ms >= 30)
@@ -3805,7 +3748,7 @@ void QuickSettingsOverlay::renderPanel(nxui::Renderer& ren) {
 
     drawToggle(ItemIndex::AirplaneMode,
                i18n.tr("quicksettings.airplane_mode_short", "Airplane"),
-               m_airplaneMode, true);
+               m_airplaneMode, true, airplaneLocked());
 
     drawToggle(ItemIndex::Wifi, i18n.tr("quicksettings.wifi", "Wi-Fi"),
                m_wifiEnabled, true);

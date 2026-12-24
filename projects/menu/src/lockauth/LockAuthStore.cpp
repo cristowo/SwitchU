@@ -10,7 +10,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <random>
 #include <system_error>
 
 namespace switchu::lockauth {
@@ -98,9 +97,7 @@ bool LockAuthStore::enroll(Mode mode, const SecretBytes& secret, int pinLength) 
     hdr.pinLength = static_cast<std::uint8_t>(
         std::clamp(pinLength, kMinPinLength, kMaxPinLength));
 
-    std::random_device rd;
-    for (std::size_t i = 0; i < kSaltSize; ++i)
-        hdr.salt[i] = static_cast<std::uint8_t>(rd() & 0xFF);
+    randomGet(hdr.salt, kSaltSize); // std::random_device gave everyone the same salt
 
     hashSecret(hdr.salt, secret, hdr.hash);
 

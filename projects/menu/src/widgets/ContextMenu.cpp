@@ -347,6 +347,8 @@ void ContextMenu::render(nxui::Renderer& renderer) {
     const bool icons = std::any_of(m_items.begin(), m_items.end(),
                                    [](const Item& item) { return item.glyph != 0; });
     nxui::Font* itemFont = m_smallFont ? m_smallFont : m_font;
+    if (reveal < 0.999f) // still growing: a few new strings a frame, not all on the first
+        nxui::Font::s_newTextBudget = 4;
     for (int visible = 0; visible < m_visibleItems; ++visible) {
         const int index = m_scroll + visible;
         if (index >= static_cast<int>(m_items.size())) break;
@@ -393,6 +395,7 @@ void ContextMenu::render(nxui::Renderer& renderer) {
         renderer.drawText("▼", {saved.x + saved.width - 31.f,
                                   saved.y + saved.height - 25.f},
                           itemFont, secondary.withAlpha(reveal), 0.6f);
+    nxui::Font::s_newTextBudget = -1;
 }
 
 // The mini screen: HOME's grid shape at a glance. Cells are square and as big

@@ -62,7 +62,8 @@ public:
     void showUserSelect(UserSelectCallback onSelect, CancelCallback onCancel = {});
     void showDateTimeEditor(const DateTimeValue& initial,
                             DateTimeSaveCallback onSave,
-                            CancelCallback onCancel = {});
+                            CancelCallback onCancel = {},
+                            const std::string& dateTitle = {}); // given: only a date, so titled
     using TimezoneSelectCallback = std::function<void(const std::string& zone)>;
     using TimezoneSearchCallback = std::function<void()>;
     void showTimezonePicker(const std::vector<std::string>& zones,
@@ -196,6 +197,7 @@ private:
     DateTimeSaveCallback m_onDateTimeSave;
     DateTimeValue m_dateTime{};
     int m_dateTimeField = 0;
+    int m_dateTimeFields = 5; // 3: only the date
     TimezoneSelectCallback m_onTimezoneSelect;
     TimezoneSearchCallback m_onTimezoneSearch;
     std::vector<std::string> m_timezoneOptions;

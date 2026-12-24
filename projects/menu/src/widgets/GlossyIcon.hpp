@@ -5,6 +5,7 @@
 #include <nxui/Theme.hpp>
 #include "core/GridModel.hpp"
 #include "widgets/FolderStyleDraw.hpp"
+#include "widgets/WidgetFace.hpp"
 #include "sidebar/SidebarAnimation.hpp"
 #include <array>
 #include <string>
@@ -35,6 +36,15 @@ public:
     // posters are enabled). Grid view ignores this.
     void setPosterFrame(bool enabled) { m_posterFrame = enabled; }
     bool usesPosterFrame() const { return m_posterFrame; }
+
+    // How much of a cartridge it is (0 a tile, 1 a cartridge) and how far it is
+    // turned (nxui::Tilt), both set by the row as it draws it.
+    void setCartridge(float amount, float turn = 0.f) { m_cartridge = amount; m_turn = turn; }
+    // The square its icon fills on a cartridge of that size.
+    static nxui::Rect cartridgeLabel(const nxui::Rect& body);
+    // Where the player leans it, and where it is on its way there.
+    void leanTo(const nxui::Vec2& angles) { m_leanTarget = angles; }
+    const nxui::Vec2& lean() const { return m_lean; }
 
     void setGameCardTexture(nxui::Texture* tex) { m_gameCardTex = tex; }
     nxui::Texture* gameCardTexture() const      { return m_gameCardTex; }
@@ -108,16 +118,17 @@ public:
     }
     void setThemeMode(nxui::ThemeMode mode) { m_themeMode = mode; }
     void setFont(nxui::Font* font) { m_font = font; }  // folder tiles carry their name
-    void setWidgetData(switchu::widgets::WidgetType type, int columns, int rows,
-                       std::string primary, std::string secondary,
-                       const std::string& assetPath,
-                       nxui::GpuDevice* gpu, nxui::Renderer* renderer,
-                       bool deferAssetLoad = false);
+    // The menu's widget: what it shows, and its pictures' files (either may be
+    // empty). They load with the page (below); the same files are kept.
+    void setWidget(const switchu::widgets::WidgetFace& face, const switchu::widgets::FaceLive* live,
+                   const std::string& picturePath, const std::string& logoPath = {});
+    switchu::widgets::WidgetFace& widgetFace() { return m_face; }
+    // The same with the pictures as they are now, to draw it elsewhere.
+    const switchu::widgets::WidgetFace& widgetFaceNow();
     bool hasWidgetImageAsset() const { return !m_widgetAssetPath.empty(); }
     const std::string& widgetImageAssetPath() const { return m_widgetAssetPath; }
     bool isWidgetImageAssetLoaded() const;
     bool widgetImageAssetLoadAttempted() const { return m_widgetAssetLoadAttempted; }
-    bool loadWidgetImageAsset(nxui::GpuDevice& gpu, nxui::Renderer& renderer);
     bool startWidgetImageAssetLoad(nxui::ThreadPool& threadPool,
                                    nxui::GpuDevice& gpu,
                                    nxui::Renderer& renderer);
@@ -126,73 +137,11 @@ public:
     bool isWidgetImageAssetLoading() const;
     bool unloadWidgetImageAsset();
     void allowWidgetImageAssetRetry();
-    void setWidgetHeader(std::string header) { m_widgetHeader = std::move(header); }
-    // Over the foot of an image widget (a pinned playlist's name), and the
-    // picture dimmed (the playlist is gone).
-    void setWidgetCaption(std::string caption, bool dimmed) {
-        m_widgetCaption = std::move(caption);
-        m_widgetDimmed = dimmed;
-    }
-    void setWidgetText(std::string primary, std::string secondary) {
-        m_widgetPrimary = std::move(primary);
-        m_widgetSecondary = std::move(secondary);
-    }
-    // Non-owning; drawn in the RecentPlaytime layout's square slot.
-    void setWidgetCover(nxui::Texture* cover) { m_widgetGameIcon = cover; }
-    void setWidgetBars(const float* levels, int count) {
-        m_widgetBars = levels;
-        m_widgetBarCount = count;
-    }
-    // Now playing: progress 0-1 (below 0: none) and its times, for 2x2.
-    void setWidgetPlayback(float progress, bool playing, std::string time) {
-        m_widgetProgress = progress;
-        m_widgetPlaying = playing;
-        m_widgetTime = std::move(time);
-    }
-    void setWidgetGameAssets(std::uint64_t titleId,
-                             const std::string& heroPath,
-                             const std::string& logoPath,
-                             const std::vector<std::uint8_t>& iconData,
-                             nxui::GpuDevice* gpu, nxui::Renderer* renderer);
-    void setWidgetGameTextures(std::uint64_t titleId,
-                               nxui::Texture* hero,
-                               nxui::Texture* logo,
-                               nxui::Texture* gameIcon);
-    switchu::widgets::WidgetType widgetType() const { return m_widgetType; }
-    std::uint64_t widgetGameTitleId() const { return m_widgetGameTitleId; }
+    switchu::widgets::WidgetType widgetType() const { return m_face.type; }
     void copyWidgetPresentationFrom(GlossyIcon& source);
     void setGridSpan(int columns, int rows) {
         m_widgetColumns = std::max(1, columns);
         m_widgetRows = std::max(1, rows);
-    }
-    void setConsoleBattery(int percentage, bool charging) {
-        m_consoleBatteryPercent = std::clamp(percentage, 0, 100);
-        m_consoleBatteryCharging = charging;
-    }
-    enum class BatteryDeviceKind { JoyLeft, JoyRight, Pro };
-    struct ControllerBattery {
-        int percent = 0;
-        bool charging = false;
-        std::string label;
-        BatteryDeviceKind kind = BatteryDeviceKind::Pro;
-        nxui::Color tint{1.f, 1.f, 1.f, 1.f};
-        bool hasColor = false;
-    };
-    void setControllerBatteries(std::vector<ControllerBattery> batteries) {
-        m_controllerBatteries = std::move(batteries);
-    }
-    void setConsoleRailColors(nxui::Color left, nxui::Color right) {
-        m_batteryRailLeft = left;
-        m_batteryRailRight = right;
-    }
-    void setBatteryIconTextures(nxui::Texture* console,
-                                nxui::Texture* joyconLeft,
-                                nxui::Texture* joyconRight,
-                                nxui::Texture* pro = nullptr) {
-        m_batteryConsoleIcon = console;
-        m_batteryJoyconLeftIcon = joyconLeft;
-        m_batteryJoyconRightIcon = joyconRight;
-        m_batteryProIcon = pro;
     }
     // Non-owning. Shown until the full-size art arrives; null when unavailable.
     void setThumbnails(const nxui::Texture* iconAtlas, const nxui::Rect& iconSource,
@@ -247,7 +196,14 @@ protected:
     void onContentRender(nxui::Renderer& ren) override;
 
 private:
+    void drawCartridgeBody(nxui::Renderer& ren, const nxui::Rect& body, float light) const;
+
     std::string m_title;
+    float m_cartridge = 0.f;
+    float m_turn = 0.f;
+    float m_light = 1.f; // of the art, as it turns away
+    nxui::Vec2 m_lean{};
+    nxui::Vec2 m_leanTarget{};
     nxui::Texture*    m_tex = nullptr;
     nxui::Texture*    m_gameCardTex = nullptr;
     nxui::Texture*    m_wideGameHero = nullptr;
@@ -284,15 +240,6 @@ private:
     bool        m_posterFrame = false;
     nxui::Color m_loadingColor = nxui::Color::white();
     float       m_suspendPulse = 0.f;
-    int         m_consoleBatteryPercent = 0;
-    bool        m_consoleBatteryCharging = false;
-    std::vector<ControllerBattery> m_controllerBatteries;
-    nxui::Texture* m_batteryConsoleIcon = nullptr;
-    nxui::Texture* m_batteryJoyconLeftIcon = nullptr;
-    nxui::Texture* m_batteryJoyconRightIcon = nullptr;
-    nxui::Texture* m_batteryProIcon = nullptr;
-    nxui::Color m_batteryRailLeft{0.043f, 0.725f, 0.902f, 1.f};
-    nxui::Color m_batteryRailRight{0.902f, 0.f, 0.071f, 1.f};
 
     nxui::AnimatedFloat m_animScale;
     nxui::AnimatedFloat m_appearOpacity;
@@ -328,32 +275,20 @@ private:
     std::uint64_t m_folderCoverTitleId = 0;
     nxui::ThemeMode m_themeMode = nxui::ThemeMode::Dark;
     nxui::Font*   m_font = nullptr;
-    switchu::widgets::WidgetType m_widgetType = switchu::widgets::WidgetType::Clock;
+    switchu::widgets::WidgetFace m_face;
+    const switchu::widgets::FaceLive* m_faceLive = nullptr; // the menu's
     int m_widgetColumns = 1;
     int m_widgetRows = 1;
-    std::string m_widgetPrimary;
-    std::string m_widgetCaption;
-    bool m_widgetDimmed = false;
-    std::string m_widgetSecondary;
-    std::string m_widgetHeader;
-    float m_widgetProgress = -1.f;
-    bool m_widgetPlaying = false;
-    std::string m_widgetTime;
     std::string m_widgetAssetPath;
+    std::string m_widgetLogoPath;
+    int m_widgetAssetSide = 0; // decoded to this many pixels at most
     bool m_widgetAssetLoadAttempted = false;
     std::shared_ptr<WidgetGifDecodeState> m_widgetGifDecode;
     std::future<void> m_widgetGifDecodeFuture;
     std::size_t m_widgetGifUploadIndex = 0;
     std::unique_ptr<nxui::Texture> m_widgetTexture;
     nxui::Texture* m_widgetExternalTexture = nullptr;
-    std::unique_ptr<nxui::Texture> m_widgetHeroTexture;
     std::unique_ptr<nxui::Texture> m_widgetLogoTexture;
-    std::unique_ptr<nxui::Texture> m_widgetGameIconTexture;
-    nxui::Texture* m_widgetHero = nullptr;
-    nxui::Texture* m_widgetLogo = nullptr;
-    nxui::Texture* m_widgetGameIcon = nullptr;
-    const float* m_widgetBars = nullptr; // owned by the menu; updated every frame
-    int m_widgetBarCount = 0;
-    std::uint64_t m_widgetGameTitleId = 0;
+    nxui::Texture* m_widgetExternalLogo = nullptr;
     SidebarAnimation m_widgetAnimation;
 };

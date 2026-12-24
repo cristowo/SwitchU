@@ -1,5 +1,6 @@
 #include "AudioManager.hpp"
 #include <SDL2/SDL.h>
+#include <switch.h>
 #include "SpectrumAnalyzer.hpp"
 #include <chrono>
 #include <condition_variable>
@@ -812,7 +813,7 @@ void AudioManager::rebuildShuffleOrder(bool keepCurrent) {
         m_shuffleOrder[static_cast<size_t>(i)] = i;
     if (!m_shuffle || m_shuffleOrder.size() <= 1)
         return;
-    std::mt19937 rng{std::random_device{}()};
+    std::mt19937 rng{static_cast<unsigned>(randomGet64())}; // random_device repeats itself
     if (keepCurrent && m_current >= 0 && m_current < static_cast<int>(m_shuffleOrder.size())) {
         std::swap(m_shuffleOrder[0], m_shuffleOrder[static_cast<size_t>(m_current)]);
         if (m_shuffleOrder.size() > 1)
@@ -835,6 +836,15 @@ int AudioManager::nextIndexInOrder(int from) const {
         }
     }
     return m_shuffleOrder[static_cast<size_t>((pos + 1) % n)];
+}
+
+std::string AudioManager::nextTrackTitle() {
+    std::lock_guard<std::mutex> lk(m_trackMutex);
+    const int count = static_cast<int>(m_trackInfos.size());
+    if (count < 2 || m_current < 0 || m_current >= count || m_repeat == MusicRepeatMode::One) return {};
+    if (m_repeat == MusicRepeatMode::Off && !m_shuffle && m_current == count - 1) return {};
+    const auto& next = m_trackInfos[static_cast<size_t>(nextIndexInOrder(m_current))];
+    return next.title.empty() ? next.displayTitle() : next.title;
 }
 
 int AudioManager::prevIndexInOrder(int from) const {

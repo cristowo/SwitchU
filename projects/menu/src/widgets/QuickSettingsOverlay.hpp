@@ -260,6 +260,7 @@ private:
     enum class PlayerDrag { None, List, Seek, Volume } m_playerDrag = PlayerDrag::None;
     float m_playerDragScroll = 0.f;
     void refreshHardwareStatus();
+    bool airplaneLocked() const;
     void adjustSlider(ItemIndex item, float delta, bool playSfx = true);
     void toggleItem(ItemIndex item);
     void triggerPowerAction(PowerAction action);

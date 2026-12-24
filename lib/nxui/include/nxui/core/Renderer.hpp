@@ -1,5 +1,6 @@
 #pragma once
 #include <nxui/core/Types.hpp>
+#include <nxui/core/Tilt.hpp>
 #include <nxui/core/DisplayOrientation.hpp>
 #include <nxui/core/GpuDevice.hpp>
 #ifdef NXUI_BACKEND_DEKO3D
@@ -16,6 +17,7 @@ class Font;
 
 struct Vertex2D {
     float x, y;         // Position
+    float w;            // Distance to the eye (1 unless tilted)
     float u, v;         // Texture coordinate
     float r, g, b, a;   // Color (premultiplied alpha)
     float sx, sy;       // Position relative to rounded-shape centre
@@ -23,7 +25,7 @@ struct Vertex2D {
     float rad;          // Corner radius; zero disables the mask
     float thick;        // Stroke width; zero fills the shape
 };
-static_assert(sizeof(Vertex2D) == 56);
+static_assert(sizeof(Vertex2D) == 60);
 
 struct VsUniforms {
     float projection[16];   // Ortho matrix (top-left origin)
@@ -128,6 +130,12 @@ public:
                                  int& outW, int& outH,
                                  bool halfRes = true);
 
+    // Until endTilt() what is drawn is turned in space. Clip rects are not.
+    void beginTilt(const Tilt& tilt) { m_tilt = tilt; m_tilted = true; }
+    void endTilt() { m_tilted = false; }
+    // The thickness of a rounded plate, behind it: draw it before its front.
+    void drawTiltSides(const Rect& r, float radius, float depth, const Color& color);
+
     // Post-processing
     void captureToOffscreen(bool reuseIfValid = false);
     void copyOffscreen(int srcTarget, int dstTarget);
@@ -208,6 +216,9 @@ private:
     Vec2  m_shapeHalf {0.f, 0.f};
     float m_shapeRadius = 0.f;
     float m_shapeThickness = 0.f;
+    Tilt  m_tilt;
+    bool  m_tilted = false;
+    float m_tiltZ = 0.f;
 
     void beginShape(const Rect& dest, float radius, float thickness = 0.f);
     void endShape();

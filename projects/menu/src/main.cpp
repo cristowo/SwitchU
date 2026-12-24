@@ -61,6 +61,10 @@ namespace switchu::menu {
 bool initScreenFitLayer(std::uint64_t) { return false; }
 bool applyScreenUnderscan(int) { return true; }
 bool applyHomeOrientation(HomeOrientation) { return true; }
+bool isConsoleDocked() { return appletGetOperationMode() == AppletOperationMode_Console; }
+std::uint32_t readTvUnderscan() { return 0; }
+void requestTvOutputRefresh() {}
+void updateTvOutput() {}
 #else
 namespace {
 u64 g_managedLayerId = 0;
@@ -68,6 +72,7 @@ HomeOrientation g_homeOrientation = HomeOrientation::Landscape0;
 // Daemon-forwarded Console/Handheld. Menu's appletGetOperationMode() cache is
 // often frozen (library applet) — prefer this when callers pass -1 (#214).
 int g_lastKnownOperationMode = -1;
+u64 g_tvRefreshAt = 0;
 
 u32 nativeTransformFor(HomeOrientation orientation) {
     switch (orientation) {
@@ -84,19 +89,6 @@ u32 nativeTransformFor(HomeOrientation orientation) {
     }
 }
 
-// Stock "Adjust Screen Size" also updates display magnification so games and
-// other layers shrink/grow — setsys alone is not enough (#214).
-void applyTvDisplayMagnification(s32 fullW, s32 fullH, s32 w, s32 h) {
-    ViDisplay display{};
-    if (R_FAILED(viOpenDefaultDisplay(&display)))
-        return;
-    const s32 x = (fullW - w) / 2;
-    const s32 y = (fullH - h) / 2;
-    const Result rc = viSetDisplayMagnification(&display, x, y, w, h);
-    DebugLog::log("[menu] display magnification %dx%d @ (%d,%d) rc=0x%X",
-                  w, h, x, y, rc);
-    viCloseDisplay(&display);
-}
 }
 
 bool initScreenFitLayer(std::uint64_t managedLayerId) {
@@ -104,6 +96,7 @@ bool initScreenFitLayer(std::uint64_t managedLayerId) {
         return false;
     g_managedLayerId = managedLayerId;
     const bool sized = applyScreenUnderscan(g_lastKnownOperationMode);
+    readTvUnderscan(); // repairs what older versions saved
     applyHomeOrientation(g_homeOrientation);
     return sized;
 }
@@ -141,56 +134,67 @@ bool applyScreenUnderscan(int operationMode) {
 
     const AppletOperationMode mode = static_cast<AppletOperationMode>(resolvedMode);
 
-    // Docked: size the managed layer toward 1920x1080 (underscan %). Handheld:
-    // always reset to 1280x720 — otherwise a prior dock pass leaves the LCD
-    // stuck on a TV-sized layer (soft/pixelated / wrong crop).
-    if (mode != AppletOperationMode_Console) {
-        constexpr s32 kHandW = 1280;
-        constexpr s32 kHandH = 720;
-        const Result rc = viSetLayerSize(&layer, kHandW, kHandH);
-        if (R_SUCCEEDED(rc))
-            viSetLayerPosition(&layer, 0.f, 0.f);
-        DebugLog::log("[menu] display mode=handheld layer %dx%d rc=0x%X",
-                      kHandW, kHandH, rc);
-        return R_SUCCEEDED(rc);
-    }
-
-    s32 fullW = 1920;
-    s32 fullH = 1080;
-    {
-        ViDisplay display{};
-        if (R_SUCCEEDED(viOpenDefaultDisplay(&display))) {
-            s32 lw = 0, lh = 0;
-            if (R_SUCCEEDED(viGetDisplayLogicalResolution(&display, &lw, &lh))
-                && lw > 0 && lh > 0) {
-                fullW = lw;
-                fullH = lh;
-            }
-            viCloseDisplay(&display);
-        }
-    }
-
-    u32 underscan = 100;
-    SetSysTvSettings tv{};
-    if (R_SUCCEEDED(setsysGetTvSettings(&tv)) && tv.underscan >= 1 && tv.underscan <= 100)
-        underscan = tv.underscan;
-
-    const s32 w = fullW * static_cast<s32>(underscan) / 100;
-    const s32 h = fullH * static_cast<s32>(underscan) / 100;
-
+    // The whole display either way: 1920x1080 docked, 1280x720 handheld (or a
+    // prior dock pass leaves the LCD stuck on a TV-sized layer). The TV's own
+    // reduction (tv.underscan) is the console's to apply.
+    const bool docked = resolvedMode == static_cast<int>(AppletOperationMode_Console);
+    const s32 w = docked ? 1920 : 1280;
+    const s32 h = docked ? 1080 : 720;
     const Result rc = viSetLayerSize(&layer, w, h);
-    if (R_SUCCEEDED(rc)) {
-        viSetLayerPosition(&layer, static_cast<float>(fullW - w) / 2.f,
-                           static_cast<float>(fullH - h) / 2.f);
-    }
-
-    // Match stock System Settings: underscan must also resize the display
-    // magnification, or games keep a black frame until you leave SwitchU (#214).
-    applyTvDisplayMagnification(fullW, fullH, w, h);
-
-    DebugLog::log("[menu] display mode=docked underscan=%u%% logical=%dx%d -> layer %dx%d rc=0x%X",
-                  underscan, fullW, fullH, w, h, rc);
+    if (R_SUCCEEDED(rc))
+        viSetLayerPosition(&layer, 0.f, 0.f);
+    DebugLog::log("[menu] display mode=%s layer %dx%d rc=0x%X",
+                  docked ? "docked" : "handheld", w, h, rc);
     return R_SUCCEEDED(rc);
+}
+
+bool isConsoleDocked() {
+    const int mode = g_lastKnownOperationMode >= 0
+        ? g_lastKnownOperationMode : static_cast<int>(appletGetOperationMode());
+    return mode == static_cast<int>(AppletOperationMode_Console);
+}
+
+std::uint32_t readTvUnderscan() {
+    SetSysTvSettings tv{};
+    if (R_FAILED(setsysGetTvSettings(&tv)))
+        return 0;
+    const u32 valid = validTvUnderscan(tv.underscan);
+    if (valid != tv.underscan) {
+        DebugLog::log("[tv] underscan %u -> %u", tv.underscan, valid);
+        tv.underscan = valid;
+        setsysSetTvSettings(&tv);
+    }
+    return valid;
+}
+
+void requestTvOutputRefresh() {
+    // The TV goes dark for a moment: once, when the value has settled.
+    g_tvRefreshAt = armGetSystemTick() + armNsToTicks(800'000'000ULL);
+}
+
+void updateTvOutput() {
+    if (g_tvRefreshAt == 0 || armGetSystemTick() < g_tvRefreshAt)
+        return;
+    g_tvRefreshAt = 0;
+    if (!isConsoleDocked())
+        return; // saved; the console applies it when docked
+    Service omm{};
+    Result rc = smGetService(&omm, "omm");
+    if (R_FAILED(rc)) {
+        DebugLog::log("[tv] omm rc=0x%X", rc);
+        return;
+    }
+    // DisableAudioVisual, EnableAudioVisual, UpdateDefaultDisplayResolution:
+    // what re-reads the TV settings without undocking (PoloNX/SwitchU 9e70c2f).
+    const Result offRc = serviceDispatch(&omm, 3);
+    Result onRc = 0, updateRc = 0;
+    if (R_SUCCEEDED(offRc)) {
+        svcSleepThread(150'000'000ULL);
+        onRc = serviceDispatch(&omm, 2);
+        updateRc = serviceDispatch(&omm, 13);
+    }
+    serviceClose(&omm);
+    DebugLog::log("[tv] output refreshed off=0x%X on=0x%X update=0x%X", offRc, onRc, updateRc);
 }
 #endif
 
@@ -540,7 +544,7 @@ extern "C" void __appInit(void) {
     // A library applet's managed layer is left at 1280x720 by libnx, so docked
     // the UI sat unscaled in the middle of the 1080p output. Open the managed
     // layer ourselves (its id is needed) and point libnx's default window at it,
-    // then size it to the output, applying the console's TV underscan setting.
+    // then size it to the output.
     u64 managedLayerId = 0;
     if (R_SUCCEEDED(appletCreateManagedDisplayLayer(&managedLayerId)))
         __nx_vi_layer_id = managedLayerId;

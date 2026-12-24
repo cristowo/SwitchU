@@ -372,7 +372,7 @@ void OverlayDialog::currentAccessibilityParts(std::string& context,
         summary = labels[m_dateTimeField] + " " +
                   std::to_string(values[m_dateTimeField]);
         if (m_accessibilitySpeakPosition)
-            position = std::to_string(m_dateTimeField + 1) + " sur 5";
+            position = std::to_string(m_dateTimeField + 1) + " " + i18n.tr("accessibility.context.of", "of") + " " + std::to_string(m_dateTimeFields);
         if (m_accessibilitySpeakHints)
             summary += ". " + i18n.tr(
                 "settings.system.manual_time_popup_hint",
@@ -547,9 +547,11 @@ void OverlayDialog::showUserSelect(UserSelectCallback onSelect, CancelCallback o
 
 void OverlayDialog::showDateTimeEditor(const DateTimeValue& initial,
                                        DateTimeSaveCallback onSave,
-                                       CancelCallback onCancel) {
+                                       CancelCallback onCancel,
+                                       const std::string& dateTitle) {
     auto& i18n = nxui::I18n::instance();
-    m_title = i18n.tr("settings.system.manual_time", "Set Date and Time");
+    m_dateTimeFields = dateTitle.empty() ? 5 : 3;
+    m_title = dateTitle.empty() ? i18n.tr("settings.system.manual_time", "Set Date and Time") : dateTitle;
     m_message = i18n.tr(
         "settings.system.manual_time_popup_hint",
         "Left/right selects a field. Up/down changes its value.");
@@ -827,7 +829,7 @@ void OverlayDialog::activateTimezoneSelection() {
 
 void OverlayDialog::moveDateTimeField(int direction) {
     if (!m_active || m_animatingOut || direction == 0) return;
-    m_dateTimeField = (m_dateTimeField + (direction > 0 ? 1 : 4)) % 5;
+    m_dateTimeField = (m_dateTimeField + (direction > 0 ? 1 : m_dateTimeFields - 1)) % m_dateTimeFields;
     syncDateTimeCursor();
     if (m_navSfxCb) m_navSfxCb();
     announceCurrentSelection(true, false);
@@ -969,7 +971,7 @@ void OverlayDialog::handleTouch(nxui::Input& input) {
             if (m_ignoreInitialTouchRelease)
                 m_ignoreInitialTouchRelease = false;
             m_touchHitButton = -1;
-            for (int i = 0; i < 5; ++i) {
+            for (int i = 0; i < m_dateTimeFields; ++i) {
                 if (dateTimeFieldRect(i).expanded(10.f).contains(
                         input.touchX(), input.touchY())) {
                     m_touchHitButton = i;
@@ -1420,13 +1422,13 @@ nxui::Rect OverlayDialog::userAvatarRect(int index) const {
 }
 
 nxui::Rect OverlayDialog::dateTimeFieldRect(int index) const {
-    if (index < 0 || index >= 5) return {};
+    if (index < 0 || index >= m_dateTimeFields) return {};
     const nxui::Rect panel = scaledRect(panelRect(), m_panelScale.value());
     const float sc = m_panelScale.value();
     static constexpr float widths[5] = {132.f, 86.f, 86.f, 86.f, 86.f};
     constexpr float gap = 20.f;
-    float totalWidth = gap * 4.f;
-    for (float width : widths) totalWidth += width;
+    float totalWidth = gap * static_cast<float>(m_dateTimeFields - 1);
+    for (int i = 0; i < m_dateTimeFields; ++i) totalWidth += widths[i];
     float x = panel.x + (panel.width - totalWidth * sc) * 0.5f;
     for (int i = 0; i < index; ++i)
         x += (widths[i] + gap) * sc;
@@ -1476,7 +1478,7 @@ void OverlayDialog::renderDateTimeContent(nxui::Renderer& ren, float alpha) {
     std::snprintf(values[3], sizeof(values[3]), "%02d", m_dateTime.hour);
     std::snprintf(values[4], sizeof(values[4]), "%02d", m_dateTime.minute);
 
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < m_dateTimeFields; ++i) {
         const nxui::Rect field = dateTimeFieldRect(i);
         const bool selected = i == m_dateTimeField;
         const nxui::Color base = m_theme

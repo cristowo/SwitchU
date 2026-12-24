@@ -52,6 +52,11 @@ bool isTab(int index, Glyph glyph) {
 
 } // namespace
 
+void SettingsScreen::selectTab(TabGlyph glyph) {
+    for (int i = 0; i < static_cast<int>(std::size(kTabs)); ++i)
+        if (isTab(i, glyph)) m_tabIndex = i;
+}
+
 void SettingsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
     m_tabs.clear();

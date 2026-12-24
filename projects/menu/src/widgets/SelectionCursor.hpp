@@ -1,6 +1,7 @@
 #pragma once
 #include <nxui/widgets/Widget.hpp>
 #include <nxui/core/Animation.hpp>
+#include <functional>
 
 
 class SelectionCursor : public nxui::Widget {
@@ -13,6 +14,8 @@ public:
     void setColor(const nxui::Color& c) { m_color = c; }
     void setCornerRadius(float r)  { m_cornerRadius.setImmediate(r); }
     void setBorderWidth(float w)   { m_borderWidth = w; }
+    // How what it frames is turned (nxui::Tilt), asked as it is drawn.
+    void setAngles(std::function<nxui::Vec2()> angles) { m_angles = std::move(angles); }
     void setMotionPaused(bool paused);
     bool motionPaused() const { return m_motionPaused; }
     void setInstantMotion(bool instant);
@@ -25,6 +28,7 @@ protected:
 private:
     float computeAdaptiveDuration(const nxui::Rect& target, float targetCornerRadius, float baseDuration) const;
 
+    std::function<nxui::Vec2()> m_angles;
     nxui::AnimatedFloat m_x, m_y, m_w, m_h;
     nxui::AnimatedFloat m_cornerRadius;
     nxui::Color m_color {0.f, 0.75f, 1.f, 1.f};

@@ -160,7 +160,11 @@ void Renderer::addVertex(float x, float y, float u, float v, const Color& c) {
         }
     }
     auto& vtx  = m_vtxBase[m_vtxCount++];
-    vtx.x = x; vtx.y = y;
+    vtx.x = x; vtx.y = y; vtx.w = 1.f;
+    if (m_tilted) {
+        const auto p = m_tilt.project(x, y, m_tiltZ);
+        vtx.x = p.x; vtx.y = p.y; vtx.w = p.w;
+    }
     vtx.u = u; vtx.v = v;
     vtx.r = c.r; vtx.g = c.g; vtx.b = c.b; vtx.a = c.a;
 }

@@ -46,6 +46,9 @@ public:
     /// appears on top of the widget tree (useful for overlays).
     virtual void onRender(Renderer& ren) {}
 
+    /// True while onRender paints over the whole screen: the tree is not drawn.
+    virtual bool treeCovered() const { return false; }
+
     /// Called after a frame has been submitted/presented. Safe place for
     /// GPU→CPU framebuffer readback without interrupting the render pass.
     virtual void onAfterPresent(Renderer& /*ren*/) {}
@@ -72,6 +75,9 @@ public:
     /// direction this frame — e.g. HOME chord companions for Ultrahand overlays.
     /// Widget-owned D-pad actions still fire before this is consulted.
     virtual bool allowDpadFocusNavigation(Button /*button*/) { return true; }
+
+    /// False while the right stick does something else than move the focus.
+    virtual bool rightStickNavigates() { return true; }
 
 private:
     friend class Application;

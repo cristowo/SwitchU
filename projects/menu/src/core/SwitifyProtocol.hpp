@@ -85,6 +85,8 @@ inline constexpr std::uint32_t kStatusFlagCanSeek = 1u << 5;
 inline constexpr std::uint32_t kStatusFlagHasTrack = 1u << 6;
 // SwitchU's Switify only: the song waits to be loaded again (after a sleep).
 inline constexpr std::uint32_t kStatusFlagReloading = 1u << 8;
+// Same: Spotify refuses the songs' audio keys, so nothing sounds.
+inline constexpr std::uint32_t kStatusFlagRefused = 1u << 9;
 
 inline constexpr std::uint32_t kBrowseIdle = 0;
 inline constexpr std::uint32_t kBrowseLoading = 1;

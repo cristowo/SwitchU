@@ -3,8 +3,10 @@
 #include <functional>
 #include "AppLayoutMode.hpp"
 
+#include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace switchu::widgets {
@@ -12,14 +14,38 @@ namespace switchu::widgets {
 enum class WidgetType : std::uint8_t {
     Clock,
     RecentlyPlayed,
-    RecentPlaytime,
-    RandomScreenshot,
-    ImagePin,
+    ImagePin, // a photo, or a pinned playlist (its asset is under pins/)
     Batteries,
     NowPlaying,
     Calendar,
     SpotifyPlaylists,
+    Frog,
+    Profile,
+    RandomGame,
+    Storage,
+    Note,
+    Countdown,
 };
+
+/// Every type, in the order they are offered.
+inline constexpr WidgetType kWidgetTypes[] = {
+    WidgetType::RecentlyPlayed, WidgetType::RandomGame,
+    WidgetType::NowPlaying, WidgetType::SpotifyPlaylists,
+    WidgetType::ImagePin,
+    WidgetType::Clock, WidgetType::Calendar, WidgetType::Batteries,
+    WidgetType::Storage, WidgetType::Profile,
+    WidgetType::Frog, WidgetType::Note, WidgetType::Countdown,
+};
+
+/// Styles are saved as their index; 0 is each type's look from before styles.
+enum class ClockStyle : int { Digital, Analog, Flip };
+enum class RecentStyle : int { Banner, Card };
+enum class MusicStyle : int { Cover, Turntable, Sleeve, Cassette };
+enum class PlaylistStyle : int { Record, Cover };
+int styleCount(WidgetType type);
+/// Which of a game's pictures a photo shows; any of them on any shape.
+/// Shape: the one that shape asks for. Saved as their index.
+enum class PhotoArt : int { Shape, Square, Icon, Wide, Hero, Poster };
 
 struct WidgetSize {
     int columns = 1;
@@ -74,7 +100,25 @@ struct Widget {
     WidgetSize size;
     std::string assetRef;
     int refreshSeconds = 60;
+    int style = 0;
+    std::string text;           // the note; the countdown's or the photo's name
+    int date = 0;               // the countdown's day, as yyyymmdd
+    std::uint64_t gameId = 0;   // a photo: the game it shows and opens
+    // How a photo fills its tile. Not filled (the look from before): whole.
+    bool fill = false;
+    float zoom = 1.f;           // 1-3
+    float focusX = 0.5f, focusY = 0.5f;
+    bool logo = false;          // its game's logo over it
+    std::array<PhotoArt, 3> art{}; // by shape: square, wide, tall
+    // A photo and the last game: A starts the game.
+    bool launch = true;
+    std::uint64_t launchId = 0; // a photo: that game rather than the one it shows
 };
+
+inline constexpr std::size_t kMaxWidgetText = 200;
+
+/// Days from today to a yyyymmdd date (negative: gone by).
+int daysUntil(int date, int year, int month, int day);
 
 struct RecentActivity {
     std::uint64_t titleId = 0;
@@ -100,7 +144,6 @@ inline constexpr std::uint32_t widgetIdFromTitleId(std::uint64_t value) {
 }
 
 const char* typeKey(WidgetType type);
-const char* fallbackName(WidgetType type);
 bool parseType(const std::string& value, WidgetType& type);
 std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout);
 
@@ -133,6 +176,26 @@ int calendarLeadingBlanks(int monthDay, int weekday, int firstWeekday);
 // The first cell from `from` on (then from the start) where a tile of this size
 // fits inside one page of columns x rows without touching a taken cell; -1: none.
 int freeSpot(const std::vector<bool>& taken, int columns, int rows, WidgetSize size, int from);
+
+// Puts `held` with its top-left at `target` (pulled inside the page) in `slots`,
+// where each id sits on its tile's top-left cell. Only the tiles underneath give
+// way: a same-size one trades places, the others step aside to the nearest
+// room; when that is not enough the rest of the page shuffles, and last they go
+// to the page the held tile left. `held` may be new to the slots. Returns its
+// cell, or -1 with `slots` untouched when there is no room. `moves` gets the
+// (previous, new) cells of the tiles that gave way.
+int placeTile(std::vector<std::uint64_t>& slots, int columns, int rows,
+              const std::function<WidgetSize(std::uint64_t)>& sizeOf,
+              std::uint64_t held, int target,
+              std::vector<std::pair<int, int>>& moves);
+
+// Settles a tile whose size changed (`sizeOf` gives the new one): it stays,
+// with the tiles beside it stepping aside, while the page has room. If not, it
+// goes alone to the next page that does, or to a new one. Returns its cell, or
+// -1 when it is not in the slots.
+int resizeTile(std::vector<std::uint64_t>& slots, int columns, int rows,
+               const std::function<WidgetSize(std::uint64_t)>& sizeOf,
+               std::uint64_t id, std::vector<std::pair<int, int>>& moves);
 
 /// Preferred game/folder tile sizes in demotion order (largest → 1×1).
 /// Starts at `preferred` (legacy 3×2 normalized to 2×2), then steps down the
@@ -168,10 +231,11 @@ public:
     const std::vector<Widget>& all() const { return m_widgets; }
     Widget* find(std::uint32_t id);
     const Widget* find(std::uint32_t id) const;
-    std::uint32_t create(WidgetType type, WidgetSize size,
-                         std::string assetRef = {});
+    // Adds a copy of it (its id is given here), or replaces the one with its
+    // id. 0: refused (too many, or an unsafe picture path).
+    std::uint32_t create(Widget widget);
+    bool update(Widget widget);
     bool remove(std::uint32_t id);
-    bool setSize(std::uint32_t id, WidgetSize size);
 
     const RecentActivity& recentActivity() const { return m_recent; }
     void recordLaunch(std::uint64_t titleId, std::string title,

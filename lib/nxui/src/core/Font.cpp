@@ -233,6 +233,17 @@ Vec2 Font::measure(const std::string& text) const {
         return {static_cast<float>(cached->second->w),
                 static_cast<float>(cached->second->h)};
 
+    const auto known = m_sizes.find(text);
+    if (known != m_sizes.end())
+        return known->second;
+    const Vec2 size = measureUncached(text);
+    if (m_sizes.size() >= 1024)
+        m_sizes.clear();
+    m_sizes.emplace(text, size);
+    return size;
+}
+
+Vec2 Font::measureUncached(const std::string& text) const {
     if (primaryCovers(text)) {
         int w = 0, h = 0;
         TTF_SizeUTF8(m_font, text.c_str(), &w, &h);
@@ -272,26 +283,40 @@ void Font::warmGlyph(std::uint32_t codepoint) {
 void Font::clearCache() {
     m_lruList.clear();
     m_lruMap.clear();
+    m_sizes.clear();
     m_cacheBytes = 0;
     m_maintenanceRequested = false;
 }
 
 void Font::trimCache(std::size_t maxEntries, std::size_t maxBytes) {
     while (!m_lruList.empty() &&
-           (m_lruList.size() > maxEntries || m_cacheBytes > maxBytes)) {
-        auto victim = std::prev(m_lruList.end());
-        const std::size_t bytes = victim->tex.allocationSize();
-        m_lruMap.erase(victim->key);
-        m_lruList.erase(victim);
-        m_cacheBytes = bytes <= m_cacheBytes ? m_cacheBytes - bytes : 0;
-    }
+           (m_lruList.size() > maxEntries || m_cacheBytes > maxBytes))
+        evictOldest();
     m_maintenanceRequested = false;
+}
+
+void Font::evictOldest() {
+    auto victim = std::prev(m_lruList.end());
+    const std::size_t bytes = victim->tex.allocationSize();
+    m_lruMap.erase(victim->key);
+    m_lruList.erase(victim);
+    m_cacheBytes = bytes <= m_cacheBytes ? m_cacheBytes - bytes : 0;
+}
+
+void Font::ageCache() {
+    constexpr std::uint32_t kUnusedTicks = 120;
+    ++m_tick;
+    for (int i = 0; i < 2 && !m_lruList.empty()
+         && (m_lruList.size() > kSoftCacheEntries || m_cacheBytes > kSoftCacheBytes)
+         && m_tick - m_lruList.back().lastTick > kUnusedTicks; ++i)
+        evictOldest();
 }
 
 Texture* Font::getOrRender(GpuDevice& gpu, Renderer& ren, const std::string& text) {
     auto it = m_lruMap.find(text);
     if (it != m_lruMap.end()) {
         m_lruList.splice(m_lruList.begin(), m_lruList, it->second);
+        it->second->lastTick = m_tick;
         return &it->second->tex;
     }
     if (s_newTextBudget == 0)
@@ -341,6 +366,7 @@ Texture* Font::getOrRender(GpuDevice& gpu, Renderer& ren, const std::string& tex
     m_lruList.emplace_front();
     auto& entry = m_lruList.front();
     entry.key = text;
+    entry.lastTick = m_tick;
     entry.w = w;
     entry.h = h;
     if (!entry.tex.loadFromSurface(gpu, ren, pixels, w, h, pitch)) {

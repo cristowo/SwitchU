@@ -182,7 +182,7 @@ bool AppConfig::load() {
         readJsonOpt(j, "steamGridDbShowPosterInDynamicLine", posters);
         int shape = posters && steamGridDbEnabled ? 1 : 0;
         readJsonOpt(j, "rowShape", shape);
-        rowShape = static_cast<RowShape>(std::clamp(shape, 0, 2));
+        rowShape = static_cast<RowShape>(std::clamp(shape, 0, 3));
     }
     readJsonOpt(j, "steamGridDbShowLogoInDynamicLine", steamGridDbShowLogoInDynamicLine);
     readJsonOpt(j, "steamGridDbHeroQuality", steamGridDbHeroQuality);

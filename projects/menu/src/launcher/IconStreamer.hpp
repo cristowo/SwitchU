@@ -97,7 +97,7 @@ public:
     // Cap neighbor page radius while Frame Tap viewer light path is active.
     // Pass <0 to clear the cap (restore normal kPageCacheRadius behavior).
     void setPageCacheRadiusCap(int radius);
-    // Grid only: pages next to the current one still have icons to load.
+    // Grid only: other pages still have icons to load, the nearest first.
     bool needsNeighbourLoads(int currentPage, int iconsPerPage,
                              const nxui::GpuDevice& gpu) const;
     int pageCacheRadiusCap() const { return m_pageCacheRadiusCap; }
@@ -273,6 +273,9 @@ private:
     }
     int m_pageCacheRadiusCap = -1;
     bool canWarmGridNeighbours(int iconsPerPage, const nxui::GpuDevice& gpu) const;
+    // How many pages each side to load ahead: one, or all while memory is ample.
+    int gridWarmRadius(int totalPages, const nxui::GpuDevice& gpu) const;
     static constexpr std::uint64_t kNeighbourWarmMargin = 12u * 1024u * 1024u;
+    static constexpr std::uint64_t kFarWarmMargin = 24u * 1024u * 1024u;
     static constexpr std::uint64_t kGpuImageReserve = 4u * 1024u * 1024u;
 };

@@ -41,6 +41,7 @@ struct FrameTiming {
     float presentMs = 0.f;
     float afterMs = 0.f;
     float totalMs = 0.f;
+    float gpuMs = 0.f;     // of a frame or two before this one
 };
 
 class Application {

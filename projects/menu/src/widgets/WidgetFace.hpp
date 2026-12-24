@@ -1,0 +1,120 @@
+#pragma once
+// How each HOME widget looks. One function draws them all from plain data, so
+// the tile on HOME and the preview in the widget screen can never differ.
+
+#include "core/WidgetStore.hpp"
+
+#include <nxui/core/Texture.hpp>
+#include <nxui/core/Types.hpp>
+
+#include <array>
+#include <cstdint>
+#include <ctime>
+#include <string>
+#include <vector>
+
+namespace nxui { class Font; class Renderer; }
+
+namespace switchu::widgets {
+
+enum class BatteryDevice : std::uint8_t { JoyLeft, JoyRight, Pro };
+struct ControllerBattery {
+    int percent = 0;
+    bool charging = false;
+    std::string label;
+    BatteryDevice kind = BatteryDevice::Pro;
+    nxui::Color tint{1.f, 1.f, 1.f, 1.f};
+    bool hasColor = false;
+};
+
+/// What every widget shows of the console right now. The menu owns the one
+/// there is and keeps it up to date; nothing here is read from the SD, the
+/// network or a service while drawing. Textures are not owned.
+struct FaceLive {
+    nxui::Font* font = nullptr;   // 24 px
+    nxui::Font* big = nullptr;    // 96 px, for the large figures; may be null
+    nxui::Font* icons = nullptr;  // Material Icons, 24 px
+    std::tm now{};
+    float minuteAge = 60.f;       // seconds since the minute changed (flip clock)
+    float time = 0.f;             // runs while HOME moves; stopped, all is still
+    std::vector<int> dates;       // the countdowns' days, for the calendar
+
+    // The last game, and the three before it.
+    std::string gameTitle, gameTime;
+    nxui::Texture* gameHero = nullptr;
+    nxui::Texture* gameLogo = nullptr;
+    nxui::Texture* gameIcon = nullptr;
+    struct Past { std::string title; nxui::Texture* icon = nullptr; };
+    std::vector<Past> past;
+
+    // Music
+    std::string songHeader, songTitle, songArtist, songTime, nextSong;
+    float songProgress = -1.f;    // below 0: unknown
+    bool songPlaying = false, hasSong = false;
+    nxui::Texture* songCover = nullptr;
+    const float* bars = nullptr;
+    int barCount = 0;
+    float discAngle = 0.f;        // radians
+    float arm = 0.f;              // 0 lifted and away, 1 on the record
+    nxui::Color discOne{0.75f, 0.35f, 0.30f, 1.f}, discTwo{0.25f, 0.40f, 0.65f, 1.f};
+
+    // Your playlists, one at a time
+    std::string listHeader, listName, listDetail;
+    nxui::Texture* listCover = nullptr;
+
+    // Console
+    int batteryPercent = 0;
+    bool batteryCharging = false;
+    std::vector<ControllerBattery> controllers;
+    nxui::Color railLeft{0.043f, 0.725f, 0.902f, 1.f}, railRight{0.902f, 0.f, 0.071f, 1.f};
+    nxui::Texture* consoleTex = nullptr;
+    nxui::Texture* joyLeftTex = nullptr;
+    nxui::Texture* joyRightTex = nullptr;
+    nxui::Texture* proTex = nullptr;
+    std::uint64_t sdFree = 0, sdTotal = 0, systemFree = 0, systemTotal = 0; // total 0: not known yet
+
+    // Profile
+    std::string userName;
+    nxui::Texture* userPicture = nullptr;
+    int level = 0, points = 0;    // level 0: still counting
+    std::array<int, 3> medals{};  // bronze, silver, gold
+    std::string nextMedal;
+    float nextMedalProgress = 0.f;
+
+    float hopAge = 10.f;          // seconds since the frog was asked to hop
+    float rollAge = 10.f;         // seconds since the die was thrown
+};
+
+/// One widget: what it was set to, and its own picture.
+struct WidgetFace {
+    WidgetType type = WidgetType::Clock;
+    int style = 0;
+    int columns = 1, rows = 1;
+    std::string text;
+    int date = 0;
+    bool pinned = false;          // an ImagePin that is a playlist
+    std::string caption;          // that playlist's name
+    std::string detail;           // and its second line
+    bool dimmed = false;          // gone from the account
+    nxui::Texture* picture = nullptr;
+    bool loading = false;         // it has a picture, on its way
+    bool fill = false;
+    float zoom = 1.f, focusX = 0.5f, focusY = 0.5f;
+    nxui::Texture* logo = nullptr;
+    nxui::Color accent = nxui::Color::white();
+    bool light = false;           // the theme's mode
+    bool poster = false;          // one row: the frame is a tall cover
+};
+
+/// `card` is the widget's own rectangle; every measure follows its size.
+void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live,
+                    const nxui::Rect& card, float radius, float opacity);
+
+/// The controls of the 4x2 music widget: -1 previous, 1 next, 0 none there.
+int musicControlAt(const nxui::Rect& card, nxui::Vec2 point);
+
+/// The day's name and "25 December", from the translations.
+std::string weekdayName(int weekday);
+std::string dayAndMonth(int month, int day, int year = 0); // 0: without the year
+
+} // namespace switchu::widgets

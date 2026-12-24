@@ -139,22 +139,10 @@ std::string WiiUMenuApp::accessibilityActionsFor(nxui::Widget* w) const {
         const int index = findTitleIndex(icon->titleId());
         if (index >= 0 && m_model.at(index).isFolder())
             return i18n.tr("folder.open_hint", "A to open. X for folder options. Y to move. Minus to change view.");
-        if (index >= 0 && m_model.at(index).isWidget() &&
-            m_model.at(index).widgetType == switchu::widgets::WidgetType::RecentlyPlayed &&
-            m_widgetStore.recentActivity().titleId != 0)
-            return i18n.tr("accessibility.hints.recently_played_widget",
-                           "A to launch the recently played game. X for widget options. Y to move.");
-        if (index >= 0 && m_model.at(index).isWidget() &&
-            m_model.at(index).widgetType == switchu::widgets::WidgetType::NowPlaying)
-            return i18n.tr("accessibility.hints.now_playing_widget",
-                           "A to play or pause. X for next, previous, music source and widget options. Y to move.");
-        if (index >= 0 && m_model.at(index).isWidget() &&
-            m_model.at(index).widgetType == switchu::widgets::WidgetType::SpotifyPlaylists)
-            return i18n.tr("accessibility.hints.playlists_widget",
-                           "A to play this playlist. X for the next or previous playlist and widget options. Y to move.");
-        if (index >= 0 && m_model.at(index).isWidget())
-            return i18n.tr("accessibility.hints.widget",
-                           "X for widget options. Y to move. Minus to change view.");
+        if (index >= 0 && m_model.at(index).isWidget()) {
+            const auto* widget = m_widgetStore.find(m_model.at(index).widgetId);
+            return widget ? widgetHint(*widget) : std::string();
+        }
         return icon->isNotLaunchable()
             ? i18n.tr("accessibility.actions.game_blocked", "A to show the reason. X for options. Y to move. Minus to change view.")
             : i18n.tr("accessibility.actions.game_launchable", "A to launch. X for options. Y to move. Minus to change view.");
@@ -532,6 +520,7 @@ void WiiUMenuApp::updateEditGhost(float dt) {
     if (!m_editMode || !m_editGhostIcon)
         return;
     pollEditGhostDecode();
+    m_editGhostIcon->setCartridge(m_grid ? m_grid->cartridgeAmount(*m_editGhostIcon) : 0.f);
 
     if (m_editGhostTouchFollow) {
         // Free touch drag: keep the tile under the finger instead of snapping it
@@ -690,7 +679,8 @@ void WiiUMenuApp::bindEditActions(GlossyIcon* icon) {
         // Placement exits edit mode before bubbled root A runs in the same
         // dispatch. Mark this press consumed so root does not arm Activate
         // (which would open the folder / launch the game we just placed).
-        activateEditModeTarget();
+        if (!activateEditModeTarget())
+            m_audio.playSfx(Sfx::ModalHide); // no room: still in hand
         m_editPlacementConsumedA = true;
         cancelHomeChordShortcuts();
     });
@@ -908,299 +898,24 @@ bool WiiUMenuApp::commitEditModePlacement() {
         if (m_editOriginFolderId != 0)
             return false;
 
-        const auto heldSize = layoutSlotSpan(m_editHeldTitleId);
-        const int columns = std::max(1, m_grid->columns());
-        const int rowsPerPage = std::clamp(m_config.gridRows, 1, 5);
-        const int perPage = std::max(1, columns * rowsPerPage);
+        if (!changed)
+            return true; // put back where it was
 
-        // Resolve on a copy so a refused placement leaves the layout untouched.
-        // Clear the held tile first so its old cells can host a displacee
-        // (4x2 ↔ 2x1).
+        // On a copy: a refused placement leaves the layout untouched.
         std::vector<std::uint64_t> slots = mutableLayoutSlots();
-        std::replace(slots.begin(), slots.end(), m_editHeldTitleId, std::uint64_t{0});
-
-        auto collectOverlappingAnchors = [&](int footprintAnchor) {
-            std::vector<int> out;
-            if (footprintAnchor < 0)
-                return out;
-            for (int dy = 0; dy < std::max(1, heldSize.rows); ++dy) {
-                for (int dx = 0; dx < std::max(1, heldSize.columns); ++dx) {
-                    const int cellAnchor = layoutSpanAnchorFor(
-                        slots, footprintAnchor + dy * columns + dx);
-                    if (cellAnchor < 0 || cellAnchor == from)
-                        continue;
-                    if (std::find(out.begin(), out.end(), cellAnchor) == out.end())
-                        out.push_back(cellAnchor);
-                }
-            }
-            return out;
-        };
-
-        // Anchors that any held-size footprint covering `target` could hit —
-        // used when the drop cell is blocked and we must clear neighbours first.
-        auto collectBlockingAnchors = [&]() {
-            std::vector<int> out;
-            const int under = layoutSpanAnchorFor(slots, target);
-            if (under >= 0 && under != from)
-                out.push_back(under);
-            const int page0 = (target / perPage) * perPage;
-            const int dropLocal = target % perPage;
-            const int dropCol = dropLocal % columns;
-            const int dropRow = dropLocal / columns;
-            for (int dy = 0; dy < std::max(1, heldSize.rows); ++dy) {
-                for (int dx = 0; dx < std::max(1, heldSize.columns); ++dx) {
-                    const int anchorCol = dropCol - dx;
-                    const int anchorRow = dropRow - dy;
-                    if (anchorCol < 0 || anchorRow < 0)
-                        continue;
-                    if (anchorCol + heldSize.columns > columns ||
-                        anchorRow + heldSize.rows > rowsPerPage)
-                        continue;
-                    const int cand = page0 + anchorRow * columns + anchorCol;
-                    for (int hit : collectOverlappingAnchors(cand)) {
-                        if (std::find(out.begin(), out.end(), hit) == out.end())
-                            out.push_back(hit);
-                    }
-                }
-            }
-            return out;
-        };
-
-        std::vector<std::pair<std::uint64_t, int>> displaced;
-        auto clearAnchors = [&](const std::vector<int>& anchors) {
-            for (int anchor : anchors) {
-                if (anchor < 0 || anchor >= static_cast<int>(slots.size()))
-                    continue;
-                const std::uint64_t titleId = slots[static_cast<std::size_t>(anchor)];
-                if (titleId == 0)
-                    continue;
-                if (std::any_of(displaced.begin(), displaced.end(),
-                        [titleId](const auto& e) { return e.first == titleId; }))
-                    continue;
-                std::replace(slots.begin(), slots.end(), titleId, std::uint64_t{0});
-                displaced.emplace_back(titleId, anchor);
-            }
-        };
-
-        // Always clear tiles under any held-size footprint that covers the
-        // ghost anchor first. A 4x2 moved down only advances its top-left by
-        // one row; without this, layoutDropAnchorFor happily re-fits the tile
-        // into the vacated rows above and never sees the shelf on the row
-        // below (placeAt == from → silent no-op).
-        clearAnchors(collectBlockingAnchors());
-
-        // Snap held to a legal top-left covering the drop cell (so a 4x2 can
-        // land on a 2x1 that is not itself a valid 4-wide origin). Prefer a
-        // real move over snapping back to `from` when the ghost has moved.
-        int placeAt = layoutDropAnchorFor(slots, target, heldSize);
-        if (placeAt == from && target != from) {
-            // Temporarily occupy from so the search must pick a shifted seat.
-            slots[static_cast<std::size_t>(from)] = m_editHeldTitleId;
-            const int shifted = layoutDropAnchorFor(slots, target, heldSize);
-            slots[static_cast<std::size_t>(from)] = 0;
-            if (shifted >= 0)
-                placeAt = shifted;
-        }
+        std::vector<std::pair<int, int>> moves;
+        const int placeAt = switchu::widgets::placeTile(
+            slots, activeGridColumns(), activeGridRows(),
+            [this](std::uint64_t id) {
+                return layoutSlotSpan(id, activeGridColumns(), activeGridRows());
+            },
+            m_editHeldTitleId, target, moves);
+        DebugLog::log("[edit] placed at=%d stepped aside=%d", placeAt,
+                      static_cast<int>(moves.size()));
         if (placeAt < 0)
             return false;
 
-        clearAnchors(collectOverlappingAnchors(placeAt));
-        // Clearing may open a tighter snap — re-evaluate, still avoiding no-op.
-        {
-            int refined = layoutDropAnchorFor(slots, target, heldSize);
-            if (refined == from && target != from) {
-                slots[static_cast<std::size_t>(from)] = m_editHeldTitleId;
-                const int shifted = layoutDropAnchorFor(slots, target, heldSize);
-                slots[static_cast<std::size_t>(from)] = 0;
-                if (shifted >= 0)
-                    refined = shifted;
-            }
-            if (refined >= 0)
-                placeAt = refined;
-        }
-        if (!layoutFitsAt(slots, placeAt, heldSize))
-            return false;
-        if (placeAt == from && displaced.empty())
-            return false;
-
-        // Prefer a clean trade: held → placeAt, single displacee → from.
-        // Avoids shoving tiles into corners / other pages when a swap works.
-        if (displaced.size() == 1 && from >= 0 && from != placeAt) {
-            const auto otherSize = layoutSlotSpan(displaced.front().first);
-            // Tentatively occupy placeAt so the trade target cannot overlap it.
-            slots[static_cast<std::size_t>(placeAt)] = m_editHeldTitleId;
-            if (layoutFitsAt(slots, from, otherSize)) {
-                slots[static_cast<std::size_t>(from)] = displaced.front().first;
-                const std::vector<std::pair<int, int>> tradeMoves{
-                    {displaced.front().second, from}};
-                detachEditSourceIcon();
-                unbindEditActions();
-                mutableLayoutSlots() = std::move(slots);
-                m_editSourceIndex = placeAt;
-                m_layoutDirty = true;
-                applyDisplayModel(buildRootFolderModel(), m_editHeldTitleId, false);
-                reattachEditSourceIcon();
-                for (const auto& [previous, current] : tradeMoves)
-                    m_grid->animateDisplacedTile(previous, current);
-                if (auto* focused = m_grid->focusManager().current()) {
-                    focusManager().setFocus(focused);
-                    if (focused->tag() == "glossy_icon")
-                        bindEditActions(static_cast<GlossyIcon*>(focused));
-                }
-                return true;
-            }
-            // Trade failed — clear placeAt and fall through to parking.
-            slots[static_cast<std::size_t>(placeAt)] = 0;
-        }
-
-        slots[static_cast<std::size_t>(placeAt)] = m_editHeldTitleId;
-
-        // Keep relative reading order so a 2x1+1x1 shelf above a 4x2 stays a
-        // shelf when packed into the vacated hole (not largest-wins → sideways).
-        std::sort(displaced.begin(), displaced.end(),
-            [](const auto& a, const auto& b) { return a.second < b.second; });
-
-        // layoutSlots only stores the anchor id; continuation cells stay 0.
-        std::vector<std::pair<int, switchu::widgets::WidgetSize>> reserved;
-        reserved.emplace_back(placeAt, heldSize);
-        auto spansOverlap = [&](int a, switchu::widgets::WidgetSize sa,
-                                int b, switchu::widgets::WidgetSize sb) {
-            sa.columns = std::max(1, sa.columns);
-            sa.rows = std::max(1, sa.rows);
-            sb.columns = std::max(1, sb.columns);
-            sb.rows = std::max(1, sb.rows);
-            for (int dy = 0; dy < sa.rows; ++dy) {
-                for (int dx = 0; dx < sa.columns; ++dx) {
-                    const int cell = a + dy * columns + dx;
-                    for (int ey = 0; ey < sb.rows; ++ey) {
-                        for (int ex = 0; ex < sb.columns; ++ex) {
-                            if (cell == b + ey * columns + ex)
-                                return true;
-                        }
-                    }
-                }
-            }
-            return false;
-        };
-        auto fitsPark = [&](int cand, switchu::widgets::WidgetSize size) {
-            if (!layoutFitsAt(slots, cand, size))
-                return false;
-            for (const auto& [anchor, span] : reserved) {
-                if (spansOverlap(cand, size, anchor, span))
-                    return false;
-            }
-            return true;
-        };
-
-        // Vacated held footprint — pack displacees here before scanning the page.
-        const int vacPage = from >= 0 ? (from / perPage) * perPage : -1;
-        const int vacLocal = from >= 0 ? from % perPage : 0;
-        const int vacCol = vacLocal % columns;
-        const int vacRow = vacLocal / columns;
-        const int vacCols = std::max(1, heldSize.columns);
-        const int vacRows = std::max(1, heldSize.rows);
-        auto containedInVacated = [&](int cand, switchu::widgets::WidgetSize size) {
-            if (from < 0 || cand < 0 || (cand / perPage) * perPage != vacPage)
-                return false;
-            size.columns = std::max(1, size.columns);
-            size.rows = std::max(1, size.rows);
-            const int local = cand % perPage;
-            const int col = local % columns;
-            const int row = local / columns;
-            return col >= vacCol && row >= vacRow
-                && col + size.columns <= vacCol + vacCols
-                && row + size.rows <= vacRow + vacRows;
-        };
-
-        std::vector<std::pair<int, int>> displacedMoves;
-        displacedMoves.reserve(displaced.size());
-
-        // Phase A: shelf-pack everyone into the vacated hole (row-major first-fit).
-        bool packedVacated = from >= 0 && !displaced.empty();
-        if (packedVacated) {
-            std::vector<std::uint64_t> trial = slots;
-            std::vector<std::pair<int, switchu::widgets::WidgetSize>> trialReserved = reserved;
-            std::vector<std::pair<int, int>> trialMoves;
-            auto trialFits = [&](int cand, switchu::widgets::WidgetSize size) {
-                if (!layoutFitsAt(trial, cand, size))
-                    return false;
-                for (const auto& [anchor, span] : trialReserved) {
-                    if (spansOverlap(cand, size, anchor, span))
-                        return false;
-                }
-                return containedInVacated(cand, size);
-            };
-            for (const auto& [titleId, previous] : displaced) {
-                const auto size = layoutSlotSpan(titleId);
-                int seat = -1;
-                for (int dy = 0; dy < vacRows && seat < 0; ++dy) {
-                    for (int dx = 0; dx < vacCols; ++dx) {
-                        const int cand = vacPage + (vacRow + dy) * columns
-                            + (vacCol + dx);
-                        if (!trialFits(cand, size))
-                            continue;
-                        seat = cand;
-                        break;
-                    }
-                }
-                if (seat < 0) {
-                    packedVacated = false;
-                    break;
-                }
-                trial[static_cast<std::size_t>(seat)] = titleId;
-                trialReserved.emplace_back(seat, size);
-                trialMoves.emplace_back(previous, seat);
-            }
-            if (packedVacated) {
-                slots = std::move(trial);
-                reserved = std::move(trialReserved);
-                displacedMoves = std::move(trialMoves);
-            }
-        }
-
-        // Phase B: same-page park for anything not packed (refuse > other page).
-        if (!packedVacated) {
-            displacedMoves.clear();
-            // Reset reservations to held only; slots still has placeAt occupied.
-            reserved.clear();
-            reserved.emplace_back(placeAt, heldSize);
-            // Clear any partial trial ids if we aborted mid-pack (slots unchanged
-            // on failed trial — trial was a copy). Re-clear displacee ids just
-            // in case, then re-seat.
-            for (const auto& [titleId, previous] : displaced) {
-                (void)previous;
-                std::replace(slots.begin(), slots.end(), titleId, std::uint64_t{0});
-            }
-            slots[static_cast<std::size_t>(placeAt)] = m_editHeldTitleId;
-
-            for (const auto& [titleId, previous] : displaced) {
-                const auto size = layoutSlotSpan(titleId);
-                int best = -1;
-                int bestScore = std::numeric_limits<int>::max();
-                const int homePage = (previous / perPage) * perPage;
-                const int homeEnd = std::min(homePage + perPage,
-                                             static_cast<int>(slots.size()));
-                for (int candidate = homePage; candidate < homeEnd; ++candidate) {
-                    if (!fitsPark(candidate, size))
-                        continue;
-                    // Prefer vacated hole, then closeness to previous seat.
-                    const int score =
-                        (containedInVacated(candidate, size) ? 0 : 10000)
-                        + std::abs(candidate - previous);
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = candidate;
-                    }
-                }
-                if (best < 0)
-                    return false;
-                slots[static_cast<std::size_t>(best)] = titleId;
-                reserved.emplace_back(best, size);
-                displacedMoves.emplace_back(previous, best);
-            }
-        }
-
-        if (from != placeAt || !displacedMoves.empty()) {
+        if (from != placeAt || !moves.empty()) {
             detachEditSourceIcon();
             unbindEditActions();
             mutableLayoutSlots() = std::move(slots);
@@ -1209,7 +924,7 @@ bool WiiUMenuApp::commitEditModePlacement() {
             applyDisplayModel(buildRootFolderModel(), m_editHeldTitleId, false);
             reattachEditSourceIcon();
             // Only pushed-out tiles travel; the held tile already sits at placeAt.
-            for (const auto& [previous, current] : displacedMoves)
+            for (const auto& [previous, current] : moves)
                 m_grid->animateDisplacedTile(previous, current);
             if (auto* focused = m_grid->focusManager().current()) {
                 focusManager().setFocus(focused);
@@ -1372,9 +1087,41 @@ bool WiiUMenuApp::activateEditModeTarget() {
         // Folder order lives in folders.json, not the HOME layoutSlots swap.
         // Same-folder drops swap; inbound drops place without insert-shifting.
         const std::uint32_t targetFolderId = m_openFolderId;
+        // Same rules as HOME, with the sizes shown here. Without room for them
+        // the store swaps, and the tiles shrink to fit.
+        std::vector<std::uint64_t> slots;
+        std::vector<std::pair<int, int>> moves;
+        const auto [folderColumns, folderRows] = folderGridDimensions(targetFolderId);
+        const auto* folder = m_folderStore.find(targetFolderId);
+        bool planned = folder && m_appLayoutMode == AppLayoutMode::Grid
+            && m_grid->columns() == folderColumns && m_grid->rowsPerPage() == folderRows;
+        if (planned) {
+            slots = folder->titleIds;
+            slots.resize(std::max(slots.size(), static_cast<std::size_t>(m_model.count())), 0);
+            planned = switchu::widgets::placeTile(
+                slots, folderColumns, folderRows,
+                [this](std::uint64_t id) {
+                    if (const int index = findTitleIndex(id); index >= 0)
+                        return switchu::widgets::WidgetSize{m_model.at(index).widgetColumns,
+                                                            m_model.at(index).widgetRows};
+                    return id == m_editHeldTitleId && m_editGhostIcon
+                        ? switchu::widgets::WidgetSize{m_editGhostIcon->gridSpanColumns(),
+                                                       m_editGhostIcon->gridSpanRows()}
+                        : switchu::widgets::WidgetSize{1, 1};
+                },
+                m_editHeldTitleId, target, moves) >= 0;
+        }
         if (!m_folderStore.placeTitle(targetFolderId, m_editHeldTitleId,
-                                      static_cast<std::size_t>(target)) ||
-            !saveFoldersOrReport("place_in_folder"))
+                                      static_cast<std::size_t>(target)))
+            return false;
+        if (planned) {
+            while (!slots.empty() && slots.back() == 0)
+                slots.pop_back();
+            m_folderStore.find(targetFolderId)->titleIds = std::move(slots);
+        } else {
+            moves.clear();
+        }
+        if (!saveFoldersOrReport("place_in_folder"))
             return false;
         refreshFolderPeekComposite(targetFolderId);
 
@@ -1387,20 +1134,30 @@ bool WiiUMenuApp::activateEditModeTarget() {
         const std::uint64_t titleId = m_editHeldTitleId;
         exitEditMode();
         applyDisplayModel(buildOpenFolderModel(targetFolderId), titleId, false);
+        for (const auto& [previous, current] : moves)
+            m_grid->animateDisplacedTile(previous, current);
         m_audio.playSfx(Sfx::ConfirmPositive);
         return true;
     }
 
     // Dropping a game carried out of a folder back onto HOME takes it out of
-    // the folder. Grid mode needs an empty cell to land in; single-row has no
-    // empty slots at all, so any tile is a valid destination there.
-    const bool dropIntoRootSlot =
-        targetEntry.kind == GridEntryKind::Empty
-        && target < static_cast<int>(mutableLayoutSlots().size());
+    // the folder. In the grid its whole tile has to find room on the page; any
+    // place in the single row will do.
     const bool dropAtRootRow = m_appLayoutMode == AppLayoutMode::DynamicLine;
     if (m_openFolderId == 0 && m_editOriginFolderId != 0 &&
-        m_editHeldTitleId < kFolderTitleIdPrefix &&
-        (dropIntoRootSlot || dropAtRootRow)) {
+        m_editHeldTitleId < kFolderTitleIdPrefix) {
+        std::vector<std::uint64_t> slots;
+        std::vector<std::pair<int, int>> moves;
+        if (!dropAtRootRow) {
+            slots = mutableLayoutSlots();
+            if (switchu::widgets::placeTile(
+                    slots, activeGridColumns(), activeGridRows(),
+                    [this](std::uint64_t id) {
+                return layoutSlotSpan(id, activeGridColumns(), activeGridRows());
+            },
+                    m_editHeldTitleId, target, moves) < 0)
+                return false;
+        }
         if (!m_folderStore.removeTitle(m_editOriginFolderId, m_editHeldTitleId) ||
             !saveFoldersOrReport("move_out_of_folder"))
             return false;
@@ -1413,11 +1170,13 @@ bool WiiUMenuApp::activateEditModeTarget() {
             m_rowOrder.insert(std::find(m_rowOrder.begin(), m_rowOrder.end(),
                                         targetEntry.titleId), titleId);
         } else {
-            mutableLayoutSlots()[static_cast<std::size_t>(target)] = titleId;
+            mutableLayoutSlots() = std::move(slots);
         }
         m_layoutDirty = true;
         exitEditMode();
         applyDisplayModel(buildRootFolderModel(), titleId, false);
+        for (const auto& [previous, current] : moves)
+            m_grid->animateDisplacedTile(previous, current);
         m_audio.playSfx(Sfx::ConfirmPositive);
         return true;
     }
@@ -1685,6 +1444,7 @@ bool WiiUMenuApp::isCurrentFocusableWidget(nxui::Widget* w) const {
     if (m_steamGridDbPicker && m_steamGridDbPicker.get() == w) return w->isFocusable();
     if (m_textEntry && m_textEntry.get() == w) return w->isFocusable();
     if (m_quickSettings && m_quickSettings.get() == w) return w->isFocusable();
+    if (m_widgetEdit && m_widgetEdit.get() == w) return w->isFocusable();
     if (m_themeShop && m_themeShop.get() == w) return w->isFocusable();
     if (m_settings && m_settings.get() == w) return w->isFocusable();
     for (const auto& btn : m_sidebar.leftButtons())
@@ -1796,6 +1556,8 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
         m_gameOptions->hide();
     if (m_folderOptions && m_folderOptions->isActive())
         m_folderOptions->hide();
+    if (m_widgetEdit && m_widgetEdit->isActive())
+        m_widgetEdit->hide();
     if (m_controllerTest && m_controllerTest->isActive())
         m_controllerTest->hide();
     if (m_profileCarousel && m_profileCarousel->isActive())
@@ -1808,6 +1570,13 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
     // focusTitle(game) reopens it and re-captures a dimmed frosted backdrop.
     if (closeFolders && m_openFolderId != 0)
         closeFolder();
+}
+
+// On HOME it leans the focused game; moving a tile, a page or a button it
+// steps like the left one, and so it does over any window.
+bool WiiUMenuApp::rightStickNavigates() {
+    return m_navigator.route() != switchu::navigation::Route::Home
+        || focusRoot() != &rootBox() || m_editMode || m_pageMoveMode || m_sidebarMoving;
 }
 
 bool WiiUMenuApp::allowDpadFocusNavigation(nxui::Button button) {
@@ -1883,6 +1652,8 @@ nxui::Widget* WiiUMenuApp::focusRoot() {
             return m_gameOptions ? m_gameOptions.get() : &rootBox();
         case switchu::navigation::Route::FolderOptions:
             return m_folderOptions ? m_folderOptions.get() : &rootBox();
+        case switchu::navigation::Route::WidgetEdit:
+            return m_widgetEdit ? m_widgetEdit.get() : &rootBox();
         case switchu::navigation::Route::ControllerTest:
             return m_controllerTest ? m_controllerTest.get() : &rootBox();
         case switchu::navigation::Route::ProfileSelect:
@@ -1913,6 +1684,8 @@ void WiiUMenuApp::toggleAccessibilitySpeech() {
         m_gameOptions->setAccessibilityVoiceEnabled(enabled);
     if (m_folderOptions)
         m_folderOptions->setAccessibilityVoiceEnabled(enabled);
+    if (m_widgetEdit)
+        m_widgetEdit->setAccessibilityVoiceEnabled(enabled);
 
     if (enabled) {
         m_audio.playSfx(Sfx::ThemeToggle);
@@ -2030,6 +1803,7 @@ void WiiUMenuApp::openFocusedSelectionProperties() {
         (m_themeShop && m_themeShop->isActive()) ||
         (m_gameOptions && m_gameOptions->isActive()) ||
         (m_folderOptions && m_folderOptions->isActive()) ||
+        (m_widgetEdit && m_widgetEdit->isActive()) ||
         (m_controllerTest && m_controllerTest->isActive()) ||
         (m_profileCarousel && m_profileCarousel->isActive()) ||
         (m_userSelect && m_userSelect->isActive()))
@@ -2065,11 +1839,21 @@ void WiiUMenuApp::openFocusedSelectionProperties() {
     if (m_model.at(index).isFolder())
         showFolderContextMenu(m_model.at(index).folderId);
     else if (m_model.at(index).isWidget())
-        showWidgetOptionsMenu(m_model.at(index).widgetId,
-                              index, icon->focusRect());
+        showWidgetOptionsMenu(m_model.at(index).widgetId, icon->focusRect());
     else if (m_model.at(index).isApplication()) {
         if (m_giftStore.isGifted(icon->titleId()))
             showGiftOptionsDialog(icon);
+        else if (const auto titleId = icon->titleId(); m_launcher.isAppSuspended(titleId))
+            // Open right now: closing it comes first, its settings one button away.
+            confirmCloseSoftware(icon->title(), icon, [this, titleId]() {
+                // The grid may have been rebuilt while the dialog was up.
+                for (const auto& live : m_grid->allIcons())
+                    if (live->titleId() == titleId) {
+                        showGameContextMenu(live.get());
+                        m_dialogReturnFocus = m_gameOptions.get();
+                        break;
+                    }
+            });
         else
             showGameContextMenu(icon);
     }
@@ -2093,6 +1877,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
         || (m_textEntry && m_textEntry->isActive())
         || (m_gameOptions && m_gameOptions->isActive())
         || (m_folderOptions && m_folderOptions->isActive())
+        || (m_widgetEdit && m_widgetEdit->isActive())
         || (m_controllerTest && m_controllerTest->isActive())
         || (m_profileCarousel && m_profileCarousel->isActive())
         || (m_userSelect && m_userSelect->isActive())) {
@@ -2157,6 +1942,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
             (m_settings && m_settings->isActive()) ||
             (m_gameOptions && m_gameOptions->isActive()) ||
             (m_folderOptions && m_folderOptions->isActive()) ||
+            (m_widgetEdit && m_widgetEdit->isActive()) ||
             (m_controllerTest && m_controllerTest->isActive()) ||
             (m_profileCarousel && m_profileCarousel->isActive()) ||
             (m_userSelect && m_userSelect->isActive()))
@@ -2209,6 +1995,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
                 !(m_themeShop && m_themeShop->isActive()) &&
                 !(m_gameOptions && m_gameOptions->isActive()) &&
                 !(m_folderOptions && m_folderOptions->isActive()) &&
+                !(m_widgetEdit && m_widgetEdit->isActive()) &&
                 !(m_controllerTest && m_controllerTest->isActive()) &&
                 !(m_profileCarousel && m_profileCarousel->isActive()) &&
                 !(m_userSelect && m_userSelect->isActive());
@@ -2289,6 +2076,7 @@ void WiiUMenuApp::wireGlobalActions() {
             (m_themeShop && m_themeShop->isActive()) ||
             (m_gameOptions && m_gameOptions->isActive()) ||
             (m_folderOptions && m_folderOptions->isActive()) ||
+            (m_widgetEdit && m_widgetEdit->isActive()) ||
             (m_controllerTest && m_controllerTest->isActive()) ||
             (m_profileCarousel && m_profileCarousel->isActive()) ||
             (m_userSelect && m_userSelect->isActive()))
@@ -2342,6 +2130,7 @@ void WiiUMenuApp::wireGlobalActions() {
             (m_settings && m_settings->isActive()) ||
             (m_gameOptions && m_gameOptions->isActive()) ||
             (m_folderOptions && m_folderOptions->isActive()) ||
+            (m_widgetEdit && m_widgetEdit->isActive()) ||
             (m_controllerTest && m_controllerTest->isActive()) ||
             (m_profileCarousel && m_profileCarousel->isActive()) ||
             (m_userSelect && m_userSelect->isActive())) {
@@ -2411,24 +2200,28 @@ void WiiUMenuApp::wireGlobalActions() {
 }
 
 // Before the running software closes: what is not saved is lost.
-void WiiUMenuApp::confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus) {
+void WiiUMenuApp::confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus,
+                                       std::function<void()> onSettings) {
     m_audio.playSfx(Sfx::ModalShow);
     m_dialogReturnFocus = returnFocus;
     auto& i18n = nxui::I18n::instance();
+    std::vector<OverlayDialog::ButtonDef> buttons{
+        {i18n.tr("button.cancel", "Cancel"), []() {}, true},
+        {i18n.tr("button.close", "Close"), [this]() {
+            // Keep the visible suspended state until the daemon emits
+            // ApplicationExited. Clearing it optimistically made a
+            // failed termination indistinguishable from success.
+            m_launcher.terminateApplication();
+            if (m_gameOptions) m_gameOptions->hide(); // asked from there
+        }, true}
+    };
+    if (onSettings)
+        buttons.push_back({i18n.tr("game.settings", "Settings"), std::move(onSettings), true});
     m_dialog->show(
         i18n.tr("game.close_title", "Close game"),
         i18n.tr("game.close_prefix", "Close") + std::string(" ") + title
             + i18n.tr("game.close_suffix", "?\nUnsaved progress will be lost."),
-        {
-            {i18n.tr("button.cancel", "Cancel"), []() {}, true},
-            {i18n.tr("button.close", "Close"), [this]() {
-                // Keep the visible suspended state until the daemon emits
-                // ApplicationExited. Clearing it optimistically made a
-                // failed termination indistinguishable from success.
-                m_launcher.terminateApplication();
-                if (m_gameOptions) m_gameOptions->hide(); // asked from there
-            }, true}
-        },
+        std::move(buttons),
         1,
         {});
     focusManager().setFocus(m_dialog.get());
@@ -2665,13 +2458,15 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
             dropGameArtwork(titleId);
             markThumbnailsStale(titleId);
         }
-        normalizeWidgetPlacements();
-        m_layoutDirty = true;
+        const auto moves = settleResizedTile(titleId);
         saveMenuLayout();
         if (m_gameOptions) m_gameOptions->hide();
         m_navigator.resetToHome();
-        if (m_openFolderId == 0)
+        if (m_openFolderId == 0) {
             applyDisplayModel(buildRootFolderModel(), titleId, false);
+            for (const auto& [previous, current] : moves)
+                m_grid->animateDisplacedTile(previous, current);
+        }
         // Always re-decode after resize: 2x3 ↔ icon sizes must not keep the
         // previous art kind (poster stuck on 1x1/2x2, or icon stuck on 2x3).
         if (m_grid) {
@@ -2871,13 +2666,15 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         } else {
             dropGameArtwork(pseudo);
         }
-        normalizeWidgetPlacements();
-        m_layoutDirty = true;
+        const auto moves = settleResizedTile(pseudo);
         saveMenuLayout();
         if (m_folderOptions) m_folderOptions->hide();
         m_navigator.resetToHome();
-        if (m_openFolderId == 0)
+        if (m_openFolderId == 0) {
             applyDisplayModel(buildRootFolderModel(), pseudo, false);
+            for (const auto& [previous, current] : moves)
+                m_grid->animateDisplacedTile(previous, current);
+        }
         if (m_grid) {
             m_iconStreamer.reloadTitle(pseudo, m_grid->currentPage(),
                                        m_grid->iconsPerPage(),
@@ -3123,8 +2920,20 @@ void WiiUMenuApp::handleTouch() {
         const int global = m_grid->isDynamicLine()
             ? localHit
             : m_grid->currentPage() * m_grid->iconsPerPage() + localHit;
-        if (m_editMode)
+        if (m_editMode) {
             m_editTargetIndex = global;
+            // A big tile hangs centred on the finger: it lands where it is
+            // drawn, not with its corner under the finger. Folders take what
+            // the finger points at.
+            if (m_editGhostTouchFollow && m_editGhostIcon && !m_grid->isDynamicLine()
+                && resolveEditFolderDropAnchor(global) < 0) {
+                const int anchor = m_grid->spanAnchorAt(
+                    m_editGhostTouchPos, m_editGhostIcon->gridSpanColumns(),
+                    m_editGhostIcon->gridSpanRows());
+                if (anchor < m_model.count() && resolveEditFolderDropAnchor(anchor) < 0)
+                    m_editTargetIndex = anchor;
+            }
+        }
         if (!m_grid->focusGlobalIndex(global))
             return nullptr;
 
@@ -3148,7 +2957,7 @@ void WiiUMenuApp::handleTouch() {
                         std::max(1, folder.widgetRows));
                 } else {
                     cursorRect = m_grid->gridSpanRect(
-                        global, m_editGhostIcon->gridSpanColumns(),
+                        m_editTargetIndex, m_editGhostIcon->gridSpanColumns(),
                         m_editGhostIcon->gridSpanRows());
                 }
             }
@@ -3576,18 +3385,11 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
             // stacking FolderBackdrop dims on every HOME-from-title return.
             closeActiveOverlays(false);
             resumeMenuMusicAfterReturn();
-            const bool hasActivityWidget = std::any_of(
-                m_widgetStore.all().begin(), m_widgetStore.all().end(),
-                [](const switchu::widgets::Widget& widget) {
-                    return widget.type == switchu::widgets::WidgetType::RecentlyPlayed
-                        || widget.type == switchu::widgets::WidgetType::RecentPlaytime;
-                });
-            if (hasActivityWidget && m_openFolderId == 0) {
-                applyDisplayModel(buildRootFolderModel(), returnFocusId, false);
-            } else {
-                markSuspendedIcon(m_launcher.suspendedTitleId());
-                focusTitle(returnFocusId);
-            }
+            // The game just left changes what the widgets say: at once.
+            m_widgetSecond = 0;
+            for (auto& entry : m_playStats) entry.second.stale = true;
+            markSuspendedIcon(m_launcher.suspendedTitleId());
+            focusTitle(returnFocusId);
             break;
         }
         default:

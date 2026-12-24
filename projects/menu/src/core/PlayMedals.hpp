@@ -87,4 +87,22 @@ inline Summary summarize(std::vector<GameTime> games) {
     return s;
 }
 
+// The overall one nearest to being earned. None left: null.
+struct Next {
+    const Medal* medal = nullptr;
+    float progress = 1.f; // 0-1
+};
+inline Next nextMedal(const Summary& summary) {
+    Next next;
+    float best = -1.f;
+    for (const auto& medal : kOverall) {
+        const float progress = static_cast<float>(summary.progress(medal)) / static_cast<float>(medal.goal);
+        if (progress < 1.f && progress > best) {
+            best = progress;
+            next = {&medal, progress};
+        }
+    }
+    return next;
+}
+
 } // namespace switchu::medals

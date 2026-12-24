@@ -1,8 +1,10 @@
 #include "ThemeShopTabBuilders.hpp"
 #include "settings/tabs/TabBuilders.hpp"
+#include "widgets/GlossyIcon.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace {
@@ -56,6 +58,18 @@ void drawRowCard(nxui::Renderer& ren, const nxui::Rect& area, RowShape shape, bo
     const RowTile t = rowTile(shape);
     const auto tile = [&](float x, float scale, const nxui::Color& color) {
         const float half = t.width * scale * 0.5f, h = t.height * scale;
+        if (shape == RowShape::Cartridge) { // turned, with its label
+            if (std::abs(x) + half > kW * 0.5f) return;
+            const nxui::Rect body{mid.x + (x - half) * k, mid.y - h * 0.5f * k, half * 2.f * k, h * k};
+            const float turn = x == 0.f ? 0.f : std::copysign(kCartridgeTurn, -x);
+            ren.beginTilt({body.center(), {turn, 0.f}});
+            ren.drawTiltSides(body, 22.f * k, body.width * kCartridgeDepth, color.withAlpha(color.a * 0.6f));
+            ren.drawRoundedRect(body, color, 22.f * k);
+            ren.drawRoundedRect(GlossyIcon::cartridgeLabel(body),
+                                theme.background.withAlpha(0.35f * opacity), 14.f * k);
+            ren.endTilt();
+            return;
+        }
         const float left = std::max(x - half, -kW * 0.5f), right = std::min(x + half, kW * 0.5f);
         if (right > left)
             ren.drawRoundedRect({mid.x + left * k, mid.y - h * 0.5f * k, (right - left) * k, h * k},
@@ -145,7 +159,8 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
             "A game without a cover of that shape shows its icon.");
         it.type = ItemType::Toggle;
         it.options = {i18n.tr("game.tile_square", "Square"), i18n.tr("game.tile_tall", "Tall"),
-                      i18n.tr("game.tile_wide", "Wide")};
+                      i18n.tr("game.tile_wide", "Wide"),
+                      i18n.tr("game.tile_cartridge", "Cartridge")};
         it.checkGlyphs.resize(it.options.size()); // their pictures instead
         it.drawCard = [](nxui::Renderer& ren, const nxui::Rect& area, int index, bool on,
                          const nxui::Theme& theme, float opacity) {
@@ -154,7 +169,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.extraHeight = 160.f;
         it.intVal = 1 << static_cast<int>(screen.m_rowShape);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_rowShape = static_cast<RowShape>(self.intVal >> 1); // bit 0, 1 or 2
+            screen.m_rowShape = static_cast<RowShape>(std::countr_zero(static_cast<unsigned>(self.intVal)));
             if (screen.m_rowShapeCb) screen.m_rowShapeCb(screen.m_rowShape);
         };
         t.items.push_back(std::move(it));

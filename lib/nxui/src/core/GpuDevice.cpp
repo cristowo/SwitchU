@@ -55,6 +55,7 @@ bool GpuDevice::initialize() {
         dataSize += IDX_BUF_SIZE + 256;
         dataSize += VS_UBO_SIZE + 256;
         dataSize += FS_UBO_SIZE * FS_UBO_RING + 256;
+        dataSize += 32 + 256;
     }
     dataSize += MAX_TEXTURES * sizeof(DkImageDescriptor) + DK_IMAGE_DESCRIPTOR_ALIGNMENT;
     dataSize += MAX_SAMPLERS * sizeof(DkSamplerDescriptor) + DK_SAMPLER_DESCRIPTOR_ALIGNMENT;
@@ -66,6 +67,7 @@ bool GpuDevice::initialize() {
         m_idxOff[i]   = m_dataPool.alloc(IDX_BUF_SIZE, 256);
         m_vsUboOff[i] = m_dataPool.alloc(VS_UBO_SIZE, DK_UNIFORM_BUF_ALIGNMENT);
         m_fsUboOff[i] = m_dataPool.alloc(FS_UBO_SIZE * FS_UBO_RING, DK_UNIFORM_BUF_ALIGNMENT);
+        m_timeOff[i]  = m_dataPool.alloc(32, 256);
     }
     m_imgDescOff = m_dataPool.alloc(MAX_TEXTURES * sizeof(DkImageDescriptor), DK_IMAGE_DESCRIPTOR_ALIGNMENT);
     m_samDescOff = m_dataPool.alloc(MAX_SAMPLERS * sizeof(DkSamplerDescriptor), DK_SAMPLER_DESCRIPTOR_ALIGNMENT);
@@ -160,16 +162,27 @@ int GpuDevice::beginFrame() {
     // command memory / vertex buffer before we overwrite them.
     m_frameFences[m_slot].wait();
 
+    // Each report is a value and then the time it was written at.
+    if (m_timeWritten[m_slot]) {
+        const auto* report = static_cast<const volatile uint64_t*>(m_dataPool.cpuAddr(m_timeOff[m_slot]));
+        const uint64_t start = report[1], end = report[3];
+        const uint64_t ns = end > start ? dkTimestampToNs(end - start) : 0;
+        m_gpuMs = ns < 1'000'000'000ULL ? static_cast<float>(ns) / 1e6f : 0.f;
+    }
+
     // Reset command buffer and re-feed its memory (clear invalidates memory
     // tracking — following the deko3d sample framework pattern).
     m_cmdbuf[m_slot].clear();
     m_cmdbuf[m_slot].addMemory(m_cmdPool[m_slot].block, 0, CMD_BUF_SIZE);
+    m_cmdbuf[m_slot].reportCounter(DkCounter_Timestamp, m_dataPool.gpuAddr(m_timeOff[m_slot]));
     return m_slot;
 }
 
 void GpuDevice::endFrame() {
     // Signal the fence for this slot so the NEXT time beginFrame()
     // acquires the same slot, it can wait for completion.
+    m_cmdbuf[m_slot].reportCounter(DkCounter_Timestamp, m_dataPool.gpuAddr(m_timeOff[m_slot]) + 16);
+    m_timeWritten[m_slot] = true;
     m_cmdbuf[m_slot].signalFence(m_frameFences[m_slot]);
 
     auto cmdList = m_cmdbuf[m_slot].finishList();
@@ -356,10 +369,10 @@ void GpuDevice::remountDisplayForCaptureMitm() {
 
 dk::UniqueMemBlock GpuDevice::allocImageMemory(uint32_t size) {
     size = (size + kGpuAlign - 1) & ~(kGpuAlign - 1);
-    if (m_imageMemUsed + size > kDefaultImageBudget) {
+    if (m_imageMemUsed + size > m_imageBudget) {
         GpuDevice::logGpu( "[GpuDevice] image budget exceeded (%llu + %u > %llu), skipping\n",
                      (unsigned long long)m_imageMemUsed, size,
-                     (unsigned long long)kDefaultImageBudget);
+                     (unsigned long long)m_imageBudget);
         return {};  // return empty MemBlock — caller should check validity
     }
     u64 total = 0;
@@ -418,10 +431,10 @@ void GpuDevice::forgetImageMemory(uint32_t size) {
 GpuDevice::ImageAlloc GpuDevice::allocImageFromPool(uint32_t size, uint32_t alignment) {
     if (alignment < kGpuAlign) alignment = kGpuAlign;
     size = (size + kGpuAlign - 1) & ~(kGpuAlign - 1);
-    if (m_imageMemUsed + size > kDefaultImageBudget) {
+    if (m_imageMemUsed + size > m_imageBudget) {
         GpuDevice::logGpu( "[GpuDevice] pool budget exceeded (%llu + %u > %llu)\n",
                      (unsigned long long)m_imageMemUsed, size,
-                     (unsigned long long)kDefaultImageBudget);
+                     (unsigned long long)m_imageBudget);
         return {};
     }
 

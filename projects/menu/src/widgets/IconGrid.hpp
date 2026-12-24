@@ -58,6 +58,14 @@ public:
         m_lineLayoutCacheCount = -1;
     }
     RowShape rowShape() const { return m_rowShape; }
+    // A game of the row of cartridges (folders, widgets and gifts stay tiles).
+    bool isCartridge(const GlossyIcon& icon) const;
+    // How much of a cartridge it is drawn as now: 0 on the grid, 1 on the row.
+    float cartridgeAmount(const GlossyIcon& icon) const;
+    // Leans the focused game that way (nxui::Tilt angles); the others stand up.
+    void leanFocused(const nxui::Vec2& angles);
+    // How that tile is turned on the screen now, for the ring around it.
+    nxui::Vec2 anglesOf(const nxui::Widget* tile) const;
     // When true (logos off), single-row tiles sit at mid-band; when false they
     // stay in the lower half so the logo band above remains clear.
     void setLineVerticallyCentered(bool centered) {
@@ -87,6 +95,8 @@ public:
     int hitTest(float screenX, float screenY) const;
     nxui::Rect focusedDisplayRect() const;
     nxui::Rect gridSpanRect(int globalIndex, int columns, int rows) const;
+    // Top-left cell, on this page, of a tile of this size centred on a point.
+    int spanAnchorAt(nxui::Vec2 center, int columns, int rows) const;
     // Bounds of the laid-out cell block (not the whole widget rect).
     nxui::Rect contentRect() const;
     void setGridSideTargets(std::vector<nxui::Widget*> left,
@@ -144,6 +154,7 @@ private:
     void renderPageAt(nxui::Renderer& ren, int page, float dx);
     void renderDynamicLine(nxui::Renderer& ren);
     void renderLayoutMorph(nxui::Renderer& ren);
+    float cartridgeTurn(int index) const;
     nxui::Rect gridSlotRect(int globalIndex) const;
     nxui::Rect morphBlend(int globalIndex, const nxui::Rect& gridRect) const;
     void bindEdgeActions(int start, int end);
