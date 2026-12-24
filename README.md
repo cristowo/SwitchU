@@ -28,10 +28,10 @@
 | ![Una página con carátulas de varios tamaños](screenshots/home-games.jpg) | ![La vista de una fila con carátulas verticales](screenshots/row.jpg) | ![Mover una página entre las demás](screenshots/page-move.jpg) |
 | De 1x1 a 5x2, mezclados en la misma página. | Cuadradas, verticales u horizontales, con su propio orden. | Con miniaturas, para saber dónde la dejas. |
 
-| Un menú con **+** | La cuadrícula que quieras | Ves el tamaño antes de elegirlo |
+| Todo sobre un juego, con **X** | La cuadrícula que quieras | Ves el tamaño antes de elegirlo |
 | --- | --- | --- |
-| ![El menú principal sobre HOME](screenshots/menu.jpg) | ![Elegir columnas y filas](screenshots/grid-size.jpg) | ![Elegir el tamaño y la carátula de un juego](screenshots/tile-size.jpg) |
-| Vista, orden, carpetas, widgets y rellenar la página. | Cambia al momento, detrás del selector. | Con su carátula y tu cuadrícula en pequeño. |
+| ![Las opciones de un juego: mover, poner en el panel, renombrar y ocultar](screenshots/game-options.jpg) | ![Elegir columnas y filas](screenshots/grid-size.jpg) | ![Elegir el tamaño y la carátula de un juego](screenshots/tile-size.jpg) |
+| Mover, renombrar, ocultar o poner en el panel. Con **+**, el menú de HOME. | Cambia al momento, detrás del selector. | Con su carátula y tu cuadrícula en pequeño. |
 
 | Widgets | En vertical | Personalizar |
 | --- | --- | --- |
@@ -39,6 +39,7 @@
 | Baterías, música, playlists, calendario, lo último que jugaste. | Para Flip Grip, con los iconos donde toca. | Cada ajuste con un dibujo de lo que hace. |
 
 - **Carátulas para todos los juegos de una vez**, desde SteamGridDB: [así se ve](screenshots/covers.jpg).
+- **Carpetas con su propia cuadrícula**: [así se ve](screenshots/folder.jpg).
 - **Medallas por tus horas de juego**, calculadas con el registro de la propia consola.
 - **Cinco temas propios**, las charcas: con luna, dorada, con lluvia, verde y nevada. Luciérnagas, lluvia y nieve animadas, que pueden cambiar solas según la hora.
 
@@ -52,9 +53,9 @@ Tres fuentes en el mismo tocadiscos. Suenan mientras navegas, en el bloqueo, y S
 | --- | --- | --- |
 | ![Reproductor con las canciones del menú](screenshots/music-songs.jpg) | ![Reproductor con Spotify](screenshots/music-spotify.jpg) | ![Reproductor con YouTube Music](screenshots/music-youtube.jpg) |
 
-| Pantalla de bloqueo | Ajustes rápidos | Tú eliges qué suena ahí |
+| Pantalla de bloqueo | Ajustes rápidos | Música a tu manera |
 | --- | --- | --- |
-| ![La carátula y el disco en la pantalla de bloqueo](screenshots/lock-album.jpg) | ![Ajustes rápidos con la música, el brillo y la energía](screenshots/quick-settings.jpg) | ![Opciones de música del bloqueo](screenshots/lock-options.jpg) |
+| ![La carátula y el disco en la pantalla de bloqueo](screenshots/lock-album.jpg) | ![Ajustes rápidos con la música, el brillo y la energía](screenshots/quick-settings.jpg) | ![Ajustes de música: icono en HOME, pantalla apagada y sin suspensión](screenshots/music-options.jpg) |
 
 - **YouTube Music sin cuenta**: guarda playlists públicas o pega tus enlaces en `config/SwitchU/ytmusic/links.txt`.
 - **Barras de espectro reales**, búsqueda, playlists y cola (**Y** mueve canciones).
@@ -136,8 +137,8 @@ Con eso ya suena. Para tener barras reales y que no se corte al despertar hace f
 Con [devkitPro](https://devkitpro.org/wiki/Getting_Started) y [xmake](https://xmake.io/):
 
 ```bash
-git clone --recursive https://github.com/cristowo/SwitchU
-cd SwitchU
+git clone --recursive https://github.com/cristowo/SwitchU-LilyPad
+cd SwitchU-LilyPad
 xmake f -p cross -m release --toolchain=devkita64
 xmake
 xmake install -o sd_out

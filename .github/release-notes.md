@@ -1,4 +1,4 @@
-![SwitchU LilyPad](https://raw.githubusercontent.com/cristowo/SwitchU/master/screenshots/banner.jpg)
+![SwitchU LilyPad](https://raw.githubusercontent.com/cristowo/SwitchU-LilyPad/master/screenshots/banner.jpg)
 
 La primera versión con nombre propio. Todo lo de SwitchU, más rápido, con música y con ranas.
 
