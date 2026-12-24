@@ -2,6 +2,9 @@
 
 La primera versión con nombre propio. Todo lo de SwitchU, más rápido, con música y con ranas.
 
+**Nuevo en la 2.0.1:** cinco temas dibujados por nosotros (Charca con luna, dorada, con lluvia, verde y nevada). Sustituyen a los
+fondos de la 2.0.0. Si ya la tenías, tus temas y ajustes se quedan como están.
+
 - **HOME a tu medida**: carátulas de 1x1 a 5x2 (y ahora 3x2), cuadrícula de tu tamaño y una vista de una fila con su propio orden.
 - **Un solo menú con +** para la vista, el orden, las carpetas, los widgets y las páginas. **X** abre las opciones de un juego.
 - **Música de tres fuentes**: tus canciones, Spotify y YouTube Music, también en el bloqueo y dentro de los juegos.
@@ -18,7 +21,7 @@ La primera versión con nombre propio. Todo lo de SwitchU, más rápido, con mú
 `LilyPad-icons.zip` trae solo los iconos: copia la carpeta `lilypad` en `sdmc:/switch/SwitchU/icons/`.
 Spotify necesita Premium y [Switify](https://github.com/DomazinUS/Switify/releases/latest); los pasos están en la portada.
 
-**English:** extract `SwitchU-LilyPad.zip` to the root of the SD card and reboot into Atmosphère (use emuMMC).
+**English:** 2.0.1 brings five themes with our own artwork. extract `SwitchU-LilyPad.zip` to the root of the SD card and reboot into Atmosphère (use emuMMC).
 `LilyPad-icons.zip` has only the icon pack: copy `lilypad` to `sdmc:/switch/SwitchU/icons/`.
 
 Hecho por [cristowo](https://github.com/cristowo) con Claude Code, sobre [SwitchU](https://github.com/PoloNX/SwitchU) de PoloNX

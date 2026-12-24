@@ -40,7 +40,7 @@
 
 - **Carátulas para todos los juegos de una vez**, desde SteamGridDB: [así se ve](screenshots/covers.jpg).
 - **Medallas por tus horas de juego**, calculadas con el registro de la propia consola.
-- **Cinco temas propios** con luciérnagas, lluvia y nieve animadas, que pueden cambiar solos según la hora.
+- **Cinco temas propios**, las charcas: con luna, dorada, con lluvia, verde y nevada. Luciérnagas, lluvia y nieve animadas, que pueden cambiar solas según la hora.
 
 <p align="center"><img src="screenshots/medals.jpg" width="60%" alt="Vitrina de medallas, horas y juego más jugado"/></p>
 
