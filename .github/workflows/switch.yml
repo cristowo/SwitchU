@@ -27,7 +27,7 @@ jobs:
         mode:
           - release
         variant:
-          - homebrew
+#          - homebrew  # PoloNX's test .nro: does not build in this fork, and is not released
           - sysmodule
 
     steps:
