@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+    tags: ["v*"]  # a tag such as v2.0.1 makes the release
   pull_request:
     types:
       - opened
@@ -24,8 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         mode:
-          - debug
-#          - release
+          - release
         variant:
           - homebrew
           - sysmodule
@@ -115,10 +115,12 @@ jobs:
 
           test -d "$package_root/atmosphere"
           test -d "$package_root/switch"
+          test -d "$package_root/config"
+          test -f "$package_root/atmosphere/contents/420000000059544D/exefs.nsp"
 
           mkdir -p "$repo_root/artifacts"
           cd "$package_root"
-          zip -r "$archive_path" atmosphere switch
+          zip -r "$archive_path" atmosphere switch config
 
       - name: Upload homebrew artifact
         if: matrix.variant == 'homebrew'
@@ -138,3 +140,29 @@ jobs:
           name: SwitchU-sysmodule-${{ matrix.mode }}
           if-no-files-found: error
           path: artifacts/SwitchU-sysmodule-${{ matrix.mode }}.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-switch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwitchU-sysmodule-release
+
+      # SwitchU-LilyPad.zip is the one the Manager downloads: only its name may
+      # contain "switchu".
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "local version = \"$version\"" xmake.lua
+          mv SwitchU-sysmodule-release.zip SwitchU-LilyPad.zip
+          (cd romfs/icons && zip -r "$GITHUB_WORKSPACE/LilyPad-icons.zip" lilypad)
+          gh release create "$GITHUB_REF_NAME" SwitchU-LilyPad.zip LilyPad-icons.zip \
+            --title "SwitchU LilyPad $version" --notes-file .github/release-notes.md
