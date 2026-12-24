@@ -22,8 +22,9 @@
 namespace switchu::manager {
 namespace {
 
+// cristowo/SwitchU-LilyPad by its id, which a rename of the repository keeps.
 constexpr const char* kLatestReleaseUrl =
-    "https://api.github.com/repos/PoloNX/SwitchU/releases/latest";
+    "https://api.github.com/repositories/1448182714/releases/latest";
 constexpr const char* kWorkRoot = "sdmc:/config/SwitchU/update";
 constexpr const char* kArchivePath = "sdmc:/config/SwitchU/update/SwitchU-update.zip";
 constexpr const char* kArchivePartPath = "sdmc:/config/SwitchU/update/SwitchU-update.zip.part";
@@ -319,9 +320,10 @@ std::string safeRelativePath(std::string raw) {
         if (part == ".." || part == ".") return {};
     }
     const bool daemon = raw.rfind("atmosphere/contents/0100000000001000/", 0) == 0;
+    const bool youtube = raw.rfind("atmosphere/contents/420000000059544D/", 0) == 0;
     const bool menu = raw.rfind("switch/SwitchU/", 0) == 0;
     const bool manager = raw.rfind("switch/SwitchU-Manager/", 0) == 0;
-    return daemon || menu || manager ? raw : std::string();
+    return daemon || youtube || menu || manager ? raw : std::string();
 }
 
 std::vector<std::string> extractArchive(std::atomic<float>& progress,

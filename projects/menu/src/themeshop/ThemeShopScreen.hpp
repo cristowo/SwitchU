@@ -311,8 +311,10 @@ public:
     // Linear focus order including inset shop rows, then Sounds/Interface/Lock.
     int currentRailFocusIndex() const;
     bool stepRailFocus(int delta);
-    // Shelf pages for legend (ZL/ZR Page when > 1).
-    int shelfPageCount() const { return pageCount(); }
+    // For the legend: a shelf of themes or icons is on show, and its pages
+    // (ZL/ZR turn them when > 1).
+    bool onShelf() const { return usesCustomContentLayout(); }
+    int shelfPageCount() const { return onShelf() && !m_detailOpen ? pageCount() : 1; }
 
     void setThemeShopState(const std::vector<ThemeShopEntry>& entries,
                            const std::string& activeId);

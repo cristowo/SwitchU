@@ -461,14 +461,15 @@ bool GameOptionsScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&,
         else if (m_navSfxCb) m_navSfxCb();
         return true;
     }
-    // Drawn over the page, so before the tile. ponytail: only the size on
-    // show has pills, so the hovered one is always theirs.
+    // ponytail: only the size on show has pills, so the hovered one is always
+    // theirs.
     for (std::size_t i = 0; i < m_coverPills.size(); ++i) {
         if (!m_coverPills[i].contains(input.touchX(), input.touchY()))
             continue;
         if (m_focusArea != FocusArea::Content) handleCustomNavRight();
         const int face = tileFace(m_game.sizes[static_cast<std::size_t>(m_sizeHover)]);
-        if (i < coversOf(face).size()) previewCover(face, coversOf(face)[i]);
+        const auto& covers = coversOf(face);
+        if (covers.size() > 1 && i < covers.size()) previewCover(face, covers[i]);
         return true;
     }
     if (m_previewTile.contains(input.touchX(), input.touchY())) {
@@ -495,9 +496,9 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     // The sizes, by group: square, wide, tall.
     static const char* const kGroupKeys[] = {"game.tile_square", "game.tile_wide", "game.tile_tall"};
     static const char* const kGroupNames[] = {"Square", "Wide", "Tall"};
-    constexpr float kChipH = 36.f, kChipGap = 8.f, kGroupGap = 22.f;
+    constexpr float kChipH = 36.f, kChipGap = 6.f, kGroupGap = 18.f;
     // Each group as wide as its chips or its name; the chips narrow until the
-    // whole row fits the panel (ten sizes at full width did not).
+    // whole row fits the panel (eleven sizes at full width do not).
     int groupCount[3]{};
     for (const auto size : m_game.sizes)
         ++groupCount[tileFace(size)];
@@ -510,7 +511,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     };
     const float room = cr.width - 48.f;
     float chipW = 58.f;
-    for (; chipW > 40.f; chipW -= 2.f) { // ponytail: 40 px still holds "3x4"
+    for (; chipW > 36.f; chipW -= 2.f) { // ponytail: 36 px still holds "3x4"
         float total = -kGroupGap;
         for (int g = 0; g < 3; ++g)
             if (groupCount[g] > 0) total += groupWidth(g, chipW) + kGroupGap;
@@ -553,7 +554,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     const int columns = std::max(1, m_game.gridColumns);
     const int rows = std::max(1, m_game.gridRows);
     const nxui::Rect area{cr.x + 24.f, chipY + kChipH + 22.f, cr.width - 48.f,
-                          cr.bottom() - (chipY + kChipH + 22.f) - 146.f}; // balloon + two lines
+                          cr.bottom() - (chipY + kChipH + 22.f) - 152.f}; // cover box + two lines
     const float gapRatio = 0.12f;
     const float cell = std::min(area.width / (columns + (columns - 1) * gapRatio),
                                 area.height / (rows + (rows - 1) * gapRatio));
@@ -608,12 +609,12 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
             : which == Kind::PosterWide ? CoverText{"game.cover_wide", "Wide cover"}
             : which == Kind::Hero ? CoverText{"game.cover_hero", "Background with the logo"}
             : which == Kind::Poster ? CoverText{"game.cover_tall", "Vertical cover"}
-                                    : CoverText{"game.cover_own", "The game's own icon"};
+                                    : CoverText{"game.cover_own", "Own icon"};
         return i18n.tr(text.key, text.name);
     };
     const auto& covers = coversOf(face);
     const Kind used = usedKind(face);
-    drawCoverBalloon(ren, cr, tile, face, used, nameOf, opacity);
+    drawCoverBox(ren, {cr.x + 24.f, cr.bottom() - 138.f, cr.width - 48.f, 68.f}, face, used, nameOf, opacity);
     const float y = cr.bottom() - 86.f;
 
     // The hero does it, whatever the tile shows.
@@ -644,76 +645,61 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
                  m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
 }
 
-// A speech balloon under the tile: the cover being changed, what the tiles
-// show, and every cover of this shape with the one that goes first.
-void GameOptionsScreen::drawCoverBalloon(nxui::Renderer& ren, const nxui::Rect& cr,
-                                         const nxui::Rect& tile, int face, ArtworkKind used,
-                                         const std::function<std::string(ArtworkKind)>& nameOf,
-                                         float opacity) {
+// Under the page: what the tile shows for this shape, and its covers side by
+// side, all the same width, with the one in use marked.
+void GameOptionsScreen::drawCoverBox(nxui::Renderer& ren, const nxui::Rect& box, int face, ArtworkKind used,
+                                     const std::function<std::string(ArtworkKind)>& nameOf,
+                                     float opacity) {
     auto& i18n = nxui::I18n::instance();
     const auto& covers = coversOf(face);
     const Kind kind = m_previewKind[face];
     const bool missing = !hasArt(kind);
     const auto accent = m_theme->cursorNormal;
     const auto ink = m_theme->textPrimary;
+    constexpr float kPad = 14.f, kGap = 8.f, kPillH = 28.f, kDot = 6.f, kDotGap = 6.f, kTextScale = 0.7f;
 
-    std::string title = i18n.tr("game.cover_changing", "Changing:") + " " + nameOf(kind);
-    if (missing)
-        title += "  \u00B7  " + i18n.tr("game.cover_missing", "you don't have one yet") + ", "
-               + i18n.tr("game.cover_instead", "the tile shows:") + " " + nameOf(used);
-    else if (covers.size() > 1 && kind == used)
-        title += "  \u00B7  " + i18n.tr("game.cover_first", "goes before the others");
-
-    // The pills, all in one line: smaller text before cutting a name.
-    constexpr float kPad = 14.f, kPillPad = 9.f, kPillGap = 6.f, kPillH = 24.f, kDot = 6.f;
-    const float maxW = cr.width - 48.f;
-    std::vector<std::string> names;
-    float pillText = 0.f;
-    if (covers.size() > 1)
-        for (const Kind which : covers) {
-            names.push_back(nameOf(which));
-            pillText += m_smallFont->measure(names.back()).x;
-        }
-    const float pillExtra = names.size() * (kPillPad * 2.f + kDot + 5.f)
-        + (names.empty() ? 0.f : (names.size() - 1) * kPillGap);
-    const float pillScale = names.empty() ? 0.f
-        : std::min(0.66f, (maxW - kPad * 2.f - pillExtra) / std::max(1.f, pillText));
-
-    const float titleScale = 0.74f;
-    title = ellipsize(m_smallFont, title, maxW - kPad * 2.f, titleScale);
-    const float w = std::max(m_smallFont->measure(title).x * titleScale,
-                             pillText * pillScale + pillExtra) + kPad * 2.f;
-    const float h = names.empty() ? 36.f : 66.f;
-    const float tipX = tile.x + tile.width * 0.5f;
-    const float x = std::clamp(tipX - w * 0.5f, cr.x + 24.f, cr.right() - 24.f - w);
-    const float y = tile.bottom() + 14.f;
-    const nxui::Rect balloon{x, y, w, h};
-    ren.drawRoundedRect(balloon.shrunk(-1.5f), accent.withAlpha(0.85f * opacity), 15.f);
-    ren.drawTriangle({tipX, y - 11.f}, {tipX - 10.f, y}, {tipX + 10.f, y},
-                     accent.withAlpha(0.85f * opacity));
-    ren.drawRoundedRect(balloon, m_theme->panelBase.withAlpha(opacity), 14.f);
-    ren.drawText(title, {x + kPad, y + 8.f}, m_smallFont,
-                 (missing ? accent : ink).withAlpha(opacity), titleScale);
+    ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.12f * opacity), 16.f);
+    const std::string label = i18n.tr("game.cover_label", "Cover");
+    const float labelW = m_smallFont->measure(label).x * kTextScale;
+    ren.drawText(label, {box.x + kPad, box.y + 8.f}, m_smallFont,
+                 m_theme->textSecondary.withAlpha(opacity), kTextScale);
+    std::string state = i18n.tr("game.cover_in_use", "In use on this shape");
+    if (missing || kind != used) {
+        state = i18n.tr("game.cover_instead", "The tile shows:") + " " + nameOf(used);
+        if (missing)
+            state = i18n.tr("game.cover_missing", "You don't have it yet.") + " " + state;
+    }
+    state = ellipsize(m_smallFont, state, box.width - kPad * 3.f - labelW, kTextScale);
+    ren.drawText(state, {box.right() - kPad - m_smallFont->measure(state).x * kTextScale, box.y + 8.f},
+                 m_smallFont, (missing ? accent : ink).withAlpha(opacity), kTextScale);
 
     m_coverPills.clear();
-    float px = x + kPad;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        const Kind which = covers[i];
-        const bool shown = which == kind, inUse = which == used;
-        const auto size = m_smallFont->measure(names[i]);
-        const nxui::Rect pill{px, y + 34.f, size.x * pillScale + kPillPad * 2.f + kDot + 5.f, kPillH};
+    const float count = static_cast<float>(covers.size());
+    const float pillW = (box.width - kPad * 2.f - (count - 1.f) * kGap) / count;
+    const float textRoom = pillW - 20.f - kDot - kDotGap;
+    // One text size for all of them: the longest name's, before cutting any.
+    float scale = kTextScale;
+    for (const Kind which : covers)
+        scale = std::min(scale, textRoom / std::max(1.f, m_smallFont->measure(nameOf(which)).x));
+    scale = std::max(scale, 0.54f);
+    for (const Kind which : covers) {
+        const bool shown = which == kind;
+        const nxui::Rect pill{box.x + kPad + m_coverPills.size() * (pillW + kGap),
+                              box.bottom() - 8.f - kPillH, pillW, kPillH};
         m_coverPills.push_back(pill);
-        const float alpha = opacity * (hasArt(which) ? 1.f : 0.5f);
         ren.drawRoundedRect(pill, shown ? accent.withAlpha(0.92f * opacity)
                                         : m_theme->panelBorder.withAlpha(0.24f * opacity), kPillH * 0.5f);
-        const auto label = shown ? nxui::Color::white().withAlpha(opacity) : ink.withAlpha(alpha);
+        const auto color = shown ? nxui::Color::white().withAlpha(opacity)
+                                 : ink.withAlpha(opacity * (hasArt(which) ? 1.f : 0.5f));
+        const std::string name = ellipsize(m_smallFont, nameOf(which), textRoom, scale);
+        const auto size = m_smallFont->measure(name);
+        const float x = pill.x + (pillW - size.x * scale - kDot - kDotGap) * 0.5f;
         // The one in use has its dot filled.
-        const nxui::Rect dot{pill.x + kPillPad, pill.y + (kPillH - kDot) * 0.5f, kDot, kDot};
-        if (inUse) ren.drawRoundedRect(dot.shrunk(-1.f), label, kDot);
-        else ren.drawRoundedRectOutline(dot, label, kDot * 0.5f, 1.f);
-        ren.drawText(names[i], {dot.right() + 5.f, pill.y + (kPillH - size.y * pillScale) * 0.5f},
-                     m_smallFont, label, pillScale);
-        px += pill.width + kPillGap;
+        const nxui::Rect dot{x, pill.y + (kPillH - kDot) * 0.5f, kDot, kDot};
+        if (which == used) ren.drawRoundedRect(dot.shrunk(-1.f), color, kDot);
+        else ren.drawRoundedRectOutline(dot, color, kDot * 0.5f, 1.f);
+        ren.drawText(name, {dot.right() + kDotGap, pill.y + (kPillH - size.y * scale) * 0.5f},
+                     m_smallFont, color, scale);
     }
 }
 

@@ -137,7 +137,7 @@
     },
     "support": {
       "title": "サポート",
-      "body": "問題を報告するには、プロジェクトのGitHubを開いてください: github.com/PoloNX/SwitchU"
+      "body": "問題を報告するには、プロジェクトのGitHubを開いてください: github.com/cristowo/SwitchU-LilyPad"
     },
     "hints": {
       "disable_voice": "音声を無効にする",
@@ -492,7 +492,7 @@
       "acknowledgements": "謝辞",
       "acknowledgements_desc": "uLaunchプロジェクトでのご協力と、開発中のご支援・アドバイスをいただいたxortrollさんに感謝します。",
       "source_code": "ソースコード",
-      "source_code_value": "github.com/PoloNX/SwitchU"
+      "source_code_value": "github.com/cristowo/SwitchU-LilyPad"
     }
   },
   "userselect": {

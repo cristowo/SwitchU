@@ -256,9 +256,6 @@ std::vector<PageFillSpot> planPageFill(int columns, int rows,
 std::vector<WidgetSize> gameTileDemotionChain(WidgetSize preferred) {
     preferred.columns = std::max(1, preferred.columns);
     preferred.rows = std::max(1, preferred.rows);
-    // Legacy 3×2 → 2×2 so saved layouts keep a multi-cell tile without wide art.
-    if (preferred.columns == 3 && preferred.rows == 2)
-        preferred = {2, 2};
 
     // The fork's extra sizes step down within their face first (a hero stays a
     // hero, a poster a poster), then join PoloNX's ladder.
@@ -275,6 +272,7 @@ std::vector<WidgetSize> gameTileDemotionChain(WidgetSize preferred) {
     // One step down to the face's PoloNX size, whose ladder follows.
     static constexpr WidgetSize kStepDown[][2] = {
         {{5, 2}, {4, 2}}, {{3, 4}, {2, 3}}, {{3, 3}, {2, 2}}, {{3, 1}, {2, 1}},
+        {{3, 2}, {2, 2}},
     };
     for (const auto& step : kStepDown) {
         if (preferred == step[0]) {

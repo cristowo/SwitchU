@@ -16,7 +16,7 @@ void settings::tabs::addAbout(SettingsScreen::Tab& t) {
         SettingItem it;
         it.label = i18n.tr("settings.about.version", "Version");
         it.type  = ItemType::Info;
-        it.infoText = "SwitchU " SWITCHU_VERSION;
+        it.infoText = "SwitchU LilyPad " SWITCHU_VERSION;
         t.items.push_back(std::move(it));
     }
 
@@ -24,7 +24,7 @@ void settings::tabs::addAbout(SettingsScreen::Tab& t) {
         SettingItem it;
         it.label = i18n.tr("settings.about.author", "Author");
         it.type  = ItemType::Info;
-        it.infoText = "PoloNX";
+        it.infoText = "PoloNX, cristowo";
         t.items.push_back(std::move(it));
     }
 
@@ -42,7 +42,7 @@ void settings::tabs::addAbout(SettingsScreen::Tab& t) {
         SettingItem it;
         it.label = i18n.tr("settings.about.source_code", "Source Code");
         it.type  = ItemType::Info;
-        it.infoText = i18n.tr("settings.about.source_code_value", "github.com/PoloNX/SwitchU");
+        it.infoText = i18n.tr("settings.about.source_code_value", "github.com/cristowo/SwitchU-LilyPad");
         t.items.push_back(std::move(it));
     }
 

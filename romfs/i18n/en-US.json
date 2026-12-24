@@ -157,7 +157,7 @@
     },
     "support": {
       "title": "Support",
-      "body": "To report an issue, open the project GitHub: github.com/PoloNX/SwitchU"
+      "body": "To report an issue, open the project GitHub: github.com/cristowo/SwitchU-LilyPad"
     },
     "hints": {
       "disable_voice": "Disable voice",
@@ -183,6 +183,7 @@
     "music": "Music"
   },
   "hint": {
+    "section": "Section",
     "scroll": "Scroll",
     "repeat": "Repeat",
     "voice": "Voice",
@@ -639,7 +640,7 @@
       "acknowledgements": "Acknowledgements",
       "acknowledgements_desc": "Thanks to xortroll for your help with your project uLaunch and for your support and advice during development.",
       "source_code": "Source Code",
-      "source_code_value": "github.com/PoloNX/SwitchU"
+      "source_code_value": "github.com/cristowo/SwitchU-LilyPad"
     }
   },
   "userselect": {
@@ -662,20 +663,20 @@
     "set_default": "Set as default"
   },
   "game": {
+    "cover_in_use": "In use on this shape",
+    "cover_label": "Cover",
     "tab_game": "Game",
-    "cover_first": "goes before the others",
-    "cover_instead": "the tile shows:",
-    "cover_changing": "Changing:",
+    "cover_instead": "The tile shows:",
     "background_would": "It would also change HOME's background.",
     "background_no": "HOME's background does not change.",
     "background_yes": "This game changes HOME's background.",
     "cover_search": "X: look for one",
     "cover_next": "Y: another cover",
-    "cover_missing": "you don't have one yet",
+    "cover_missing": "You don't have it yet.",
     "cover_tall": "Vertical cover",
     "cover_hero": "Background with the logo",
     "cover_wide": "Wide cover",
-    "cover_own": "The game's own icon",
+    "cover_own": "Own icon",
     "cover_icon": "Replacement icon",
     "cover_square": "Square cover",
     "sidebar_add_title": "Put on the panel",

@@ -137,7 +137,7 @@
     },
     "support": {
       "title": "Támogatás",
-      "body": "Hibabejelentéshez keresd fel a projekt GitHub-oldalát: github.com/PoloNX/SwitchU"
+      "body": "Hibabejelentéshez keresd fel a projekt GitHub-oldalát: github.com/cristowo/SwitchU-LilyPad"
     },
     "hints": {
       "disable_voice": "Hang kikapcsolása",
@@ -510,7 +510,7 @@
       "acknowledgements": "Köszönetnyilvánítás",
       "acknowledgements_desc": "Köszönet xortrollnak az uLaunch projektjével nyújtott segítségért, valamint a fejlesztés során adott támogatásért és tanácsokért.",
       "source_code": "Forráskód",
-      "source_code_value": "github.com/PoloNX/SwitchU"
+      "source_code_value": "github.com/cristowo/SwitchU-LilyPad"
     }
   },
   "userselect": {

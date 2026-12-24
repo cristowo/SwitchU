@@ -137,7 +137,7 @@
     },
     "support": {
       "title": "支持",
-      "body": "如需反馈问题，请访问项目 GitHub：github.com/PoloNX/SwitchU"
+      "body": "如需反馈问题，请访问项目 GitHub：github.com/cristowo/SwitchU-LilyPad"
     },
     "hints": {
       "disable_voice": "关闭语音",
@@ -492,7 +492,7 @@
       "acknowledgements": "致谢",
       "acknowledgements_desc": "感谢 xortroll 在 uLaunch 项目上提供的帮助，以及在开发期间给予的支持与建议。",
       "source_code": "源代码",
-      "source_code_value": "github.com/PoloNX/SwitchU"
+      "source_code_value": "github.com/cristowo/SwitchU-LilyPad"
     }
   },
   "userselect": {

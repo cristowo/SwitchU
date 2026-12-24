@@ -96,6 +96,10 @@ int main() {
     assert((switchu::widgets::demoteGameTileToFit({5, 2}, 3, 5) == WidgetSize{2, 2}));
     assert((switchu::widgets::demoteGameTileToFit({3, 4}, 3, 3) == WidgetSize{2, 3}));
     assert((switchu::widgets::demoteGameTileToFit({3, 3}, 2, 5) == WidgetSize{2, 2}));
+    assert(switchu::widgets::isLandscapeWideGameTile(3, 2));
+    assert((switchu::widgets::demoteGameTileToFit({3, 2}, 5, 3) == WidgetSize{3, 2}));
+    assert((switchu::widgets::demoteGameTileToFit({3, 2}, 2, 5) == WidgetSize{2, 2}));
+    assert((switchu::widgets::demoteGameTileToFit({3, 2}, 5, 1) == WidgetSize{2, 1}));
     assert((switchu::widgets::demoteGameTileToFit({3, 1}, 2, 1) == WidgetSize{2, 1}));
     assert((switchu::widgets::demoteGameTileToFit({1, 2}, 4, 1) == WidgetSize{1, 1}));
     assert((switchu::widgets::demoteWidgetTileToFit(

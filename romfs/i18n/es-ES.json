@@ -436,7 +436,7 @@
       "acknowledgements": "Agradecimientos",
       "acknowledgements_desc": "Gracias a xortroll por la ayuda con el proyecto uLaunch y por el apoyo y consejos durante el desarrollo.",
       "source_code": "Código fuente",
-      "source_code_value": "github.com/PoloNX/SwitchU"
+      "source_code_value": "github.com/cristowo/SwitchU-LilyPad"
     },
     "accessibility": {
       "voice": "Lectura de voz",
@@ -545,21 +545,21 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "cover_in_use": "En uso en esta forma",
+    "cover_label": "Carátula",
     "tab_game": "Juego",
-    "cover_first": "tiene prioridad sobre las otras",
-    "cover_instead": "se ve:",
-    "cover_changing": "Cambiando:",
+    "cover_instead": "Se ve:",
     "danger_zone": "Quitar",
     "background_would": "También cambiaría el fondo de HOME.",
     "background_no": "El fondo de HOME no cambia.",
     "background_yes": "Este juego cambia el fondo de HOME.",
     "cover_search": "X: buscar una",
     "cover_next": "Y: otra carátula",
-    "cover_missing": "aún no la tienes",
+    "cover_missing": "Aún no la tienes.",
     "cover_tall": "Carátula vertical",
     "cover_hero": "Fondo con el logo",
     "cover_wide": "Carátula horizontal",
-    "cover_own": "El icono propio del juego",
+    "cover_own": "Icono propio",
     "cover_icon": "Icono de reemplazo",
     "cover_square": "Carátula cuadrada",
     "sidebar_add_title": "Poner en el panel",
@@ -962,6 +962,7 @@
     }
   },
   "hint": {
+    "section": "Sección",
     "zoom": "Zoom",
     "type": "Escribir",
     "symbols": "Símbolos",

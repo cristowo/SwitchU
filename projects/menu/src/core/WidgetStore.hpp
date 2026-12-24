@@ -30,15 +30,15 @@ struct WidgetSize {
 
 /// A game's tile sizes, by the face they show (cells are square):
 /// - square, the icon: 1x1, 2x2, 3x3;
-/// - wide, the hero with the logo: 2x1 and 4x2 (~2:1), 5x2 (~2.6:1) and 3x1
-///   (~3.3:1, the hero's own shape);
+/// - wide, the hero with the logo: 2x1 and 4x2 (~2:1), 5x2 (~2.6:1), 3x1
+///   (~3.3:1, the hero's own shape) and 3x2 (~1.5:1: a wide cover loses its
+///   sides there, the hero keeps its logo whole);
 /// - tall, the 2:3 poster: 2x3, 3x4 on grids of four rows or more, and 1x2
 ///   (narrower than a poster: its sides are cut, ~70% of it shows).
-/// 1x3 stays out (half a poster), as 3x2 does (the old wide art cropped
-/// badly there).
+/// 1x3 stays out (half a poster).
 inline constexpr WidgetSize kGameTileSizes[] = {
     {1, 1}, {2, 2}, {3, 3},
-    {2, 1}, {3, 1}, {4, 2}, {5, 2},
+    {2, 1}, {3, 1}, {3, 2}, {4, 2}, {5, 2},
     {1, 2}, {2, 3}, {3, 4},
 };
 
@@ -51,6 +51,7 @@ inline constexpr bool isGameTileSize(int columns, int rows) {
 
 inline constexpr bool isLandscapeWideGameTile(int columns, int rows) {
     return (columns == 2 && rows == 1) || (columns == 3 && rows == 1) ||
+           (columns == 3 && rows == 2) ||
            (columns == 4 && rows == 2) || (columns == 5 && rows == 2);
 }
 
@@ -118,7 +119,7 @@ struct PageFillSpot {
 /// kPageFillPriority, then the larger ones first. Empty when the items do not
 /// fit on the page at all.
 inline constexpr WidgetSize kPageFillPriority[] = {
-    {1, 1}, {1, 2}, {2, 2}, {2, 1}, {3, 1}, {2, 3}, {3, 3}, {4, 2}, {5, 2}, {3, 4},
+    {1, 1}, {1, 2}, {2, 2}, {2, 1}, {3, 1}, {2, 3}, {3, 3}, {3, 2}, {4, 2}, {5, 2}, {3, 4},
 };
 std::vector<PageFillSpot> planPageFill(int columns, int rows,
                                        const std::vector<PageFillItem>& items,

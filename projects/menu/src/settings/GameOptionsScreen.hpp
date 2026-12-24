@@ -120,11 +120,10 @@ private:
     // The cover the tiles of a shape really show; None: the game's own icon.
     ArtworkKind usedKind(int face) const;
     void previewCover(int face, ArtworkKind kind);
-    void drawCoverBalloon(nxui::Renderer& ren, const nxui::Rect& content, const nxui::Rect& tile,
-                          int face, ArtworkKind used,
-                          const std::function<std::string(ArtworkKind)>& nameOf, float opacity);
+    void drawCoverBox(nxui::Renderer& ren, const nxui::Rect& box, int face, ArtworkKind used,
+                      const std::function<std::string(ArtworkKind)>& nameOf, float opacity);
     std::vector<nxui::Rect> m_sizeChips; // as drawn, for the touch screen
-    std::vector<nxui::Rect> m_coverPills; // the balloon's, same order as coversOf()
+    std::vector<nxui::Rect> m_coverPills; // the cover box's, same order as coversOf()
     nxui::Rect m_previewTile{};
     std::function<nxui::Texture*(ArtworkKind)> m_previewArt;
     std::function<void(ArtworkKind)> m_chooseCoverCb;

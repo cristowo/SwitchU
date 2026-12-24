@@ -3334,11 +3334,6 @@ void WiiUMenuApp::loadMenuLayout() {
             if (!hexToTitleId(encoded, titleId) || titleId == 0) continue;
             const int columns = item.value("columns", 1);
             const int rows = item.value("rows", 1);
-            // 3x2 retired (wide SGDB grid cropped poorly) — fold into 2x2.
-            if (columns == 3 && rows == 2) {
-                out[titleId] = {2, 2};
-                continue;
-            }
             if (switchu::widgets::isGameTileSize(columns, rows))
                 out[titleId] = {columns, rows};
         }
@@ -3458,9 +3453,7 @@ switchu::widgets::WidgetSize WiiUMenuApp::gameGridSize(
     const auto found = m_gameSizes.find(titleId);
     if (found == m_gameSizes.end()) return {1, 1};
     const auto size = found->second;
-    // Legacy 3x2 → 2x2 inside the chain; anything else unknown is 1x1.
-    if (!switchu::widgets::isGameTileSize(size.columns, size.rows) &&
-        !(size.columns == 3 && size.rows == 2))
+    if (!switchu::widgets::isGameTileSize(size.columns, size.rows))
         return {1, 1};
     // Only what fits the grid as it is now (rows and columns can be changed
     // after a tile was made big): the largest size down its face's ladder that
@@ -14074,11 +14067,21 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         return hints;
     }
 
+    if (m_iconPicker && m_iconPicker->isActive()) {
+        add(dpadGlyph(), i18n.tr("hint.move", "Move"));
+        add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
     if (m_themeShop && m_themeShop->isActive()) {
         add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
-        add(buttonGlyph(nxui::Button::X), i18n.tr("hint.search", "Search"));
-        // L/R cycle tabs; ZL/ZR page shelves when there is more than one page.
+        add(buttonGlyph(nxui::Button::L) + buttonGlyph(nxui::Button::R),
+            i18n.tr("hint.section", "Section"));
+        // Only the theme and icon shelves search and turn pages.
+        if (m_themeShop->onShelf())
+            add(buttonGlyph(nxui::Button::X), i18n.tr("hint.search", "Search"));
         if (m_themeShop->shelfPageCount() > 1) {
             add(buttonGlyph(nxui::Button::ZL) + buttonGlyph(nxui::Button::ZR),
                 i18n.tr("hint.page", "Page"));
@@ -14099,13 +14102,6 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
     }
 
     if (m_achievements && m_achievements->isActive()) {
-        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
-        return hints;
-    }
-
-    if (m_iconPicker && m_iconPicker->isActive()) {
-        add(dpadGlyph(), i18n.tr("hint.move", "Move"));
-        add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
         return hints;
     }
