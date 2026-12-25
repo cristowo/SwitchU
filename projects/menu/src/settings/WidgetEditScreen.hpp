@@ -1,13 +1,14 @@
 #pragma once
 // Adding a HOME widget and changing one: the same screen. Adding lists the
-// kinds on the left; a widget that exists has its look, its content (photo,
-// playlist, note, countdown) and its options there instead.
+// kinds on the left; one that exists has there what a game has: what it is and
+// how it is on HOME, its size and, a photo, its frame and its artwork.
 
 #include "TabbedOverlayScreen.hpp"
 #include "widgets/WidgetFace.hpp"
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,13 @@ public:
         Write, Name, Date, // note, countdown
         Move, Remove,
     };
+    /// A picture a photo has for one of its formats, or its logo (none given).
+    struct Art {
+        std::string path;    // empty: none yet
+        bool own = false;    // chosen for this photo; if not, its game's
+        bool inUse = false;
+    };
+    using Format = std::optional<switchu::widgets::PhotoArt>;
     /// What the menu does for the screen.
     struct Host {
         const switchu::widgets::FaceLive* live = nullptr;
@@ -40,6 +48,11 @@ public:
         std::function<void(Ask, const Widget&)> ask;
         std::function<std::string(std::uint64_t)> gameTitle; // empty: not installed
         std::function<nxui::Texture*()> photo;     // the open photo, large; null: not yet
+        std::function<Art(const Widget&, Format)> art;
+        std::function<nxui::Texture*(const std::string&)> picture; // small; null: not yet
+        std::function<void(const Widget&, Format)> clearArt;
+        std::function<unsigned(const Widget&)> hiddenViews; // homeViewBit()
+        std::function<void(const Widget&, unsigned)> hide;
     };
 
     WidgetEditScreen();
@@ -70,7 +83,7 @@ protected:
     float overlayHeaderHeight() const override { return 124.f; }
     float overlayTabWidth() const override { return 282.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
-    bool usesCustomContentLayout() const override { return m_photo || m_adding || m_tabIndex == 0; }
+    bool usesCustomContentLayout() const override { return m_photo || m_adding || m_tabIndex == m_lookTab; }
     void drawCustomContent(nxui::Renderer& ren, const nxui::Rect& panel, const nxui::Rect& content,
                            float opacity) override;
     void onContentUpdate(float dt) override;
@@ -93,8 +106,12 @@ private:
     void announceChoice();
     std::vector<std::string> styleNames() const;
     int shape() const;  // of the tile: 0 square, 1 wide, 2 tall
-    Tab contentTab();
-    Tab optionsTab();
+    bool isPlainPhoto() const { return m_widget.type == switchu::widgets::WidgetType::ImagePin && !isPinned(m_widget); }
+    Tab mainTab();
+    void addContent(Tab& tab);
+    void addOnHome(Tab& tab);
+    Tab frameTab();
+    Tab artworkTab();
     SettingItem askRow(const std::string& label, const std::string& description,
                        const std::string& button, Ask ask);
 
@@ -104,6 +121,7 @@ private:
     bool m_photo = false;
     bool m_stale = false; // its rows are built again on the next frame
     int m_draftTab = -1;
+    int m_lookTab = 1; // editing: the one of its size and style
     std::vector<switchu::widgets::WidgetType> m_types; // adding: one per tab
     std::vector<Size> m_sizes;
     int m_sizeIndex = 0;

@@ -95,7 +95,7 @@ bool WidgetStore::load() {
                 for (std::size_t i = 0; i < widget.art.size() && i < art.size(); ++i)
                     if (art[i] > 0 && art[i] <= static_cast<int>(PhotoArt::Poster))
                         widget.art[i] = static_cast<PhotoArt>(art[i]);
-                widget.border = item.value("border", kPinWhite);
+                widget.border = item.value("border", type == WidgetType::ImagePin ? kFrameWood : kPinWhite);
                 widget.launch = item.value("launch", true);
                 widget.launchId = item.value("launchId", std::uint64_t{0});
             } catch (...) {
@@ -170,6 +170,7 @@ std::string WidgetStore::serialize() const {
             item["focusY"] = widget.focusY;
             item["logo"] = widget.logo;
             item["art"] = widget.art;
+            item["border"] = widget.border;
             item["launchId"] = widget.launchId;
         }
         if (widget.type == WidgetType::Pin) {

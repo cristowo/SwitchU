@@ -12,6 +12,7 @@ namespace nxui {
 // it there: moved along it, the points make the same contour, larger.
 class Silhouette {
 public:
+    static constexpr std::size_t kMost = 72;
     struct Point { Vec2 at, out; };
     // Where two sides meet, before it is rounded. (Those that turn into the
     // shape stay sharp.)
@@ -29,7 +30,7 @@ public:
             round(corners[(i + count - 1) % count].at, corners[i], corners[(i + 1) % count].at);
     }
 
-    static Silhouette circle(const Vec2& centre, float radius) {
+    static Silhouette circle(const Vec2& centre, float radius, bool plain = true) {
         constexpr int kPoints = 64;
         Silhouette s;
         for (int i = 0; i < kPoints; ++i) {
@@ -37,7 +38,7 @@ public:
             const Vec2 out{std::cos(a), std::sin(a)};
             s.add(centre + out * radius, out);
         }
-        s.m_plain = true;
+        s.m_plain = plain;
         return s;
     }
 
@@ -80,7 +81,7 @@ private:
         }
     }
 
-    std::array<Point, 72> m_points;
+    std::array<Point, kMost> m_points;
     std::size_t m_size = 0;
     bool m_plain = false;
 };

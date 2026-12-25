@@ -1,5 +1,6 @@
 #include "core/PinArt.hpp"
 #include "GlossyIcon.hpp"
+#include <nxui/core/SolidContour.hpp>
 #include "FolderPalette.hpp"
 #include "FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
@@ -380,7 +381,7 @@ const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
     m_face.accent = m_loadingColor;
     m_face.light = m_themeMode == nxui::ThemeMode::Light;
     m_face.poster = m_posterFrame;
-    m_face.lean = lean();
+    m_face.lean = isFramed() ? turnedBy() : lean();
     if (isPin()) m_face.halo = m_focusGlow.value();
     return m_face;
 }
@@ -679,6 +680,7 @@ nxui::Rect GlossyIcon::cartridgeLabel(RowShape shell, const nxui::Rect& body) {
         return at(1.1f, top, 104.f,
                   std::min(shell == RowShape::CaseSquare ? 104.f : 156.f, body.height / u - top - 3.5f));
     }
+    case RowShape::Disc: return at(2.6f, 2.6f, 102.8f, 102.8f);
     default: break;
     }
     const bool cartridge = shell == RowShape::Cartridge;
@@ -692,8 +694,9 @@ nxui::Color GlossyIcon::shellColor(RowShape shell, int choice, int coverColor) {
     if (choice >= 0) return switchu::folders::colorForIndex(choice);
     switch (shell) {
     case RowShape::Card3ds: return {0.76f, 0.76f, 0.78f, 1.f};
-    case RowShape::Case:       return {0.86f, 0.05f, 0.09f, 1.f};
-    case RowShape::CaseBand:   return {0.09f, 0.09f, 0.10f, 1.f};
+    case RowShape::Case:       return {0.09f, 0.09f, 0.10f, 1.f};
+    case RowShape::CaseBand:   return {0.86f, 0.05f, 0.09f, 1.f};
+    case RowShape::Disc:       return {0.80f, 0.81f, 0.84f, 1.f};
     case RowShape::CaseSquare: return {0.93f, 0.93f, 0.94f, 1.f};
     case RowShape::CardDs:  return {0.20f, 0.20f, 0.21f, 1.f};
     case RowShape::Gb:      return {0.63f, 0.63f, 0.62f, 1.f};
@@ -743,13 +746,20 @@ nxui::Silhouette GlossyIcon::shellOutline(RowShape shell, const nxui::Rect& b, f
         c[kArch + 6] = {{l, foot}, 3.f * u};
         return {c.data(), c.size()};
     }
+    case RowShape::Disc: return nxui::Silhouette::circle(b.center(), b.width * 0.5f, false);
     default: return {b, radius};
     }
 }
 
-void GlossyIcon::drawShellSides(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
-                                float radius, float depth, const nxui::Color& color) {
-    ren.drawTiltSides(shellOutline(shell, body, radius), depth, color);
+nxui::Silhouette GlossyIcon::contour(const nxui::Rect& body, float radius) const {
+    const bool shell = !isCardCase() && m_cartridge > 0.5f;
+    const nxui::Vec2 angles = turnedBy();
+    if (isFramed()) radius = 0.f; // its corners are square, turned or not
+    else if (std::abs(angles.x) + std::abs(angles.y) <= 0.001f)
+        return shell ? shellOutline(m_shell, body, radius) : nxui::Silhouette{};
+    return nxui::solidContour({body.center(), angles},
+                              shell ? shellOutline(m_shell, body, radius) : nxui::Silhouette(body, radius),
+                              thickness(body));
 }
 
 namespace {
@@ -759,7 +769,37 @@ nxui::Color hollowOf(RowShape shell, const nxui::Color& base) {
     const float k = isGameBox(shell) ? 0.38f : 0.40f + 0.45f * luminance;
     return {base.r * k, base.g * k, base.b * k, 1.f};
 }
+
+// What keeps a game box shut, at the middle of the side that opens.
+nxui::Rect boxClasp(const nxui::Rect& body) {
+    const float u = body.width / 108.f;
+    return {body.right() - 2.6f * u, body.center().y - 9.f * u, 3.3f * u, 18.f * u};
+}
 } // namespace
+
+void GlossyIcon::drawShellSides(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
+                                float radius, float depth, const nxui::Color& color) {
+    ren.drawTiltSides(shellOutline(shell, body, radius), depth, color);
+    if (!isGameBox(shell)) return;
+    // Where it opens: a line along the middle of its edge but for the spine, at
+    // the left, and the clasp over it. (What looks away, the front will cover.)
+    const float u = body.width / 108.f, width = std::max(1.2f, 1.5f * u), in = width * 0.5f;
+    const auto line = [&](float z, const nxui::Color& c) {
+        const nxui::Rect r = body.shrunk(in);
+        const float bend = std::min(radius, r.height * 0.5f) * 0.8f;
+        const nxui::Vec2 path[] = {{r.x + 6.f * u, r.y}, {r.right() - bend, r.y}, {r.right(), r.y + bend},
+                                   {r.right(), r.bottom() - bend}, {r.right() - bend, r.bottom()},
+                                   {r.x + 6.f * u, r.bottom()}};
+        ren.setTiltHeight(-depth * z);
+        for (int i = 0; i < 5; ++i) ren.drawLine(path[i], path[i + 1], c, width);
+    };
+    const nxui::Color dark = hollowOf(shell, color);
+    line(0.56f, nxui::Color::lerp(color, nxui::Color::white(), 0.30f).withAlpha(color.a)); // its lower lip, lit
+    line(0.48f, nxui::Color(dark.r * 0.6f, dark.g * 0.6f, dark.b * 0.6f, color.a));
+    ren.setTiltHeight(0.f);
+    ren.drawTiltSides({boxClasp(body), 1.2f * u}, depth * 0.78f,
+                      nxui::Color::lerp(color, nxui::Color::white(), 0.16f).withAlpha(color.a));
+}
 
 // Shells of our own, with no maker's marks: a bed for the art and some relief.
 void GlossyIcon::drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect& b,
@@ -865,6 +905,9 @@ void GlossyIcon::drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect
                 ren.drawRect({mid + (x - 0.45f) * u, y - 0.7f * u, 0.9f * u, 2.2f * u}, dark);
         }
         ren.drawRoundedRect({b.right() - 1.85f * u, b.y + 4.f * u, 0.8f * u, b.height - 8.f * u}, glint, 0.4f * u);
+        const nxui::Rect clasp = boxClasp(b);
+        ren.drawRoundedRect(clasp.expanded(0.7f * u), dark, 1.6f * u);
+        ren.drawRoundedGradient(clasp, tone(base, 0.30f), tone(base, 0.10f), 1.2f * u);
         if (shell != RowShape::CaseBand) break;
         // The band, white, with our leaf in the colour of the box.
         const auto paper = [&](float v) { return nxui::Color(v * light, v * light, v * light, alpha); };
@@ -877,6 +920,7 @@ void GlossyIcon::drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect
                          paper(0.96f));
         break;
     }
+    case RowShape::Disc: return; // the print goes nearly to its edge
     default: break;
     }
     const float edge = (isGameBox(shell) ? 0.45f : shell == RowShape::Nes ? 1.6f
@@ -884,10 +928,57 @@ void GlossyIcon::drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect
     ren.drawRoundedRect(label.expanded(edge), dark, labelRadius(shell, label) + edge * 1.1f);
 }
 
+namespace {
+// The two rays of light on a disc, one in front of the other, in the colours
+// it splits the light into.
+void drawDiscRays(nxui::Renderer& ren, const nxui::Vec2& c, float radius, float angle, float alpha) {
+    constexpr int kSteps = 14, kBands = 5;
+    constexpr float kSpread = 0.42f;
+    const nxui::Color bands[kBands] = {{0.62f, 0.52f, 1.f}, {0.45f, 0.86f, 1.f}, {0.62f, 1.f, 0.66f},
+                                       {1.f, 0.93f, 0.52f}, {1.f, 0.62f, 0.60f}};
+    for (const float side : {0.f, 3.14159265f}) {
+        for (int i = 0; i < kSteps; ++i) {
+            const float t0 = static_cast<float>(i) / kSteps, t1 = static_cast<float>(i + 1) / kSteps;
+            const float off = (t0 + t1 - 1.f) * 2.1f, ray = alpha * std::exp(-off * off);
+            const float a0 = angle + side + (t0 * 2.f - 1.f) * kSpread, a1 = angle + side + (t1 * 2.f - 1.f) * kSpread;
+            const nxui::Vec2 u0{std::cos(a0), std::sin(a0)}, u1{std::cos(a1), std::sin(a1)};
+            for (int band = 0; band < kBands; ++band) {
+                const float in = radius * (0.27f + 0.71f * static_cast<float>(band) / kBands);
+                const float out = in + radius * 0.71f / kBands;
+                const nxui::Color light = bands[band].withAlpha(ray);
+                ren.drawTriangle(c + u0 * in, c + u0 * out, c + u1 * out, light);
+                ren.drawTriangle(c + u0 * in, c + u1 * out, c + u1 * in, light);
+            }
+        }
+    }
+}
+constexpr float kDiscRay = -0.95f; // where they are at rest
+} // namespace
+
 void GlossyIcon::drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
                              const nxui::Color& base, float light, float alpha) {
     nxui::Rect label = cartridgeLabel(shell, body);
     const float u = body.width / 108.f, edge = 2.5f * u;
+    if (shell == RowShape::Disc) { // its hub: clear, with a ring that stacks it, and the hole
+        const nxui::Vec2 c = body.center();
+        const auto lit = [&](float add, float a) {
+            return nxui::Color(std::min(1.f, base.r + add) * light, std::min(1.f, base.g + add) * light,
+                               std::min(1.f, base.b + add) * light, a * alpha);
+        };
+        const auto ring = [&](float r, float width, const nxui::Color& color) {
+            ren.drawRoundedRectOutline({c.x - r * u, c.y - r * u, r * u * 2.f, r * u * 2.f}, color, r * u,
+                                       std::max(1.f, width * u));
+        };
+        if (s_reflections) drawDiscRays(ren, c, label.width * 0.5f, kDiscRay, 0.15f * alpha * light);
+        ring(51.4f, 0.7f, lit(0.15f, 0.55f));
+        ren.drawCircle(c, 14.6f * u, lit(-0.22f, 1.f), 48);
+        ren.drawCircle(c, 13.8f * u, lit(0.02f, 1.f), 48);
+        ring(11.4f, 0.8f, lit(-0.25f, 1.f));
+        ring(10.6f, 0.8f, lit(0.18f, 1.f));
+        ren.drawCircle(c, 7.4f * u, lit(-0.30f, 1.f), 40);
+        ren.drawCircle({c.x, c.y + 0.4f * u}, 6.5f * u, nxui::Color(0.03f, 0.04f, 0.06f, alpha), 40);
+        return;
+    }
     if (isGameBox(shell)) { // the sheet folds at the spine, under a plastic that shines
         const auto white = [&](float a) { return nxui::Color(1.f, 1.f, 1.f, a * light * alpha); };
         if (shell == RowShape::CaseBand) { label.y -= kBoxBand * u; label.height += kBoxBand * u; }
@@ -896,6 +987,7 @@ void GlossyIcon::drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Re
             ren.drawRect({label.x + i * 0.7f * u, label.y, 0.7f * u, label.height}, white(0.30f * left * left));
         }
         ren.drawRect({label.x + 4.6f * u, label.y, 0.45f * u, label.height}, nxui::Color(0.f, 0.f, 0.f, 0.16f * alpha));
+        if (!s_reflections) return;
         const auto on = [&](float x, float y) { return nxui::Vec2{label.x + label.width * x, y}; };
         const nxui::Vec2 a = on(0.52f, label.y), b = on(0.86f, label.y), c = on(0.10f, label.bottom()),
                          d = on(0.44f, label.bottom());
@@ -925,8 +1017,12 @@ void GlossyIcon::drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Re
 
 void GlossyIcon::drawShine(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Vec2& angles,
                            float alpha) {
-    if (alpha <= 0.01f) return;
+    if (alpha <= 0.01f || !s_reflections) return;
     nxui::Rect art = cartridgeLabel(shell, body);
+    if (shell == RowShape::Disc) { // around it, as it turns
+        drawDiscRays(ren, art.center(), art.width * 0.5f, kDiscRay + angles.x * 2.6f - angles.y * 1.2f, 0.42f * alpha);
+        return;
+    }
     if (shell == RowShape::CaseBand) { // its plastic is over the band too
         const float band = kBoxBand * body.width / 108.f;
         art.y -= band;
@@ -1168,7 +1264,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     m_opacity = a * savedOp;
 
     // Turned: everything from here to endTilt(), its edge first.
-    const nxui::Vec2 angles = nxui::Vec2{m_turn, 0.f} + lean();
+    const nxui::Vec2 angles = turnedBy();
     const bool turned = !isWidget()
         && std::abs(angles.x) + std::abs(angles.y) > 0.001f;
     const float inShell = std::clamp(m_cartridge, 0.f, 1.f);
@@ -1182,7 +1278,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         const nxui::Color side = isCardCase() ? switchu::folders::colorForIndex(m_folderColorIndex)
                                               : nxui::Color::lerp(glass, m_shellColor, cart);
         drawShellSides(ren, cart > 0.f ? m_shell : RowShape::Square, drawRect, plateRadius,
-                       nxui::lerpf(10.f, drawRect.width * kCartridgeDepth, inShell),
+                       thickness(drawRect),
                        side.withAlpha(m_opacity));
     }
 
@@ -1192,7 +1288,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     const nxui::Rect under{drawRect.x + 1.f, drawRect.y + 6.f, drawRect.width, drawRect.height};
     const nxui::Color shadow(0.02f, 0.04f, 0.06f,
                              (m_entryKind == GridEntryKind::Empty ? 0.12f : 0.20f) * m_opacity);
-    if (isPin()) {
+    if (isPin() || isFramed()) {
         // its own, along its shape
     } else if (outline.plain() || outline.size() == 0)
         ren.drawRoundedRect(under, shadow, plateRadius + 1.f);
@@ -1243,7 +1339,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         drawOverArt(ren, m_shell, drawRect, m_shellColor, m_light, m_opacity * cart);
         m_rect = drawRect;
         setCornerRadius(radius);
-    } else if (isCardCase() || isPin()) {
+    } else if (isCardCase() || isPin() || isFramed()) {
         onContentRender(ren); // see-through: no glass tile behind it
     } else {
         nxui::GlassWidget::onRender(ren);
@@ -1307,15 +1403,9 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     nxui::Rect r = drawRect;
     float rad = plateRadius;
 
-    float focusGlow = m_focusGlow.value();
-    if (focusGlow > 0.01f && s > 0.5f && !isPin()) {
-        float breathe = 0.5f + 0.5f * std::sin(m_suspendPulse * 1.8f + 0.4f);
-        nxui::Color focusColor = nxui::Color(0.65f, 0.90f, 1.f, (0.08f + 0.04f * breathe) * focusGlow * a);
-        ren.drawRing(r, rad, outline, 5.f * focusGlow, 2.f, focusColor);
-    }
-
     // The marks go on the art.
-    const nxui::Rect face = cart > 0.f ? nxui::Rect::lerp(r, cartridgeLabel(m_shell, r), cart) : r;
+    nxui::Rect face = cart > 0.f ? nxui::Rect::lerp(r, cartridgeLabel(m_shell, r), cart) : r;
+    if (m_shell == RowShape::Disc) face = face.shrunk(r.width * 0.10f * cart); // (it has no corners)
     if (m_isGameCard && !m_notLaunchable && s > 0.5f) {
         float badgeW = 66.f * s;
         float badgeH = 48.f * s;
@@ -1349,12 +1439,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     if (m_suspended && s > 0.5f) {
         // Soft breathe so an open title reads clearly without looking like focus.
         const float pulse = 0.5f + 0.5f * std::sin(m_suspendPulse);
-        const float outerAlpha = (0.28f + 0.42f * pulse) * a;
-        const float innerAlpha = (0.55f + 0.35f * pulse) * a;
         const nxui::Color glow(0.20f, 0.92f, 0.50f, 1.f);
-
-        ren.drawRing(r, rad, outline, 5.f * s, 4.5f * s, glow.withAlpha(outerAlpha * 0.55f));
-        ren.drawRing(r, rad, outline, 2.f * s, 3.2f * s, glow.withAlpha(innerAlpha));
 
         float badgeSize = 28.f * s;
         float badgeX = face.right()  - badgeSize - 4.f * s;
@@ -1375,6 +1460,23 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     }
     if (turned)
         ren.endTilt();
+
+    // Its rings, around all of it as it is seen: the front and its edge.
+    const float focusGlow = m_focusGlow.value();
+    const bool glows = focusGlow > 0.01f && s > 0.5f && !isPin(), running = m_suspended && s > 0.5f;
+    if (!glows && !running) return;
+    const nxui::Silhouette around = contour(r, rad);
+    if (glows) {
+        const float breathe = 0.5f + 0.5f * std::sin(m_suspendPulse * 1.8f + 0.4f);
+        const nxui::Color focusColor(0.65f, 0.90f, 1.f, (0.08f + 0.04f * breathe) * focusGlow * a);
+        ren.drawRing(r, rad, around, 5.f * focusGlow, 2.f, focusColor);
+    }
+    if (running) {
+        const float pulse = 0.5f + 0.5f * std::sin(m_suspendPulse);
+        const nxui::Color glow(0.20f, 0.92f, 0.50f, 1.f);
+        ren.drawRing(r, rad, around, 5.f * s, 4.5f * s, glow.withAlpha((0.28f + 0.42f * pulse) * a * 0.55f));
+        ren.drawRing(r, rad, around, 2.f * s, 3.2f * s, glow.withAlpha((0.55f + 0.35f * pulse) * a));
+    }
 }
 
 void GlossyIcon::onContentRender(nxui::Renderer& ren) {
@@ -1441,7 +1543,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
     if (m_entryKind == GridEntryKind::Widget) {
         if (!m_faceLive) return;
         switchu::widgets::drawWidgetFace(ren, widgetFaceNow(), *m_faceLive,
-                                         r.shrunk(isPin() ? 4.f * s : std::max(8.f, 10.f * s)),
+                                         isFramed() ? r : r.shrunk(isPin() ? 4.f * s : std::max(8.f, 10.f * s)),
                                          std::max(8.f, rad - 6.f), m_opacity);
         return;
     }

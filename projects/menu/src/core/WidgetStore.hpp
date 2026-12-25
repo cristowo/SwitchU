@@ -97,6 +97,7 @@ inline constexpr bool isTallPosterGameTile(WidgetSize size) {
 
 inline constexpr int kPinNoBorder = -1;
 inline constexpr int kPinWhite = 0x1ECECEF; // the white of addColorRows()
+inline constexpr int kFrameWood = 0x18A5A34;
 
 struct Widget {
     std::uint32_t id = 0;
@@ -114,7 +115,7 @@ struct Widget {
     float focusX = 0.5f, focusY = 0.5f;
     bool logo = false;          // its game's logo over it
     std::array<PhotoArt, 3> art{}; // by shape: square, wide, tall
-    int border = kPinWhite;     // a pin's: a folder's colour (FolderPalette), or none
+    int border = kPinWhite;     // a pin's, or a photo's frame: a folder's colour (FolderPalette), or none
     // A photo, a pin and the last game: A starts the game.
     bool launch = true;
     std::uint64_t launchId = 0; // a photo or a pin: that game rather than the one it shows

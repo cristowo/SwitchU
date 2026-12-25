@@ -15,9 +15,8 @@ public:
     void setColor(const nxui::Color& c) { m_color = c; }
     void setCornerRadius(float r)  { m_cornerRadius.setImmediate(r); }
     void setBorderWidth(float w)   { m_borderWidth = w; }
-    // How what it frames is turned (nxui::Tilt), asked as it is drawn.
-    void setAngles(std::function<nxui::Vec2()> angles) { m_angles = std::move(angles); }
-    // The contour of what it frames, at that size, if it is not a rounded rect.
+    // The contour of what it frames, at that size, if it is not a rounded rect;
+    // asked as it is drawn.
     using ShapeOf = std::function<nxui::Silhouette(const nxui::Rect&, float radius)>;
     void setShape(ShapeOf shape) { m_shape = std::move(shape); }
     // What it frames shows by itself that it is chosen: nothing is drawn.
@@ -34,7 +33,6 @@ protected:
 private:
     float computeAdaptiveDuration(const nxui::Rect& target, float targetCornerRadius, float baseDuration) const;
 
-    std::function<nxui::Vec2()> m_angles;
     ShapeOf m_shape;
     std::function<bool()> m_hidden;
     nxui::AnimatedFloat m_x, m_y, m_w, m_h;

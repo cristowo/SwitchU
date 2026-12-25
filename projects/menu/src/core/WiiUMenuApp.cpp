@@ -3660,10 +3660,15 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
         itemOrder.push_back(item.titleId);
         byId.emplace(item.titleId, std::move(item));
     }
+    std::unordered_set<std::uint64_t> notOnRow; // widgets: they keep their place in the grid
     for (const auto& widget : m_widgetStore.all()) {
         const auto supported = switchu::widgets::supportedSizes(
             widget.type, m_appLayoutMode);
-        if (supported.empty())
+        if (supported.empty()) {
+            notOnRow.insert(switchu::widgets::widgetTitleId(widget.id));
+            continue;
+        }
+        if (isHiddenApp(switchu::widgets::widgetTitleId(widget.id), slotsView()))
             continue;
         PendingApp item;
         item.id = "widget:" + std::to_string(widget.id);
@@ -3691,7 +3696,7 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
         landPlaced.reserve(byId.size());
         for (auto& slotTid : land) {
             if (slotTid == 0) continue;
-            if (!byId.count(slotTid) || landPlaced.count(slotTid)) {
+            if ((!byId.count(slotTid) && !notOnRow.count(slotTid)) || landPlaced.count(slotTid)) {
                 slotTid = 0;
                 continue;
             }
@@ -3742,15 +3747,10 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
 
     std::unordered_set<uint64_t> placed;
     placed.reserve(byId.size());
-    std::unordered_set<std::uint64_t> hiddenWidgetIds;
-    for (const auto& widget : m_widgetStore.all()) {
-        if (switchu::widgets::supportedSizes(widget.type, m_appLayoutMode).empty())
-            hiddenWidgetIds.insert(switchu::widgets::widgetTitleId(widget.id));
-    }
     for (auto& slotTid : slots) {
         if (slotTid == 0)
             continue;
-        if (hiddenWidgetIds.count(slotTid)) {
+        if (notOnRow.count(slotTid)) {
             placed.insert(slotTid);
             continue;
         }
@@ -3863,7 +3863,7 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
             continue;
         }
         const std::uint64_t tid = slots[static_cast<std::size_t>(index)];
-        if (hiddenWidgetIds.count(tid))
+        if (notOnRow.count(tid))
             continue;
         if (tid == 0) {
             PendingApp empty;
@@ -3894,6 +3894,22 @@ void WiiUMenuApp::composeRootPending(std::vector<PendingApp>& apps) {
     }
 
     apps = std::move(ordered);
+}
+
+AppEntry WiiUMenuApp::widgetEntry(const switchu::widgets::Widget& widget) const {
+    AppEntry entry;
+    entry.id = "widget:" + std::to_string(widget.id);
+    entry.title = widgetTitle(widget);
+    entry.titleId = switchu::widgets::widgetTitleId(widget.id);
+    entry.kind = GridEntryKind::Widget;
+    entry.widgetId = widget.id;
+    entry.widgetType = widget.type;
+    const auto size = switchu::widgets::demoteWidgetTileToFit(
+        widget.type, widget.size, m_appLayoutMode, activeGridColumns(), activeGridRows());
+    entry.widgetColumns = size.columns;
+    entry.widgetRows = size.rows;
+    entry.widgetAssetRef = widget.assetRef;
+    return entry;
 }
 
 GridModel WiiUMenuApp::buildRootFolderModel() {
@@ -3936,20 +3952,10 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
         entries.emplace(entry.titleId, std::move(entry));
     }
     for (const auto& widget : m_widgetStore.all()) {
-        if (switchu::widgets::supportedSizes(widget.type, m_appLayoutMode).empty())
+        if (switchu::widgets::supportedSizes(widget.type, m_appLayoutMode).empty()
+            || isHiddenApp(switchu::widgets::widgetTitleId(widget.id), slotsView()))
             continue;
-        AppEntry entry;
-        entry.id = "widget:" + std::to_string(widget.id);
-        entry.title = widgetTitle(widget);
-        entry.titleId = switchu::widgets::widgetTitleId(widget.id);
-        entry.kind = GridEntryKind::Widget;
-        entry.widgetId = widget.id;
-        entry.widgetType = widget.type;
-        const auto size = switchu::widgets::demoteWidgetTileToFit(
-            widget.type, widget.size, m_appLayoutMode, columns, rows);
-        entry.widgetColumns = size.columns;
-        entry.widgetRows = size.rows;
-        entry.widgetAssetRef = widget.assetRef;
+        AppEntry entry = widgetEntry(widget);
         entries.emplace(entry.titleId, std::move(entry));
     }
 
@@ -3961,7 +3967,8 @@ GridModel WiiUMenuApp::buildRootFolderModel() {
         for (const auto& folder : m_folderStore.all())
             m_layoutSlots.push_back(folderTitleId(folder.id));
         for (const auto& widget : m_widgetStore.all())
-            m_layoutSlots.push_back(switchu::widgets::widgetTitleId(widget.id));
+            if (const auto id = switchu::widgets::widgetTitleId(widget.id); !isHiddenApp(id, slotsView()))
+                m_layoutSlots.push_back(id);
     }
     for (const auto& pair : entries) {
         if (std::find(m_layoutSlots.begin(), m_layoutSlots.end(), pair.first) == m_layoutSlots.end()) {
@@ -4248,7 +4255,7 @@ GridModel WiiUMenuApp::homeRowModel(const GridModel& source) {
     auto row = compactDynamicLineEntries(source).entries();
     // What is hidden here and not in the grid, and the other way round.
     std::erase_if(row, [this](const AppEntry& entry) {
-        return entry.isApplication() && isHiddenApp(entry.titleId, HomeView::Row);
+        return isHiddenApp(entry.titleId, HomeView::Row);
     });
     std::vector<std::uint64_t> onlyHere;
     for (const auto& app : m_allApps) {
@@ -4258,6 +4265,14 @@ GridModel WiiUMenuApp::homeRowModel(const GridModel& source) {
         row.push_back(app);
         row.back().widgetColumns = row.back().widgetRows = 1;
         onlyHere.push_back(app.titleId);
+    }
+    for (const auto& widget : m_widgetStore.all()) {
+        const auto id = switchu::widgets::widgetTitleId(widget.id);
+        if (!isHiddenApp(id, slotsView()) || isHiddenApp(id, HomeView::Row)
+            || switchu::widgets::supportedSizes(widget.type, AppLayoutMode::DynamicLine).empty())
+            continue;
+        row.push_back(widgetEntry(widget));
+        onlyHere.push_back(id);
     }
     if (learnRowOrder(m_rowOrder, onlyHere)) saveMenuLayout();
     applyRowOrder(row, m_rowOrder);
@@ -8675,16 +8690,11 @@ void WiiUMenuApp::buildGrid() {
     // so folder-peek warm uses the real focus (not index 0).
 
     m_cursor = std::make_shared<SelectionCursor>();
-    m_cursor->setAngles([this]() {
-        return m_grid && !m_editMode ? m_grid->anglesOf(focusManager().current()) : nxui::Vec2{};
-    });
     m_cursor->setShape([this](const nxui::Rect& ring, float radius) {
-        const nxui::Widget* tile = m_editMode ? m_editGhostIcon.get() : focusManager().current();
+        nxui::Widget* tile = m_editMode ? m_editGhostIcon.get() : focusManager().current();
         if (!m_grid || !tile || (!m_editMode && tile->tag() != "glossy_icon"))
             return nxui::Silhouette{};
-        const auto& icon = static_cast<const GlossyIcon&>(*tile);
-        return !icon.isCardCase() && m_grid->cartridgeAmount(icon) > 0.5f
-            ? GlossyIcon::shellOutline(m_grid->shellOf(icon), ring, radius) : nxui::Silhouette{};
+        return m_grid->contourOf(static_cast<GlossyIcon&>(*tile), ring, radius);
     });
     m_cursor->setHidden([this]() {
         const nxui::Widget* tile = m_editMode ? nullptr : focusManager().current();
@@ -13385,6 +13395,8 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     // Re-sample the focus ring every frame when the focused tile is moving or
     // focus-scaling: dynamic-line / morph (carousel motion), and grid 2x3 /
     // 4x2 / 2x1 (outside-fit ring must track focusScale like the green pulse).
+    app().setSavingPower(m_config.batterySaver);
+    GlossyIcon::setReflections(!m_config.batterySaver);
     if (m_grid) {
         auto* focused = focusManager().current();
         {
@@ -13400,7 +13412,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 lean = {axis(input.rightStickX()) * (row ? 0.90f : 0.45f),
                         axis(input.rightStickY()) * (row ? 0.65f : 0.38f)};
             }
-            m_grid->leanFocused(lean, !m_editMode);
+            m_grid->leanFocused(lean, !m_editMode && !m_config.batterySaver);
         }
         if (focused && focused->tag() == "glossy_icon") {
             bool resample = m_grid->isDynamicLine() || m_grid->isLayoutMorphing();
@@ -14723,7 +14735,9 @@ void WiiUMenuApp::showHiddenAppsMenu() {
     std::vector<ContextMenu::Item> items;
     for (const std::uint64_t titleId : hiddenHere) {
         std::string name;
-        if (const auto custom = m_customNames.find(titleId); custom != m_customNames.end())
+        if (const auto* widget = m_widgetStore.find(switchu::widgets::widgetIdFromTitleId(titleId)))
+            name = widgetTitle(*widget);
+        else if (const auto custom = m_customNames.find(titleId); custom != m_customNames.end())
             name = custom->second;
         else if (switchu::control_cache::Meta meta{}; switchu::control_cache::readMeta(titleId, meta))
             name = meta.name;
@@ -15226,6 +15240,9 @@ std::vector<std::uint64_t> WiiUMenuApp::hiddenAppsHere() const {
     for (const auto& app : m_allApps)
         if (isHiddenApp(app.titleId, homeView()) && m_folderStore.folderForTitle(app.titleId) == 0)
             hidden.push_back(app.titleId);
+    for (const auto& widget : m_widgetStore.all())
+        if (const auto id = switchu::widgets::widgetTitleId(widget.id); isHiddenApp(id, homeView()))
+            hidden.push_back(id);
     return hidden;
 }
 
@@ -15241,7 +15258,8 @@ void WiiUMenuApp::setHiddenViews(const std::map<std::uint64_t, unsigned>& hidden
     for (const auto& [titleId, views] : hidden) {
         const auto before = m_config.hiddenApps.find(titleId);
         const unsigned old = before == m_config.hiddenApps.end() ? 0u : before->second;
-        if (old == views || !installedApp(titleId)) continue;
+        if (old == views || (!installedApp(titleId)
+                && !m_widgetStore.find(switchu::widgets::widgetIdFromTitleId(titleId)))) continue;
         changed |= old ^ views;
         if (views != 0) m_config.hiddenApps[titleId] = views;
         else m_config.hiddenApps.erase(titleId);
@@ -15386,7 +15404,9 @@ void WiiUMenuApp::clearStaleSlots() {
         if (m_folderStore.folderForTitle(app.titleId) == 0 && !isHiddenApp(app.titleId, slotsView()))
             onHome.insert(app.titleId);
     for (const auto& folder : m_folderStore.all()) onHome.insert(folderTitleId(folder.id));
-    for (const auto& widget : m_widgetStore.all()) onHome.insert(switchu::widgets::widgetTitleId(widget.id));
+    for (const auto& widget : m_widgetStore.all())
+        if (const auto id = switchu::widgets::widgetTitleId(widget.id); !isHiddenApp(id, slotsView()))
+            onHome.insert(id);
     for (auto& slot : m_portraitLayoutSlots)
         if (!onHome.contains(slot)) slot = 0;
     for (auto& slot : m_layoutSlots)

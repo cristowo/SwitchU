@@ -63,11 +63,15 @@ public:
     static void drawShellSides(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
                                float radius, float depth, const nxui::Color& color);
     static nxui::Silhouette shellOutline(RowShape shell, const nxui::Rect& body, float radius);
+    // What it covers on the screen, drawn in `body` as it is turned now; empty,
+    // a rounded rect.
+    nxui::Silhouette contour(const nxui::Rect& body, float radius) const;
     // The corners of a small shell are not as round as a tile's.
     static float labelRadius(RowShape shell, const nxui::Rect& label) {
-        return label.width * (isGameBox(shell) ? 0.012f : shell == RowShape::Gba ? 0.03f : 0.07f);
+        return label.width * (shell == RowShape::Disc ? 0.5f : isGameBox(shell) ? 0.012f : shell == RowShape::Gba ? 0.03f : 0.07f);
     }
     static float shellRadius(RowShape shell, float tileRadius, float width) {
+        if (shell == RowShape::Disc) return width * 0.5f;
         return std::min(tileRadius, width * (isGameBox(shell) ? 0.04f : 0.105f));
     }
     // Over the art, once drawn: the cut of a card, the plastic of a box.
@@ -76,6 +80,8 @@ public:
     // The light that goes across the art as it turns.
     static void drawShine(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Vec2& angles,
                           float alpha);
+    // Off, no light on the shells nor on what is in them (battery saver).
+    static void setReflections(bool on) { s_reflections = on; }
     // What the player chose (kShellOwnColor...), for a cover of that main colour.
     static nxui::Color shellColor(RowShape shell, int choice = kShellOwnColor, int coverColor = -1);
     // Where the player leans it and, for the focused one, that it swings on its
@@ -139,6 +145,8 @@ public:
     }
     // Chosen, the light goes around its shape: no frame.
     bool hasOwnRing() const { return isPin() && m_widgetLogoTexture && m_widgetLogoTexture->valid(); }
+    // A photo in its frame: that alone too.
+    bool isFramed() const { return isWidget() && m_face.framed(); }
     // A folder drawn as a case for cards: it turns with the shells of the row.
     bool isCardCase() const {
         return m_entryKind == GridEntryKind::Folder
@@ -263,6 +271,14 @@ protected:
     void onContentRender(nxui::Renderer& ren) override;
 
 private:
+    nxui::Vec2 turnedBy() const {
+        return isWidget() && !isPin() && !isFramed() ? nxui::Vec2{} : nxui::Vec2{m_turn, 0.f} + lean();
+    }
+    float thickness(const nxui::Rect& body) const { // of its edge
+        if (isPin()) return 0.f;
+        if (isFramed()) return std::min(body.width, body.height) * switchu::widgets::kFrameDepth;
+        return nxui::lerpf(10.f, body.width * shellDepth(m_shell), std::clamp(m_cartridge, 0.f, 1.f));
+    }
     void drawCaseBackdrop(nxui::Renderer& ren, const nxui::Rect& cover, float radius, float alpha) const;
 
     std::string m_title;
@@ -276,6 +292,7 @@ private:
     float m_light = 1.f; // of the art, as it turns away
     nxui::Vec2 m_lean{};
     nxui::Vec2 m_leanTarget{};
+    static inline bool s_reflections = true;
     bool m_swings = false;
     float m_swing = 0.f, m_swingTime = 0.f; // how much, from 0 at rest
     nxui::Texture*    m_tex = nullptr;

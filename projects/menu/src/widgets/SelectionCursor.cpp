@@ -182,9 +182,6 @@ void SelectionCursor::onRender(nxui::Renderer& ren) {
     const float outerAlpha = (0.28f + 0.22f * wave) * m_opacity;
     const float innerAlpha = (0.72f + 0.20f * wave) * m_opacity;
 
-    const nxui::Vec2 angles = m_angles ? m_angles() : nxui::Vec2{};
-    if (angles.x != 0.f || angles.y != 0.f)
-        ren.beginTilt({r.center(), angles});
     const nxui::Silhouette shape = m_shape ? m_shape(r, cr) : nxui::Silhouette{};
     const auto ring = [&](float outward, float width, float alpha) {
         ren.drawRing(r, cr, shape, outward, width, m_color.withAlpha(alpha));
@@ -193,5 +190,4 @@ void SelectionCursor::onRender(nxui::Renderer& ren) {
         ring(7.f * arrival, 2.f, 0.28f * arrival * m_opacity);
     ring(5.f, m_borderWidth + 1.5f, outerAlpha * 0.55f);
     ring(2.f, m_borderWidth, innerAlpha);
-    ren.endTilt();
 }

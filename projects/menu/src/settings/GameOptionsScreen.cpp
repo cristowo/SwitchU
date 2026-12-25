@@ -154,7 +154,7 @@ GameOptionsScreen::Tab GameOptionsScreen::shellTab() {
     t.items.push_back(shells::shapeCards(
         i18n.tr("game.own_shell", "Cartridge of this game"),
         i18n.tr("game.own_shell_desc", "On the shelf, and in the one-row view with the covers set to \"Per game\"."),
-        choices, 5, m_game.shell,
+        choices, 4, m_game.shell,
         [this, apply](RowShape shell) {
             m_game.shell = shell;
             apply();
@@ -233,21 +233,12 @@ void GameOptionsScreen::buildTabs() {
     }
 
     if (m_game.canMove) {
-        SettingItem show;
-        show.type = ItemType::Toggle;
-        show.label = i18n.tr("game.show_in", "Views it is in");
-        show.description = i18n.tr("game.show_in_desc",
-            "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view.");
-        show.options = {i18n.tr("page_tools.view_grid", "Grid"), i18n.tr("page_tools.view_row", "One row"),
-                        i18n.tr("game.view_cartridges", "Shelf")}; // as in HomeView
-        show.checkGlyphs = {0xE8F0, 0xE3F4, 0xE623}; // the view button's
-        show.extraHeight = 54.f;
-        show.intVal = static_cast<int>(kEveryHomeView & ~m_game.hiddenViews);
-        show.onChange = [this](SettingItem& self) {
-            m_game.hiddenViews = kEveryHomeView & ~static_cast<unsigned>(self.intVal);
-            if (m_hiddenViewsCb) m_hiddenViewsCb(static_cast<int>(m_game.hiddenViews));
-        };
-        data.items.push_back(std::move(show));
+        data.items.push_back(settings::shells::homeViewsRow(i18n.tr("game.show_in_desc",
+            "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view."),
+            m_game.hiddenViews, true, [this](unsigned hidden) {
+                m_game.hiddenViews = hidden;
+                if (m_hiddenViewsCb) m_hiddenViewsCb(static_cast<int>(hidden));
+            }));
     }
 
     {

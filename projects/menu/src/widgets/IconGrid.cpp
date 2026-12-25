@@ -570,12 +570,15 @@ void IconGrid::leanFocused(const nxui::Vec2& angles, bool swings) {
     }
 }
 
-nxui::Vec2 IconGrid::anglesOf(const nxui::Widget* tile) const {
+// As it is drawn: in its shell, that it only has meanwhile.
+nxui::Silhouette IconGrid::contourOf(GlossyIcon& tile, const nxui::Rect& body, float radius) const {
+    float turn = 0.f;
     for (int i = 0; i < (int)m_allIcons.size(); ++i)
-        if (const auto& icon = m_allIcons[(std::size_t)i]; icon.get() == tile)
-            return icon->isWidget() && !icon->isPin() ? nxui::Vec2{}
-                : nxui::Vec2{cartridgeTurn(i), 0.f} + icon->lean();
-    return {};
+        if (m_allIcons[(std::size_t)i].get() == &tile) turn = cartridgeTurn(i);
+    dress(tile, turn);
+    const nxui::Silhouette contour = tile.contour(body, radius);
+    tile.setCartridge(0.f);
+    return contour;
 }
 
 nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,

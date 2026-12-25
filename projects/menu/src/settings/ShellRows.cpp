@@ -18,7 +18,7 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
     const float radius = GlossyIcon::shellRadius(shell, 20.f, body.width);
     if (turn != 0.f) {
         ren.beginTilt({body.center(), {turn, 0.f}});
-        GlossyIcon::drawShellSides(ren, shell, body, radius, body.width * kCartridgeDepth, base.withAlpha(opacity));
+        GlossyIcon::drawShellSides(ren, shell, body, radius, body.width * shellDepth(shell), base.withAlpha(opacity));
     }
     GlossyIcon::drawShell(ren, shell, body, base, radius, 1.f, opacity);
     const nxui::Rect label = GlossyIcon::cartridgeLabel(shell, body);
@@ -30,10 +30,14 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
                               label.width * fill, label.height * fill};
         const float fit = std::min(label.width / w, label.height / h);
         const nxui::Rect whole{label.center().x - w * fit * 0.5f, label.center().y - h * fit * 0.5f, w * fit, h * fit};
-        if (whole.width < label.width * 0.85f || whole.height < label.height * 0.85f)
+        const bool round = shell == RowShape::Disc; // it cuts the cover itself
+        if (!round && (whole.width < label.width * 0.85f || whole.height < label.height * 0.85f))
             ren.drawTextureSubRounded(cover, part, label, corner, {0.34f, 0.34f, 0.34f, opacity});
-        ren.drawTextureRounded(cover, whole, std::min({whole.width * 0.07f, whole.height * 0.07f, corner}),
-                               nxui::Color::white().withAlpha(opacity));
+        if (round)
+            ren.drawTextureSubRounded(cover, part, label, corner, nxui::Color::white().withAlpha(opacity));
+        else
+            ren.drawTextureRounded(cover, whole, std::min({whole.width * 0.07f, whole.height * 0.07f, corner}),
+                                   nxui::Color::white().withAlpha(opacity));
     } else {
         ren.drawRoundedRect(label, art, corner);
     }
@@ -78,6 +82,36 @@ ColorChoices shellColorChoices(bool ofOneGame) {
                          {kShellCoverColor, i18n.tr("game.color_cover", "From the cover")}};
     if (ofOneGame) choices.insert(choices.begin(), {kShellSameColor, i18n.tr("game.color_same", "Like the others")});
     return choices;
+}
+
+Item homeViewsRow(std::string description, unsigned hidden, bool row, std::function<void(unsigned)> change) {
+    auto& i18n = nxui::I18n::instance();
+    struct View { HomeView view; const char* key; const char* name; std::uint32_t glyph; }; // the view button's
+    constexpr View kViews[] = {{HomeView::Grid, "page_tools.view_grid", "Grid", 0xE8F0},
+                               {HomeView::Row, "page_tools.view_row", "One row", 0xE3F4},
+                               {HomeView::Cartridges, "game.view_cartridges", "Shelf", 0xE623}};
+    Item it;
+    it.type = ItemType::Toggle;
+    it.label = i18n.tr("game.show_in", "Views it is in");
+    it.description = std::move(description);
+    it.extraHeight = 54.f;
+    it.intVal = 0;
+    std::vector<unsigned> bits;
+    for (const auto& view : kViews) {
+        if (view.view == HomeView::Row && !row) continue;
+        const unsigned bit = homeViewBit(view.view);
+        if (!(hidden & bit)) it.intVal |= 1 << bits.size();
+        bits.push_back(bit);
+        it.options.push_back(i18n.tr(view.key, view.name));
+        it.checkGlyphs.push_back(view.glyph);
+    }
+    it.onChange = [bits, change = std::move(change)](Item& self) {
+        unsigned out = 0;
+        for (std::size_t i = 0; i < bits.size(); ++i)
+            if (!(self.intVal >> i & 1)) out |= bits[i];
+        change(out);
+    };
+    return it;
 }
 
 ColorChoices withNamedColors(ColorChoices choices) {

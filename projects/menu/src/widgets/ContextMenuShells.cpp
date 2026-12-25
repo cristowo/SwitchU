@@ -23,7 +23,7 @@ void ContextMenu::showShellPicker(ShellPicker picker) {
                                     [this](const auto& c) { return c.first == m_shells->color; });
     m_colorAt = color == m_shells->colors.end() ? 0 : static_cast<int>(color - m_shells->colors.begin());
     m_onColors = false;
-    m_shellColumns = m_canvasW < m_canvasH ? 5 : 10;
+    m_shellColumns = m_canvasW < m_canvasH ? 6 : 11;
     const float height = kPad * 2.f + kNameHeight + kCardHeight * shellLines() + kDotLine * 2.f;
     place({}, height);
     const float width = std::min(1140.f, m_canvasW - 40.f);

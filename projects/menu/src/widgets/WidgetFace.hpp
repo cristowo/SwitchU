@@ -84,7 +84,7 @@ struct FaceLive {
 
     float hopAge = 10.f;          // seconds since the frog was asked to hop
     float rollAge = 10.f;         // seconds since the die was thrown
-    bool music3d = false;         // the turntable and the sleeve, in space
+    bool music3d = false;         // its machines, in space
 };
 
 /// One widget: what it was set to, and its own picture.
@@ -103,13 +103,19 @@ struct WidgetFace {
     bool fill = false;
     float zoom = 1.f, focusX = 0.5f, focusY = 0.5f;
     nxui::Texture* logo = nullptr; // a pin's outline (PinArt)
-    nxui::Color border{0.f, 0.f, 0.f, 0.f}; // a pin's
+    nxui::Color border{0.f, 0.f, 0.f, 0.f}; // a pin's, and a photo's frame
     nxui::Vec2 lean{};            // how what it shows in space is turned (nxui::Tilt)
     float halo = 0.f;             // 0-1: the light around a pin that is chosen
     nxui::Color accent = nxui::Color::white();
     bool light = false;           // the theme's mode
     bool poster = false;          // one row: the frame is a tall cover
+
+    /// A photo in its frame, in space: no card behind it.
+    bool framed() const { return type == WidgetType::ImagePin && !pinned && style == 1; }
 };
+
+/// How thick that frame is, of its shorter side.
+inline constexpr float kFrameDepth = 0.075f;
 
 /// How far a pin on show swings to its sides, at that time.
 inline float pinSwing(float time) { return 0.32f * std::sin(time * 1.4f); }

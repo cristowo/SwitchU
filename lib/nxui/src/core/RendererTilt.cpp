@@ -15,8 +15,8 @@ void Renderer::drawTiltSides(const Silhouette& shape, float depth, const Color& 
     };
     // Where the shape turns in, one face can hide part of another: the far ones
     // go first.
-    std::array<std::pair<float, std::uint8_t>, 72> order;
-    const std::size_t count = std::min(shape.size(), order.size());
+    std::array<std::pair<float, std::uint8_t>, Silhouette::kMost> order;
+    const std::size_t count = shape.size();
     for (std::size_t i = 0; i < count; ++i) {
         const Vec2 mid = (shape[i].at + shape[i + 1].at) * 0.5f;
         order[i] = {shape.plain() ? 0.f : -m_tilt.project(mid.x, mid.y, front).w, static_cast<std::uint8_t>(i)};

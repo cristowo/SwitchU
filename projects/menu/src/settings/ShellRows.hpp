@@ -40,4 +40,8 @@ ColorChoices shellColorChoices(bool ofOneGame);
 constexpr int kVividColors = 7;
 ColorChoices withNamedColors(ColorChoices first);
 
+// Which of HOME's views a game or a widget is in, ticked. `hidden`: the ones it
+// is out of (homeViewBit); `row`: whether the one-row view can show it.
+Item homeViewsRow(std::string description, unsigned hidden, bool row, std::function<void(unsigned)> change);
+
 } // namespace settings::shells

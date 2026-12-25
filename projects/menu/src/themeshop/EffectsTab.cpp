@@ -72,7 +72,7 @@ ThemeShopScreen::Tab themeshop::tabs::EffectsTab::build(ThemeShopScreen& screen)
                       "Lite mode is held while Frame Tap is streaming. "
                       "Disconnect the viewer to change Battery Saver.")
             : i18n.tr("themeshop.options.battery_saver_desc",
-                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
+                      "Icons only, no reflections on games, nothing moves by itself and fewer frames while you do nothing. Also in Quick Settings.");
         it.type = ItemType::Toggle;
         it.enabled = !ft;
         it.boolVal = screen.m_batterySaver || ft;
@@ -102,7 +102,7 @@ ThemeShopScreen::Tab themeshop::tabs::EffectsTab::build(ThemeShopScreen& screen)
                       "Lite mode is held while Frame Tap is streaming. "
                       "Disconnect the viewer to change Battery Saver.")
             : i18n.tr("themeshop.options.battery_saver_desc",
-                      "Lighten HOME memory and GPU use. Also available in Quick Settings.");
+                      "Icons only, no reflections on games, nothing moves by itself and fewer frames while you do nothing. Also in Quick Settings.");
     };
 
     return t;

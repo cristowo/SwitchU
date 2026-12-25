@@ -1,7 +1,7 @@
 #include "core/AppLayoutMode.hpp"
 #include "core/WidgetStore.hpp"
 #include "widgets/FolderStyleDraw.hpp"
-#include <nxui/core/Silhouette.hpp>
+#include <nxui/core/SolidContour.hpp>
 #include <nxui/core/Tilt.hpp>
 
 #include <algorithm>
@@ -33,7 +33,7 @@ int main() {
         const bool cart = isShell(shape);
         const auto size = [&](float scale, float turn, float& left, float& right) {
             reach(t.width * scale, t.height * scale, turn,
-                  cart ? t.width * scale * kCartridgeDepth : 0.f, left, right);
+                  cart ? t.width * scale * shellDepth(shape) : 0.f, left, right);
         };
         const float turn = cart ? kCartridgeTurn : 0.f; // the ones at the right look left
         float fl, fr, nl, nr, al, ar;
@@ -79,7 +79,8 @@ int main() {
     }
     // The borders of the games in an open folder: none, or a shell for an icon.
     assert(folderShell(0) == RowShape::Square && folderShell(1) == RowShape::Cartridge
-           && folderShell(3) == RowShape::Card3ds && folderShell(7) == RowShape::N64 && folderShell(kFolderShells - 1) == RowShape::CaseSquare
+           && folderShell(3) == RowShape::Card3ds && folderShell(7) == RowShape::N64 && folderShell(8) == RowShape::CaseSquare
+           && folderShell(kFolderShells - 1) == RowShape::Disc
            && folderShell(kFolderShells) == RowShape::Square);
     // Every shape is once in the order they are gone through.
     for (int i = 0; i < kRowShapes; ++i)
@@ -109,11 +110,47 @@ int main() {
         assert(std::fabs(area - expected) < 12.f && std::fabs(right - widest) < 0.01f);
         assert(shape.plain() == (expected == 10914.f));
     }
+    // Turned, the contour on the screen holds the front, the back and nothing
+    // more, and keeps the step of the tab.
+    for (const auto& shape : {Silhouette({0.f, 0.f, 100.f, 110.f}, 10.f), Silhouette(tabbed),
+                              Silhouette::circle({50.f, 55.f}, 50.f)}) {
+        for (const nxui::Vec2 angles : {nxui::Vec2{0.02f, 0.f}, {0.32f, 0.f}, {-0.6f, 0.3f}, {1.2f, -0.6f}}) {
+            const nxui::Tilt tilt({50.f, 55.f}, angles);
+            const Silhouette around = nxui::solidContour(tilt, shape, 12.f);
+            assert(around.size() >= 8 && around.size() <= Silhouette::kMost && !around.plain());
+            float area = 0.f, left = 1e9f, right = -1e9f;
+            for (std::size_t i = 0; i < around.size(); ++i) {
+                const auto &a = around[i].at, &b = around[i + 1].at;
+                area += (a.x * b.y - b.x * a.y) * 0.5f;
+                left = std::min(left, a.x);
+                right = std::max(right, a.x);
+            }
+            float low = 1e9f, high = -1e9f;
+            for (std::size_t i = 0; i < shape.size(); ++i)
+                for (const float z : {0.f, -12.f}) {
+                    const auto p = tilt.project(shape[i].at.x, shape[i].at.y, z);
+                    low = std::min(low, p.x);
+                    high = std::max(high, p.x);
+                    // inside it, or on it: the sides all have it at their left
+                    int turns = 0;
+                    for (std::size_t j = 0; j < around.size(); ++j) {
+                        const nxui::Vec2 a = around[j].at - nxui::Vec2{p.x, p.y}, b = around[j + 1].at - nxui::Vec2{p.x, p.y};
+                        const nxui::Vec2 way = b - a;
+                        const float t = std::clamp(-(a.x * way.x + a.y * way.y) / (way.x * way.x + way.y * way.y), 0.f, 1.f);
+                        if (std::hypot(a.x + way.x * t, a.y + way.y * t) < 0.6f) { turns = 1; break; }
+                        if ((a.y <= 0.f) != (b.y <= 0.f) && a.x - a.y * way.x / way.y > 0.f) turns += b.y > a.y ? 1 : -1;
+                    }
+                    assert(turns != 0);
+                }
+            assert(area > 0.f && std::fabs(left - low) < 0.5f && std::fabs(right - high) < 0.5f);
+        }
+    }
     // The art each one wears; the saved numbers do not move.
     assert(artShapeOf(RowShape::Case) == RowShape::Tall && artShapeOf(RowShape::CardDs) == RowShape::Square
            && artShapeOf(RowShape::Gba) == RowShape::Wide && artShapeOf(RowShape::Mixed) == RowShape::Mixed);
     assert(static_cast<int>(RowShape::Cartridge) == 3 && static_cast<int>(RowShape::Case) == 6
-           && static_cast<int>(RowShape::Mixed) == 11 && static_cast<int>(RowShape::CaseSquare) == kRowShapes - 1);
+           && static_cast<int>(RowShape::Mixed) == 11 && static_cast<int>(RowShape::CaseSquare) == 13
+           && static_cast<int>(RowShape::Disc) == kRowShapes - 1);
     // The wide art (460x215) fills its tile inside the 8 px frame.
     const RowTile wide = rowTile(RowShape::Wide);
     assert(std::fabs((wide.width - 16.f) / (wide.height - 16.f) - 460.f / 215.f) < 0.01f);

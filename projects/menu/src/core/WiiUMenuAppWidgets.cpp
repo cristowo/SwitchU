@@ -45,6 +45,18 @@ std::string artPath(std::uint64_t titleId, ArtKind kind) {
     }
 }
 
+ArtKind artKindOf(PhotoArt art) { // (Shape is each shape's own: photoArtKind)
+    switch (art) {
+        case PhotoArt::Icon: return ArtKind::Icon;
+        case PhotoArt::Wide: return ArtKind::PosterWide;
+        case PhotoArt::Hero: return ArtKind::Hero;
+        case PhotoArt::Poster: return ArtKind::Poster;
+        case PhotoArt::Square:
+        case PhotoArt::Shape: break;
+    }
+    return ArtKind::SquareCover;
+}
+
 bool isMusic(const Widget& widget) {
     return widget.type == WidgetType::NowPlaying || widget.type == WidgetType::SpotifyPlaylists
         || WidgetEditScreen::isPinned(widget);
@@ -129,14 +141,7 @@ int WiiUMenuApp::photoShape(WidgetSize size) const {
 // The art chosen for its shape, or the one that shape asks for.
 ArtKind WiiUMenuApp::photoArtKind(const Widget& widget) const {
     const int shape = photoShape(widget.size);
-    switch (widget.art[static_cast<std::size_t>(shape)]) {
-        case PhotoArt::Square: return ArtKind::SquareCover;
-        case PhotoArt::Icon: return ArtKind::Icon;
-        case PhotoArt::Wide: return ArtKind::PosterWide;
-        case PhotoArt::Hero: return ArtKind::Hero;
-        case PhotoArt::Poster: return ArtKind::Poster;
-        case PhotoArt::Shape: break;
-    }
+    if (const auto art = widget.art[static_cast<std::size_t>(shape)]; art != PhotoArt::Shape) return artKindOf(art);
     if (shape != 1) return shape == 2 ? ArtKind::Poster : ArtKind::SquareCover;
     return widget.size.columns * 2 >= widget.size.rows * 5 ? ArtKind::Hero : ArtKind::PosterWide;
 }
@@ -177,11 +182,9 @@ WidgetFace WiiUMenuApp::widgetFaceFor(const Widget& widget) const {
     face.light = m_theme.mode == nxui::ThemeMode::Light;
     face.poster = preferSingleRowPosters();
     face.pinned = WidgetEditScreen::isPinned(widget);
-    if (widget.type == WidgetType::Pin && widget.border != kPinNoBorder)
+    face.style = std::clamp(widget.style, 0, styleCount(widget.type) - 1);
+    if ((widget.type == WidgetType::Pin && widget.border != kPinNoBorder) || face.framed())
         face.border = switchu::folders::colorForIndex(widget.border);
-    // A photo has no styles; the second one is a pinned playlist's record.
-    if (widget.type != WidgetType::ImagePin || face.pinned)
-        face.style = std::clamp(widget.style, 0, styleCount(widget.type) - 1);
     if (face.pinned) {
         SpotifyPin pin;
         if (loadSpotifyPin(widget.assetRef, pin)) {
@@ -336,6 +339,8 @@ void WiiUMenuApp::removeWidget(std::uint32_t widgetId) {
     if (!m_widgetStore.remove(widgetId) || !saveWidgetsOrReport("delete")) return;
     if (ownArt) SteamGridDbManager::clearArtwork(pseudoId, SteamGridDbManager::ArtworkKind::None);
     m_retainedImagePins.erase(pseudoId);
+    m_pendingHiddenViews.erase(pseudoId);
+    if (m_config.hiddenApps.erase(pseudoId) > 0) queueConfigSave();
     std::replace(m_layoutSlots.begin(), m_layoutSlots.end(), pseudoId, std::uint64_t{0});
     m_layoutDirty = true;
     saveMenuLayout();
@@ -419,6 +424,7 @@ void WiiUMenuApp::createWidgetEditScreen() {
         m_widgetPreviewArt.clear();
         m_widgetPreviewOf.reset();
         if (std::exchange(m_widgetEditDirty, false)) m_threadPool.submit(m_widgetStore.saveTask());
+        settleHiddenViews();
         // Another screen took over, or it is being moved already.
         if (m_navigator.route() != switchu::navigation::Route::Home || m_editMode) return;
         paceShelfAfterOverlayClose();
@@ -491,6 +497,33 @@ void WiiUMenuApp::createWidgetEditScreen() {
     host.look = [this](const Widget& widget) { applyWidgetLook(widget); };
     host.change = [this](const Widget& widget) { changeWidget(widget, false); };
     host.ask = [this](Ask ask, const Widget& widget) { askWidget(ask, widget); };
+    host.art = [this](const Widget& widget, WidgetEditScreen::Format format) {
+        WidgetEditScreen::Art art;
+        const ArtKind kind = format ? artKindOf(*format) : ArtKind::Logo;
+        for (const std::uint64_t id : {widgetTitleId(widget.id), widget.gameId})
+            if (std::string path = id != 0 ? artPath(id, kind) : std::string(); art.path.empty() && isFile(path)) {
+                art.path = std::move(path);
+                art.own = id != widget.gameId;
+            }
+        art.inUse = format && !art.path.empty() && widgetPicturePaths(widget).first == art.path;
+        return art;
+    };
+    host.picture = [this](const std::string& path) { return widgetPreviewArt(path, 256, nullptr); };
+    host.clearArt = [this](const Widget& widget, WidgetEditScreen::Format format) {
+        clearSteamGridDbArtwork(widgetTitleId(widget.id), format ? artKindOf(*format) : ArtKind::Logo);
+        reloadWidgetPicture(widget.id);
+        m_widgetEdit->refresh(widget);
+    };
+    host.hiddenViews = [this](const Widget& widget) {
+        const std::uint64_t id = widgetTitleId(widget.id);
+        if (const auto chosen = m_pendingHiddenViews.find(id); chosen != m_pendingHiddenViews.end()) return chosen->second;
+        const auto hidden = m_config.hiddenApps.find(id);
+        return hidden == m_config.hiddenApps.end() ? 0u : hidden->second;
+    };
+    // As the screen closes, like a game's.
+    host.hide = [this](const Widget& widget, unsigned views) {
+        m_pendingHiddenViews = {{widgetTitleId(widget.id), views}};
+    };
     m_widgetEdit->setHost(std::move(host));
 }
 
@@ -571,6 +604,7 @@ WidgetFace WiiUMenuApp::widgetPreviewFace(const Widget& widget) {
     const auto& [picture, logo] = widgetPreviewPaths(widget);
     face.picture = widgetPreviewArt(picture, 512, &face.loading);
     face.logo = widgetPreviewArt(logo, 512, nullptr);
+    if (face.framed()) face.lean.x = pinSwing(m_faceLive.time);
     return face;
 }
 
@@ -728,7 +762,8 @@ void WiiUMenuApp::askWidget(Ask ask, const Widget& widget) {
         case Ask::Move:
             m_widgetEdit->hide();
             m_navigator.resetToHome();
-            focusTitle(widgetTitleId(id));
+            settleHiddenViews();
+            if (!focusTitle(widgetTitleId(id))) return; // hidden from here just now
             if (auto* focused = m_grid->focusManager().current()) focusManager().setFocus(focused);
             enterEditMode();
             break;

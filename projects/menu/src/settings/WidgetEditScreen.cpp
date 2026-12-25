@@ -1,6 +1,7 @@
 #include "WidgetEditScreen.hpp"
 #include "SettingItemWidgets.hpp"
 #include "ShellRows.hpp"
+#include "tabs/TabBuilders.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -86,8 +87,11 @@ void WidgetEditScreen::openToEdit(const Widget& widget, bool atContent) {
     m_sizeIndex = 0;
     loadChoices();
     m_tabs.clear();
-    // From adding it the panel is already up: it only turns the page.
-    m_tabIndex = atContent ? 1 : 0;
+    // From adding it the panel is already up: it only turns the page. One with
+    // nothing to choose but its look starts there.
+    Tab own;
+    addContent(own);
+    m_tabIndex = own.items.empty() ? m_lookTab : 0;
     m_keepsTab = true;
     m_tabScrollY = m_tabScrollTarget = 0.f;
     m_contentIdx = 0;
@@ -146,6 +150,7 @@ void WidgetEditScreen::syncDraft() {
     m_widget = {};
     m_widget.type = m_types[static_cast<std::size_t>(m_draftTab)];
     m_widget.fill = true; // a new photo covers its tile
+    if (m_widget.type == WidgetType::ImagePin) m_widget.border = kFrameWood;
     m_widget.size = {0, 0};
     m_row = 0;
     loadChoices();
@@ -187,6 +192,8 @@ std::vector<std::string> WidgetEditScreen::styleNames() const {
         case WidgetType::ImagePin:
             if (isPinned(m_widget))
                 return {tr("widget.style_cover", "Cover"), tr("widget.style_record", "Record")};
+            if (m_adding) // then it has a page of its own
+                return {tr("widget.no_frame", "Without frame"), tr("widget.with_frame", "With frame")};
             break;
         default: break;
     }
@@ -331,9 +338,10 @@ void WidgetEditScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& 
         box.y += (kBox - height) * 0.5f;
         box.height = height;
         const float radius = std::min(16.f, height * 0.16f);
-        if (type != WidgetType::Pin) // (that one has no card)
+        const auto face = m_host.face(m_widget);
+        if (type != WidgetType::Pin && !face.framed()) // (those have no card)
             ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.3f * opacity), radius);
-        drawWidgetFace(ren, m_host.face(m_widget), *m_host.live, box, radius, opacity);
+        drawWidgetFace(ren, face, *m_host.live, box, radius, opacity);
     }
     const float textX = box.right() + 24.f;
     const float textW = std::max(0.f, panel.right() - kPad - textX);
@@ -394,7 +402,7 @@ void WidgetEditScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
     const nxui::Rect area{cr.x + 24.f, top, cr.width - 48.f, cr.bottom() - top - 62.f};
     std::string where;
     const auto drawCard = [&](float outerRadius, float innerRadius) {
-        if (shown.type == WidgetType::Pin) { // no card: only where it goes
+        if (shown.type == WidgetType::Pin || face.framed()) { // no card: only where it goes
             ren.drawRoundedRectOutline(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), outerRadius, 2.5f);
             return;
         }
@@ -456,12 +464,17 @@ void WidgetEditScreen::buildTabs() {
             m_tabs.push_back(std::move(tab));
         }
     } else {
+        m_tabs.push_back(mainTab());
         Tab look;
-        look.name = tr("widget.tab_look", "Look");
+        // A photo's, like a game's, has only sizes.
+        look.name = isPlainPhoto() ? tr("game.tile_size", "Tile size") : tr("widget.tab_look", "Look");
         look.glyph = TabGlyph::TileSize;
+        m_lookTab = static_cast<int>(m_tabs.size());
         m_tabs.push_back(std::move(look));
-        if (Tab content = contentTab(); !content.items.empty()) m_tabs.push_back(std::move(content));
-        m_tabs.push_back(optionsTab());
+        if (isPlainPhoto()) {
+            m_tabs.push_back(frameTab());
+            if (!m_widget.text.empty()) m_tabs.push_back(artworkTab());
+        }
     }
     rebuildTabBar();
     rebuildContentItems();
@@ -485,19 +498,27 @@ int WidgetEditScreen::shape() const {
     return m_rowAspect > 1.1f ? 1 : m_rowAspect < 0.9f ? 2 : 0;
 }
 
-TabbedOverlayScreen::Tab WidgetEditScreen::contentTab() {
+// What it is, how it is on HOME and taking it away: a game's options begin so too.
+TabbedOverlayScreen::Tab WidgetEditScreen::mainTab() {
+    using settings::tabs::addSection;
     Tab tab;
-    tab.name = tr("widget.tab_content", "Content");
-    tab.glyph = static_cast<TabGlyph>(0xE3C9u); // edit
-    const std::string choose = tr("widget.choose", "Choose");
-    const auto section = [&tab](const std::string& title) {
-        SettingItem item;
-        item.type = ItemType::Section;
-        item.label = title;
-        tab.items.push_back(std::move(item));
-    };
-    const auto changed = [this] { if (m_host.change) m_host.change(m_widget); };
+    const WidgetType type = isPinned(m_widget) ? WidgetType::SpotifyPlaylists : m_widget.type;
+    tab.name = typeName(type);
+    tab.glyph = static_cast<TabGlyph>(typeGlyph(type));
+    addSection(tab, isPlainPhoto() ? tr("widget.photo_picture", "Picture") : tr("widget.tab_content", "Content"));
+    addContent(tab);
+    if (tab.items.size() == 1) tab.items.clear();
+    addSection(tab, tr("game.on_home", "On HOME"));
+    addOnHome(tab);
+    addSection(tab, tr("game.danger_zone", "Remove"));
+    auto remove = askRow(tr("widget.delete", "Delete widget"), {}, tr("widget.remove", "Remove"), Ask::Remove);
+    remove.destructive = true;
+    tab.items.push_back(std::move(remove));
+    return tab;
+}
 
+void WidgetEditScreen::addContent(Tab& tab) {
+    const std::string choose = tr("widget.choose", "Choose");
     if (isPinned(m_widget) || m_widget.type == WidgetType::SpotifyPlaylists) {
         const bool pinned = isPinned(m_widget);
         tab.items.push_back(askRow(pinned ? tr("widget.pin_change", "Change playlist")
@@ -507,7 +528,7 @@ TabbedOverlayScreen::Tab WidgetEditScreen::contentTab() {
             tab.items.push_back(askRow(tr("widget.pin_all", "Go through all of them"),
                                        tr("widget.pin_all_desc", "X on the widget goes to the next one"),
                                        tr("widget.use", "Use"), Ask::AllPlaylists));
-        return tab;
+        return;
     }
     switch (m_widget.type) {
         case WidgetType::Note:
@@ -530,15 +551,14 @@ TabbedOverlayScreen::Tab WidgetEditScreen::contentTab() {
                 tr("widget.pin_border_desc", "It goes around the shape of the picture"),
                 {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}},
                 [this]() { return m_widget.border; },
-                [this, changed](int color) {
+                [this](int color) {
                     m_widget.border = color;
-                    changed();
+                    if (m_host.change) m_host.change(m_widget);
                 });
             tab.onUpdate = [sync](Tab& t, TabbedOverlayScreen&) { sync(t, false); };
             break;
         }
         case WidgetType::ImagePin: {
-            section(tr("widget.photo_picture", "Picture"));
             tab.items.push_back(askRow(tr("widget.photo_game", "Art of one of your games"),
                                        m_widget.gameId != 0 ? m_widget.text : std::string("SteamGridDB"),
                                        choose, Ask::InstalledGame));
@@ -549,88 +569,13 @@ TabbedOverlayScreen::Tab WidgetEditScreen::contentTab() {
             tab.items.push_back(askRow(tr("widget.photo_sd", "A picture of yours"),
                                        tr("widget.photo_sd_desc", "From config/SwitchU/widgets/assets"),
                                        choose, Ask::SdPicture));
-            if (!m_widget.text.empty()) {
-                // Any of its pictures on any shape, not only the one that fits it.
-                section(tr("widget.photo_formats", "Its art on SteamGridDB"));
-                struct Format { PhotoArt art; const char* key; const char* name; };
-                constexpr Format kFormats[] = {
-                    {PhotoArt::Square, "game.cover_square", "Square cover"},
-                    {PhotoArt::Icon, "widget.format_icon", "Icon"},
-                    {PhotoArt::Wide, "game.cover_wide", "Wide cover"},
-                    {PhotoArt::Hero, "widget.format_hero", "Background"},
-                    {PhotoArt::Poster, "game.cover_tall", "Vertical cover"},
-                };
-                const auto at = static_cast<std::size_t>(shape());
-                for (const auto& format : kFormats) {
-                    auto row = askRow(tr(format.key, format.name),
-                                      m_widget.assetRef.empty() && m_widget.art[at] == format.art
-                                          ? tr("game.cover_in_use", "In use on this shape") : std::string(),
-                                      choose, Ask::OtherPicture);
-                    row.onChange = [this, at, art = format.art](SettingItem&) {
-                        Widget wanted = m_widget; // saved once a picture arrives
-                        wanted.art[at] = art;
-                        if (m_host.ask) m_host.ask(Ask::OtherPicture, wanted);
-                    };
-                    tab.items.push_back(std::move(row));
-                }
-            }
-            section(tr("widget.photo_frame", "Framing"));
-            SettingItem fill;
-            fill.type = ItemType::Toggle;
-            fill.label = tr("widget.photo_fill", "Fill the tile");
-            fill.boolVal = m_widget.fill;
-            fill.anim01 = m_widget.fill ? 1.f : 0.f;
-            fill.onChange = [this, changed](SettingItem& item) {
-                m_widget.fill = item.boolVal;
-                changed();
-                for (auto& other : m_tabs[static_cast<std::size_t>(m_tabIndex)].items)
-                    if (other.type == ItemType::Slider) other.enabled = m_widget.fill;
-            };
-            tab.items.push_back(std::move(fill));
-            const auto slider = [&](const std::string& label, float value, auto set) {
-                SettingItem item;
-                item.type = ItemType::Slider;
-                item.label = label;
-                item.floatVal = item.anim01 = value;
-                item.enabled = m_widget.fill;
-                item.onChange = [set, changed](SettingItem& moved) {
-                    set(moved.floatVal);
-                    changed();
-                };
-                tab.items.push_back(std::move(item));
-            };
-            slider(tr("widget.photo_zoom", "Zoom"), (m_widget.zoom - 1.f) * 0.5f,
-                   [this](float v) { m_widget.zoom = 1.f + v * 2.f; });
-            slider(tr("widget.photo_x", "Left and right"), m_widget.focusX,
-                   [this](float v) { m_widget.focusX = v; });
-            slider(tr("widget.photo_y", "Up and down"), m_widget.focusY,
-                   [this](float v) { m_widget.focusY = v; });
-            if (!m_widget.text.empty()) {
-                section(tr("widget.photo_logo", "Logo"));
-                SettingItem logo;
-                logo.type = ItemType::Toggle;
-                logo.label = tr("widget.photo_logo_on", "The game's logo over it");
-                logo.boolVal = m_widget.logo;
-                logo.anim01 = m_widget.logo ? 1.f : 0.f;
-                logo.onChange = [this, changed](SettingItem& item) {
-                    m_widget.logo = item.boolVal;
-                    changed();
-                };
-                tab.items.push_back(std::move(logo));
-                tab.items.push_back(askRow(tr("widget.photo_logo_choose", "Choose the logo"), "SteamGridDB",
-                                           choose, Ask::Logo));
-            }
             break;
         }
         default: break;
     }
-    return tab;
 }
 
-TabbedOverlayScreen::Tab WidgetEditScreen::optionsTab() {
-    Tab tab;
-    tab.name = tr("widget.tab_options", "Options");
-    tab.glyph = static_cast<TabGlyph>(0xE429u); // tune
+void WidgetEditScreen::addOnHome(Tab& tab) {
     const bool pin = m_widget.type == WidgetType::Pin;
     const bool photo = pin || (m_widget.type == WidgetType::ImagePin && !isPinned(m_widget));
     if (photo || m_widget.type == WidgetType::RecentlyPlayed) {
@@ -658,8 +603,122 @@ TabbedOverlayScreen::Tab WidgetEditScreen::optionsTab() {
         tab.items.push_back(askRow(tr("widget.move", "Move"),
                                    tr("widget.move_desc", "The same as Y on the widget"),
                                    tr("widget.move", "Move"), Ask::Move));
-    auto remove = askRow(tr("widget.delete", "Delete widget"), {}, tr("widget.remove", "Remove"), Ask::Remove);
-    remove.destructive = true;
-    tab.items.push_back(std::move(remove));
+    if (m_host.hiddenViews)
+        tab.items.push_back(settings::shells::homeViewsRow(
+            tr("widget.show_in_desc", "Untick one and it leaves it. To bring it back: here, or with + in that view."),
+            m_host.hiddenViews(m_widget), !supportedSizes(m_widget.type, AppLayoutMode::DynamicLine).empty(),
+            [this](unsigned hidden) { if (m_host.hide) m_host.hide(m_widget, hidden); }));
+}
+
+TabbedOverlayScreen::Tab WidgetEditScreen::frameTab() {
+    using settings::tabs::addSection;
+    Tab tab;
+    tab.name = tr("widget.frame", "Frame");
+    tab.glyph = static_cast<TabGlyph>(0xE3D9u); // filter_frames
+    const auto changed = [this] { if (m_host.change) m_host.change(m_widget); };
+    addSection(tab, tr("widget.frame", "Frame"));
+    SettingItem on;
+    on.type = ItemType::Toggle;
+    on.label = tr("widget.frame_on", "Photo frame");
+    on.description = tr("widget.frame_on_desc", "In 3D: it moves with the right stick");
+    on.boolVal = m_widget.style == 1;
+    on.anim01 = on.boolVal ? 1.f : 0.f;
+    on.onChange = [this, changed](SettingItem& item) {
+        m_widget.style = item.boolVal ? 1 : 0;
+        changed();
+    };
+    tab.items.push_back(std::move(on));
+    const auto sync = settings::shells::addColorRows(tab, tr("widget.frame_color", "Its color"), {},
+        {{kFrameWood, tr("widget.frame_wood", "Wood")}},
+        [this]() { return m_widget.border; },
+        [this, changed](int color) {
+            m_widget.border = color;
+            changed();
+        });
+    tab.onUpdate = [this, sync](Tab& t, TabbedOverlayScreen&) { sync(t, m_widget.style != 1); };
+    addSection(tab, tr("widget.photo_frame", "Framing"));
+    SettingItem fill;
+    fill.type = ItemType::Toggle;
+    fill.label = tr("widget.photo_fill", "Fill the tile");
+    fill.boolVal = m_widget.fill;
+    fill.anim01 = m_widget.fill ? 1.f : 0.f;
+    fill.onChange = [this, changed, after = tab.items.size() + 1](SettingItem& item) {
+        m_widget.fill = item.boolVal;
+        changed();
+        auto& rows = m_tabs[static_cast<std::size_t>(m_tabIndex)].items;
+        for (std::size_t i = after; i < rows.size(); ++i) rows[i].enabled = m_widget.fill;
+    };
+    tab.items.push_back(std::move(fill));
+    const auto slider = [&](const std::string& label, float value, auto set) {
+        SettingItem item;
+        item.type = ItemType::Slider;
+        item.label = label;
+        item.floatVal = item.anim01 = value;
+        item.enabled = m_widget.fill;
+        item.onChange = [set, changed](SettingItem& moved) {
+            set(moved.floatVal);
+            changed();
+        };
+        tab.items.push_back(std::move(item));
+    };
+    slider(tr("widget.photo_zoom", "Zoom"), (m_widget.zoom - 1.f) * 0.5f,
+           [this](float v) { m_widget.zoom = 1.f + v * 2.f; });
+    slider(tr("widget.photo_x", "Left and right"), m_widget.focusX,
+           [this](float v) { m_widget.focusX = v; });
+    slider(tr("widget.photo_y", "Up and down"), m_widget.focusY,
+           [this](float v) { m_widget.focusY = v; });
+    return tab;
+}
+
+// Any of its pictures on any shape, not only the one that fits it.
+TabbedOverlayScreen::Tab WidgetEditScreen::artworkTab() {
+    Tab tab;
+    tab.name = tr("themeshop.tabs.artwork", "Artwork"); // SteamGridDB's, as a game's
+    tab.glyph = TabGlyph::SteamGridDb;
+    if (!m_host.art) return tab;
+    const std::string choose = tr("button.select", "Select");
+    const auto artRow = [&](const std::string& name, Format format, Ask ask) {
+        const Art art = m_host.art(m_widget, format);
+        auto row = askRow(name, art.inUse ? tr("game.cover_in_use", "In use on this shape") : std::string(), choose, ask);
+        if (!art.path.empty() && m_host.picture)
+            row.thumb = [this, path = art.path]() { return m_host.picture(path); };
+        if (art.own) {
+            row.secondaryButtonLabel = tr("button.clear_x", "×");
+            row.onSecondary = [this, format](SettingItem&) { if (m_host.clearArt) m_host.clearArt(Widget(m_widget), format); };
+        }
+        if (format) {
+            const bool use = !art.path.empty() && !art.inUse; // there already: only shown
+            if (use) row.buttonLabel = tr("widget.use", "Use");
+            row.onChange = [this, use, format, at = static_cast<std::size_t>(shape())](SettingItem&) {
+                Widget wanted = m_widget;
+                wanted.art[at] = *format;
+                if (!use) { // saved once a picture arrives
+                    if (m_host.ask) m_host.ask(Ask::OtherPicture, wanted);
+                    return;
+                }
+                m_widget = wanted;
+                if (m_host.change) m_host.change(m_widget);
+                m_stale = true;
+            };
+        }
+        tab.items.push_back(std::move(row));
+    };
+    artRow(tr("game.cover_square", "Square cover"), PhotoArt::Square, Ask::OtherPicture);
+    artRow(tr("widget.format_icon", "Icon"), PhotoArt::Icon, Ask::OtherPicture);
+    artRow(tr("game.cover_wide", "Wide cover"), PhotoArt::Wide, Ask::OtherPicture);
+    artRow(tr("widget.format_hero", "Background"), PhotoArt::Hero, Ask::OtherPicture);
+    artRow(tr("game.cover_tall", "Vertical cover"), PhotoArt::Poster, Ask::OtherPicture);
+    artRow(tr("widget.photo_logo", "Logo"), std::nullopt, Ask::Logo);
+    SettingItem logo;
+    logo.type = ItemType::Toggle;
+    logo.label = tr("widget.photo_logo_on", "The game's logo over it");
+    logo.indentLevel = 3; // under the logo
+    logo.boolVal = m_widget.logo;
+    logo.anim01 = m_widget.logo ? 1.f : 0.f;
+    logo.onChange = [this](SettingItem& item) {
+        m_widget.logo = item.boolVal;
+        if (m_host.change) m_host.change(m_widget);
+    };
+    tab.items.push_back(std::move(logo));
     return tab;
 }

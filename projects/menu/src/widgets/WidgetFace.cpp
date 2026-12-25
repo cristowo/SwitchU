@@ -757,12 +757,26 @@ void drawSleeve(const Pen& p, const Rect& area) {
     else p.ren.drawRoundedRect(sleeve, Color(0.17f, 0.18f, 0.20f, p.a), side * 0.045f);
 }
 
-// Its reels turn and the tape passes from one to the other with the song.
-void drawCassette(const Pen& p, const Rect& area, bool named) {
-    const Rect body = containIn(area, 1.55f);
+// The light on a glass: a slanted band across `area`, its middle at `where` (0-1).
+void drawSheen(const Pen& p, const Rect& area, float where, float strength) {
+    constexpr int kStrips = 40;
+    const float slant = area.height * 0.33f;
+    const auto x = [&](float t, float by) { return std::clamp(area.x + area.width * t + by, area.x, area.right()); };
+    for (int i = 0; i < kStrips; ++i) {
+        const float from = static_cast<float>(i) / kStrips, to = from + 1.f / kStrips;
+        const float off = ((from + to) * 0.5f - where) / 0.10f, light = strength * std::exp(-off * off);
+        if (light < 0.004f) continue;
+        const Vec2 a{x(from, slant), area.y}, b{x(to, slant), area.y};
+        const Vec2 c{x(to, -slant), area.bottom()}, d{x(from, -slant), area.bottom()};
+        p.ren.drawTriangle(a, b, c, p.white(light));
+        p.ren.drawTriangle(a, c, d, p.white(light));
+    }
+}
+
+// What the front of a cassette has: its label, with the window where the reels
+// turn and the tape passes from one to the other with the song.
+void drawCassetteLabel(const Pen& p, const Rect& body, bool named) {
     const float h = body.height, w = body.width;
-    p.ren.drawRoundedRect({body.x + h * 0.015f, body.y + h * 0.03f, w, h}, p.black(0.28f), h * 0.08f);
-    p.ren.drawRoundedGradient(body, Color(0.25f, 0.26f, 0.30f, p.a), Color(0.15f, 0.16f, 0.19f, p.a), h * 0.08f);
     const Rect label{body.x + w * 0.065f, body.y + h * 0.075f, w * 0.87f, h * 0.66f};
     if (valid(p.live.songCover)) p.picture(p.live.songCover, label, h * 0.05f);
     else p.ren.drawRoundedGradient(label, p.fade(p.live.discOne), p.fade(p.live.discTwo), h * 0.05f);
@@ -772,15 +786,28 @@ void drawCassette(const Pen& p, const Rect& area, bool named) {
         p.line(p.live.songTitle, {strip.x + w * 0.02f, strip.y, strip.width - w * 0.04f, strip.height},
                h * 0.105f / p.k, Color(0.15f, 0.16f, 0.20f, 0.92f * p.a), Align::Center);
     const Rect window{body.x + w * 0.17f, label.y + h * 0.265f, w * 0.66f, h * 0.335f};
-    p.ren.drawRoundedRect(window, Color(0.09f, 0.09f, 0.11f, 0.94f * p.a), h * 0.165f);
+    const float round = window.height * 0.5f;
+    p.ren.drawRoundedRect(window, Color(0.09f, 0.09f, 0.11f, 0.94f * p.a), round);
+    // The tape ends where the window does. (Clip rects are not turned in space.)
+    const auto within = [&](Vec2 at) {
+        const Vec2 end{std::clamp(at.x, window.x + round, window.right() - round), window.y + round};
+        const Vec2 off = at - end;
+        const float far = std::hypot(off.x, off.y);
+        if (off.x != 0.f) return far > round ? end + off * (round / far) : at;
+        return Vec2{at.x, std::clamp(at.y, window.y, window.bottom())};
+    };
     const float progress = std::clamp(p.live.songProgress, 0.f, 1.f);
-    p.ren.pushClipRect(window);
     for (int side = 0; side < 2; ++side) {
-        const Vec2 c{window.x + window.width * (side == 0 ? 0.24f : 0.76f), window.y + window.height * 0.5f};
+        const Vec2 c{window.x + window.width * (side == 0 ? 0.24f : 0.76f), window.y + round};
         const float full = side == 0 ? 1.f - progress : progress;
         // The tape's area is what passes, so its radius grows with the root.
         const float tape = h * std::sqrt(0.115f * 0.115f + (0.235f * 0.235f - 0.115f * 0.115f) * full);
-        p.ren.drawCircle(c, tape, Color(0.36f, 0.24f, 0.18f, p.a), 48);
+        constexpr int kSlices = 48;
+        const auto rim = [&](int i) {
+            const float t = kTau * static_cast<float>(i) / kSlices;
+            return within({c.x + std::cos(t) * tape, c.y + std::sin(t) * tape});
+        };
+        for (int i = 0; i < kSlices; ++i) p.ren.drawTriangle(c, rim(i), rim(i + 1), Color(0.36f, 0.24f, 0.18f, p.a));
         p.ren.drawCircle(c, h * 0.10f, p.fade(kPaper), 32);
         p.ren.drawCircle(c, h * 0.062f, Color(0.15f, 0.16f, 0.19f, p.a), 24);
         for (int tooth = 0; tooth < 6; ++tooth) {
@@ -789,7 +816,27 @@ void drawCassette(const Pen& p, const Rect& area, bool named) {
                            {c.x + std::cos(t) * h * 0.070f, c.y + std::sin(t) * h * 0.070f}, p.fade(kPaper), h * 0.022f);
         }
     }
-    p.ren.popClipRect();
+}
+
+void drawCassetteScrews(const Pen& p, const Rect& body) {
+    for (const float x : {0.035f, 0.965f})
+        for (const float y : {0.07f, 0.93f})
+            p.ren.drawCircle({body.x + body.width * x, body.y + body.height * y}, body.height * 0.016f, p.white(0.26f), 12);
+}
+
+void drawCassetteHoles(const Pen& p, const Rect& body) {
+    for (const float x : {0.30f, 0.43f, 0.57f, 0.70f})
+        p.ren.drawCircle({body.x + body.width * x, body.y + body.height * 0.90f}, body.height * 0.026f, p.black(0.60f), 16);
+}
+
+constexpr float kCassetteShape = 1.55f;
+
+void drawCassette(const Pen& p, const Rect& area, bool named) {
+    const Rect body = containIn(area, kCassetteShape);
+    const float h = body.height, w = body.width;
+    p.ren.drawRoundedRect({body.x + h * 0.015f, body.y + h * 0.03f, w, h}, p.black(0.28f), h * 0.08f);
+    p.ren.drawRoundedGradient(body, Color(0.25f, 0.26f, 0.30f, p.a), Color(0.15f, 0.16f, 0.19f, p.a), h * 0.08f);
+    drawCassetteLabel(p, body, named);
     // The foot: a trapezium with its holes.
     const float footTop = body.y + h * 0.80f;
     const Vec2 a{body.x + w * 0.22f, footTop}, b{body.x + w * 0.78f, footTop};
@@ -797,11 +844,45 @@ void drawCassette(const Pen& p, const Rect& area, bool named) {
     const Color foot = p.white(0.09f);
     p.ren.drawTriangle(a, b, e, foot);
     p.ren.drawTriangle(a, e, d, foot);
-    for (const float x : {0.30f, 0.43f, 0.57f, 0.70f})
-        p.ren.drawCircle({body.x + w * x, body.y + h * 0.90f}, h * 0.026f, p.black(0.60f), 16);
-    for (const float x : {0.035f, 0.965f})
-        for (const float y : {0.07f, 0.93f})
-            p.ren.drawCircle({body.x + w * x, body.y + h * y}, h * 0.016f, p.white(0.26f), 12);
+    drawCassetteHoles(p, body);
+    drawCassetteScrews(p, body);
+}
+
+// The same one in space, half turned: two shells with their seam, and the foot
+// thicker than the rest. `s`: its height.
+void drawCassette3d(const Pen& p, const Vec2& centre, float s, bool named) {
+    using nxui::Silhouette;
+    auto& ren = p.ren;
+    const float w = s * kCassetteShape, corner = s * 0.07f, px = std::max(1.f, p.px(0.8f));
+    const Rect body{centre.x - w * 0.5f, centre.y - s * 0.5f, w, s};
+    const auto at = [&](float z) { ren.setTiltHeight(z * s); };
+    const auto tone = [&](float v) { return Color(v, v * 1.03f, v * 1.18f, p.a); };
+    constexpr float kThick = 0.15f, kFoot = 0.035f;
+
+    ren.beginTilt({centre, {p.face.lean.x + 0.26f * (1.f - std::min(1.f, std::fabs(p.face.lean.x))), p.face.lean.y * 0.8f + 0.18f}});
+    at(-kThick - 0.05f); // its shadow, on what is behind
+    for (const float out : {0.06f, 0.04f, 0.02f, 0.f})
+        ren.drawRoundedRect(Rect{body.x + s * 0.02f, body.y + s * 0.05f, w, s}.expanded(s * out), p.black(0.08f), corner + s * out);
+    at(-kThick * 0.54f);
+    ren.drawTiltSides({body, corner}, s * kThick * 0.46f, tone(0.17f));
+    at(-kThick * 0.48f); // the seam
+    ren.drawTiltSides({body.shrunk(s * 0.006f), corner}, s * kThick * 0.06f, tone(0.05f));
+    at(0.f);
+    ren.drawTiltSides({body, corner}, s * kThick * 0.48f, tone(0.22f));
+    ren.drawRoundedGradient(body, tone(0.27f), tone(0.16f), corner);
+    ren.drawRoundedRectOutline(body, p.white(0.20f), corner, px);
+    drawCassetteLabel(p, body, named);
+    drawCassetteScrews(p, body);
+    drawSheen(p, Rect{body.x + w * 0.065f, body.y + s * 0.075f, w * 0.87f, s * 0.66f}.shrunk(s * 0.015f),
+              0.42f - p.face.lean.x * 1.1f, 0.20f);
+    const float footTop = body.y + s * 0.80f, footEnd = body.bottom() - s * 0.004f;
+    const Silhouette foot{{{body.x + w * 0.83f, footEnd}, s * 0.015f}, {{body.x + w * 0.17f, footEnd}, s * 0.015f},
+                          {{body.x + w * 0.22f, footTop}, s * 0.02f}, {{body.x + w * 0.78f, footTop}, s * 0.02f}};
+    at(kFoot);
+    ren.drawTiltSides(foot, s * kFoot, tone(0.24f));
+    ren.drawSilhouette(foot, tone(0.31f), tone(0.22f));
+    drawCassetteHoles(p, body);
+    ren.endTilt();
 }
 
 void drawPauseBadge(const Pen& p, const Rect& area) {
@@ -814,6 +895,10 @@ void drawPauseBadge(const Pen& p, const Rect& area) {
 // The art of the style. `alone`: it is the whole tile.
 void drawMusicArt(const Pen& p, const Rect& area, bool alone) {
     const auto style = static_cast<MusicStyle>(p.face.style);
+    if (p.live.music3d && style == MusicStyle::Cassette) {
+        drawCassette3d(p, area.center(), std::min(area.height / 1.12f, area.width / (kCassetteShape * 1.06f)), !alone);
+        return;
+    }
     if (p.live.music3d && (style == MusicStyle::Turntable || style == MusicStyle::Sleeve)) {
         const bool deck = style == MusicStyle::Turntable;
         const float side = std::min(area.height / (deck ? 0.88f : 1.10f), area.width / (deck ? 1.08f : 1.48f));
@@ -1088,7 +1173,7 @@ void drawPin(const Pen& p) {
     p.ren.endTilt();
 }
 
-void drawPhoto(const Pen& p) {
+void drawPicture(const Pen& p) {
     const auto* picture = p.face.picture;
     if (!valid(picture)) {
         drawNoPicture(p, 0xE3F4);
@@ -1116,6 +1201,61 @@ void drawPhoto(const Pen& p) {
         p.ren.popClipRect();
         p.line(p.face.caption, {strip.x + p.px(8.f), strip.y, strip.width - p.px(16.f), strip.height}, 14.f, p.white(), Align::Center);
     }
+}
+
+// Framed: a moulding with its mitred corners, a mat and the picture behind its
+// glass, in space. It fills its tile, so the ring around it knows its shape.
+void drawFramed(const Pen& p) {
+    auto& ren = p.ren;
+    const Rect body = p.card;
+    const float s = std::min(body.width, body.height), depth = s * kFrameDepth;
+    const Color& paint = p.face.border;
+    // Light from above: each side of the moulding takes its own.
+    const auto shade = [&](float light) {
+        const auto one = [light](float v) { return std::min(1.f, v * light + std::max(0.f, light - 1.f) * 0.25f); };
+        return Color(one(paint.r), one(paint.g), one(paint.b), p.a);
+    };
+    const auto border = [&](const Rect& out, const Rect& in, float top, float side, float foot) {
+        const Vec2 o[] = {{out.x, out.y}, {out.right(), out.y}, {out.right(), out.bottom()}, {out.x, out.bottom()}};
+        const Vec2 i[] = {{in.x, in.y}, {in.right(), in.y}, {in.right(), in.bottom()}, {in.x, in.bottom()}};
+        const float lights[] = {top, side, foot, side * 0.95f};
+        for (int n = 0; n < 4; ++n) {
+            const int m = (n + 1) % 4;
+            ren.drawTriangle(o[n], o[m], i[m], shade(lights[n]));
+            ren.drawTriangle(o[n], i[m], i[n], shade(lights[n]));
+        }
+    };
+    const Rect ridge = body.shrunk(s * 0.030f), lip = body.shrunk(s * 0.070f), opening = body.shrunk(s * 0.085f);
+    const Rect art = opening.shrunk(s * 0.055f);
+
+    ren.beginTilt({body.center(), p.face.lean});
+    ren.setTiltHeight(-depth); // its shadow, on what is behind
+    for (const float out : {0.035f, 0.022f, 0.010f})
+        ren.drawRoundedRect(Rect{body.x + s * 0.012f, body.y + s * 0.030f, body.width, body.height}.expanded(s * out),
+                            p.black(0.10f), s * (0.02f + out));
+    // The mat and the picture, deeper than the moulding that covers their edge.
+    ren.setTiltHeight(-depth * 0.35f);
+    ren.drawRect(lip, p.fade(kPaper));
+    if (!valid(p.face.picture) && !p.face.light) // so that what it says reads
+        ren.drawRect(art, Color(0.17f, 0.18f, 0.21f, p.a));
+    drawPicture({ren, p.face, p.live, art, s * 0.006f, p.k, p.a});
+    if (p.face.fill) ren.drawRoundedRectOutline(art.expanded(s * 0.008f), p.black(0.16f), s * 0.006f, std::max(1.f, s * 0.008f)); // its bevel
+    const float under = s * 0.035f; // the moulding's shadow on the mat
+    const Rect inner = opening.shrunk(-s * 0.005f);
+    ren.drawGradientRect({inner.x, inner.y, inner.width, under}, p.black(0.34f), p.black(0.f));
+    ren.drawRect({inner.x, inner.y, s * 0.012f, inner.height}, p.black(0.12f));
+    drawSheen(p, inner, 0.70f - p.face.lean.x * 1.2f, 0.17f);
+    ren.setTiltHeight(0.f);
+    ren.drawTiltSides({body, 0.f}, depth, shade(0.55f));
+    border(body, ridge, 1.12f, 0.92f, 0.74f);
+    border(ridge, lip, 0.98f, 0.86f, 0.90f);
+    border(lip, opening, 0.52f, 0.64f, 1.18f); // the inner edge looks the other way
+    ren.endTilt();
+}
+
+void drawPhoto(const Pen& p) {
+    if (p.face.framed()) drawFramed(p);
+    else drawPicture(p);
 }
 
 // ── The frog ──

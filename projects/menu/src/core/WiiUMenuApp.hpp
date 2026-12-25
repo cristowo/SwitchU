@@ -253,6 +253,7 @@ private:
     int homeSlotFor(int slot, switchu::widgets::WidgetSize size, std::uint64_t ignoringTitleId) const;
     int reserveHomeSlot(switchu::widgets::WidgetSize size, int slot = -1);
     // What each one is, shows and does.
+    AppEntry widgetEntry(const switchu::widgets::Widget& widget) const; // in the view on screen
     std::string widgetTitle(const switchu::widgets::Widget& widget) const;
     std::string widgetActionLabel(const switchu::widgets::Widget& widget) const; // A; empty: nothing
     std::string widgetHint(const switchu::widgets::Widget& widget) const;

@@ -24,15 +24,17 @@ enum class RowShape : std::uint8_t {
     Mixed, // each game in its own
     CaseBand, // the box, with a band over the cover
     CaseSquare, // a box for the icon
+    Disc, // the icon printed on it
 };
-constexpr int kRowShapes = 14;
-// As the player goes through them: flat, cartridges, boxes, each its own.
+constexpr int kRowShapes = 15;
+// As the player goes through them: flat, cartridges, boxes, a disc, each its own.
 constexpr RowShape kRowShapeOrder[kRowShapes] = {
     RowShape::Square, RowShape::Tall, RowShape::Wide,
     RowShape::Cartridge, RowShape::CardDs, RowShape::Card3ds, RowShape::Gb, RowShape::Gba,
-    RowShape::Nes, RowShape::N64, RowShape::CaseSquare, RowShape::Case, RowShape::CaseBand, RowShape::Mixed,
+    RowShape::Nes, RowShape::N64, RowShape::CaseSquare, RowShape::Case, RowShape::CaseBand, RowShape::Disc,
+    RowShape::Mixed,
 };
-constexpr int kFlatShapes = 3; // the first ones there; the next ten, a game can have as its own
+constexpr int kFlatShapes = 3; // the first ones there; the next eleven, a game can have as its own
 constexpr int kGameShells = kRowShapes - kFlatShapes - 1;
 
 constexpr bool isShell(RowShape shape) { return shape >= RowShape::Cartridge; }
@@ -52,6 +54,7 @@ constexpr RowShapeName rowShapeName(RowShape shape) {
     case RowShape::Case:      return {"game.tile_box", "Box"};
     case RowShape::CaseBand:  return {"game.tile_box_band", "Box with band"};
     case RowShape::CaseSquare: return {"game.tile_box_square", "Square box"};
+    case RowShape::Disc:      return {"game.tile_disc", "Disc"};
     case RowShape::Gb:        return {"", "Game Boy"};
     case RowShape::Gba:       return {"", "GBA"};
     case RowShape::Nes:       return {"", "NES"};
@@ -109,6 +112,7 @@ constexpr RowTile rowTile(RowShape shape) {
     case RowShape::Case:  return {262.f, 395.5f, 1.10f, 0.86f, 0.78f, 276.f, 202.f};
     case RowShape::CaseBand: return {248.f, 413.5f, 1.10f, 0.86f, 0.78f, 262.f, 192.f};
     case RowShape::CaseSquare: return {244.f, 251.f, 1.16f, 0.90f, 0.82f, 270.f, 207.f};
+    case RowShape::Disc:  return {250.f, 250.f, 1.16f, 0.90f, 0.82f, 272.f, 209.f};
     case RowShape::Gb:    return {244.f, 280.f, 1.16f, 0.90f, 0.82f, 270.f, 207.f};
     case RowShape::Gba:   return {330.f, 193.f, 1.16f, 0.90f, 0.82f, 360.f, 272.f};
     case RowShape::Nes:   return {270.f, 300.f, 1.16f, 0.90f, 0.82f, 298.f, 226.f};
@@ -132,8 +136,9 @@ constexpr RowTile mixedTile(RowShape shell) {
 
 // The games of an open folder on the grid, when it is a card case: none, or one
 // of the shells for an icon or near it (saved in the config as its number).
-constexpr int kFolderShells = 9;
+constexpr int kFolderShells = 10;
 constexpr RowShape folderShell(int choice) {
+    if (choice == kFolderShells - 1) return RowShape::Disc; // (the boxes for a tall cover are not among them)
     return choice > 0 && choice < kFolderShells ? kRowShapeOrder[kFlatShapes + choice - 1] : RowShape::Square;
 }
 constexpr RowShapeName folderShellName(int choice) {
@@ -163,3 +168,4 @@ constexpr ShellCells shellCells(RowShape shell) {
 
 constexpr float kCartridgeTurn = 0.59f; // 34 degrees, looking at the focused one
 constexpr float kCartridgeDepth = 0.12f; // of its width
+constexpr float shellDepth(RowShape shell) { return shell == RowShape::Disc ? 0.03f : kCartridgeDepth; }

@@ -3,6 +3,7 @@
 #include <nxui/focus/FocusManager.hpp>
 #include <nxui/core/Types.hpp>
 #include <nxui/core/Animation.hpp>
+#include <nxui/core/Silhouette.hpp>
 #include "core/AppLayoutMode.hpp"
 #include <vector>
 #include <memory>
@@ -77,7 +78,7 @@ public:
     // from there; the others stand up.
     void leanFocused(const nxui::Vec2& angles, bool swings);
     // How that tile is turned on the screen now, for the ring around it.
-    nxui::Vec2 anglesOf(const nxui::Widget* tile) const;
+    nxui::Silhouette contourOf(GlossyIcon& tile, const nxui::Rect& body, float radius) const;
     // When true (logos off), single-row tiles sit at mid-band; when false they
     // stay in the lower half so the logo band above remains clear.
     void setLineVerticallyCentered(bool centered) {

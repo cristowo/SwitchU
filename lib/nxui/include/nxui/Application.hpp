@@ -90,6 +90,8 @@ public:
     void requestFullRate()   { m_fullRateRequested = true; }
     // While idle, present only every Nth frame (static screens); 0 = normal rules.
     void setIdlePresentStride(unsigned stride) { m_idlePresentStride = stride; }
+    // On battery, slow down sooner once idle.
+    void setSavingPower(bool on) { m_savingPower = on; }
     void setFrameObserver(std::function<void(const FrameTiming&)> observer) {
         m_frameObserver = std::move(observer);
     }
@@ -116,6 +118,7 @@ private:
     bool m_sleeping = false;
     bool m_fullRateRequested = false;
     unsigned m_idlePresentStride = 0;
+    bool m_savingPower = false;
     std::function<void(const FrameTiming&)> m_frameObserver;
     uint64_t m_navHeldMask = 0;
     // In seconds, so a slow frame does not stretch the repeat.
