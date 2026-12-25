@@ -1,6 +1,7 @@
 #include "IconGrid.hpp"
 #include "GlossyIcon.hpp"
 #include "GridNavigation.hpp"
+#include "core/Loop.hpp"
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Animation.hpp>
 #include <nxui/core/Input.hpp>
@@ -116,6 +117,35 @@ float IconGrid::lineCarouselOffsetX(float d) const {
     return sign * x;
 }
 
+void IconGrid::setLoops(bool loops) {
+    if (m_loops == loops) return;
+    m_loops = loops;
+    if (m_layoutMode != AppLayoutMode::DynamicLine || m_allIcons.empty()) return;
+    m_lineScrollOffset.setImmediate(static_cast<float>(std::max(0, focusedGlobalIndex())));
+    m_lineLayoutCacheCount = -1;
+    layoutLine();
+}
+
+bool IconGrid::rowCloses() const {
+    return m_loops && static_cast<int>(m_allIcons.size()) >= switchu::loop::kMinRow;
+}
+
+float IconGrid::rowOffsetTo(int index) const {
+    const float d = static_cast<float>(index) - m_lineScrollOffset.value();
+    return rowCloses() ? switchu::loop::shortest(d, static_cast<int>(m_allIcons.size())) : d;
+}
+
+int IconGrid::rowIndex(int index) const {
+    const int count = static_cast<int>(m_allIcons.size());
+    if (rowCloses()) return switchu::loop::wrap(index, count);
+    return index >= 0 && index < count ? index : -1;
+}
+
+int IconGrid::rowDistance(int a, int b) const {
+    return switchu::loop::apart(a, b, static_cast<int>(m_allIcons.size()),
+                                rowCloses() && m_layoutMode == AppLayoutMode::DynamicLine);
+}
+
 void IconGrid::beginLineDrag() {
     if (m_layoutMode != AppLayoutMode::DynamicLine || m_layoutMorphing)
         return;
@@ -130,8 +160,8 @@ void IconGrid::dragLineToTouchDelta(float touchDeltaX) {
     const float spacing = std::max(1.f, lineItemSpacing());
     // Finger right → earlier titles (offset decreases); left → later titles.
     const float maxIdx = std::max(0.f, static_cast<float>(m_allIcons.size()) - 1.f);
-    const float offset = std::clamp(m_lineDragStartOffset - touchDeltaX / spacing,
-                                    0.f, maxIdx);
+    const float wanted = m_lineDragStartOffset - touchDeltaX / spacing;
+    const float offset = rowCloses() ? wanted : std::clamp(wanted, 0.f, maxIdx);
     m_lineScrollOffset.setImmediate(offset);
     m_lineLayoutCacheCount = -1;
 }
@@ -139,24 +169,13 @@ void IconGrid::dragLineToTouchDelta(float touchDeltaX) {
 int IconGrid::nearestFocusableToLineOffset() const {
     if (m_allIcons.empty())
         return -1;
-    const float offset = m_lineScrollOffset.value();
-    const int prefer = std::clamp(static_cast<int>(std::lround(offset)),
-                                  0, static_cast<int>(m_allIcons.size()) - 1);
-    if (m_allIcons[static_cast<std::size_t>(prefer)]
-        && m_allIcons[static_cast<std::size_t>(prefer)]->isFocusable())
-        return prefer;
-    for (int dist = 1; dist < static_cast<int>(m_allIcons.size()); ++dist) {
-        const int right = prefer + dist;
-        if (right < static_cast<int>(m_allIcons.size())
-            && m_allIcons[static_cast<std::size_t>(right)]
-            && m_allIcons[static_cast<std::size_t>(right)]->isFocusable())
-            return right;
-        const int left = prefer - dist;
-        if (left >= 0
-            && m_allIcons[static_cast<std::size_t>(left)]
-            && m_allIcons[static_cast<std::size_t>(left)]->isFocusable())
-            return left;
-    }
+    const int prefer = static_cast<int>(std::lround(m_lineScrollOffset.value()));
+    for (int dist = 0; dist < static_cast<int>(m_allIcons.size()); ++dist)
+        for (const int side : {prefer + dist, prefer - dist})
+            if (const int index = rowIndex(side); index >= 0
+                && m_allIcons[static_cast<std::size_t>(index)]
+                && m_allIcons[static_cast<std::size_t>(index)]->isFocusable())
+                return index;
     return -1;
 }
 
@@ -413,6 +432,13 @@ void IconGrid::layoutLine() {
         w.removeAction(static_cast<uint64_t>(nxui::Button::RStickR));
     };
 
+    int first = -1, last = -1;
+    for (int i = 0; m_loops && i < (int)m_allIcons.size(); ++i) {
+        if (!m_allIcons[(size_t)i] || !m_allIcons[(size_t)i]->isFocusable()) continue;
+        if (first < 0) first = i;
+        last = i;
+    }
+
     std::vector<nxui::Widget*> fItems;
     fItems.reserve(m_allIcons.size());
     for (size_t i = 0; i < m_allIcons.size(); ++i) {
@@ -432,6 +458,8 @@ void IconGrid::layoutLine() {
                 break;
             }
         }
+        if (left < 0) left = last; // endless
+        if (right < 0) right = first;
         // Dead-end at the strip ends (self). nullptr would fall through to
         // spatial nav and yank focus into the left/right sidebar chrome.
         icon->setCustomNavigation(nxui::FocusDirection::LEFT,
@@ -511,6 +539,10 @@ bool IconGrid::isCartridge(const GlossyIcon& icon) const {
         || (icon.entryKind() == GridEntryKind::Application && !icon.isGifted()));
 }
 
+bool IconGrid::isSolid(const GlossyIcon& icon) const {
+    return isCartridge(icon) || (icon.isWidget() && (isShell(m_rowShape) || icon.standsAlone()));
+}
+
 float IconGrid::rowAmount() const {
     if (m_layoutMorphing) return clamp01(m_layoutMorph.value());
     return m_layoutMode == AppLayoutMode::DynamicLine ? 1.f : 0.f;
@@ -555,9 +587,9 @@ RowTile IconGrid::rowTileOf(const GlossyIcon& icon) const {
 
 // The ones at the sides look at the middle; the focused one, at the player.
 float IconGrid::cartridgeTurn(int index) const {
-    if (!isCartridge(*m_allIcons[(std::size_t)index])) return 0.f;
+    if (!isSolid(*m_allIcons[(std::size_t)index])) return 0.f;
     const float row = rowAmount();
-    const float d = static_cast<float>(index) - m_lineScrollOffset.value();
+    const float d = rowOffsetTo(index);
     return -std::clamp(d, -1.f, 1.f) * kCartridgeTurn * row;
 }
 
@@ -587,9 +619,7 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     const float centerX = m_rect.x + m_rect.width * 0.5f;
     // Logos on: sit in the lower half so the logo band stays clear. Logos off:
     // true mid-band so tiles/posters feel centered (HOME + folders).
-    const float lineCenterY = m_rect.y
-        + m_rect.height * (m_lineVerticallyCentered ? 0.50f : 0.66f);
-    const float offset = m_lineScrollOffset.value();
+    const float lineCenterY = lineShelfCenterY();
     // Carousel sizing is independent of grid density. Square icons stay square;
     // apps with a Poster and folders (when posters are enabled) use tall 2:3.
     const GlossyIcon* icon = index >= 0 && index < (int)m_allIcons.size()
@@ -599,7 +629,7 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     const RowTile tile = icon ? rowTileOf(*icon)
         : rowTile(m_rowShape == RowShape::Wide ? m_rowShape : RowShape::Square);
 
-    float d = static_cast<float>(index) - offset;
+    const float d = rowOffsetTo(index);
     const float absD = std::abs(d);
     float s = 1.f;
     float a = 1.f;
@@ -636,16 +666,18 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
         }
     }
 
-    if (cartridge) // solid: only the last ones, at the edge, fade
+    if (icon && isSolid(*icon)) // only the last ones, at the edge, fade
         a = std::min(1.f, a / 0.62f);
 
     const float w = tile.width * s;
     const float h = tile.height * s;
     float centerY = lineCenterY;
-    // Landscape: focused posters and cartridges rise toward screen mid. Portrait: keep the
-    // same baseline as neighbours so the carousel stays level.
+    // Landscape: focused posters and cartridges rise toward screen mid, and a widget
+    // among them. Portrait: keep the same baseline as neighbours so the carousel stays level.
     const bool portraitLine = m_rect.height > m_rect.width + 0.5f;
-    if ((poster || cartridge) && focusBlend > 0.f && !portraitLine) {
+    const bool rises = poster || cartridge || m_lineAllRise
+        || (icon && icon->isWidget() && (isShell(m_rowShape) || isPosterRow(m_rowShape)));
+    if (rises && focusBlend > 0.f && !portraitLine) {
         // Clear the clock capsule (~y 70) and leave room for the title pill.
         constexpr float kTopPad = 100.f;
         constexpr float kBottomPad = 128.f;
@@ -693,7 +725,7 @@ nxui::Rect IconGrid::focusedDisplayRect() const {
     return {};
 }
 
-bool IconGrid::focusGlobalIndex(int idx, bool instant, float durationSec) {
+bool IconGrid::focusGlobalIndex(int idx, bool instant, float durationSec, int dir) {
     if (idx < 0 || idx >= (int)m_allIcons.size())
         return false;
     if (!m_allIcons[idx] || !m_allIcons[idx]->isFocusable())
@@ -708,7 +740,9 @@ bool IconGrid::focusGlobalIndex(int idx, bool instant, float durationSec) {
             m_lineScrollOffset.setImmediate(static_cast<float>(idx));
         else {
             const float dur = durationSec > 0.f ? durationSec : kLineScrollDuration;
-            m_lineScrollOffset.set(static_cast<float>(idx), dur, nxui::Easing::outCubic);
+            m_lineScrollOffset.set(rowCloses()
+                ? switchu::loop::place(idx, m_lineScrollOffset.value(), (int)m_allIcons.size(), dir)
+                : static_cast<float>(idx), dur, nxui::Easing::outCubic);
         }
         return true;
     }
@@ -934,7 +968,7 @@ void IconGrid::startFadeAnimation() {
     }
 }
 
-void IconGrid::startPageTransition(int targetPage) {
+void IconGrid::startPageTransition(int targetPage, int dir) {
     if (m_layoutMode == AppLayoutMode::DynamicLine) return;
 
     targetPage = std::clamp(targetPage, 0, m_totalPages - 1);
@@ -1001,7 +1035,7 @@ void IconGrid::startPageTransition(int targetPage) {
     }
 
     m_slidePrevPage = fromPage;
-    m_slideDir = (targetPage > fromPage) ? 1 : -1;
+    m_slideDir = dir != 0 ? dir : (targetPage > fromPage) ? 1 : -1;
     m_slideT = 0.f;
     m_sliding = true;
 
@@ -1048,11 +1082,18 @@ void IconGrid::onUpdate(float dt) {
         m_lineScrollOffset.update(dt);
         int cur = focusedGlobalIndex();
         // While the finger owns the offset, do not re-anchor to focus.
-        if (!m_lineDragActive
-            && cur >= 0
-            && std::abs(m_lineScrollOffset.target() - static_cast<float>(cur)) > 0.001f) {
-            m_lineScrollOffset.set(static_cast<float>(cur), kLineScrollDuration,
-                                   nxui::Easing::outCubic);
+        if (!m_lineDragActive && cur >= 0) {
+            const int count = (int)m_allIcons.size();
+            const bool closes = rowCloses();
+            const float target = m_lineScrollOffset.target();
+            const float off = target - static_cast<float>(cur);
+            if (std::abs(closes ? switchu::loop::shortest(off, count) : off) > 0.001f)
+                m_lineScrollOffset.set(closes
+                    ? switchu::loop::place(cur, m_lineScrollOffset.value(), count)
+                    : static_cast<float>(cur), kLineScrollDuration, nxui::Easing::outCubic);
+            else if (closes && std::abs(off) > 0.001f
+                     && std::abs(m_lineScrollOffset.value() - target) < 0.0005f)
+                m_lineScrollOffset.setImmediate(static_cast<float>(cur)); // a lap done: the same place
         }
 
         // Every rect on the line is a pure function of the scroll offset and

@@ -45,18 +45,10 @@ public:
     // The folder set, in the middle of there.
     void drawFolderIn(nxui::Renderer& ren, const nxui::Rect& area, int color, float opacity) const;
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
-    void onCustomIconSelect(VoidCb cb) { m_customIconSelectCb = std::move(cb); }
-    void onCustomIconClear(VoidCb cb) { m_customIconClearCb = std::move(cb); }
-    void onCustomSquareCoverSelect(VoidCb cb) { m_customSquareCoverSelectCb = std::move(cb); }
-    void onCustomSquareCoverClear(VoidCb cb) { m_customSquareCoverClearCb = std::move(cb); }
-    void onCustomPosterSelect(VoidCb cb) { m_customPosterSelectCb = std::move(cb); }
-    void onCustomPosterClear(VoidCb cb) { m_customPosterClearCb = std::move(cb); }
-    void onCustomPosterWideSelect(VoidCb cb) { m_customPosterWideSelectCb = std::move(cb); }
-    void onCustomPosterWideClear(VoidCb cb) { m_customPosterWideClearCb = std::move(cb); }
-    void onCustomLogoSelect(VoidCb cb) { m_customLogoSelectCb = std::move(cb); }
-    void onCustomLogoClear(VoidCb cb) { m_customLogoClearCb = std::move(cb); }
-    void onCustomHeroSelect(VoidCb cb) { m_customHeroSelectCb = std::move(cb); }
-    void onCustomHeroClear(VoidCb cb) { m_customHeroClearCb = std::move(cb); }
+    using ArtCb = std::function<void(GameOptionsScreen::ArtworkKind)>;
+    void onSelectArtwork(ArtCb cb) { m_selectArtworkCb = std::move(cb); }
+    void onClearArtwork(ArtCb cb) { m_clearArtworkCb = std::move(cb); }
+    void clearArtwork(GameOptionsScreen::ArtworkKind kind) { if (m_clearArtworkCb) m_clearArtworkCb(kind); }
     void onCustomizeHero(VoidCb cb) { m_customizeHeroCb = std::move(cb); }
     void onClearHeroPresentation(VoidCb cb) { m_clearHeroPresentationCb = std::move(cb); }
     void onOverrideTitleHeroesChange(BoolCb cb) { m_overrideTitleHeroesCb = std::move(cb); }
@@ -84,18 +76,8 @@ private:
     IntCb m_colorCb;
     VoidCb m_gridPickCb;
     IntCb m_tileSizeCb;
-    VoidCb m_customIconSelectCb;
-    VoidCb m_customIconClearCb;
-    VoidCb m_customSquareCoverSelectCb;
-    VoidCb m_customSquareCoverClearCb;
-    VoidCb m_customPosterSelectCb;
-    VoidCb m_customPosterClearCb;
-    VoidCb m_customPosterWideSelectCb;
-    VoidCb m_customPosterWideClearCb;
-    VoidCb m_customLogoSelectCb;
-    VoidCb m_customLogoClearCb;
-    VoidCb m_customHeroSelectCb;
-    VoidCb m_customHeroClearCb;
+    ArtCb m_selectArtworkCb;
+    ArtCb m_clearArtworkCb;
     VoidCb m_customizeHeroCb;
     VoidCb m_clearHeroPresentationCb;
     BoolCb m_overrideTitleHeroesCb;

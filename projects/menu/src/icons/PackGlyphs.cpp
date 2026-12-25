@@ -24,6 +24,11 @@ constexpr const char* kFiles[kCount] = {
     "settings_audio.png", "settings_display.png", "settings_internet.png",
     "settings_steamgriddb.png", "settings_controllers.png", "settings_bluetooth.png",
     "settings_sleep.png", "settings_about.png",
+    "customize_themes.png", "customize_shop.png", "customize_icons.png", "customize_change.png",
+    "customize_effects.png", "customize_home.png", "customize_row.png", "customize_folders.png",
+    "customize_lock.png",
+    "options_game.png", "options_size.png", "options_medals.png",
+    "options_widget.png", "options_frame.png",
     "battery100.png", "battery75.png", "battery50.png", "battery25.png", "battery0.png",
 };
 static_assert(sizeof(kFiles) / sizeof(kFiles[0]) == kCount);
@@ -75,7 +80,7 @@ std::vector<Decoded> decodeGlyphs(const std::string& assetsBase, const std::stri
             || slot == PackSlot::YouTube || slot == PackSlot::Wifi
             || slot == PackSlot::ViewGrid || slot == PackSlot::ViewCover
             || slot == PackSlot::ViewCartridges;
-        const bool settings = slot >= PackSlot::SettingsSystem && slot <= PackSlot::SettingsAbout;
+        const bool settings = slot >= PackSlot::SettingsSystem && slot <= PackSlot::OptionsFrame;
         const bool tinted = chrome && tint.enabled; // HOME's copy; menus draw the plain one
         if (home ? settings : !(settings || tinted)) continue;
         out.push_back({i, home && tinted, {}});

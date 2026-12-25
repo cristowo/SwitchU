@@ -1437,6 +1437,8 @@ bool WiiUMenuApp::isCurrentFocusableWidget(nxui::Widget* w) const {
     if (m_textEntry && m_textEntry.get() == w) return w->isFocusable();
     if (m_quickSettings && m_quickSettings.get() == w) return w->isFocusable();
     if (m_widgetEdit && m_widgetEdit.get() == w) return w->isFocusable();
+    if (m_gameOptions && m_gameOptions.get() == w) return w->isFocusable();
+    if (m_folderOptions && m_folderOptions.get() == w) return w->isFocusable();
     if (m_themeShop && m_themeShop.get() == w) return w->isFocusable();
     if (m_settings && m_settings.get() == w) return w->isFocusable();
     for (const auto& btn : m_sidebar.leftButtons())
@@ -1532,6 +1534,7 @@ void WiiUMenuApp::closeActiveOverlays(bool closeFolders) {
         m_achievements->hide();
     if (m_userSelect && m_userSelect->isActive())
         m_userSelect->hide();
+    m_lookBack.reset();
     if (m_contextMenu && m_contextMenu->isActive())
         m_contextMenu->hide();
     if (m_dialog && m_dialog->isActive())
@@ -1787,7 +1790,7 @@ void WiiUMenuApp::openFocusedSelectionProperties() {
 #ifdef SWITCHU_MENU
     if (m_navigator.route() != switchu::navigation::Route::Home ||
         m_editMode || m_pageMoveMode || m_sidebarMoving ||
-        (m_contextMenu && m_contextMenu->isActive()) ||
+        menuOverHome() ||
         (m_dialog && m_dialog->isActive()) ||
         (m_quickSettings && m_quickSettings->isActive()) ||
         (m_textEntry && m_textEntry->isActive()) ||
@@ -1875,54 +1878,70 @@ int WiiUMenuApp::quickLookIndex() {
                       || (!switchu::tones::s_on && !WidgetEditScreen::borderChoices(*widget).empty())) ? index : -1;
 }
 
-ColorPalette::Request WiiUMenuApp::gameLook(std::uint64_t titleId, int cover) {
-    namespace shells = settings::shells;
+int WiiUMenuApp::coverColorOf(std::uint64_t titleId) const {
+    for (const auto& icon : m_grid->allIcons())
+        if (icon && icon->titleId() == titleId) return icon->coverColor();
+    return -1;
+}
+
+// In the middle of an area, with the art that shell takes (sizePreviewArt).
+void WiiUMenuApp::drawGameShell(nxui::Renderer& ren, const nxui::Rect& area, std::uint64_t titleId,
+                                AppConfig::GameShell shell, float turn, float opacity) {
     using Screen = GameOptionsScreen;
+    const RowShape art = artShapeOf(shell.shell);
+    const auto wide = art == RowShape::Wide ? Screen::faceOf(titleId, art) : Screen::ArtworkKind::None;
+    const nxui::Texture* cover = art == RowShape::Tall && SteamGridDbManager::hasPoster(titleId)
+            ? sizePreviewArt(titleId, Screen::ArtworkKind::Poster)
+        : wide != Screen::ArtworkKind::None ? sizePreviewArt(titleId, wide) : nullptr;
+    if (!cover) cover = sizePreviewArt(titleId, Screen::faceOf(titleId, RowShape::Square));
+    settings::shells::drawShell(ren, settings::shells::shellIn(area, shell.shell), turn, shell.shell,
+                                gameShellColor(titleId, shell.shell, shell.color, coverColorOf(titleId)),
+                                m_theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity, turn != 0.f ? 1.f : 0.f);
+}
+
+ColorPalette::Request WiiUMenuApp::gameLook(std::uint64_t titleId) {
+    namespace shells = settings::shells;
     auto& i18n = nxui::I18n::instance();
     const auto now = gameShell(titleId);
     ColorPalette::Request ask;
     ask.title = i18n.tr("palette.game_look", "Look of the game");
     ask.first = shells::shellColorChoices(true);
     ask.value = now.color;
-    const int others = m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)];
-    const auto colorOf = [cover, others, titleId](int shell, int color) {
-        return GlossyIcon::shellColor(static_cast<RowShape>(shell),
-                                      switchu::tones::apply(color == kShellSameColor ? others : color, titleId), cover);
-    };
-    const auto square = Screen::faceOf(titleId, RowShape::Square), wide = Screen::faceOf(titleId, RowShape::Wide);
-    const bool poster = SteamGridDbManager::hasPoster(titleId);
-    const auto draw = [this, titleId, square, wide, poster, colorOf](nxui::Renderer& ren, const nxui::Rect& area, int shape,
-                                                                     int color, float turn, float opacity) {
-        const auto shell = static_cast<RowShape>(shape);
-        const RowShape art = artShapeOf(shell);
-        const nxui::Texture* cover = art == RowShape::Tall && poster ? sizePreviewArt(titleId, Screen::ArtworkKind::Poster)
-            : art == RowShape::Wide && wide != Screen::ArtworkKind::None ? sizePreviewArt(titleId, wide) : nullptr;
-        if (!cover) cover = sizePreviewArt(titleId, square);
-        const float aspect = folderShellAspect(shell);
-        const float width = std::min(area.width, area.height / aspect);
-        const nxui::Vec2 mid = area.center();
-        shells::drawShell(ren, {mid.x - width * 0.5f, mid.y - width * aspect * 0.5f, width, width * aspect}, turn, shell,
-                          colorOf(shape, color), m_theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity,
-                          turn != 0.f ? 1.f : 0.f);
-    };
     ColorPalette::Look look;
     look.name = i18n.tr("hint.shell_shape", "Shape");
-    for (int i = 0; i < kGameShells; ++i) {
-        const RowShape shell = kRowShapeOrder[kFlatShapes + i];
+    for (const RowShape shell : shells::listed(kFirstShell, kRowShapes, now.shell))
         look.shapes.emplace_back(static_cast<int>(shell), i18n.tr(rowShapeName(shell).key, rowShapeName(shell).name));
+    for (const auto family : kShapeFamilies) {
+        auto& versions = look.versions.emplace_back();
+        for (const RowShape version : family) versions.emplace_back(static_cast<int>(version), shells::versionName(version));
     }
     look.shape = static_cast<int>(now.shell);
     look.colored = [](int) { return !switchu::tones::s_on; };
-    look.draw = [draw](nxui::Renderer& ren, const nxui::Rect& area, int shape, int color, float opacity) {
-        draw(ren, area, shape, color, 0.f, opacity);
+    look.draw = [this, titleId](nxui::Renderer& ren, const nxui::Rect& area, int shape, int color, float opacity) {
+        drawGameShell(ren, area, titleId, {static_cast<RowShape>(shape), color}, 0.f, opacity);
+    };
+    look.changeArt = [this, titleId](int shape, int color) {
+        using Kind = GameOptionsScreen::ArtworkKind;
+        const auto shell = static_cast<RowShape>(shape);
+        const RowShape art = artShapeOf(shell);
+        m_lookBack = LookBack{titleId, {shell, color}, gameShell(titleId).shell};
+        openSteamGridDbPicker(titleId, art == RowShape::Tall ? Kind::Poster : art == RowShape::Wide ? Kind::PosterWide
+            : GameOptionsScreen::faceOf(titleId, art) == Kind::Icon ? Kind::Icon : Kind::SquareCover);
+    };
+    look.applyAll = [this, titleId](int shape, int color) {
+        m_lookBack = LookBack{titleId, {static_cast<RowShape>(shape), color}, gameShell(titleId).shell};
+        askLookForAll();
     };
     ask.look = std::move(look);
-    ask.colorOf = [this, colorOf](int color) { return colorOf(m_contextMenu->palette().shape(), color); };
-    ask.preview = [this, draw](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
+    ask.colorOf = [this, titleId](int color) {
+        return gameShellColor(titleId, static_cast<RowShape>(m_contextMenu->palette().shape()), color, coverColorOf(titleId));
+    };
+    ask.preview = [this, titleId](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
         const auto& now = m_contextMenu->palette();
         const float turn = m_config.batterySaver ? -0.30f : switchu::widgets::pinSwing(m_faceLive.time);
         // (its sides take some room as it turns; never flat, it is another drawing)
-        draw(ren, area.shrunk(14.f), now.shape(), now.value(), std::abs(turn) < 0.001f ? 0.001f : turn, opacity);
+        drawGameShell(ren, area.shrunk(14.f), titleId, {static_cast<RowShape>(now.shape()), now.value()},
+                      std::abs(turn) < 0.001f ? 0.001f : turn, opacity);
     };
     return ask;
 }
@@ -1944,40 +1963,135 @@ void WiiUMenuApp::openQuickLook() {
     const int index = quickLookIndex();
     if (index < 0 || !m_contextMenu) return;
     const auto entry = m_model.at(index);
-    ColorPalette::Request ask;
-    std::function<void(int, int)> keep;
     if (entry.isApplication()) {
-        ask = gameLook(entry.titleId, static_cast<GlossyIcon*>(focusManager().current())->coverColor());
-        keep = [this, id = entry.titleId](int shape, int color) {
-            setGameShell(id, {static_cast<RowShape>(shape), color});
-            settleShellCells();
-            updateCursor();
-        };
-    } else if (entry.isFolder()) {
-        ask = folderLook(entry.folderId);
-        keep = [this, id = entry.folderId](int, int color) { setFolderColor(id, color); };
-    } else {
-        ask = widgetLook(entry.widgetId);
-        keep = [this, id = entry.widgetId](int style, int color) {
-            const auto* now = m_widgetStore.find(id);
-            if (!now) return;
-            auto changed = *now;
-            changed.style = style;
-            changed.border = color;
-            changeWidget(changed, true);
-        };
+        openGameLook(entry.titleId, gameShell(entry.titleId));
+        return;
     }
-    m_sizePreviewTitleId = 0; // its art is read again
-    m_quickLookTitleId = entry.isApplication() ? entry.titleId : 0;
-    m_contextMenuReturnFocus = focusManager().current();
+    m_quickLookTitleId = 0;
+    ColorPalette::Request ask = entry.isFolder() ? folderLook(entry.folderId) : widgetLook(entry.widgetId);
     const int shape = ask.look->shape, color = ask.value;
-    m_contextMenu->showLook(std::move(ask), [this, game = entry.isApplication(), shape, color, keep = std::move(keep)](int newShape, int newColor) {
-        if (newShape != shape || newColor != color) keep(newShape, newColor);
-        // R still down since HOME: a slow title override (R + A).
-        else if (game && app().input().isHeld(nxui::Button::R)) tryActivateFocusedHomeIcon();
+    showLook(std::move(ask), [this, entry, shape, color](int newShape, int newColor) {
+        if (newShape == shape && newColor == color) return;
+        if (entry.isFolder()) {
+            setFolderColor(entry.folderId, newColor);
+        } else if (const auto* now = m_widgetStore.find(entry.widgetId)) {
+            auto changed = *now;
+            changed.style = newShape;
+            changed.border = newColor;
+            changeWidget(changed, true);
+        }
     });
+}
+
+void WiiUMenuApp::openGameLook(std::uint64_t titleId, AppConfig::GameShell shown) {
+    ColorPalette::Request ask = gameLook(titleId);
+    ask.look->shape = static_cast<int>(shown.shell);
+    ask.value = shown.color;
+    m_quickLookTitleId = titleId;
+    showLook(std::move(ask), [this, titleId](int shape, int color) {
+        const auto before = gameShell(titleId);
+        const bool home = !m_gameOptions->isActive(); // (the options settle the shelves as they close)
+        if (static_cast<int>(before.shell) != shape || before.color != color) {
+            setGameShell(titleId, {static_cast<RowShape>(shape), color});
+            if (home) {
+                settleShellCells();
+                updateCursor();
+            }
+        } else if (home && app().input().isHeld(nxui::Button::R)) {
+            tryActivateFocusedHomeIcon(); // R still down since HOME: a slow title override (R + A)
+        }
+    });
+}
+
+void WiiUMenuApp::showLook(ColorPalette::Request ask, std::function<void(int, int)> keep) {
+    m_sizePreviewTitleId = 0; // its art is read again
+    m_contextMenuReturnFocus = focusManager().current();
+    m_overlayLayer->removeChild(m_contextMenu.get()); // over a game's options, and Artwork as it leaves
+    m_overlayLayer->addChild(m_contextMenu);
+    m_contextMenu->showLook(std::move(ask), std::move(keep));
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
+}
+
+bool WiiUMenuApp::focusUnderLook(std::uint64_t titleId) {
+    if (m_gameOptions->isActive()) {
+        focusManager().setFocus(m_gameOptions.get());
+        return true;
+    }
+    settleShellCells();
+    if (findTitleIndex(titleId) < 0) {
+        focusHomeGridFallback();
+        return false;
+    }
+    focusTitle(titleId, true);
+    focusManager().setFocus(m_grid->focusManager().current());
+    return true;
+}
+
+// The shape, the colour or both: a game keeps what is not chosen for all.
+void WiiUMenuApp::askLookForAll() {
+    auto& i18n = nxui::I18n::instance();
+    const auto shown = m_lookBack->shown;
+    const auto apply = [this](bool shape, bool color) { return [this, shape, color]() { applyLookToAll(shape, color); }; };
+    std::string name = settings::shells::shapeName(shown.shell);
+    std::vector<OverlayDialog::ButtonDef> buttons;
+    if (switchu::tones::s_on) { // the theme gives the colours
+        buttons.push_back({i18n.tr("palette.apply", "Apply"), apply(true, false)});
+    } else {
+        name += " \xC2\xB7 " + ColorPalette::nameOf(settings::shells::shellColorChoices(true), shown.color);
+        buttons.push_back({i18n.tr("palette.all_both", "Shape and color"), apply(true, true)});
+        buttons.push_back({i18n.tr("palette.all_shape", "Only the shape"), apply(true, false)});
+        buttons.push_back({i18n.tr("palette.all_color", "Only the color"), apply(false, true)});
+    }
+    buttons.push_back({i18n.tr("button.cancel", "Cancel"), [this]() { returnToLook(); }});
+    m_dialog->show(i18n.tr("palette.all_title", "Apply to every game?"),
+                   name + ". " + i18n.tr("palette.all_desc", "It replaces what you chose for each game. "
+                                                             "You can still change them one by one."),
+                   std::move(buttons), 0, [this]() { returnToLook(); });
+    focusManager().setFocus(m_dialog.get());
+}
+
+// A colour for all is that of "the same as the others", and a shape the usual one:
+// a game installed later comes with them too.
+void WiiUMenuApp::applyLookToAll(bool shape, bool color) {
+    const auto back = std::exchange(m_lookBack, std::nullopt);
+    if (!back) return;
+    const ShellCells cells = shellCells(back->shown.shell);
+    const bool otherCells = std::any_of(m_allApps.begin(), m_allApps.end(), [&](const auto& app) {
+        const ShellCells now = shellCells(gameShell(app.titleId).shell);
+        return (shape || app.titleId == back->titleId) && (now.columns != cells.columns || now.rows != cells.rows);
+    });
+    m_config.gameShells[back->titleId] = back->shown; // this one has it all
+    if (shape) m_config.usualShell = back->shown.shell;
+    if (color && back->shown.color != kShellSameColor) {
+        m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)] = back->shown.color;
+        if (m_grid) m_grid->setShellColors(m_config.shellColors);
+    }
+    for (auto& [titleId, own] : m_config.gameShells) {
+        if (shape) own.shell = m_config.usualShell;
+        if (color) own.color = kShellSameColor;
+    }
+    std::erase_if(m_config.gameShells, [this](const auto& own) {
+        return own.second.shell == m_config.usualShell && own.second.color == kShellSameColor;
+    });
+    DebugLog::log("[look] for all: shape=%d color=%d, %zu of their own", shape, color, m_config.gameShells.size());
+    queueConfigSave();
+    dressIcons();
+    if (otherCells) {
+        if (shape) repackShelves();
+        m_shellCellsTitleId = back->titleId; // they are shown with the shelves
+    }
+    m_audio.playSfx(Sfx::ConfirmPositive);
+    focusUnderLook(back->titleId);
+    updateCursor();
+}
+
+void WiiUMenuApp::returnToLook() {
+    const auto back = std::exchange(m_lookBack, std::nullopt);
+    if (!back || !focusUnderLook(back->titleId)) return;
+    auto shown = back->shown;
+    if (const RowShape own = gameShell(back->titleId).shell; own != back->own) shown.shell = own; // chosen in Artwork
+    openGameLook(back->titleId, shown);
 }
 
 void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
@@ -1993,7 +2107,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
         || (m_settings && m_settings->isActive())
         || (m_themeShop && m_themeShop->isActive())
         || (m_dialog && m_dialog->isActive())
-        || (m_contextMenu && m_contextMenu->isActive())
+        || menuOverHome()
         || (m_textEntry && m_textEntry->isActive())
         || (m_gameOptions && m_gameOptions->isActive())
         || (m_folderOptions && m_folderOptions->isActive())
@@ -2065,7 +2179,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
         }
     }
     settleTapOnly(HomeChordShortcut::EditMove, nxui::Button::Y, [this]() {
-        if ((m_contextMenu && m_contextMenu->isActive()) ||
+        if (menuOverHome() ||
             (m_dialog && m_dialog->isActive()) ||
             (m_themeShop && m_themeShop->isActive()) ||
             (m_settings && m_settings->isActive()) ||
@@ -2117,7 +2231,7 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
                 return false;
             return m_navigator.route() == switchu::navigation::Route::Home &&
                 !m_editMode && !m_sidebarMoving &&
-                !(m_contextMenu && m_contextMenu->isActive()) &&
+                !menuOverHome() &&
                 !(m_dialog && m_dialog->isActive()) &&
                 !(m_quickSettings && m_quickSettings->isActive()) &&
                 !(m_settings && m_settings->isActive()) &&
@@ -2199,7 +2313,7 @@ void WiiUMenuApp::wireGlobalActions() {
     auto& root = rootBox();
 
     root.addAction(static_cast<uint64_t>(nxui::Button::B), [this]() {
-        if ((m_contextMenu && m_contextMenu->isActive()) ||
+        if (menuOverHome() ||
             (m_dialog && m_dialog->isActive()) ||
             (m_settings && m_settings->isActive()) ||
             (m_themeShop && m_themeShop->isActive()) ||
@@ -2257,7 +2371,7 @@ void WiiUMenuApp::wireGlobalActions() {
         flipPage(+1); // on press: the release wait made paging feel slow
     });
     root.addAction(static_cast<uint64_t>(nxui::Button::Y), [this]() {
-        if ((m_contextMenu && m_contextMenu->isActive()) ||
+        if (menuOverHome() ||
             (m_dialog && m_dialog->isActive()) ||
             (m_themeShop && m_themeShop->isActive()) ||
             (m_settings && m_settings->isActive()) ||
@@ -2530,10 +2644,15 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     game.gridColumns = landscapeGridColumns();
     game.gridRows = landscapeGridRows();
     game.wideTile = switchu::widgets::isLandscapeWideGameTile(currentSize);
-    game.shell = gameShell(titleId).shell;
-    game.shellColor = gameShell(titleId).color;
-    game.othersColor = m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)];
-    game.coverColor = icon->coverColor();
+    game.drawLook = [this, titleId](nxui::Renderer& ren, const nxui::Rect& area, float opacity) {
+        drawGameShell(ren, area, titleId, gameShell(titleId), 0.f, opacity);
+    };
+    game.lookName = [this, titleId]() {
+        const auto now = gameShell(titleId);
+        return settings::shells::shapeName(now.shell) + " \xC2\xB7 "
+            + ColorPalette::nameOf(settings::shells::shellColorChoices(true), now.color);
+    };
+    game.hasOwnLook = [this, titleId]() { return m_config.gameShells.contains(titleId); };
     game.ownShellsShown = m_config.rowShape == RowShape::Mixed || cartridgeGrid();
     m_sizePreviewTitleId = 0; // its art is read again for this game
     {
@@ -2571,10 +2690,10 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
             reloadTileArtwork(titleId, Manager::GridSquare);
         }
     });
-    // The tile may load another art: the panel's header reads its own.
-    m_gameOptions->onShellChange([this, titleId](RowShape shell, int color) {
-        m_gameOptions->setGameIcon(nullptr);
-        setGameShell(titleId, {shell, color});
+    m_gameOptions->onOpenLook([this, titleId]() { openGameLook(titleId, gameShell(titleId)); });
+    m_gameOptions->onResetLook([this, titleId]() {
+        setGameShell(titleId, usualShell());
+        m_audio.playSfx(Sfx::ConfirmPositive);
     });
     m_gameOptions->onShowOwnShells([this]() {
         m_gameOptions->setGameIcon(nullptr);
@@ -2686,8 +2805,8 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
             }, 0, {});
         focusManager().setFocus(m_dialog.get());
     });
-    m_gameOptions->onSelectArtwork([this](GameOptionsScreen::ArtworkKind kind) {
-        openSteamGridDbPicker(kind);
+    m_gameOptions->onSelectArtwork([this, titleId](GameOptionsScreen::ArtworkKind kind) {
+        openSteamGridDbPicker(titleId, kind);
     });
     m_gameOptions->onClearArtwork([this, titleId](GameOptionsScreen::ArtworkKind kind) {
         clearSteamGridDbArtwork(titleId, kind);
@@ -2849,10 +2968,8 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         applyFolderCoversToIcons();
         showFocusedSteamGridDbArtwork(true);
     });
-    m_folderOptions->onCustomIconSelect([this, folderId, name]() {
-        const std::uint64_t pseudo = folderTitleId(folderId);
-        openSteamGridDbPickerForTitle(pseudo, name,
-                                      GameOptionsScreen::ArtworkKind::Icon, name);
+    m_folderOptions->onSelectArtwork([this, folderId, name](GameOptionsScreen::ArtworkKind kind) {
+        openSteamGridDbPickerForTitle(folderTitleId(folderId), name, kind, name);
     });
     auto refreshFolderOptionsAfterArt = [this, folderId]() {
         if (!m_folderOptions) return;
@@ -2870,50 +2987,6 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         }
         showFocusedSteamGridDbArtwork(true);
     };
-    m_folderOptions->onCustomIconClear([this, folderId, refreshFolderOptionsAfterArt]() {
-        clearSteamGridDbArtwork(folderTitleId(folderId),
-                                GameOptionsScreen::ArtworkKind::Icon);
-        refreshFolderOptionsAfterArt();
-    });
-    m_folderOptions->onCustomSquareCoverSelect([this, folderId, name]() {
-        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
-                                      GameOptionsScreen::ArtworkKind::SquareCover, name);
-    });
-    m_folderOptions->onCustomSquareCoverClear(
-        [this, folderId, refreshFolderOptionsAfterArt]() {
-            clearSteamGridDbArtwork(folderTitleId(folderId),
-                                    GameOptionsScreen::ArtworkKind::SquareCover);
-            refreshFolderOptionsAfterArt();
-        });
-    m_folderOptions->onCustomPosterSelect([this, folderId, name]() {
-        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
-                                      GameOptionsScreen::ArtworkKind::Poster, name);
-    });
-    m_folderOptions->onCustomPosterClear([this, folderId, refreshFolderOptionsAfterArt]() {
-        clearSteamGridDbArtwork(folderTitleId(folderId),
-                                GameOptionsScreen::ArtworkKind::Poster);
-        refreshFolderOptionsAfterArt();
-    });
-    m_folderOptions->onCustomPosterWideSelect([this, folderId, name]() {
-        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
-                                      GameOptionsScreen::ArtworkKind::PosterWide, name);
-    });
-    m_folderOptions->onCustomPosterWideClear(
-        [this, folderId, refreshFolderOptionsAfterArt]() {
-            clearSteamGridDbArtwork(folderTitleId(folderId),
-                                    GameOptionsScreen::ArtworkKind::PosterWide);
-            refreshFolderOptionsAfterArt();
-        });
-    m_folderOptions->onCustomLogoSelect([this, folderId, name]() {
-        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
-                                      GameOptionsScreen::ArtworkKind::Logo, name);
-    });
-    m_folderOptions->onCustomLogoClear([this, folderId, refreshFolderOptionsAfterArt]() {
-        clearSteamGridDbArtwork(folderTitleId(folderId),
-                                GameOptionsScreen::ArtworkKind::Logo);
-        refreshFolderLogo(folderId);
-        refreshFolderOptionsAfterArt();
-    });
     m_folderOptions->onLogoFaceChange([this, folderId](bool enabled) {
         auto* folder = m_folderStore.find(folderId);
         if (!folder || folder->logoFace == enabled)
@@ -2923,16 +2996,16 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
             return;
         refreshFolderLogo(folderId);
     });
-    m_folderOptions->onCustomHeroSelect([this, folderId, name]() {
-        openSteamGridDbPickerForTitle(folderTitleId(folderId), name,
-                                      GameOptionsScreen::ArtworkKind::Hero, name);
-    });
-    m_folderOptions->onCustomHeroClear([this, folderId, refreshFolderOptionsAfterArt]() {
+    m_folderOptions->onClearArtwork([this, folderId, refreshFolderOptionsAfterArt](GameOptionsScreen::ArtworkKind kind) {
         const std::uint64_t pseudo = folderTitleId(folderId);
-        clearSteamGridDbArtwork(pseudo, GameOptionsScreen::ArtworkKind::Hero);
-        SteamGridDbManager::clearHeroPresentation(pseudo);
-        if (m_folderStore.setOverrideTitleHeroes(folderId, false))
-            saveFoldersOrReport("folder_hero_clear");
+        clearSteamGridDbArtwork(pseudo, kind);
+        if (kind == GameOptionsScreen::ArtworkKind::Logo) {
+            refreshFolderLogo(folderId);
+        } else if (kind == GameOptionsScreen::ArtworkKind::Hero) {
+            SteamGridDbManager::clearHeroPresentation(pseudo);
+            if (m_folderStore.setOverrideTitleHeroes(folderId, false))
+                saveFoldersOrReport("folder_hero_clear");
+        }
         refreshFolderOptionsAfterArt();
     });
     m_folderOptions->onCustomizeHero([this, folderId, name]() {
@@ -3560,7 +3633,7 @@ void WiiUMenuApp::updateCursor() {
     // A menu, or a whole page on the move: no ring on any one tile. Quick
     // Settings draws its own (a dialog over it handed focus back to it, and the
     // ring went round the whole panel).
-    if ((m_contextMenu && m_contextMenu->isActive()) || m_pageMoveMode
+    if (menuOverHome() || m_pageMoveMode
         || (m_quickSettings && m_quickSettings->isActive())) {
         m_cursor->setVisible(false);
         return;

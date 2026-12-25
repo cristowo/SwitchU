@@ -1288,7 +1288,7 @@ void WiiUMenuApp::playlistsMissing(const std::vector<std::string>& uris, bool yo
 void WiiUMenuApp::removeGonePlaylists() {
     if (m_playlistsGone.empty() || m_navigator.route() != switchu::navigation::Route::Home || m_lockScreenActive
         || m_editMode || m_openFolderId != 0 || (m_dialog && m_dialog->isActive())
-        || (m_contextMenu && m_contextMenu->isActive()) || (m_quickSettings && m_quickSettings->isActive())
+        || menuOverHome() || (m_quickSettings && m_quickSettings->isActive())
         || (m_widgetEdit && m_widgetEdit->isActive()))
         return;
     auto& i18n = nxui::I18n::instance();
@@ -1695,8 +1695,7 @@ void WiiUMenuApp::updateLockMusic() {
 
 void WiiUMenuApp::updateMusicBars(float dt) {
     bool onScreen = m_lockScreenActive && m_lockMusicShown && !lockMusicHidden();
-    if (!m_lockScreenActive && (widgetOnScreen(switchu::widgets::WidgetType::NowPlaying)
-                                || widgetOnScreen(switchu::widgets::WidgetType::Frog)))
+    if (!m_lockScreenActive && widgetOnScreen(switchu::widgets::WidgetType::NowPlaying))
         onScreen = true;
     if (!m_lockScreenActive && m_musicChip && m_musicChip->isVisible() && m_musicChipSong)
         onScreen = true;
@@ -1713,7 +1712,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
     // Slowly, while it plays.
     if (m_lockScreenActive) {
         if (m_lockMusicPlaying)
-            m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
+            m_faceLive.discAngle = m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
         m_faceLive.arm += ((m_lockMusicPlaying ? 1.f : 0.f) - m_faceLive.arm) * std::min(1.f, dt * 3.f);
     }
     // HOME's: the arm comes down and the record speeds up, and back.
@@ -1813,7 +1812,7 @@ bool WiiUMenuApp::lockAlbumStyle() const {
            !(usingLockPassword() && m_lockTask != LockTask::Preview);
 }
 
-bool WiiUMenuApp::lockSleeve3d() const {
+bool WiiUMenuApp::lockMusic3d() const {
     return m_config.turntable3d && lockAlbumStyle() && !(m_lockGameBackdrop && m_lockGameIcon.valid());
 }
 
@@ -1825,10 +1824,16 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
     const nxui::Color ink(1.f, 1.f, 1.f, a);
     const nxui::Color soft(1.f, 1.f, 1.f, 0.72f * a);
 
-    if (album && m_config.turntable3d) {
-        switchu::widgets::drawSleeve3d(ren, {}, {},
-            {m_nowPlayingCover.get(), m_lockDiscColor, m_lockDiscColor2, m_lockDiscAngle},
-            {kW * 0.5f, 300.f + y}, 290.f, m_lockSleeveLean, m_musicLoad, m_musicLoadSpin, a);
+    const auto model = static_cast<switchu::widgets::MusicStyle>(m_config.lockMusicModel);
+    if (album && (m_config.turntable3d || model != switchu::widgets::MusicStyle::Sleeve)) {
+        switchu::widgets::WidgetFace face;
+        face.type = switchu::widgets::WidgetType::NowPlaying;
+        face.style = m_config.lockMusicModel;
+        face.columns = 2; // (not alone on a tile)
+        face.accent = m_theme.cursorNormal;
+        switchu::widgets::drawMusicMachine(ren, face, m_faceLive, {kW * 0.5f, 300.f + y},
+            model == switchu::widgets::MusicStyle::Turntable ? 340.f : 418.f,
+            m_lockMusicLean, m_musicLoad, m_musicLoadSpin, a);
     } else if (album) {
         // The sleeve in the middle, a record half out of it. The record is
         // the album's two main colours, split, so its turning shows.
@@ -1967,7 +1972,7 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
                      {kMargin, kRowTop + y}, &m_fontSmall, soft);
         ren.drawText(i18n.tr("lockscreen.music_play", "ZR: Play/Pause"),
                      {kMargin, kRowTop + y + kRowGap}, &m_fontSmall, soft);
-        if (lockSleeve3d())
+        if (lockMusic3d())
             ren.drawText(i18n.tr("lockscreen.music_volume", "ZL + right stick: Volume") + " "
                              + std::to_string(static_cast<int>(musicVolume() * 100.f + 0.5f)) + "%",
                          {kMargin, kRowTop + y - kRowGap}, &m_fontSmall, soft);

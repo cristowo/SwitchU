@@ -102,6 +102,8 @@ bool AppConfig::load() {
     readJsonOpt(j, "actionHintStyle", actionHintStyle);
     readJsonOpt(j, "cursorMotionMode", cursorMotionMode);
     readJsonOpt(j, "pageTransitionMode", pageTransitionMode);
+    readJsonOpt(j, "endlessScroll", endlessScroll);
+    readJsonOpt(j, "rowSidesLow", rowSidesLow);
     readJsonOpt(j, "uiLanguageOverride", uiLanguageOverride);
     readJsonOpt(j, "soundPreset", soundPreset);
     readJsonOpt(j, "defaultProfileEnabled", defaultProfileEnabled);
@@ -161,6 +163,8 @@ bool AppConfig::load() {
         readJsonOpt(j, "lockAlbumSources", lockAlbumSources);
         lockAlbumSources = std::clamp(lockAlbumSources, 0, kMusicSourceAll);
     }
+    readJsonOpt(j, "lockMusicModel", lockMusicModel);
+    lockMusicModel = std::clamp(lockMusicModel, 1, 3);
     readJsonOpt(j, "lockHiddenSources", lockHiddenSources);
     lockHiddenSources = std::clamp(lockHiddenSources, 0, kMusicSourceAll) & ~(lockMusicSources | lockAlbumSources);
     readJsonOpt(j, "musicChipSources", musicChipSources);
@@ -215,6 +219,13 @@ bool AppConfig::load() {
                 const int clean = switchu::folders::sanitizeColorIndex(value);
                 if (std::find(myColors.begin(), myColors.end(), clean) == myColors.end()) myColors.push_back(clean);
             }
+        const auto gameShell = [](int shell) {
+            return shell >= static_cast<int>(RowShape::Cartridge) && shell < kRowShapes
+                && shell != static_cast<int>(RowShape::Mixed);
+        };
+        int usual = static_cast<int>(RowShape::Cartridge);
+        readJsonOpt(j, "usualShell", usual);
+        usualShell = gameShell(usual) ? static_cast<RowShape>(usual) : RowShape::Cartridge;
         gameShells.clear();
         if (auto it = j.find("gameShells"); it != j.end() && it->is_object())
             for (const auto& [id, own] : it->items()) {
@@ -222,8 +233,7 @@ bool AppConfig::load() {
                     continue;
                 const int shell = own[0].get<int>();
                 const std::uint64_t titleId = std::strtoull(id.c_str(), nullptr, 16);
-                if (titleId != 0 && shell >= static_cast<int>(RowShape::Cartridge)
-                    && shell < kRowShapes && shell != static_cast<int>(RowShape::Mixed))
+                if (titleId != 0 && gameShell(shell))
                     gameShells[titleId] = {static_cast<RowShape>(shell), color(own[1].get<int>(), kShellSameColor)};
             }
     }
@@ -503,6 +513,8 @@ bool AppConfig::save() const {
     j["actionHintStyle"] = actionHintStyle == "panel" ? "panel" : "capsules";
     j["cursorMotionMode"] = std::clamp(cursorMotionMode, 0, 1);
     j["pageTransitionMode"] = std::clamp(pageTransitionMode, 0, 4);
+    j["endlessScroll"] = endlessScroll;
+    j["rowSidesLow"] = rowSidesLow;
     j["uiLanguageOverride"] = uiLanguageOverride;
     j["soundPreset"] = soundPreset;
     j["defaultProfileEnabled"] = defaultProfileEnabled;
@@ -530,6 +542,7 @@ bool AppConfig::save() const {
     j["screenOffMusicSources"] = screenOffMusicSources;
     j["musicKeepsAwake"] = musicKeepsAwake;
     j["lockAlbumSources"] = lockAlbumSources;
+    j["lockMusicModel"] = lockMusicModel;
     j["lockHiddenSources"] = lockHiddenSources;
     j["musicChipSources"] = musicChipSources;
     j["turntable3d"] = turntable3d;
@@ -553,6 +566,7 @@ bool AppConfig::save() const {
     j["steamGridDbShowInFolders"] = steamGridDbShowInFolders;
     j["rowShape"] = static_cast<int>(rowShape);
     j["shellColors"] = shellColors;
+    j["usualShell"] = static_cast<int>(usualShell);
     j["themeColors"] = themeColors;
     j["myColors"] = myColors;
     {

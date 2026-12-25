@@ -64,6 +64,9 @@ public:
     void setShellColors(const std::array<int, kRowShapes>& colors) { m_shellColors = colors; }
     // A game of the row of cartridges (folders, widgets and gifts stay tiles).
     bool isCartridge(const GlossyIcon& icon) const;
+    // Turned to the middle at the sides of the row, and never see-through there:
+    // those, and the widgets among them.
+    bool isSolid(const GlossyIcon& icon) const;
     // The shell it is drawn in now, and how much of it: 0 a tile, 1 all of it.
     // The row has its own; the grid, only inside a card case.
     RowShape shellOf(const GlossyIcon& icon) const { return shellNow(icon).shape; }
@@ -80,13 +83,15 @@ public:
     // How that tile is turned on the screen now, for the ring around it.
     nxui::Silhouette contourOf(GlossyIcon& tile, const nxui::Rect& body, float radius) const;
     // When true (logos off), single-row tiles sit at mid-band; when false they
-    // stay in the lower half so the logo band above remains clear.
-    void setLineVerticallyCentered(bool centered) {
-        if (m_lineVerticallyCentered == centered) return;
+    // stay in the lower half so the logo band above remains clear. `allRise`:
+    // no logo there, so whatever is focused goes up to the middle.
+    void setLineVerticallyCentered(bool centered, bool allRise) {
+        if (m_lineVerticallyCentered == centered && m_lineAllRise == allRise) return;
         m_lineVerticallyCentered = centered;
+        m_lineAllRise = allRise;
         m_lineLayoutCacheCount = -1;
     }
-    bool lineVerticallyCentered() const { return m_lineVerticallyCentered; }
+    bool lineAllRise() const { return m_lineAllRise; }
     void invalidateLineLayout() { m_lineLayoutCacheCount = -1; }
     // After a game changed its shell: the page's tiles take the shape of theirs.
     void refitTiles() {
@@ -124,7 +129,8 @@ public:
 
     int focusedGlobalIndex() const;
     // durationSec < 0 uses the default line scroll; ignored when instant.
-    bool focusGlobalIndex(int idx, bool instant = false, float durationSec = -1.f);
+    // dir: the way the row goes when it is endless (0: the shortest).
+    bool focusGlobalIndex(int idx, bool instant = false, float durationSec = -1.f, int dir = 0);
     bool swapSlots(int a, int b);
     // Every cell of page a with the same cell of page b (big tiles never
     // cross a page, so each page moves as one block), one layout for all.
@@ -149,13 +155,20 @@ public:
     // where it was dropped, under the edit ghost.
     void animateDisplacedTile(int displacedPrevious, int displacedCurrent);
 
-    void startPageTransition(int targetPage);
+    // dir: the side it comes from (0: by the page numbers).
+    void startPageTransition(int targetPage, int dir = 0);
     bool isTransitioning() const { return m_sliding; }
 
     void bumpEdge(int dir);
 
     // Config::pageTransitionMode: 0 slide, 1 pop in, 2 fade in, 3 none, 4 fall in.
     void setPageTransition(int mode) { m_pageTransition = mode; }
+    // Endless: in the row the first game follows the last.
+    void setLoops(bool loops);
+    // The game `index` of the row, that goes on past its ends when endless; or -1.
+    int rowIndex(int index) const;
+    // How many games apart they are, as the row shows them.
+    int rowDistance(int a, int b) const;
     void setEdgePaging(bool enabled) { m_edgePaging = enabled; }
     void onEdgePage(std::function<void(int dir)> cb) { m_onEdgePage = std::move(cb); }
 
@@ -221,6 +234,9 @@ private:
 
     AppLayoutMode m_layoutMode = AppLayoutMode::Grid;
     nxui::AnimatedFloat m_lineScrollOffset{0.f};
+    bool m_loops = false;
+    bool rowCloses() const;             // endless, with games enough to show it
+    float rowOffsetTo(int index) const; // from the middle, in games
     bool m_lineDragActive = false;
     float m_lineDragStartOffset = 0.f;
     // 0 = grid geometry (usual), 1 = carousel geometry (single row)
@@ -241,6 +257,7 @@ private:
     nxui::Color m_shelfColor{0.17f, 0.42f, 0.40f, 1.f};
     nxui::AnimatedFloat m_shelvesIn{1.f};
     bool m_lineVerticallyCentered = false;
+    bool m_lineAllRise = false;
     std::vector<nxui::Widget*> m_gridLeftTargets;
     std::vector<nxui::Widget*> m_gridRightTargets;
 

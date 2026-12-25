@@ -44,7 +44,18 @@ public:
         // When non-empty and candidates empty, the picker should let the user
         // choose a SteamGridDB game before loading artwork.
         std::vector<GameMatch> gameMatches;
+        // Best first. SteamGridDB gives 50 at a time: this is its page `page`,
+        // of `total` images in this style ("": all of them).
         std::vector<Candidate> candidates;
+        std::string style;
+        int page = 0;
+        int total = 0;
+    };
+
+    /// A browse under way, shared with the screen that waits for it.
+    struct BrowseJob {
+        std::atomic<bool> gameFound{false}; // now it asks for its images
+        std::atomic<bool> cancelled{false};
     };
 
     struct ApplyResult {
@@ -107,12 +118,19 @@ public:
 
     static BrowseResult browse(const std::string& apiKey, std::uint64_t titleId,
                                const std::string& title, const std::string& query,
-                               ArtworkKind kind);
+                               ArtworkKind kind, BrowseJob& job);
     /// Load artwork candidates for an already-chosen SteamGridDB game id.
     static BrowseResult browseGame(const std::string& apiKey, std::uint64_t titleId,
                                    const std::string& title, const std::string& query,
                                    ArtworkKind kind, long long gameId,
-                                   const std::string& gameName);
+                                   const std::string& gameName, BrowseJob& job,
+                                   const std::string& style = {}, int page = 0);
+    /// What SteamGridDB can filter that kind by, as its API names them.
+    static std::vector<std::string> stylesOf(ArtworkKind kind);
+    static constexpr int kPageOfImages = 50;
+    /// The image chosen for a title: its id there, 0 without one, -1 when it
+    /// has one of an unknown id.
+    static long long chosenId(std::uint64_t titleId, ArtworkKind kind);
     /// Optional abort poll (e.g. progress-dialog Cancel) stops the download
     /// between curl progress ticks; prepare/decode also checks between steps.
     using AbortCheck = std::function<bool()>;

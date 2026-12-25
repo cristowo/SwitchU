@@ -107,30 +107,39 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
 
     Tab t;
     t.name = i18n.tr("themeshop.options.row_section", "One-row view");
-    t.glyph = static_cast<ThemeShopScreen::TabGlyph>(0xE8EBu); // view_carousel
+    t.glyph = ThemeShopScreen::TabGlyph::RowView;
 
     settings::tabs::addSection(t, i18n.tr("page_tools.covers", "Covers"));
-    // Flat, or in a shell: two lists of pictures, one choice.
+    // Flat, or in a shell: two lists of pictures, one choice. Then one for the versions of each that has them.
     const std::size_t shapeIndex = t.items.size();
-    const auto part = [](int from, int to) { return std::vector<RowShape>(kRowShapeOrder + from, kRowShapeOrder + to); };
-    const std::array<std::vector<RowShape>, 2> rows{part(0, kFlatShapes), part(kFlatShapes, kRowShapes)};
+    std::vector<std::vector<RowShape>> rows{shells::listed(0, kFirstShell, RowShape::Square),
+                                            shells::listed(kFirstShell, kRowShapes, RowShape::Square)};
+    for (const auto family : kShapeFamilies) rows.emplace_back(family.begin(), family.end());
     const auto addShapes = [&](std::size_t row, int columns, std::string label, std::string description) {
         t.items.push_back(shells::shapeCards(std::move(label), std::move(description), rows[row], columns, screen.m_rowShape,
-            [&screen](RowShape shape) {
+            [&screen, row](RowShape shape) {
+                if (row < 2 && shape == listedShape(screen.m_rowShape)) return; // it keeps its version
                 screen.m_rowShape = shape;
                 if (screen.m_rowShapeCb) screen.m_rowShapeCb(shape);
             },
-            [&screen](nxui::Renderer& ren, const nxui::Rect& area, RowShape shape, bool on,
-                      const nxui::Theme& theme, float opacity) {
+            [&screen, row](nxui::Renderer& ren, const nxui::Rect& area, RowShape shape, bool on,
+                           const nxui::Theme& theme, float opacity) {
+                if (row < 2 && shape == listedShape(screen.m_rowShape)) shape = screen.m_rowShape;
                 drawRowCard(ren, area, shape, screen.m_shellColors[static_cast<std::size_t>(shape)], on, theme, opacity);
             }));
     };
-    addShapes(0, kFlatShapes, i18n.tr("themeshop.options.row_shape", "Cover shape"),
+    addShapes(0, kFirstShell, i18n.tr("themeshop.options.row_shape", "Cover shape"),
               i18n.tr("themeshop.options.row_shape_desc",
-                      "A game without a cover of that shape shows its icon."));
+                      "A game without a cover of that shape shows its icon. Per game: hold R over each one."));
     addShapes(1, 4, i18n.tr("game.row_3d", "3D covers"),
               i18n.tr("game.row_3d_desc",
-                      "Move them with the right stick. Per game: choose each one's by holding R, or in its options (X)."));
+                      "Move them with the right stick."));
+    for (std::size_t row = 2; row < rows.size(); ++row) {
+        addShapes(row, static_cast<int>(rows[row].size()), i18n.tr("game.shape_version", "Version"),
+                  isSwitchCard(rows[row].front())
+                      ? i18n.tr("game.card_version_desc", "With the color band, the color you choose goes on it.") : "");
+        for (std::size_t i = 0; i < rows[row].size(); ++i) t.items.back().options[i] = shells::versionName(rows[row][i]);
+    }
     // Each shape keeps its own.
     ColorPalette::Request color;
     color.title = i18n.tr("game.shell_color", "Color of these covers");
@@ -167,6 +176,18 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
                 screen.m_steamGridDbLogoInLineCb(self.boolVal);
         };
         t.items.push_back(std::move(logo));
+    }
+    {
+        SettingItem low;
+        low.type = ItemType::Toggle;
+        low.label = i18n.tr("themeshop.options.sides_low", "Lower side covers");
+        low.boolVal = screen.m_rowSidesLow;
+        low.anim01 = low.boolVal ? 1.f : 0.f;
+        low.onChange = [&screen](SettingItem& self) {
+            screen.m_rowSidesLow = self.boolVal;
+            if (screen.m_rowSidesLowCb) screen.m_rowSidesLowCb(self.boolVal);
+        };
+        t.items.push_back(std::move(low));
     }
     {
         SettingItem it;
@@ -222,7 +243,10 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
 
     t.onUpdate = [&screen, shapeIndex, rows, syncColor, logoIndex](Tab& tab, TabbedOverlayScreen&) {
         for (std::size_t i = 0; i < rows.size(); ++i)
-            shells::syncShapeCards(tab.items[shapeIndex + i], rows[i], screen.m_rowShape);
+            shells::syncShapeCards(tab.items[shapeIndex + i], rows[i],
+                                   i < 2 ? listedShape(screen.m_rowShape) : screen.m_rowShape);
+        for (std::size_t i = 2; i < rows.size(); ++i)
+            tab.items[shapeIndex + i].hidden = listedShape(rows[i].front()) != listedShape(screen.m_rowShape);
         syncColor(tab, !isShell(screen.m_rowShape)); // the flat ones have none
         auto& i18n = nxui::I18n::instance();
         auto& logo = tab.items[logoIndex];
@@ -231,6 +255,12 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
             ? i18n.tr("settings.steamgriddb.show_logo_line_desc", "The game's logo, above the row.")
             : i18n.tr("settings.steamgriddb.show_logo_line_off",
                       "First turn on the SteamGridDB artwork, in Artwork.");
+        auto& low = tab.items[logoIndex + 1]; // the logo lowers them on its own
+        low.enabled = !(logo.enabled && screen.m_steamGridDbShowLogoInDynamicLine);
+        low.boolVal = screen.m_rowSidesLow || !low.enabled;
+        low.description = low.enabled
+            ? i18n.tr("themeshop.options.sides_low_desc", "The focused one stands out above the others.")
+            : i18n.tr("themeshop.options.sides_low_logo", "Already so with the logo on.");
     };
     t.onUpdate(t, screen);
 

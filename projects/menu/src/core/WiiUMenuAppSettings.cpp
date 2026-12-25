@@ -1,4 +1,5 @@
 #include "WiiUMenuApp.hpp"
+#include "settings/ShellRows.hpp"
 #include "widgets/ThemeTone.hpp"
 #include "core/Discard.hpp"
 #include "icons/IconPackInstaller.hpp"
@@ -325,6 +326,7 @@ void WiiUMenuApp::createSettings() {
     m_settings->setMusicState(m_config.musicEnabled, m_audio.volume(), m_audio.sfxVolume(),
                               m_config.musicResumePosition);
     m_settings->setLockStyleState(m_config.lockAlbumSources);
+    m_settings->setLockModelState(m_config.lockMusicModel);
     m_settings->setLockHiddenState(m_config.lockHiddenSources);
     m_settings->setMusicChipState(m_config.musicChipSources);
     m_settings->setTurntable3dState(m_config.turntable3d);
@@ -489,6 +491,9 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onLockStyleChange([this](int sources) {
         m_config.lockAlbumSources = sources;
+    });
+    m_settings->onLockModelChange([this](int model) {
+        m_config.lockMusicModel = model;
     });
     m_settings->onLockHiddenChange([this](int sources) {
         m_config.lockHiddenSources = sources;
@@ -1347,26 +1352,40 @@ void WiiUMenuApp::openHeroCustomize(std::uint64_t titleId,
     focusManager().setFocus(m_heroCustomize.get());
 }
 
-void WiiUMenuApp::openSteamGridDbPicker(GameOptionsScreen::ArtworkKind kind,
-                                        const std::string& requestedQuery) {
-    if (!m_gameOptions || m_gameOptionsTitleId == 0) return;
-    std::string title;
-    std::string defaultQuery;
-    for (const auto& appEntry : m_allApps) {
-        if (appEntry.titleId == m_gameOptionsTitleId) {
-            title = appEntry.title;
-            defaultQuery = appEntry.steamGridDbTitle();
-            break;
-        }
+namespace {
+// The same kinds, as the options and as SteamGridDB's side name them.
+constexpr std::pair<GameOptionsScreen::ArtworkKind, SteamGridDbManager::ArtworkKind> kArtworkKinds[] = {
+    {GameOptionsScreen::ArtworkKind::Hero, SteamGridDbManager::ArtworkKind::Hero},
+    {GameOptionsScreen::ArtworkKind::Logo, SteamGridDbManager::ArtworkKind::Logo},
+    {GameOptionsScreen::ArtworkKind::Icon, SteamGridDbManager::ArtworkKind::Icon},
+    {GameOptionsScreen::ArtworkKind::Poster, SteamGridDbManager::ArtworkKind::Poster},
+    {GameOptionsScreen::ArtworkKind::PosterWide, SteamGridDbManager::ArtworkKind::GridWide},
+    {GameOptionsScreen::ArtworkKind::SquareCover, SteamGridDbManager::ArtworkKind::GridSquare},
+};
+SteamGridDbManager::ArtworkKind managerKindOf(GameOptionsScreen::ArtworkKind kind) {
+    for (const auto& [ours, theirs] : kArtworkKinds)
+        if (ours == kind) return theirs;
+    return SteamGridDbManager::ArtworkKind::Hero;
+}
+GameOptionsScreen::ArtworkKind optionsKindOf(SteamGridDbManager::ArtworkKind kind) {
+    for (const auto& [ours, theirs] : kArtworkKinds)
+        if (theirs == kind) return ours;
+    return GameOptionsScreen::ArtworkKind::Hero;
+}
+} // namespace
+
+void WiiUMenuApp::openSteamGridDbPicker(std::uint64_t titleId, GameOptionsScreen::ArtworkKind kind) {
+    // The per-title saved search, else the English/display title, so every
+    // kind shares one search.
+    const auto entry = std::find_if(m_allApps.begin(), m_allApps.end(),
+                                    [titleId](const auto& app) { return app.titleId == titleId; });
+    if (entry == m_allApps.end()) {
+        returnToLook();
+        return;
     }
-    // Prefer an explicit query, else the per-title saved search, else the
-    // English/display title — so Hero/Logo/Icon/Poster share one search.
-    std::string query = requestedQuery;
-    if (query.empty())
-        query = SteamGridDbManager::savedSearchQuery(m_gameOptionsTitleId);
-    if (query.empty())
-        query = defaultQuery;
-    openSteamGridDbPickerForTitle(m_gameOptionsTitleId, title, kind, query);
+    std::string query = SteamGridDbManager::savedSearchQuery(titleId);
+    if (query.empty()) query = entry->steamGridDbTitle();
+    openSteamGridDbPickerForTitle(titleId, entry->title, kind, query);
 }
 
 void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
@@ -1375,7 +1394,13 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
                                                 const std::string& requestedQuery) {
     if (titleId == 0) return;
     auto toast = [&](const std::string& msg) {
-        if (m_gameOptions && m_gameOptions->isActive()) m_gameOptions->requestToast(msg);
+        if (m_lookBack) { // over HOME too
+            m_dialog->show(nxui::I18n::instance().tr("themeshop.tabs.artwork", "Artwork"), msg,
+                           {{nxui::I18n::instance().tr("button.ok", "OK"), [this]() { returnToLook(); }}}, 0,
+                           [this]() { returnToLook(); });
+            focusManager().setFocus(m_dialog.get());
+        }
+        else if (m_gameOptions && m_gameOptions->isActive()) m_gameOptions->requestToast(msg);
         else if (m_folderOptions && m_folderOptions->isActive()) m_folderOptions->requestToast(msg);
         else if (m_widgetEdit && m_widgetEdit->isActive()) m_widgetEdit->requestToast(msg);
         else if (m_settings) m_settings->requestToast(msg);
@@ -1385,17 +1410,7 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
             "settings.steamgriddb.need_key", "Configure an API key first."));
         return;
     }
-    SteamGridDbManager::ArtworkKind managerKind = SteamGridDbManager::ArtworkKind::Hero;
-    if (kind == GameOptionsScreen::ArtworkKind::Logo)
-        managerKind = SteamGridDbManager::ArtworkKind::Logo;
-    else if (kind == GameOptionsScreen::ArtworkKind::Icon)
-        managerKind = SteamGridDbManager::ArtworkKind::Icon;
-    else if (kind == GameOptionsScreen::ArtworkKind::Poster)
-        managerKind = SteamGridDbManager::ArtworkKind::Poster;
-    else if (kind == GameOptionsScreen::ArtworkKind::PosterWide)
-        managerKind = SteamGridDbManager::ArtworkKind::GridWide;
-    else if (kind == GameOptionsScreen::ArtworkKind::SquareCover)
-        managerKind = SteamGridDbManager::ArtworkKind::GridSquare;
+    const auto managerKind = managerKindOf(kind);
 
     // Apply / scrape still block; an in-flight browse is abandoned so X Search
     // from inside a match folder can always return to a fresh top-level list.
@@ -1415,24 +1430,61 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
         return;
     }
     SteamGridDbManager::saveSearchQuery(titleId, query);
-    ++m_steamGridDbBrowseGeneration;
-    m_steamGridDbBrowseFutureGeneration = m_steamGridDbBrowseGeneration;
-    // Park any in-flight browse so X Search from a match folder can start a
-    // fresh top-level list without blocking the UI thread on the old request.
-    if (m_steamGridDbBrowseFuture.valid())
-        m_steamGridDbRetiredBrowses.push_back(std::move(m_steamGridDbBrowseFuture));
     m_gameOptionsTitleId = titleId;
     if (m_overlayLayer && m_steamGridDbPicker) {
         m_overlayLayer->removeChild(m_steamGridDbPicker.get());
         m_overlayLayer->addChild(m_steamGridDbPicker);
     }
-    // Top-level browse — never preserve a drilled-in game folder.
-    m_steamGridDbPicker->showLoading(titleId, title, query, managerKind, false);
+    SteamGridDbPickerScreen::Look look;
+    look.removable = !switchu::widgets::isWidgetTitleId(titleId); // (its own menu does it)
+    if (titleId < kFolderTitleIdPrefix) {
+        look.shells = true;
+        look.shell = m_lookBack ? m_lookBack->shown.shell : gameShell(titleId).shell;
+        look.draw = [this, titleId](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell,
+                                    const nxui::Texture* cover, int coverColor, float time) {
+            const float turn = m_config.batterySaver ? -0.30f : switchu::widgets::pinSwing(time);
+            settings::shells::drawShell(ren, settings::shells::shellIn(area, shell),
+                                        std::abs(turn) < 0.001f ? 0.001f : turn, shell,
+                                        gameShellColor(titleId, shell, m_lookBack ? m_lookBack->shown.color
+                                                                                  : gameShell(titleId).color, coverColor),
+                                        m_theme.textSecondary.withAlpha(0.4f), cover, 1.f, 1.f);
+        };
+    }
+    m_steamGridDbPicker->open(titleId, title, query, managerKind, std::move(look));
     focusManager().setFocus(m_steamGridDbPicker.get());
-    m_steamGridDbBrowseFuture = std::async(std::launch::async,
-        [apiKey = m_config.steamGridDbApiKey, titleId, title, query, managerKind]() {
-            return SteamGridDbManager::browse(apiKey, titleId, title, query, managerKind);
-        });
+}
+
+nxui::Color WiiUMenuApp::gameShellColor(std::uint64_t titleId, RowShape shell, int color, int coverColor) const {
+    const int others = m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)];
+    return GlossyIcon::shellColor(shell, switchu::tones::apply(color == kShellSameColor ? others : color, titleId),
+                                  coverColor);
+}
+
+// The one before ends on its own (the screen cancelled it): nothing waits for it.
+void WiiUMenuApp::browseSteamGridDb(const SteamGridDbPickerScreen::Ask& ask) {
+    m_steamGridDbBrowseFutureGeneration = ++m_steamGridDbBrowseGeneration;
+    if (m_steamGridDbBrowseFuture.valid())
+        m_steamGridDbRetiredBrowses.push_back(std::move(m_steamGridDbBrowseFuture));
+    try {
+        m_steamGridDbBrowseFuture = std::async(std::launch::async,
+            [apiKey = m_config.steamGridDbApiKey, ask, titleId = m_steamGridDbPicker->titleId(),
+             title = m_steamGridDbPicker->title(), query = m_steamGridDbPicker->query()]() {
+                return ask.gameId == 0
+                    ? SteamGridDbManager::browse(apiKey, titleId, title, query, ask.kind, *ask.job)
+                    : SteamGridDbManager::browseGame(apiKey, titleId, title, query, ask.kind, ask.gameId, ask.gameName,
+                                                     *ask.job, ask.style, ask.page);
+            });
+    } catch (const std::system_error& error) { // no room for another thread
+        DebugLog::log("[steamgriddb] browse not started: %s", error.what());
+        SteamGridDbManager::BrowseResult none;
+        none.kind = ask.kind;
+        none.gameId = ask.gameId;
+        none.style = ask.style;
+        none.page = ask.page;
+        none.error = nxui::I18n::instance().tr("settings.steamgriddb.no_answer",
+                                               "SteamGridDB didn't answer. Try again in a moment.");
+        m_steamGridDbPicker->setResult(std::move(none));
+    }
 }
 
 void WiiUMenuApp::reloadTilesArtwork(const std::vector<std::uint64_t>& titleIds) {
@@ -1524,17 +1576,7 @@ void WiiUMenuApp::reloadTileArtwork(std::uint64_t titleId,
 void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
                                           GameOptionsScreen::ArtworkKind kind) {
     if (titleId == 0) return;
-    SteamGridDbManager::ArtworkKind managerKind = SteamGridDbManager::ArtworkKind::Hero;
-    if (kind == GameOptionsScreen::ArtworkKind::Logo)
-        managerKind = SteamGridDbManager::ArtworkKind::Logo;
-    else if (kind == GameOptionsScreen::ArtworkKind::Icon)
-        managerKind = SteamGridDbManager::ArtworkKind::Icon;
-    else if (kind == GameOptionsScreen::ArtworkKind::Poster)
-        managerKind = SteamGridDbManager::ArtworkKind::Poster;
-    else if (kind == GameOptionsScreen::ArtworkKind::PosterWide)
-        managerKind = SteamGridDbManager::ArtworkKind::GridWide;
-    else if (kind == GameOptionsScreen::ArtworkKind::SquareCover)
-        managerKind = SteamGridDbManager::ArtworkKind::GridSquare;
+    const auto managerKind = managerKindOf(kind);
 
     const bool removed = SteamGridDbManager::clearArtwork(titleId, managerKind);
     auto& i18n = nxui::I18n::instance();
@@ -1553,40 +1595,44 @@ void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
         m_folderOptions->requestToast(msg, 2.6f);
 }
 
+void WiiUMenuApp::removeChosenArtwork(SteamGridDbManager::ArtworkKind kind) {
+    if (m_steamGridDbApplyFuture.valid() || m_steamGridDb.running()) return;
+    const std::uint64_t titleId = m_steamGridDbPicker->titleId();
+    if (titleId >= kFolderTitleIdPrefix) m_folderOptions->clearArtwork(optionsKindOf(kind));
+    else clearSteamGridDbArtwork(titleId, optionsKindOf(kind));
+    m_steamGridDbPicker->artChanged();
+}
+
 void WiiUMenuApp::editSteamGridDbPickerQuery() {
     if (!m_steamGridDbPicker || !m_steamGridDbPicker->isActive()) return;
-    const auto kind = m_steamGridDbPicker->artworkKind();
-    const auto mappedKind = kind == SteamGridDbManager::ArtworkKind::Logo
-        ? GameOptionsScreen::ArtworkKind::Logo
-        : kind == SteamGridDbManager::ArtworkKind::Icon
-            ? GameOptionsScreen::ArtworkKind::Icon
-            : kind == SteamGridDbManager::ArtworkKind::Poster
-                ? GameOptionsScreen::ArtworkKind::Poster
-                : kind == SteamGridDbManager::ArtworkKind::GridWide
-                    ? GameOptionsScreen::ArtworkKind::PosterWide
-                    : kind == SteamGridDbManager::ArtworkKind::GridSquare
-                        ? GameOptionsScreen::ArtworkKind::SquareCover
-                        : GameOptionsScreen::ArtworkKind::Hero;
+    const auto kind = optionsKindOf(m_steamGridDbPicker->artworkKind());
     const std::uint64_t titleId = m_steamGridDbPicker->titleId();
     const std::string title = m_steamGridDbPicker->title();
     // Prefer the picker's live search string (survives match-folder drill-in).
     const std::string initial = !m_steamGridDbPicker->query().empty()
         ? m_steamGridDbPicker->query()
         : SteamGridDbManager::savedSearchQuery(titleId);
-    requestTextEntry("SteamGridDB", "Search name", initial,
-        128, false, [this, mappedKind, titleId, title](const std::string& value) {
+    requestTextEntry("Artwork", nxui::I18n::instance().tr("artwork.search_name", "Name to look for on SteamGridDB"), initial,
+        128, false, [this, kind, titleId, title](const std::string& value) {
             if (value.empty() || titleId == 0)
                 return;
             SteamGridDbManager::saveSearchQuery(titleId, value);
             // Always top-level browse — exits any match folder and refreshes the list.
-            openSteamGridDbPickerForTitle(titleId, title, mappedKind, value);
+            openSteamGridDbPickerForTitle(titleId, title, kind, value);
         });
 }
 
 void WiiUMenuApp::applySteamGridDbCandidate(
     const SteamGridDbManager::BrowseResult& browse,
-    const SteamGridDbManager::Candidate& candidate) {
+    const SteamGridDbManager::Candidate& candidate, std::optional<RowShape> shell) {
     if (m_steamGridDbApplyFuture.valid() || m_steamGridDb.running()) return;
+    if (shell && candidate.id == SteamGridDbManager::chosenId(browse.titleId, browse.kind)) { // only the case is new
+        setGameShell(browse.titleId, {*shell, gameShell(browse.titleId).color});
+        m_steamGridDbPicker->artChanged(shell);
+        m_audio.playSfx(Sfx::ConfirmPositive);
+        return;
+    }
+    m_steamGridDbShell = shell;
     auto progress = std::make_shared<SteamGridDbApplyProgressShared>();
     progress->message = nxui::I18n::instance().tr(
         "settings.steamgriddb.download_start", "Starting download...");
@@ -1639,10 +1685,7 @@ void WiiUMenuApp::syncSteamGridDb() {
             return;
         if (m_steamGridDbPicker && m_steamGridDbPicker->isActive()
             && m_steamGridDbPicker->titleId() == result.titleId) {
-            if (result.query.empty())
-                result.query = m_steamGridDbPicker->query();
             m_steamGridDbPicker->setResult(std::move(result));
-            focusManager().setFocus(m_steamGridDbPicker.get());
         }
     }
     if (m_steamGridDbApplyProgress) {
@@ -1800,18 +1843,26 @@ void WiiUMenuApp::syncSteamGridDb() {
             else if (m_settings) m_settings->requestToast(msg, 2.6f);
         };
         if (result.success) {
-            // Close the picker after a successful apply so the user lands back
-            // on game/folder options with the new artwork visible.
-            if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
-                m_steamGridDbPicker->hide();
-            if (!result.message.empty()) toast(result.message);
+            // A game or a folder may want another kind too; a widget has the one.
+            const bool here = m_steamGridDbPicker && m_steamGridDbPicker->isActive()
+                && m_steamGridDbPicker->titleId() == result.titleId;
+            if (here && !switchu::widgets::isWidgetTitleId(result.titleId)) {
+                if (m_steamGridDbShell)
+                    setGameShell(result.titleId, {*m_steamGridDbShell, gameShell(result.titleId).color});
+                m_steamGridDbPicker->artChanged(m_steamGridDbShell);
+                focusManager().setFocus(m_steamGridDbPicker.get());
+                m_audio.playSfx(Sfx::ConfirmPositive);
+            } else {
+                if (here) m_steamGridDbPicker->hide();
+                toast(result.message);
+            }
         } else if (result.cancelled) {
             toast(nxui::I18n::instance().tr(
                 "settings.steamgriddb.cancelled", "Artwork download cancelled."));
             if (m_steamGridDbPicker && m_steamGridDbPicker->isActive())
                 focusManager().setFocus(m_steamGridDbPicker.get());
         } else if (m_steamGridDbPicker && m_steamGridDbPicker->isActive()) {
-            m_steamGridDbPicker->setMessage(result.message, false);
+            m_steamGridDbPicker->setNote(result.message);
             focusManager().setFocus(m_steamGridDbPicker.get());
         }
     }
@@ -2481,6 +2532,8 @@ void WiiUMenuApp::createThemeShop() {
     syncArtworkSettings();
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
+    m_themeShop->setEndlessScrollState(m_config.endlessScroll);
+    m_themeShop->setRowSidesLowState(m_config.rowSidesLow);
     m_themeShop->setAccessibilityVoiceEnabled(m_config.accessibilityEnabled);
     m_themeShop->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                    m_config.accessibilitySpeakPosition);
@@ -2642,6 +2695,11 @@ void WiiUMenuApp::createThemeShop() {
         queueConfigSave();
         syncSteamGridDbLogoArea();
     });
+    m_themeShop->onRowSidesLowChange([this](bool enabled) {
+        m_config.rowSidesLow = enabled;
+        queueConfigSave();
+        syncSteamGridDbLogoArea();
+    });
     m_themeShop->onSteamGridDbHeroQualityChange([this](int quality) {
         m_config.steamGridDbHeroQuality = std::clamp(quality, 0, 3);
         queueConfigSave();
@@ -2729,6 +2787,11 @@ void WiiUMenuApp::createThemeShop() {
         m_config.pageTransitionMode = std::clamp(mode, 0, 4);
         if (m_grid)
             m_grid->setPageTransition(m_config.pageTransitionMode);
+        queueConfigSave();
+    });
+    m_themeShop->onEndlessScrollChange([this](bool enabled) {
+        m_config.endlessScroll = enabled;
+        applyLoops();
         queueConfigSave();
     });
     m_themeShop->onNextTrack([this]() {
@@ -3953,6 +4016,8 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     syncArtworkSettings();
     m_themeShop->setGiftWrapNewInstallsState(m_config.giftWrapNewInstalls);
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
+    m_themeShop->setEndlessScrollState(m_config.endlessScroll);
+    m_themeShop->setRowSidesLowState(m_config.rowSidesLow);
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,
                                      m_activeColors.accentS,
                                      m_activeColors.accentL);

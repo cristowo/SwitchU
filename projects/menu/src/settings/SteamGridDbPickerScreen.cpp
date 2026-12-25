@@ -1,24 +1,53 @@
 #include "SteamGridDbPickerScreen.hpp"
+#include "ShellRows.hpp"
 
+#include "ArtworkPages.hpp"
+#include "SettingItemWidgets.hpp"
+#include "core/CoverColor.hpp"
 #include "themeshop/ThemeHttp.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/ImageDecode.hpp>
-#include <nxui/core/Input.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/third_party/stb/stb_image.h>
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
-#include <cstring>
-#include <vector>
 
 namespace {
-// Landscape game list: six rows fit without overflowing the panel footer.
-constexpr int kGameListVisible = 6;
-constexpr int kPortraitGameListVisible = 10;
+using Kind = SteamGridDbManager::ArtworkKind;
+constexpr Kind kKinds[] = {Kind::GridSquare, Kind::Poster, Kind::GridWide, Kind::Hero, Kind::Logo, Kind::Icon};
+constexpr float kGap = 14.f, kGameRow = 72.f;
+constexpr float kText = 0.88f; // of the small font (18 px)
+constexpr float kSlow = 8.f;   // seconds: from then on it says that it can be left
+
+int indexOf(Kind kind) {
+    return static_cast<int>(std::find(std::begin(kKinds), std::end(kKinds), kind) - std::begin(kKinds)) % 6;
+}
+
+// The tile of HOME that shows that kind.
+RowShape shapeOf(Kind kind) {
+    return kind == Kind::Poster ? RowShape::Tall
+        : kind == Kind::GridWide || kind == Kind::Hero || kind == Kind::Logo ? RowShape::Wide : RowShape::Square;
+}
+
+nxui::Rect fitIn(const nxui::Rect& area, float aspect) {
+    const float w = std::min(area.width, area.height * aspect);
+    return {area.x + (area.width - w) * 0.5f, area.y + (area.height - w / aspect) * 0.5f, w, w / aspect};
+}
+
+// The part of a picture that fills `area` without stretching it.
+nxui::Rect filling(const nxui::Texture& picture, const nxui::Rect& area) {
+    const float w = static_cast<float>(picture.width()), h = static_cast<float>(picture.height());
+    const float k = std::min(w / area.width, h / area.height);
+    return {(w - area.width * k) * 0.5f, (h - area.height * k) * 0.5f, area.width * k, area.height * k};
+}
+
+void drawChevron(nxui::Renderer& ren, const nxui::Vec2& c, float dir, const nxui::Color& color) {
+    ren.drawLine({c.x - 3.f * dir, c.y - 6.f}, {c.x + 3.f * dir, c.y}, color, 2.5f);
+    ren.drawLine({c.x + 3.f * dir, c.y}, {c.x - 3.f * dir, c.y + 6.f}, color, 2.5f);
+}
 
 std::vector<std::string> wrapLines(nxui::Font* font, const std::string& text,
                                    float maxWidth, float scale) {
@@ -61,17 +90,7 @@ std::vector<std::string> wrapLines(nxui::Font* font, const std::string& text,
     return lines;
 }
 
-bool looksLikeTransportError(const std::string& message) {
-    std::string lower = message;
-    for (char& c : lower)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return lower.find("https failed") != std::string::npos
-        || lower.find("couldn't reach steamgriddb") != std::string::npos
-        || lower.find("console clock") != std::string::npos
-        || lower.find("ssl") != std::string::npos
-        || lower.find("certificate") != std::string::npos;
-}
-}
+} // namespace
 
 SteamGridDbPickerScreen::SteamGridDbPickerScreen(nxui::GpuDevice& gpu,
                                                  nxui::Renderer& renderer,
@@ -82,717 +101,826 @@ SteamGridDbPickerScreen::SteamGridDbPickerScreen(nxui::GpuDevice& gpu,
     setFocusable(true);
     setFrameworkTouchEnabled(false);
 
-    auto addDirection = [this](nxui::Button button, int dx, int dy) {
-        addAction(static_cast<std::uint64_t>(button), [this, dx, dy]() {
-            moveSelection(dx, dy);
-        });
+    const auto on = [this](nxui::Button button, std::function<void()> action) {
+        addAction(static_cast<std::uint64_t>(button), std::move(action));
     };
-    addDirection(nxui::Button::DLeft, -1, 0);
-    addDirection(nxui::Button::LStickL, -1, 0);
-    addDirection(nxui::Button::DRight, 1, 0);
-    addDirection(nxui::Button::LStickR, 1, 0);
-    addDirection(nxui::Button::DUp, 0, -1);
-    addDirection(nxui::Button::LStickU, 0, -1);
-    addDirection(nxui::Button::DDown, 0, 1);
-    addDirection(nxui::Button::LStickD, 0, 1);
-    addAction(static_cast<std::uint64_t>(nxui::Button::A), [this]() { activateSelection(); });
-    addAction(static_cast<std::uint64_t>(nxui::Button::X), [this]() {
-        if (m_searchCb) m_searchCb();
-    });
-    addAction(static_cast<std::uint64_t>(nxui::Button::B), [this]() { goBack(); });
-    addAction(static_cast<std::uint64_t>(nxui::Button::ZL), [this]() { adjustZoom(-1); });
-    addAction(static_cast<std::uint64_t>(nxui::Button::ZR), [this]() { adjustZoom(+1); });
-}
-
-void SteamGridDbPickerScreen::adjustZoom(int delta) {
-    if (m_loading || m_pickingGame) return;
-    const int previous = m_zoomLevel;
-    m_zoomLevel = std::clamp(m_zoomLevel + delta, 0, 4);
-    if (m_zoomLevel == previous) return;
-    // Redecode at the new canvas size so zoom-in stays sharp.
-    ++m_generation;
-    schedulePreviews();
+    const auto move = [this, &on](nxui::Button pad, nxui::Button stick, int dx, int dy) {
+        on(pad, [this, dx, dy]() { moveSelection(dx, dy); });
+        on(stick, [this, dx, dy]() { moveSelection(dx, dy); });
+    };
+    move(nxui::Button::DLeft, nxui::Button::LStickL, -1, 0);
+    move(nxui::Button::DRight, nxui::Button::LStickR, 1, 0);
+    move(nxui::Button::DUp, nxui::Button::LStickU, 0, -1);
+    move(nxui::Button::DDown, nxui::Button::LStickD, 0, 1);
+    on(nxui::Button::A, [this]() { activateSelection(); });
+    on(nxui::Button::B, [this]() { goBack(); });
+    on(nxui::Button::X, [this]() { if (m_searchCb) m_searchCb(); });
+    on(nxui::Button::Y, [this]() { remove(); });
+    on(nxui::Button::L, [this]() { stepKind(-1); });
+    on(nxui::Button::R, [this]() { stepKind(+1); });
+    on(nxui::Button::ZL, [this]() { stepShell(-1); });
+    on(nxui::Button::ZR, [this]() { stepShell(+1); });
 }
 
 void SteamGridDbPickerScreen::setCanvasSize(float width, float height) {
     m_canvasW = width > 1.f ? width : 1280.f;
     m_canvasH = height > 1.f ? height : 720.f;
     setRect({0.f, 0.f, m_canvasW, m_canvasH});
+    m_hits.clear();
 }
 
-nxui::Rect SteamGridDbPickerScreen::panelRect() const {
-    if (isPortraitCanvas()) {
-        constexpr float kMarginX = 16.f;
-        constexpr float kMarginY = 28.f;
-        return {kMarginX, kMarginY,
-                m_canvasW - kMarginX * 2.f,
-                m_canvasH - kMarginY * 2.f};
-    }
-    return {70.f, 38.f, 1140.f, 644.f};
-}
+// ── What it shows ──
 
-float SteamGridDbPickerScreen::contentTop() const {
-    // Portrait stacks Search + "X Change name" — leave room under the header.
-    return isPortraitCanvas() ? panelRect().y + 248.f : 220.f;
-}
-
-float SteamGridDbPickerScreen::footerY() const {
-    const nxui::Rect panel = panelRect();
-    return panel.bottom() - (isPortraitCanvas() ? 42.f : 31.f);
-}
-
-namespace {
-constexpr float kPickerGridPadX = 28.f;
-constexpr float kPickerGridBottomPad = 58.f; // leave room for footer hints
-
-float zoomScale(int level) {
-    switch (std::clamp(level, 0, 4)) {
-    case 0: return 0.72f;
-    case 1: return 0.88f;
-    case 2: return 1.00f;
-    case 3: return 1.22f;
-    default: return 1.48f;
-    }
-}
-} // namespace
-
-void SteamGridDbPickerScreen::previewCanvasSize(int& outW, int& outH) const {
-    const float zoom = zoomScale(m_zoomLevel);
-    using Kind = SteamGridDbManager::ArtworkKind;
-    if (m_result.kind == Kind::Poster) {
-        outW = std::max(96, (int)(180.f * zoom));
-        outH = std::max(144, (int)(270.f * zoom));
-    } else if (m_result.kind == Kind::Icon
-               || m_result.kind == Kind::GridSquare) {
-        outW = outH = std::max(96, (int)(180.f * zoom));
-    } else if (m_result.kind == Kind::Logo) {
-        outW = std::max(160, (int)(280.f * zoom));
-        outH = std::max(48, (int)(80.f * zoom));
-    } else {
-        outW = std::max(160, (int)(280.f * zoom));
-        outH = std::max(90, (int)(158.f * zoom));
-    }
-}
-
-void SteamGridDbPickerScreen::cardMetrics(float& outW, float& outH, float& outGapX,
-                                          float& outGapY, int& outColumns,
-                                          int& outRows) const {
-    const float zoom = zoomScale(m_zoomLevel);
-    using Kind = SteamGridDbManager::ArtworkKind;
-    outGapX = 14.f;
-    outGapY = 12.f;
-    const bool portrait = isPortraitCanvas();
-    if (m_result.kind == Kind::Poster) {
-        outColumns = portrait
-            ? (m_zoomLevel >= 3 ? 2 : 3)
-            : (m_zoomLevel >= 4 ? 2 : (m_zoomLevel >= 3 ? 3 : 4));
-        outRows = portrait
-            ? (m_zoomLevel >= 3 ? 2 : 3)
-            : (m_zoomLevel >= 3 ? 1 : 2);
-        outW = 168.f * zoom;
-        outH = 252.f * zoom;
-    } else if (m_result.kind == Kind::Icon
-               || m_result.kind == Kind::GridSquare) {
-        outColumns = portrait
-            ? (m_zoomLevel >= 3 ? 2 : 3)
-            : (m_zoomLevel >= 4 ? 2 : (m_zoomLevel >= 3 ? 3 : 4));
-        outRows = portrait
-            ? (m_zoomLevel >= 3 ? 3 : 4)
-            : (m_zoomLevel >= 3 ? 2 : 3);
-        outW = outH = 168.f * zoom;
-    } else if (m_result.kind == Kind::Logo) {
-        outColumns = portrait
-            ? (m_zoomLevel >= 3 ? 1 : 2)
-            : (m_zoomLevel >= 4 ? 2 : (m_zoomLevel >= 3 ? 3 : 4));
-        outRows = portrait
-            ? (m_zoomLevel >= 3 ? 3 : 4)
-            : (m_zoomLevel >= 3 ? 2 : 3);
-        outW = 250.f * zoom;
-        outH = 110.f * zoom;
-    } else {
-        outColumns = portrait
-            ? (m_zoomLevel >= 3 ? 1 : 2)
-            : (m_zoomLevel >= 4 ? 2 : (m_zoomLevel >= 3 ? 3 : 4));
-        outRows = portrait
-            ? (m_zoomLevel >= 3 ? 3 : 4)
-            : (m_zoomLevel >= 3 ? 2 : 3);
-        outW = 250.f * zoom;
-        outH = 130.f * zoom;
-    }
-
-    // Fit inside the panel so zoom never spills past the rounded window.
-    const nxui::Rect panel = panelRect();
-    const float gridTop = contentTop();
-    const float availW = panel.width - kPickerGridPadX * 2.f;
-    const float availH = (panel.bottom() - kPickerGridBottomPad) - gridTop;
-    if (outColumns > 1)
-        outW = std::min(outW, (availW - outGapX * (outColumns - 1)) / outColumns);
-    else
-        outW = std::min(outW, availW);
-    if (outRows > 1)
-        outH = std::min(outH, (availH - outGapY * (outRows - 1)) / outRows);
-    else
-        outH = std::min(outH, availH);
-
-    if (m_result.kind == Kind::Poster) {
-        constexpr float kAspect = 2.f / 3.f; // w/h
-        if (outW / std::max(1.f, outH) > kAspect)
-            outW = outH * kAspect;
-        else
-            outH = outW / kAspect;
-    } else if (m_result.kind == Kind::Icon) {
-        const float side = std::min(outW, outH);
-        outW = outH = side;
-    }
-}
-
-int SteamGridDbPickerScreen::perPage() const {
-    float w, h, gx, gy;
-    int cols = 4, rows = 3;
-    cardMetrics(w, h, gx, gy, cols, rows);
-    return std::max(1, cols * rows);
-}
-
-void SteamGridDbPickerScreen::showLoading(std::uint64_t titleId,
-                                          const std::string& title,
-                                          const std::string& query,
-                                          SteamGridDbManager::ArtworkKind kind,
-                                          bool preserveGameMatches) {
-    ++m_generation;
-    for (auto& slot : m_slots) {
-        if (slot.state) slot.state->cancelled.store(true);
-        slot.ready = false;
-        slot.failed = false;
-    }
-    // Keep title/query/kind for the loading header; clear candidates so we do
-    // not flash stale artwork while a new search runs. Always replace the
-    // search string (even when empty) so a prior title's query cannot leak.
-    const auto keptMatches = m_gameMatches;
-    m_searchQuery = query;
+void SteamGridDbPickerScreen::open(std::uint64_t titleId, const std::string& title, const std::string& query,
+                                   Kind kind, Look look) {
     m_result = {};
     m_result.titleId = titleId;
     m_result.title = title;
-    m_result.query = m_searchQuery;
     m_result.kind = kind;
-    if (preserveGameMatches && !keptMatches.empty())
-        m_gameMatches = keptMatches;
-    else
-        m_gameMatches.clear();
-    m_selected = 0;
-    m_loading = true;
-    m_pickingGame = false;
-    m_message = "Searching SteamGridDB...";
+    m_searchQuery = query;
+    m_look = std::move(look);
+    m_shell = m_look.shell;
+    m_gameMatches.clear();
+    artChanged();
+    m_changed = false;
     m_active = true;
     setVisible(true);
+    load(0.f);
 }
 
-void SteamGridDbPickerScreen::showGameList(const std::vector<GameMatch>& matches) {
-    m_gameMatches = matches;
-    m_pickingGame = true;
-    m_loading = false;
-    m_selected = 0;
+// The images of the kind and the style on show, from the first one.
+void SteamGridDbPickerScreen::load(float after) {
+    dropSlots();
     m_result.candidates.clear();
-    m_result.gameMatches = matches;
-    m_result.query = m_searchQuery;
-    m_result.success = !matches.empty();
-    m_message = matches.empty()
-        ? "No games found"
-        : std::to_string(matches.size()) + " games — pick one";
+    m_result.page = m_result.total = 0;
+    m_selected = 0;
+    m_note.clear();
+    stopAsking();
+    m_loading = true;
+    m_loadingSince = m_time;
+    m_loadingMore = m_pickingGame = false;
+    const auto choices = shellChoices();
+    if (std::find(choices.begin(), choices.end(), m_shell) == choices.end()) m_shell = RowShape::Square;
+    m_askIn = after;
+}
+
+void SteamGridDbPickerScreen::loadMore() {
+    if (m_loading || m_loadingMore || !hasMore()) return;
+    m_loadingMore = true;
+    m_note.clear();
+    ask(m_result.page + 1);
+}
+
+void SteamGridDbPickerScreen::ask(int page) {
+    stopAsking();
+    m_job = std::make_shared<SteamGridDbManager::BrowseJob>();
+    if (m_browseCb) m_browseCb({m_result.kind, m_result.gameId, m_result.gameName, m_result.style, page, m_job});
+}
+
+// Requests go one at a time: one nobody waits for would hold the next.
+void SteamGridDbPickerScreen::stopAsking() {
+    if (m_job) m_job->cancelled.store(true);
+    m_job.reset();
 }
 
 void SteamGridDbPickerScreen::setResult(BrowseResult result) {
-    const auto previousMatches = m_gameMatches;
-    // Never drop the active search string when a browseGame/list payload omits it.
-    if (!result.query.empty())
-        m_searchQuery = result.query;
-    else
-        result.query = m_searchQuery;
-    m_result = std::move(result);
-    m_result.query = m_searchQuery;
+    if (result.kind != m_result.kind || result.style != m_result.style) return;
+    if (result.page > 0) {
+        if (!m_loadingMore || result.gameId != m_result.gameId || result.page != m_result.page + 1) return;
+        m_loadingMore = false;
+        if (!result.success) {
+            m_note = result.error;
+            return;
+        }
+        const int first = imageCount();
+        m_result.page = result.page;
+        m_result.candidates.insert(m_result.candidates.end(), result.candidates.begin(), result.candidates.end());
+        if (first < imageCount()) select(first);
+        return;
+    }
+    if (!m_loading) return; // back to the list of games meanwhile
+    if (m_result.gameId != 0 && result.gameId != m_result.gameId) return; // or in another one
     m_loading = false;
-    m_selected = 0;
-    ++m_generation;
-
-    if (m_result.success && !m_result.gameMatches.empty() && m_result.candidates.empty()) {
-        showGameList(m_result.gameMatches);
+    if (!result.gameMatches.empty()) m_gameMatches = std::move(result.gameMatches);
+    if (!result.success) {
+        m_note = result.error.empty() ? nxui::I18n::instance().tr("settings.steamgriddb.search_failed",
+            "Search failed. If HTTPS keeps failing, check the console clock in Settings > System.") : result.error;
         return;
     }
-
-    if (!m_result.success && !previousMatches.empty() && m_result.candidates.empty()) {
-        // Failed artwork load after a game pick — return to the list with the error.
-        showGameList(previousMatches);
-        m_message = m_result.error.empty()
-            ? nxui::I18n::instance().tr(
-                  "settings.steamgriddb.search_failed",
-                  "Search failed. If HTTPS keeps failing, check the console clock in Settings > System.")
-            : m_result.error;
-        return;
-    }
-
-    m_pickingGame = false;
-    if (!m_result.gameMatches.empty())
-        m_gameMatches = m_result.gameMatches;
-    else if (!previousMatches.empty())
-        m_gameMatches = previousMatches;
-    if (m_result.success) {
-        m_message = std::to_string(m_result.candidates.size()) + " choices for " + m_result.gameName;
-    } else if (m_result.error.empty()) {
-        m_message = nxui::I18n::instance().tr(
-            "settings.steamgriddb.search_failed",
-            "Search failed. If HTTPS keeps failing, check the console clock in Settings > System.");
-    } else {
-        m_message = m_result.error;
-    }
-    schedulePreviews();
+    result.titleId = m_result.titleId;
+    result.title = m_result.title;
+    result.query = m_searchQuery;
+    m_result = std::move(result);
+    m_pickingGame = m_result.gameId == 0;
 }
 
-void SteamGridDbPickerScreen::setMessage(const std::string& message, bool loading) {
-    m_message = message;
-    m_loading = loading;
+void SteamGridDbPickerScreen::artChanged(std::optional<RowShape> shell) {
+    for (std::size_t i = 0; i < m_chosen.size(); ++i)
+        m_chosen[i] = SteamGridDbManager::chosenId(m_result.titleId, kKinds[i]);
+    if (shell) m_look.shell = *shell;
+    m_note.clear();
+    m_changed = true;
 }
 
 void SteamGridDbPickerScreen::hide() {
     if (!m_active) return;
-    m_active = false;
-    m_pickingGame = false;
+    m_active = m_loading = m_loadingMore = m_pickingGame = m_inStyles = false;
+    m_askIn = -1.f;
     m_gameMatches.clear();
     m_searchQuery.clear();
+    m_result.candidates.clear();
+    m_look = {};
+    m_hits.clear();
+    stopAsking();
+    dropSlots();
     setVisible(false);
-    for (auto& slot : m_slots)
-        if (slot.state) slot.state->cancelled.store(true);
     if (m_closedCb) m_closedCb();
 }
 
-void SteamGridDbPickerScreen::goBack() {
-    // From artwork gallery after a game pick, return to the ranked game list.
-    if (!m_pickingGame && !m_loading && !m_gameMatches.empty()) {
-        for (auto& slot : m_slots)
-            if (slot.state) slot.state->cancelled.store(true);
-        showGameList(m_gameMatches);
-        return;
-    }
-    hide();
-}
-
 void SteamGridDbPickerScreen::wait() {
-    for (auto& slot : m_slots) {
-        if (slot.state) slot.state->cancelled.store(true);
-        if (slot.future.valid()) slot.future.wait();
-    }
+    stopAsking();
+    dropSlots();
     for (auto& future : m_retiredFutures)
         if (future.valid()) future.wait();
     m_retiredFutures.clear();
 }
 
-SteamGridDbPickerScreen::DecodedImage SteamGridDbPickerScreen::decodePreview(
-    const std::vector<std::uint8_t>& bytes, int maxW, int maxH) {
+bool SteamGridDbPickerScreen::hasMore() const {
+    return m_result.gameId != 0 && (m_result.page + 1) * SteamGridDbManager::kPageOfImages < m_result.total;
+}
+
+SteamGridDbPickerScreen::Cells SteamGridDbPickerScreen::cells() const {
+    const bool tall = portrait();
+    switch (m_result.kind) {
+    case Kind::Poster:   return {tall ? 4 : 5, 2, 2.f / 3.f};
+    case Kind::GridWide: return {tall ? 2 : 3, 3, 460.f / 215.f};
+    case Kind::Hero:     return {2, tall ? 4 : 3, 1920.f / 620.f};
+    case Kind::Logo:     return {tall ? 2 : 3, 3, 2.f};
+    default:             return {4, tall ? 3 : 2, 1.f};
+    }
+}
+
+SteamGridDbPickerScreen::Frame SteamGridDbPickerScreen::frame() const {
+    if (portrait())
+        return {{16.f, 28.f, 688.f, 1224.f}, {44.f, 126.f, 632.f, 34.f}, {44.f, 176.f, 632.f, 384.f},
+                {44.f, 578.f, 632.f, 32.f}, {44.f, 626.f, 632.f, 548.f}, {44.f, 1196.f, 632.f, 34.f}};
+    return {{36.f, 28.f, 1208.f, 664.f}, {396.f, 58.f, 820.f, 34.f}, {64.f, 124.f, 380.f, 500.f},
+            {472.f, 124.f, 744.f, 32.f}, {472.f, 172.f, 744.f, 452.f}, {64.f, 641.f, 1152.f, 34.f}};
+}
+
+int SteamGridDbPickerScreen::visibleGames() const {
+    const Frame f = frame();
+    return static_cast<int>((f.foot.y - f.preview.y - 8.f) / kGameRow);
+}
+
+// None, and the shells that take this kind of image.
+std::vector<RowShape> SteamGridDbPickerScreen::shellChoices() const {
+    std::vector<RowShape> choices{RowShape::Square};
+    if (m_look.shells && m_result.kind != Kind::Logo && m_result.kind != Kind::Hero)
+        for (int i = kFirstShell; i < kRowShapes; ++i)
+            if (artShapeOf(kRowShapeOrder[i]) == shapeOf(m_result.kind)) choices.push_back(kRowShapeOrder[i]);
+    return choices;
+}
+
+std::optional<RowShape> SteamGridDbPickerScreen::newShell() const {
+    return isShell(m_shell) && m_shell != m_look.shell ? std::optional(m_shell) : std::nullopt;
+}
+
+std::string SteamGridDbPickerScreen::kindName(Kind kind) const {
+    auto& i18n = nxui::I18n::instance();
+    switch (kind) {
+    case Kind::Poster:   return i18n.tr("game.tile_tall", "Tall");
+    case Kind::GridWide: return i18n.tr("game.tile_wide", "Wide");
+    case Kind::Hero:     return i18n.tr("artwork.background", "Background");
+    case Kind::Logo:     return i18n.tr("game.steamgriddb.logo", "Logo");
+    case Kind::Icon:     return i18n.tr("artwork.icon", "Icon");
+    default:             return i18n.tr("game.tile_square", "Square");
+    }
+}
+
+std::string SteamGridDbPickerScreen::styleName(const std::string& style) const {
+    auto& i18n = nxui::I18n::instance();
+    if (style == "alternate") return i18n.tr("artwork.style_alternate", "Alternate");
+    if (style == "no_logo") return i18n.tr("artwork.style_no_logo", "No logo");
+    if (style == "white_logo") return i18n.tr("artwork.style_white_logo", "White logo");
+    if (style == "blurred") return i18n.tr("artwork.style_blurred", "Blurred");
+    if (style == "material") return i18n.tr("artwork.style_material", "Material");
+    if (style == "official") return i18n.tr("artwork.style_official", "Official");
+    if (style == "white") return i18n.tr("artwork.style_white", "White");
+    if (style == "black") return i18n.tr("artwork.style_black", "Black");
+    if (style == "custom") return i18n.tr("artwork.style_custom", "Custom");
+    return i18n.tr("artwork.style_all", "All");
+}
+
+std::vector<std::string> SteamGridDbPickerScreen::styles() const {
+    auto all = SteamGridDbManager::stylesOf(m_result.kind);
+    all.insert(all.begin(), std::string());
+    return all;
+}
+
+// ── The pictures of the page ──
+
+void SteamGridDbPickerScreen::dropSlots() {
+    for (auto& slot : m_slots) {
+        if (slot.state) slot.state->cancelled.store(true);
+        if (slot.future.valid()) m_retiredFutures.push_back(std::move(slot.future));
+        slot = {};
+    }
+}
+
+SteamGridDbPickerScreen::DecodedImage SteamGridDbPickerScreen::decode(const std::vector<std::uint8_t>& bytes,
+                                                                      int maxW, int maxH) {
     DecodedImage out;
-    if (bytes.empty() || maxW <= 0 || maxH <= 0) return out;
     int width = 0, height = 0, channels = 0;
-    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()),
-                               &width, &height, &channels)
-        || !nxui::image::sizeAllowed(width, height, "(sgdb preview)")) {
-        return out;
-    }
+    if (!nxui::image::checkSize(bytes.data(), bytes.size(), width, height)) return out;
     nxui::image::BigDecode one(width, height);
-    stbi_uc* raw = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
-                                         &width, &height, &channels, 4);
-    if (!raw || width <= 0 || height <= 0) {
-        if (raw) stbi_image_free(raw);
-        return out;
-    }
-    // Contain into a kind-sized canvas so posters stay portrait and fill the slot.
-    out.width = maxW;
-    out.height = maxH;
-    out.rgba.assign(static_cast<std::size_t>(out.width) * out.height * 4, 0);
-    const float scale = std::min(static_cast<float>(out.width) / width,
-                                 static_cast<float>(out.height) / height);
-    const int drawnWidth = std::max(1, static_cast<int>(width * scale));
-    const int drawnHeight = std::max(1, static_cast<int>(height * scale));
-    const int offsetX = (out.width - drawnWidth) / 2;
-    const int offsetY = (out.height - drawnHeight) / 2;
-    for (int y = 0; y < drawnHeight; ++y) {
-        const int sourceY = y * height / drawnHeight;
-        for (int x = 0; x < drawnWidth; ++x) {
-            const int sourceX = x * width / drawnWidth;
-            std::memcpy(out.rgba.data()
-                            + (static_cast<std::size_t>(y + offsetY) * out.width
-                               + x + offsetX) * 4,
-                        raw + (static_cast<std::size_t>(sourceY) * width + sourceX) * 4,
-                        4);
+    stbi_uc* raw = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 4);
+    if (!raw) return out;
+    const float scale = std::min({1.f, static_cast<float>(maxW) / width, static_cast<float>(maxH) / height});
+    out.width = std::max(1, static_cast<int>(width * scale));
+    out.height = std::max(1, static_cast<int>(height * scale));
+    out.rgba.resize(static_cast<std::size_t>(out.width) * out.height * 4);
+    // Each point, the mean of the ones it stands for (by their alpha: a logo's
+    // clear ones have no colour).
+    std::uint8_t* to = out.rgba.data();
+    for (int y = 0; y < out.height; ++y) {
+        const int y0 = y * height / out.height, y1 = std::max(y0 + 1, (y + 1) * height / out.height);
+        for (int x = 0; x < out.width; ++x, to += 4) {
+            const int x0 = x * width / out.width, x1 = std::max(x0 + 1, (x + 1) * width / out.width);
+            std::uint32_t sum[3] = {}, alpha = 0;
+            for (int sy = y0; sy < y1; ++sy) {
+                const stbi_uc* from = raw + (static_cast<std::size_t>(sy) * width + x0) * 4;
+                for (int sx = x0; sx < x1; ++sx, from += 4) {
+                    for (int c = 0; c < 3; ++c) sum[c] += from[c] * from[3];
+                    alpha += from[3];
+                }
+            }
+            for (int c = 0; c < 3; ++c) to[c] = static_cast<std::uint8_t>(alpha ? sum[c] / alpha : 0);
+            to[3] = static_cast<std::uint8_t>(alpha / static_cast<std::uint32_t>((y1 - y0) * (x1 - x0)));
         }
     }
     stbi_image_free(raw);
+    out.color = switchu::coverColor(out.rgba.data(), out.width, out.height);
     return out;
-}
-
-void SteamGridDbPickerScreen::schedulePreviews() {
-    const std::size_t count = std::min(m_result.candidates.size(), m_slots.size());
-    for (std::size_t i = 0; i < m_slots.size(); ++i) {
-        auto& slot = m_slots[i];
-        if (slot.state) slot.state->cancelled.store(true);
-        if (slot.future.valid())
-            m_retiredFutures.push_back(std::move(slot.future));
-        slot.state.reset();
-        slot.ready = false;
-        slot.failed = i >= count;
-        if (i >= count) continue;
-        slot.candidate = m_result.candidates[i];
-    }
-}
-
-void SteamGridDbPickerScreen::schedulePreview(std::size_t index) {
-    if (index >= m_slots.size()) return;
-    auto& slot = m_slots[index];
-    if (slot.ready || slot.failed || slot.future.valid() || slot.state) return;
-    slot.generation = m_generation;
-    slot.state = std::make_shared<DecodeState>();
-    auto state = slot.state;
-    // Always prefer SGDB thumbs for the gallery — full art is only fetched on Apply.
-    const std::string url = slot.candidate.thumbnailUrl.empty()
-        ? slot.candidate.url
-        : slot.candidate.thumbnailUrl;
-    int canvasW = 240, canvasH = 112;
-    previewCanvasSize(canvasW, canvasH);
-    slot.future = m_threadPool.submit([state, url, canvasW, canvasH]() {
-        try {
-            if (!state->cancelled.load())
-                state->image = decodePreview(themeshop::http::getBytes(url),
-                                             canvasW, canvasH);
-        } catch (...) {
-        }
-    });
 }
 
 void SteamGridDbPickerScreen::onUpdate(float dt) {
     if (!m_active) return;
-    m_spinner += dt;
-    if (m_pickingGame) return;
+    m_time += dt;
+    if (m_askIn >= 0.f && (m_askIn -= dt) < 0.f) ask(0);
 
-    for (std::size_t i = 0; i < m_retiredFutures.size();) {
-        if (m_retiredFutures[i].wait_for(std::chrono::seconds(0))
-            != std::future_status::ready) {
-            ++i;
-            continue;
-        }
-        try { m_retiredFutures[i].get(); } catch (...) {}
-        m_retiredFutures[i] = std::move(m_retiredFutures.back());
-        m_retiredFutures.pop_back();
-    }
+    std::erase_if(m_retiredFutures, [](auto& future) {
+        return !future.valid() || future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+    if (!showsImages()) return;
 
-    int uploads = 0;
+    // One picture uploaded a frame.
     for (auto& slot : m_slots) {
-        if (uploads >= 1 || slot.ready || slot.failed || !slot.future.valid()) continue;
-        if (slot.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-        try { slot.future.get(); } catch (...) {}
-        if (!slot.state || slot.state->cancelled.load() || slot.generation != m_generation) {
-            slot.failed = true;
-            continue;
-        }
+        if (!slot.future.valid() || slot.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+        slot.future.get();
         auto& image = slot.state->image;
         slot.ready = !image.rgba.empty()
-            && slot.texture.loadFromPixels(m_gpu, m_renderer, image.rgba.data(),
-                                           image.width, image.height);
+            && slot.texture.loadFromPixels(m_gpu, m_renderer, image.rgba.data(), image.width, image.height);
         slot.failed = !slot.ready;
-        image.rgba.clear();
-        ++uploads;
+        slot.color = image.color;
+        slot.state.reset();
+        break;
     }
-
-    // Network/decode work is intentionally limited. Launching all eighteen
-    // previews at once saturated the shared worker pool and caused audible
-    // underruns while navigating the gallery.
-    int activeJobs = 0;
-    for (const auto& slot : m_slots)
-        if (slot.future.valid()) ++activeJobs;
-    const int count = artworkCount();
-    const int pageSize = perPage();
-    const int pageStart = count > 0 ? (m_selected / pageSize) * pageSize : 0;
-    for (int offset = 0; offset < pageSize && activeJobs < 2; ++offset) {
-        const int index = pageStart + offset;
-        if (index >= count) break;
-        auto& slot = m_slots[(size_t)index];
-        if (!slot.ready && !slot.failed && !slot.future.valid() && !slot.state) {
-            schedulePreview((size_t)index);
-            ++activeJobs;
-        }
-    }
-}
-
-nxui::Rect SteamGridDbPickerScreen::containRect(const nxui::Texture& texture,
-                                                const nxui::Rect& area) {
-    if (!texture.valid()) return area;
-    const float scale = std::min(area.width / texture.width(), area.height / texture.height());
-    const float width = texture.width() * scale;
-    const float height = texture.height() * scale;
-    return {area.x + (area.width - width) * 0.5f,
-            area.y + (area.height - height) * 0.5f, width, height};
-}
-
-std::string SteamGridDbPickerScreen::kindLabel() const {
-    return m_result.kind == SteamGridDbManager::ArtworkKind::Hero ? "Hero"
-         : m_result.kind == SteamGridDbManager::ArtworkKind::Logo ? "Logo"
-         : m_result.kind == SteamGridDbManager::ArtworkKind::Poster ? "Poster"
-         : m_result.kind == SteamGridDbManager::ArtworkKind::GridWide ? "Poster wide"
-         : m_result.kind == SteamGridDbManager::ArtworkKind::GridSquare ? "Square cover"
-         : "Icon";
-}
-
-int SteamGridDbPickerScreen::gameListCount() const {
-    return static_cast<int>(m_gameMatches.size());
-}
-
-int SteamGridDbPickerScreen::artworkCount() const {
-    return static_cast<int>(std::min(m_result.candidates.size(), m_slots.size()));
-}
-
-void SteamGridDbPickerScreen::onRender(nxui::Renderer& renderer) {
-    if (!m_active || !m_theme) return;
-    renderer.drawRect(rect(), nxui::Color(0.f, 0.f, 0.f, 0.62f));
-    const nxui::Rect panel = panelRect();
-    const float textX = panel.x + 38.f;
-    const float titleY = panel.y + 24.f;
-    const float gridTop = contentTop();
-    const float footY = footerY();
-    renderer.drawRoundedRect(panel, m_theme->panelBase.withAlpha(0.98f), 28.f);
-    renderer.drawRoundedRectOutline(panel, m_theme->panelBorder.withAlpha(0.45f), 28.f, 1.5f);
-
-    nxui::Font* titleFont = m_font ? m_font : m_smallFont;
-    nxui::Font* bodyFont = m_smallFont ? m_smallFont : m_font;
-    if (titleFont) {
-        renderer.drawText("SteamGridDB - " + kindLabel(), {textX, titleY}, titleFont,
-                          m_theme->textPrimary, isPortraitCanvas() ? 0.92f : 1.f);
-        if (!m_result.title.empty())
-            renderer.drawText(m_result.title, {textX, titleY + 42.f}, titleFont,
-                              m_theme->textSecondary, 0.82f);
-    }
-    if (bodyFont) {
-        // Keep search controls at near-native small-font size (old 0.72 scale
-        // made the query / Change name row almost unreadable on TV).
-        const std::string searchLine = "Search  " + m_searchQuery;
-        const float searchY = titleY + 86.f;
-        renderer.drawText(searchLine, {textX, searchY}, bodyFont,
-                          m_theme->textPrimary, 1.f);
-        const float searchW = bodyFont->measure(searchLine).x;
-        // Portrait is too narrow for "Search <long title>" + "X Change name"
-        // on one row — always stack the hint under the query.
-        if (isPortraitCanvas()) {
-            renderer.drawText("X  Change name", {textX, searchY + 36.f}, bodyFont,
-                              m_theme->cursorNormal, 1.f);
-        } else {
-            renderer.drawText("X  Change name", {textX + searchW + 28.f, searchY}, bodyFont,
-                              m_theme->cursorNormal, 1.f);
-        }
-    }
-
-    const bool showStatusPanel = !m_loading && !m_pickingGame && !m_result.success
-        && m_result.candidates.empty() && m_gameMatches.empty() && !m_message.empty();
-    const float messageY = titleY + (isPortraitCanvas() ? 162.f : 126.f);
-    if (!showStatusPanel && bodyFont && !m_message.empty() && !m_loading) {
-        renderer.drawText(m_message, {textX, messageY}, bodyFont,
-                          m_theme->textSecondary, 0.95f);
-    }
-
-    if (m_loading) {
-        const float pulse = 0.45f + 0.35f * std::sin(m_spinner * 5.f);
-        renderer.drawRoundedRect({panel.x + (panel.width - 140.f) * 0.5f,
-                                  panel.y + panel.height * 0.45f, 140.f, 12.f},
-                                 m_theme->cursorNormal.withAlpha(pulse), 6.f);
-        if (bodyFont && !m_message.empty())
-            renderer.drawText(m_message, {textX, messageY}, bodyFont,
-                              m_theme->textSecondary, 0.95f);
-        return;
-    }
-
-    if (showStatusPanel) {
-        const nxui::Rect status{
-            panel.x + (isPortraitCanvas() ? 24.f : 100.f),
-            panel.y + (isPortraitCanvas() ? 240.f : 212.f),
-            panel.width - (isPortraitCanvas() ? 48.f : 200.f),
-            isPortraitCanvas() ? 360.f : 300.f};
-        const bool transport = looksLikeTransportError(m_message);
-        const nxui::Color fill = transport
-            ? nxui::Color(0.42f, 0.18f, 0.14f, 0.55f)
-            : m_theme->panelBorder.withAlpha(0.28f);
-        const nxui::Color outline = transport
-            ? nxui::Color(0.92f, 0.55f, 0.42f, 0.70f)
-            : m_theme->panelBorder.withAlpha(0.45f);
-        renderer.drawRoundedRect(status, fill, 22.f);
-        renderer.drawRoundedRectOutline(status, outline, 22.f, 2.f);
-
-        const std::string headline = transport
-            ? nxui::I18n::instance().tr("settings.steamgriddb.https_clock_title",
-                                        "Couldn't reach SteamGridDB")
-            : "Search failed";
-        float textY = status.y + 36.f;
-        if (titleFont) {
-            renderer.drawText(headline, {status.x + 40.f, textY}, titleFont,
-                              m_theme->textPrimary, 0.95f);
-            textY += 52.f;
-        }
-        if (bodyFont) {
-            const auto lines = wrapLines(bodyFont, m_message, status.width - 80.f, 1.05f);
-            for (const auto& line : lines) {
-                renderer.drawText(line, {status.x + 40.f, textY}, bodyFont,
-                                  m_theme->textPrimary, 1.05f);
-                textY += 34.f;
+    // Two at a time: all at once saturated the shared workers and the music
+    // cut out.
+    int running = 0;
+    for (const auto& slot : m_slots) running += slot.future.valid();
+    const int start = m_selected / perPage() * perPage(), end = std::min(imageCount(), start + perPage());
+    for (int i = start; i < end; ++i) {
+        Slot& slot = m_slots[static_cast<std::size_t>(i % kSlots)];
+        if (slot.index != i) {
+            if (slot.state) slot.state->cancelled.store(true);
+            if (slot.future.valid()) {
+                m_retiredFutures.push_back(std::move(slot.future));
+                --running;
             }
+            slot = {};
+            slot.index = i;
         }
-        return;
-    }
-
-    if (m_pickingGame) {
-        const int count = gameListCount();
-        const int visible = isPortraitCanvas() ? kPortraitGameListVisible : kGameListVisible;
-        const int windowStart = std::max(0, std::min(m_selected - visible / 2,
-                                                     std::max(0, count - visible)));
-        constexpr float rowH = 62.f;
-        constexpr float rowGap = 10.f;
-        const float listTop = gridTop;
-        const float listBottom = footY - 16.f;
-        const nxui::Rect listClip{
-            panel.x + 12.f,
-            listTop - 4.f,
-            panel.width - 24.f,
-            std::max(0.f, listBottom - (listTop - 4.f))};
-        renderer.pushClipRect(listClip);
-        for (int local = 0; local < visible; ++local) {
-            const int index = windowStart + local;
-            const nxui::Rect row{panel.x + 35.f, listTop + local * (rowH + rowGap),
-                                 panel.width - 70.f, rowH};
-            if (local < (int)m_visibleRects.size())
-                m_visibleRects[(size_t)local] = row;
-            if (index >= count) continue;
-            const bool focused = index == m_selected;
-            renderer.drawRoundedRect(row,
-                m_theme->panelBorder.withAlpha(focused ? 0.34f : 0.18f), 14.f);
-            if (focused)
-                renderer.drawRoundedRectOutline(row.expanded(3.f), m_theme->cursorNormal,
-                                                16.f, 3.5f);
-            if (bodyFont) {
-                const auto& match = m_gameMatches[(size_t)index];
-                constexpr float nameScale = 1.08f;
-                const float nameH = bodyFont->measure(match.name).y * nameScale;
-                renderer.drawText(match.name,
-                                  {row.x + 23.f, row.y + (rowH - nameH) * 0.5f},
-                                  bodyFont, m_theme->textPrimary, nameScale);
+        if (slot.ready || slot.failed || slot.future.valid() || running >= 2) continue;
+        // Enough for the preview too, on a TV.
+        const auto [w, h] = m_result.kind == Kind::Poster ? std::pair(260, 390)
+            : m_result.kind == Kind::Hero ? std::pair(520, 200)
+            : shapeOf(m_result.kind) == RowShape::Wide ? std::pair(400, 200) : std::pair(300, 300);
+        slot.state = std::make_shared<DecodeState>();
+        // The small one SteamGridDB makes; the whole one, only once chosen.
+        slot.future = m_threadPool.submit([state = slot.state, w = w, h = h,
+                                           url = m_result.candidates[static_cast<std::size_t>(i)].thumbnailUrl]() {
+            try {
+                const auto stop = [&state]() { return state->cancelled.load(); };
+                if (!stop()) state->image = decode(themeshop::http::getBytes(url, {}, {}, stop), w, h);
+            } catch (...) { // no picture
             }
-        }
-        renderer.popClipRect();
-        return;
+        });
+        ++running;
     }
+}
 
-    const int count = artworkCount();
-    float cardW = 250.f, cardH = 130.f, gapX = 20.f, gapY = 18.f;
-    int columns = 4, rows = 3;
-    cardMetrics(cardW, cardH, gapX, gapY, columns, rows);
-    const int pageSize = std::max(1, columns * rows);
-    const int page = count > 0 ? m_selected / pageSize : 0;
-    const int start = page * pageSize;
-    const float gridW = columns * cardW + (columns - 1) * gapX;
-    const float gridH = rows * cardH + (rows - 1) * gapY;
-    const float gridLeft = panel.x + kPickerGridPadX;
-    const float gridAvailW = panel.width - kPickerGridPadX * 2.f;
-    const float originX = gridLeft + std::max(0.f, (gridAvailW - gridW) * 0.5f);
-    const float originY = gridTop;
-    // Mask the gallery to the panel interior (focus ring included).
-    const nxui::Rect clip{
-        panel.x + 12.f,
-        gridTop - 8.f,
-        panel.width - 24.f,
-        (panel.bottom() - kPickerGridBottomPad) - (gridTop - 8.f)};
-    renderer.pushClipRect(clip);
-    for (int local = 0; local < pageSize; ++local) {
-        const int index = start + local;
-        const nxui::Rect card{originX + (local % columns) * (cardW + gapX),
-                              originY + (local / columns) * (cardH + gapY), cardW, cardH};
-        if (local < (int)m_visibleRects.size())
-            m_visibleRects[(size_t)local] = card;
-        if (index >= count) continue;
-        renderer.drawRoundedRect(card, m_theme->panelBorder.withAlpha(0.22f), 16.f);
-        const auto& slot = m_slots[(size_t)index];
-        if (slot.ready && slot.texture.valid()) {
-            const nxui::Rect imageArea = card.shrunk(6.f);
-            renderer.drawTexture(&slot.texture, containRect(slot.texture, imageArea),
-                                 nxui::Color::white());
-        } else {
-            renderer.drawRoundedRect(card.shrunk(12.f),
-                                     m_theme->panelHighlight.withAlpha(0.10f), 12.f);
-        }
-        if (index == m_selected)
-            renderer.drawRoundedRectOutline(card.expanded(3.f), m_theme->cursorNormal,
-                                            18.f, 3.5f);
-    }
-    renderer.popClipRect();
-    (void)gridH;
-    (void)footY;
+// ── What the player does ──
+
+void SteamGridDbPickerScreen::setKind(int index) {
+    if (kKinds[index] == m_result.kind) return;
+    m_result.kind = kKinds[index];
+    m_result.style.clear();
+    m_styleHover = 0;
+    m_inStyles = false;
+    m_shell = m_look.shell;
+    if (m_result.gameId == 0) m_gameMatches.clear(); // the ones with the other kind
+    load(0.3f);
+}
+
+void SteamGridDbPickerScreen::stepKind(int delta) {
+    const int to = indexOf(m_result.kind) + delta;
+    if (to >= 0 && to < 6) setKind(to);
+}
+
+void SteamGridDbPickerScreen::setStyle(const std::string& style) {
+    if (m_result.gameId == 0 || style == m_result.style) return;
+    m_result.style = style;
+    load(0.f);
+}
+
+void SteamGridDbPickerScreen::stepShell(int delta) {
+    if (!showsImages()) return;
+    const auto choices = shellChoices();
+    const int count = static_cast<int>(choices.size());
+    const int at = static_cast<int>(std::find(choices.begin(), choices.end(), m_shell) - choices.begin());
+    m_shell = choices[static_cast<std::size_t>((at + delta + count) % count)];
+}
+
+void SteamGridDbPickerScreen::select(int index) {
+    m_selected = index;
+    m_note.clear();
+}
+
+void SteamGridDbPickerScreen::turnPage(int delta) {
+    if (!showsImages()) return;
+    const int start = (m_selected / perPage() + delta) * perPage();
+    if (start >= imageCount()) loadMore();
+    else if (start >= 0) select(start);
 }
 
 void SteamGridDbPickerScreen::moveSelection(int dx, int dy) {
-    if (m_loading) return;
     if (m_pickingGame) {
-        const int count = gameListCount();
-        if (count <= 0) return;
-        int target = m_selected + dy;
-        if (dx != 0) target = m_selected + dx;
-        if (target >= 0 && target < count) m_selected = target;
+        select(std::clamp(m_selected + dx + dy, 0, static_cast<int>(m_gameMatches.size()) - 1));
         return;
     }
-    const int count = artworkCount();
-    if (count <= 0) return;
-    float cardW, cardH, gapX, gapY;
-    int columns = 4, rows = 3;
-    cardMetrics(cardW, cardH, gapX, gapY, columns, rows);
-    int target = m_selected + dx + dy * columns;
-    if (target >= 0 && target < count) m_selected = target;
+    if (m_result.gameId == 0) return;
+    if (m_inStyles) {
+        m_styleHover = std::clamp(m_styleHover + dx, 0, static_cast<int>(styles().size()) - 1);
+        if (dy > 0 && showsImages()) m_inStyles = false;
+        return;
+    }
+    if (!showsImages()) {
+        m_inStyles = dy < 0 || dx != 0; // nothing else to go to
+        return;
+    }
+    const Cells c = cells();
+    const ImageStep step = stepImage(m_selected, imageCount(), c.columns, c.rows, dx, dy);
+    if (step.styles) {
+        const auto all = styles();
+        m_styleHover = static_cast<int>(std::find(all.begin(), all.end(), m_result.style) - all.begin());
+        m_inStyles = true;
+    } else if (step.more) {
+        loadMore();
+    } else if (step.index != m_selected) {
+        select(step.index);
+    }
 }
 
 void SteamGridDbPickerScreen::activateSelection() {
-    if (m_loading) return;
     if (m_pickingGame) {
-        const int count = gameListCount();
-        if (m_selected < 0 || m_selected >= count) return;
-        const GameMatch match = m_gameMatches[(size_t)m_selected];
-        m_loading = true;
-        m_message = "Loading artwork for " + match.name + "...";
-        if (m_pickGameCb) m_pickGameCb(m_result, match);
+        if (m_selected >= static_cast<int>(m_gameMatches.size())) return;
+        const GameMatch& match = m_gameMatches[static_cast<std::size_t>(m_selected)];
+        m_result.gameId = match.id;
+        m_result.gameName = match.name;
+        load(0.f);
+    } else if (m_inStyles) {
+        const std::string style = styles()[static_cast<std::size_t>(m_styleHover)];
+        if (style == m_result.style && showsImages()) m_inStyles = false;
+        else setStyle(style);
+    } else if (canRetry()) {
+        load(0.f);
+    } else {
+        use();
+    }
+}
+
+void SteamGridDbPickerScreen::use() {
+    if (showsImages() && m_applyCb)
+        m_applyCb(m_result, m_result.candidates[static_cast<std::size_t>(m_selected)], newShell());
+}
+
+void SteamGridDbPickerScreen::remove() {
+    if (m_pickingGame || !m_look.removable || m_chosen[static_cast<std::size_t>(indexOf(m_result.kind))] == 0) return;
+    if (m_clearCb) m_clearCb(m_result.kind);
+}
+
+// From the images of a game to the list it was in, unless one was chosen.
+void SteamGridDbPickerScreen::goBack() {
+    if (m_changed || m_pickingGame || m_gameMatches.empty()) {
+        hide();
         return;
     }
-    const int count = artworkCount();
-    if (m_selected < 0 || m_selected >= count) return;
-    m_loading = true;
-    m_message = "Applying selection...";
-    if (m_applyCb) m_applyCb(m_result, m_result.candidates[(size_t)m_selected]);
+    const auto from = std::find_if(m_gameMatches.begin(), m_gameMatches.end(),
+                                   [this](const GameMatch& match) { return match.id == m_result.gameId; });
+    dropSlots();
+    m_result.candidates.clear();
+    m_result.gameId = 0;
+    m_result.gameName.clear();
+    m_result.style.clear();
+    m_styleHover = 0;
+    stopAsking();
+    m_loading = m_loadingMore = m_inStyles = false;
+    m_askIn = -1.f;
+    m_pickingGame = true;
+    select(from == m_gameMatches.end() ? 0 : static_cast<int>(from - m_gameMatches.begin()));
+}
+
+void SteamGridDbPickerScreen::act(const Hit& hit) {
+    switch (hit.act) {
+    case Act::Image: // the second tap uses it
+        m_inStyles = false;
+        if (hit.value == m_selected) use();
+        else select(hit.value);
+        break;
+    case Act::Game:
+        if (hit.value == m_selected) activateSelection();
+        else select(hit.value);
+        break;
+    case Act::Kind: hit.value < 0 ? stepKind(-1) : hit.value > 5 ? stepKind(+1) : setKind(hit.value); break;
+    case Act::Style:
+        m_styleHover = hit.value;
+        setStyle(styles()[static_cast<std::size_t>(hit.value)]);
+        break;
+    case Act::Shell: stepShell(hit.value); break;
+    case Act::Page: turnPage(hit.value); break;
+    case Act::Use: activateSelection(); break;
+    case Act::Retry: load(0.f); break;
+    case Act::Remove: remove(); break;
+    case Act::Search: if (m_searchCb) m_searchCb(); break;
+    case Act::Back: goBack(); break;
+    }
 }
 
 void SteamGridDbPickerScreen::handleTouch(nxui::Input& input) {
-    if (!m_active || m_loading || !input.touchUp()) return;
-
-    if (m_pickingGame) {
-        const int count = gameListCount();
-        const int windowStart = std::max(0, std::min(m_selected - kGameListVisible / 2,
-                                                     std::max(0, count - kGameListVisible)));
-        for (int local = 0; local < kGameListVisible; ++local) {
-            const int index = windowStart + local;
-            if (index >= count
-                || !m_visibleRects[(size_t)local].contains(input.touchX(), input.touchY()))
-                continue;
-            if (m_selected == index) activateSelection();
-            else m_selected = index;
+    if (!m_active || !input.touchUp()) return;
+    const float dx = input.touchDeltaX(), dy = input.touchDeltaY();
+    if (std::fabs(dx) > 60.f && std::fabs(dx) > std::fabs(dy) * 1.5f) { // the next page, or the last one
+        const Frame f = frame();
+        if (f.images.contains(input.touchStartX(), input.touchStartY())) turnPage(dx < 0.f ? 1 : -1);
+        else if (f.preview.contains(input.touchStartX(), input.touchStartY())) stepShell(dx < 0.f ? 1 : -1);
+        return;
+    }
+    if (m_pickingGame && std::fabs(dy) > 30.f) {
+        select(std::clamp(m_selected - static_cast<int>(std::round(dy / kGameRow)), 0,
+                          static_cast<int>(m_gameMatches.size()) - 1));
+        return;
+    }
+    if (std::fabs(dx) > 20.f || std::fabs(dy) > 20.f) return;
+    for (const Hit& hit : m_hits)
+        if (hit.area.contains(input.touchX(), input.touchY())) {
+            const Hit now = hit; // (it may empty the list)
+            act(now);
             return;
+        }
+}
+
+// ── How it looks ──
+
+void SteamGridDbPickerScreen::drawPill(nxui::Renderer& ren, const nxui::Rect& pill, const std::string& text, bool on,
+                                       bool focused, float scale) {
+    ren.drawRoundedRect(pill, on ? m_theme->cursorNormal.withAlpha(0.92f) : m_theme->panelBorder.withAlpha(0.22f),
+                        pill.height * 0.5f);
+    if (focused)
+        ren.drawRoundedRectOutline(pill.expanded(3.f), m_theme->cursorNormal, pill.height * 0.5f + 3.f, 2.5f);
+    const auto size = m_smallFont->measure(text);
+    ren.drawText(text, {pill.center().x - size.x * scale * 0.5f, pill.center().y - size.y * scale * 0.5f}, m_smallFont,
+                 on ? nxui::Color::white() : m_theme->textPrimary, scale);
+}
+
+// A button and what it does, centred in its pill; how wide that is.
+float SteamGridDbPickerScreen::glyphText(nxui::Renderer& ren, const nxui::Rect& pill, nxui::Button button,
+                                         const std::string& text, const nxui::Color& color, float scale, bool draw) {
+    const std::string glyph = m_glyph ? m_glyph(button) : std::string();
+    const auto icon = m_buttonFont ? m_buttonFont->measure(glyph) : nxui::Vec2{};
+    const auto size = m_smallFont->measure(text);
+    const float gap = text.empty() || icon.x <= 0.f ? 0.f : 8.f;
+    const float width = icon.x * scale + gap + size.x * scale;
+    if (!draw) return width;
+    float x = pill.center().x - width * 0.5f;
+    if (m_buttonFont) ren.drawText(glyph, {x, pill.center().y - icon.y * scale * 0.5f}, m_buttonFont, color, scale);
+    x += icon.x * scale + gap;
+    ren.drawText(text, {x, pill.center().y - size.y * scale * 0.5f}, m_smallFont, color, scale);
+    return width;
+}
+
+void SteamGridDbPickerScreen::drawKinds(nxui::Renderer& ren, const nxui::Rect& row) {
+    constexpr float kSide = 40.f, kSpace = 8.f;
+    const float width = (row.width - 2.f * kSide - 7.f * kSpace) / 6.f;
+    float widest = 1.f; // one size of text for all
+    for (const Kind kind : kKinds) widest = std::max(widest, m_smallFont->measure(kindName(kind)).x);
+    const float scale = std::min(kText, (width - 30.f) / widest);
+    const nxui::Rect left{row.x, row.y, kSide, row.height}, right{row.right() - kSide, row.y, kSide, row.height};
+    const int at = indexOf(m_result.kind);
+    glyphText(ren, left, nxui::Button::L, "", m_theme->textPrimary.withAlpha(at > 0 ? 1.f : 0.35f), 1.1f, true);
+    glyphText(ren, right, nxui::Button::R, "", m_theme->textPrimary.withAlpha(at < 5 ? 1.f : 0.35f), 1.1f, true);
+    m_hits.push_back({left, Act::Kind, -1});
+    m_hits.push_back({right, Act::Kind, 6});
+    for (int i = 0; i < 6; ++i) {
+        const nxui::Rect pill{left.right() + kSpace + i * (width + kSpace), row.y, width, row.height};
+        drawPill(ren, pill, kindName(kKinds[i]), i == at, false, scale);
+        if (m_chosen[static_cast<std::size_t>(i)] != 0) // the title has one
+            ren.drawCircle({pill.right() - 10.f, pill.y + 10.f}, 3.5f,
+                           i == at ? nxui::Color::white() : m_theme->cursorNormal, 20);
+        m_hits.push_back({pill, Act::Kind, i});
+    }
+}
+
+void SteamGridDbPickerScreen::drawStyles(nxui::Renderer& ren, const nxui::Rect& row) {
+    // The pages, at the right.
+    const int per = perPage(), pages = std::max(1, (std::max(imageCount(), hasMore() ? m_result.total : 0) + per - 1) / per);
+    const int page = m_selected / per;
+    const nxui::Rect next{row.right() - 32.f, row.y, 32.f, row.height}, last{row.right() - 132.f, row.y, 32.f, row.height};
+    if (showsImages() && pages > 1) {
+        for (const bool forward : {false, true}) {
+            const nxui::Rect& button = forward ? next : last;
+            const bool can = forward ? page + 1 < pages : page > 0;
+            ren.drawRoundedRect(button, m_theme->panelBorder.withAlpha(can ? 0.24f : 0.10f), row.height * 0.5f);
+            drawChevron(ren, button.center(), forward ? 1.f : -1.f, m_theme->textPrimary.withAlpha(can ? 1.f : 0.35f));
+            m_hits.push_back({button, Act::Page, forward ? 1 : -1});
+        }
+        const std::string text = m_loadingMore ? "..." : std::to_string(page + 1) + " / " + std::to_string(pages);
+        const auto size = m_smallFont->measure(text);
+        ren.drawText(text, {(last.right() + next.x - size.x * kText) * 0.5f, row.center().y - size.y * kText * 0.5f},
+                     m_smallFont, m_theme->textSecondary, kText);
+    }
+
+    constexpr float kPad = 14.f, kSpace = 6.f;
+    const auto all = styles();
+    float words = 0.f;
+    for (const auto& style : all) words += m_smallFont->measure(styleName(style)).x;
+    const float count = static_cast<float>(all.size());
+    const float scale = std::min(kText, (row.width - 146.f - count * kPad * 2.f - (count - 1.f) * kSpace) / words);
+    float x = row.x;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const std::string name = styleName(all[i]);
+        const nxui::Rect pill{x, row.y, m_smallFont->measure(name).x * scale + kPad * 2.f, row.height};
+        drawPill(ren, pill, name, all[i] == m_result.style, m_inStyles && static_cast<int>(i) == m_styleHover, scale);
+        m_hits.push_back({pill, Act::Style, static_cast<int>(i)});
+        x = pill.right() + kSpace;
+    }
+}
+
+// The image on the tile, or in the box, it is for.
+void SteamGridDbPickerScreen::drawPreview(nxui::Renderer& ren, const nxui::Rect& box) {
+    auto& i18n = nxui::I18n::instance();
+    ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.12f), 22.f);
+    const auto line = [&](const std::string& text, float y, const nxui::Color& color, float scale) {
+        const std::string shown = settings::widgets::fitTextToWidth(m_smallFont, text, scale, box.width - 32.f);
+        ren.drawText(shown, {box.center().x - m_smallFont->measure(shown).x * scale * 0.5f, y}, m_smallFont, color, scale);
+    };
+    line(i18n.tr("artwork.preview", "How it will look"), box.y + 14.f, m_theme->textSecondary, kText);
+
+    const auto choices = shellChoices();
+    const bool shells = choices.size() > 1;
+    const nxui::Rect area{box.x + 24.f, box.y + 48.f, box.width - 48.f, box.height - 48.f - (shells ? 100.f : 58.f)};
+    const Slot* slot = showsImages() ? &m_slots[static_cast<std::size_t>(m_selected % kSlots)] : nullptr;
+    const nxui::Texture* image = slot && slot->index == m_selected && slot->ready ? &slot->texture : nullptr;
+    const auto empty = m_theme->panelBorder.withAlpha(0.20f);
+    const auto white = nxui::Color::white();
+    const Kind kind = m_result.kind;
+    if (isShell(m_shell) && m_look.draw) {
+        const nxui::Rect stand{area.x + 10.f, area.y + 6.f, area.width - 20.f, area.height - 16.f};
+        const float half = std::min(stand.height, stand.width * folderShellAspect(m_shell)) * 0.5f;
+        ren.drawRoundedRect({box.center().x - 130.f, stand.center().y + half + 2.f, 260.f, 8.f}, // the shelf
+                            m_theme->panelBorder.withAlpha(0.45f), 4.f);
+        m_look.draw(ren, stand, m_shell, image, image ? slot->color : -1, m_time);
+    } else if (kind == Kind::Hero || kind == Kind::Logo) { // behind HOME's tiles, or over that
+        const nxui::Rect screen = fitIn(area, 16.f / 9.f);
+        ren.drawRoundedRect(screen, empty, 14.f);
+        if (image && kind == Kind::Logo) {
+            ren.drawTexture(image, fitIn(screen.shrunk(screen.height * 0.16f),
+                                         static_cast<float>(image->width()) / static_cast<float>(image->height())), white);
+        } else if (kind == Kind::Hero) {
+            if (image) ren.drawTextureSubRounded(image, filling(*image, screen), screen, 14.f, white);
+            const float cell = screen.width * 0.15f, gap = screen.width * 0.03f;
+            for (int i = 0; i < 5; ++i)
+                ren.drawRoundedRect({screen.center().x - cell * 2.5f - gap * 2.f + i * (cell + gap),
+                                     screen.bottom() - cell - gap * 1.5f, cell, cell}, white.withAlpha(0.30f), cell * 0.16f);
+        }
+    } else {
+        const nxui::Rect tile = fitIn(kind == Kind::Poster ? area : area.shrunk(20.f), cells().aspect);
+        const float radius = std::min(tile.width, tile.height) * 0.10f;
+        if (image) ren.drawTextureSubRounded(image, filling(*image, tile), tile, radius, white);
+        else ren.drawRoundedRect(tile, empty, radius);
+    }
+
+    if (shells) {
+        const nxui::Rect row{box.x + 16.f, box.bottom() - 86.f, box.width - 32.f, 34.f};
+        const nxui::Rect left{row.x, row.y, 48.f, row.height}, right{row.right() - 48.f, row.y, 48.f, row.height};
+        ren.drawRoundedRect(row, m_theme->panelBorder.withAlpha(0.20f), 17.f);
+        glyphText(ren, left, nxui::Button::ZL, "", m_theme->textPrimary, 1.1f, true);
+        glyphText(ren, right, nxui::Button::ZR, "", m_theme->textPrimary, 1.1f, true);
+        m_hits.push_back({left, Act::Shell, -1});
+        m_hits.push_back({right, Act::Shell, 1});
+        line(isShell(m_shell) ? settings::shells::shapeName(m_shell) : i18n.tr("artwork.no_shell", "No case"),
+             row.center().y - m_smallFont->measure("A").y * kText * 0.5f, m_theme->textPrimary, kText);
+    }
+    if (!slot) return;
+    const auto& candidate = m_result.candidates[static_cast<std::size_t>(m_selected)];
+    const bool used = candidate.id == m_chosen[static_cast<std::size_t>(indexOf(kind))];
+    std::string text = std::to_string(candidate.width) + "x" + std::to_string(candidate.height);
+    if (used) text = i18n.tr("artwork.in_use", "In use") + "  ·  " + text;
+    line(m_note.empty() ? text : m_note, box.bottom() - 38.f,
+         used || !m_note.empty() ? m_theme->cursorNormal : m_theme->textSecondary, kText);
+}
+
+// What it is waiting for, and for how long.
+void SteamGridDbPickerScreen::drawLoading(nxui::Renderer& ren, const nxui::Rect& area) {
+    auto& i18n = nxui::I18n::instance();
+    const bool search = m_result.gameId == 0, found = !search || (m_job && m_job->gameFound.load());
+    const auto line = [&](const std::string& text, float y, const nxui::Color& color, float scale) {
+        const std::string shown = settings::widgets::fitTextToWidth(m_smallFont, text, scale, area.width - 40.f);
+        ren.drawText(shown, {area.center().x - m_smallFont->measure(shown).x * scale * 0.5f, y}, m_smallFont, color, scale);
+    };
+    const float y = area.center().y;
+    const std::string step = search ? found ? "2/2  \xC2\xB7  " : "1/2  \xC2\xB7  " : "";
+    line(step + (found ? i18n.tr("artwork.asking", "Asking for its images") : i18n.tr("artwork.finding", "Looking for the game")),
+         y - 62.f, m_theme->textPrimary, 1.1f);
+    line(m_result.gameName.empty() ? m_searchQuery.empty() ? m_result.title : m_searchQuery : m_result.gameName,
+         y - 32.f, m_theme->textSecondary, kText);
+    // One part of the bar for each step; a light goes along the one under way.
+    const int steps = search ? 2 : 1, at = search && found ? 1 : 0;
+    const float width = 320.f, part = (width - 8.f * (steps - 1)) / steps;
+    for (int i = 0; i < steps; ++i) {
+        const nxui::Rect bar{area.center().x - width * 0.5f + i * (part + 8.f), y + 4.f, part, 8.f};
+        ren.drawRoundedRect(bar, i < at ? m_theme->cursorNormal : m_theme->panelBorder.withAlpha(0.28f), 4.f);
+        if (i != at) continue;
+        const float light = part * 0.35f, t = 0.5f - 0.5f * std::cos((m_time - m_loadingSince) * 2.6f);
+        ren.drawRoundedRect({bar.x + (part - light) * t, bar.y, light, bar.height}, m_theme->cursorNormal, 4.f);
+    }
+    const int seconds = static_cast<int>(m_time - m_loadingSince);
+    if (seconds >= 2) line(std::to_string(seconds) + " s", y + 26.f, m_theme->textSecondary, kText);
+    if (static_cast<float>(seconds) >= kSlow)
+        line(i18n.tr("artwork.slow", "SteamGridDB is slow to answer. You can wait, or leave with B."),
+             y + 54.f, m_theme->textPrimary, kText);
+}
+
+// While the ones of this page arrive: how many it has.
+std::string SteamGridDbPickerScreen::imagesLeft() const {
+    if (!showsImages()) return {};
+    auto& i18n = nxui::I18n::instance();
+    if (m_loadingMore) return i18n.tr("artwork.loading", "Loading") + "...";
+    const int start = m_selected / perPage() * perPage(), end = std::min(imageCount(), start + perPage());
+    int done = 0;
+    for (int i = start; i < end; ++i) {
+        const Slot& slot = m_slots[static_cast<std::size_t>(i % kSlots)];
+        done += slot.index == i && (slot.ready || slot.failed);
+    }
+    if (done == end - start) return {};
+    return i18n.tr("artwork.loading", "Loading") + " " + std::to_string(done) + " / " + std::to_string(end - start);
+}
+
+void SteamGridDbPickerScreen::drawImages(nxui::Renderer& ren, const nxui::Rect& area) {
+    if (m_loading) {
+        drawLoading(ren, area);
+        return;
+    }
+    if (imageCount() == 0) {
+        const std::string text = m_note.empty()
+            ? nxui::I18n::instance().tr("artwork.none", "No images of this kind here.") : m_note;
+        const auto lines = wrapLines(m_smallFont, text, area.width - 80.f, 1.f);
+        float y = area.center().y - 15.f * static_cast<float>(lines.size());
+        for (const auto& words : lines) {
+            ren.drawText(words, {area.center().x - m_smallFont->measure(words).x * 0.5f, y}, m_smallFont, m_theme->textPrimary);
+            y += 30.f;
         }
         return;
     }
-
-    const int count = artworkCount();
-    const int pageSize = perPage();
-    const int page = count > 0 ? m_selected / pageSize : 0;
-    for (int local = 0; local < pageSize; ++local) {
-        const int index = page * pageSize + local;
-        if (index >= count || local >= (int)m_visibleRects.size()
-            || !m_visibleRects[(size_t)local].contains(input.touchX(), input.touchY()))
-            continue;
-        if (m_selected == index) activateSelection();
-        else m_selected = index;
-        return;
+    const Cells c = cells();
+    const float width = std::min((area.width - kGap * (c.columns - 1)) / c.columns,
+                                 (area.height - kGap * (c.rows - 1)) / c.rows * c.aspect);
+    const float height = width / c.aspect;
+    const float left = area.x + (area.width - width * c.columns - kGap * (c.columns - 1)) * 0.5f;
+    const int per = c.columns * c.rows, start = m_selected / per * per;
+    const long long chosen = m_chosen[static_cast<std::size_t>(indexOf(m_result.kind))];
+    const float radius = std::min(12.f, height * 0.12f);
+    for (int i = start; i < std::min(imageCount(), start + per); ++i) {
+        const int at = i - start;
+        const nxui::Rect card{left + (at % c.columns) * (width + kGap), area.y + (at / c.columns) * (height + kGap),
+                              width, height};
+        const Slot& slot = m_slots[static_cast<std::size_t>(i % kSlots)];
+        const bool ready = slot.index == i && slot.ready, failed = slot.index == i && slot.failed;
+        if (!ready || m_result.kind == Kind::Logo || m_result.kind == Kind::Icon) // (some have clear parts)
+            ren.drawRoundedRect(card, m_theme->panelBorder.withAlpha(
+                ready || failed ? 0.18f : 0.22f + 0.10f * std::sin(m_time * 4.f - static_cast<float>(at) * 0.7f)), radius);
+        if (failed) { // this one is not coming
+            const nxui::Vec2 m = card.center();
+            const auto ink = m_theme->textSecondary.withAlpha(0.6f);
+            ren.drawLine({m.x - 9.f, m.y - 9.f}, {m.x + 9.f, m.y + 9.f}, ink, 3.f);
+            ren.drawLine({m.x + 9.f, m.y - 9.f}, {m.x - 9.f, m.y + 9.f}, ink, 3.f);
+        }
+        if (ready && m_result.kind == Kind::Logo)
+            ren.drawTexture(&slot.texture, fitIn(card.shrunk(10.f), static_cast<float>(slot.texture.width())
+                                                                     / static_cast<float>(slot.texture.height())),
+                            nxui::Color::white());
+        else if (ready)
+            ren.drawTextureSubRounded(&slot.texture, filling(slot.texture, card), card, radius, nxui::Color::white());
+        if (i == m_selected)
+            ren.drawRoundedRectOutline(card.expanded(4.f), m_theme->cursorNormal.withAlpha(m_inStyles ? 0.45f : 1.f),
+                                       radius + 4.f, 3.5f);
+        if (m_result.candidates[static_cast<std::size_t>(i)].id == chosen) {
+            const nxui::Vec2 mark{card.right() - 17.f, card.y + 17.f};
+            ren.drawCircle(mark, 12.f, m_theme->cursorNormal);
+            ren.drawLine({mark.x - 5.f, mark.y}, {mark.x - 1.f, mark.y + 4.5f}, nxui::Color::white(), 2.5f);
+            ren.drawLine({mark.x - 1.f, mark.y + 4.5f}, {mark.x + 6.f, mark.y - 4.5f}, nxui::Color::white(), 2.5f);
+        }
+        m_hits.push_back({card, Act::Image, i});
     }
+}
+
+void SteamGridDbPickerScreen::drawGames(nxui::Renderer& ren, const nxui::Rect& area) {
+    const int count = static_cast<int>(m_gameMatches.size()), visible = visibleGames();
+    const int first = std::clamp(m_selected - visible / 2, 0, std::max(0, count - visible));
+    for (int i = first; i < std::min(count, first + visible); ++i) {
+        const nxui::Rect row{area.x, area.y + (i - first) * kGameRow, area.width, kGameRow - 10.f};
+        ren.drawRoundedRect(row, m_theme->panelBorder.withAlpha(i == m_selected ? 0.34f : 0.18f), 14.f);
+        if (i == m_selected) ren.drawRoundedRectOutline(row.expanded(3.f), m_theme->cursorNormal, 16.f, 3.5f);
+        const std::string name = settings::widgets::fitTextToWidth(
+            m_smallFont, m_gameMatches[static_cast<std::size_t>(i)].name, 1.08f, row.width - 46.f);
+        ren.drawText(name, {row.x + 23.f, row.center().y - m_smallFont->measure(name).y * 0.54f}, m_smallFont,
+                     m_theme->textPrimary, 1.08f);
+        m_hits.push_back({row, Act::Game, i});
+    }
+}
+
+// The buttons, for the touch screen too.
+void SteamGridDbPickerScreen::drawFoot(nxui::Renderer& ren, const nxui::Rect& row) {
+    auto& i18n = nxui::I18n::instance();
+    struct Button { nxui::Button button; Act act; std::string text; bool enabled = true; };
+    std::vector<Button> buttons;
+    if (m_pickingGame)
+        buttons.push_back({nxui::Button::A, Act::Use, i18n.tr("hint.choose_game", "Choose game")});
+    else if (m_inStyles)
+        buttons.push_back({nxui::Button::A, Act::Use, i18n.tr("hint.select", "Select")});
+    else if (canRetry())
+        buttons.push_back({nxui::Button::A, Act::Retry, i18n.tr("artwork.retry", "Try again")});
+    else // (it keeps its place while they load: a tap there must not find another)
+        buttons.push_back({nxui::Button::A, Act::Use, newShell() ? i18n.tr("artwork.use_with_shell", "Use image and case")
+                                                                 : i18n.tr("artwork.use", "Use this one"), showsImages()});
+    if (!m_pickingGame && m_look.removable && m_chosen[static_cast<std::size_t>(indexOf(m_result.kind))] != 0)
+        buttons.push_back({nxui::Button::Y, Act::Remove, i18n.tr("artwork.remove", "Remove mine")});
+    buttons.push_back({nxui::Button::X, Act::Search, i18n.tr("hint.search", "Search")});
+    buttons.push_back({nxui::Button::B, Act::Back, !m_changed && !m_pickingGame && !m_gameMatches.empty()
+                                                      ? i18n.tr("hint.games", "Games") : i18n.tr("hint.back", "Back")});
+    constexpr float kPad = 16.f, kSpace = 10.f;
+    float words = 0.f;
+    for (const auto& b : buttons) words += glyphText(ren, {}, b.button, b.text, {}, 1.f, false);
+    const float count = static_cast<float>(buttons.size());
+    const float scale = std::min(kText, (row.width - count * kPad * 2.f - (count - 1.f) * kSpace) / words);
+    float x = row.x;
+    for (const auto& b : buttons) {
+        const nxui::Rect pill{x, row.y, glyphText(ren, {}, b.button, b.text, {}, scale, false) + kPad * 2.f, row.height};
+        const bool first = (b.act == Act::Use || b.act == Act::Retry) && b.enabled;
+        ren.drawRoundedRect(pill, first ? m_theme->cursorNormal.withAlpha(0.92f) : m_theme->panelBorder.withAlpha(0.22f),
+                            row.height * 0.5f);
+        glyphText(ren, pill, b.button, b.text, first ? nxui::Color::white() : m_theme->textPrimary.withAlpha(b.enabled ? 1.f : 0.35f), scale, true);
+        if (b.enabled) m_hits.push_back({pill, b.act, 0});
+        x = pill.right() + kSpace;
+    }
+}
+
+void SteamGridDbPickerScreen::onRender(nxui::Renderer& ren) {
+    if (!m_active || !m_theme || !m_font || !m_smallFont) return;
+    m_hits.clear();
+    const Frame f = frame();
+    ren.drawRect(rect(), nxui::Color(0.f, 0.f, 0.f, 0.62f));
+    ren.drawRoundedRect(f.panel, m_theme->panelBase.withAlpha(0.98f), 28.f);
+    ren.drawRoundedRectOutline(f.panel, m_theme->panelBorder.withAlpha(0.45f), 28.f, 1.5f);
+
+    ren.drawText("Artwork", {f.preview.x, 46.f}, m_font, m_theme->textPrimary);
+    const std::string& name = m_result.gameName.empty() ? m_result.title : m_result.gameName;
+    ren.drawText(settings::widgets::fitTextToWidth(m_smallFont, name, kText,
+                                                   portrait() ? f.preview.width : f.kinds.x - f.preview.x - 20.f),
+                 {f.preview.x, 82.f}, m_smallFont, m_theme->textSecondary, kText);
+    if (const std::string left = imagesLeft(); !left.empty()) {
+        const float from = f.preview.x + m_font->measure("Artwork").x + 16.f, to = portrait() ? f.preview.right() : f.kinds.x - 20.f;
+        const std::string shown = settings::widgets::fitTextToWidth(m_smallFont, left, kText, to - from);
+        ren.drawText(shown, {to - m_smallFont->measure(shown).x * kText, 52.f}, m_smallFont, m_theme->cursorNormal, kText);
+    }
+    drawKinds(ren, f.kinds);
+    if (m_pickingGame) {
+        drawGames(ren, {f.preview.x, f.preview.y, f.foot.width, f.foot.y - f.preview.y});
+    } else {
+        drawPreview(ren, f.preview);
+        if (m_result.gameId != 0) drawStyles(ren, f.styles);
+        drawImages(ren, f.images);
+    }
+    drawFoot(ren, f.foot);
 }

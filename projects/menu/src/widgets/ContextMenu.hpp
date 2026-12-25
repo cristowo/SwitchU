@@ -45,6 +45,12 @@ public:
     void show(const nxui::Rect& anchor, std::string title,
               std::vector<Item> items, int selected = 0,
               VoidCallback onCancel = {});
+    // After show: the item the player stops at, to see it on HOME behind. B goes
+    // back to the one it opened with.
+    void onStop(std::function<void(int)> preview) {
+        m_onStop = std::move(preview);
+        m_stopFirst = m_selected;
+    }
     // Grid size picker: the D-pad grows or shrinks a mini grid (left/right
     // columns, up/down rows); every step calls onChange. A keeps the size,
     // B puts back the one it opened with.
@@ -110,6 +116,8 @@ private:
     int m_pickStartColumns = 1;
     int m_pickStartRows = 1;
     std::function<void(int, int)> m_onGridChange;
+    std::function<void(int)> m_onStop;
+    int m_stopFirst = 0;
     // Each size rebuilds HOME: the one the player stops at, not those on the way.
     float m_pickWait = 0.f; // until it is applied; 0, it is
     void applyPick();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 enum class AppLayoutMode : std::uint8_t {
     Grid,
@@ -25,21 +26,50 @@ enum class RowShape : std::uint8_t {
     CaseBand, // the box, with a band over the cover
     CaseSquare, // a box for the icon
     Disc, // the icon printed on it
+    CardSwitch, // the Cartridge again, its label with a red band,
+    CardSwitchTall, // with the tall cover,
+    CardSwitchTint, // or with the band in the colour chosen, on a dark body
 };
-constexpr int kRowShapes = 15;
-// As the player goes through them: flat, cartridges, boxes, a disc, each its own.
+constexpr int kRowShapes = 18;
+// As the player goes through them: flat, each its own, those with versions, the
+// other cartridges, a disc.
 constexpr RowShape kRowShapeOrder[kRowShapes] = {
-    RowShape::Square, RowShape::Tall, RowShape::Wide,
-    RowShape::Cartridge, RowShape::CardDs, RowShape::Card3ds, RowShape::Gb, RowShape::Gba,
-    RowShape::Nes, RowShape::N64, RowShape::CaseSquare, RowShape::Case, RowShape::CaseBand, RowShape::Disc,
-    RowShape::Mixed,
+    RowShape::Square, RowShape::Tall, RowShape::Wide, RowShape::Mixed,
+    RowShape::Cartridge, RowShape::CardSwitch, RowShape::CardSwitchTall, RowShape::CardSwitchTint,
+    RowShape::CaseSquare, RowShape::Case, RowShape::CaseBand,
+    RowShape::Card3ds, RowShape::CardDs, RowShape::Gb, RowShape::Gba, RowShape::Nes, RowShape::N64, RowShape::Disc,
 };
-constexpr int kFlatShapes = 3; // the first ones there; the next eleven, a game can have as its own
-constexpr int kGameShells = kRowShapes - kFlatShapes - 1;
+constexpr int kFlatShapes = 3; // the first ones there
+constexpr int kFirstShell = kFlatShapes + 1; // from here on, a game can have it as its own
+constexpr int kGameShells = kRowShapes - kFirstShell;
 
 constexpr bool isShell(RowShape shape) { return shape >= RowShape::Cartridge; }
 constexpr bool isGameBox(RowShape shape) {
     return shape == RowShape::Case || shape == RowShape::CaseBand || shape == RowShape::CaseSquare;
+}
+
+// One cartridge in four versions, one box in three and the two cards alike: the
+// lists have one of each, for them all.
+constexpr RowShape kSwitchCards[] = {RowShape::Cartridge, RowShape::CardSwitch, RowShape::CardSwitchTall,
+                                     RowShape::CardSwitchTint};
+constexpr bool isSwitchCard(RowShape shape) {
+    for (const RowShape card : kSwitchCards)
+        if (card == shape) return true;
+    return false;
+}
+constexpr RowShape kGameBoxes[] = {RowShape::CaseSquare, RowShape::Case, RowShape::CaseBand};
+constexpr RowShape kDsCards[] = {RowShape::Card3ds, RowShape::CardDs};
+constexpr bool isDsCard(RowShape shape) { return shape == RowShape::Card3ds || shape == RowShape::CardDs; }
+constexpr std::span<const RowShape> kShapeFamilies[] = {kSwitchCards, kGameBoxes, kDsCards};
+constexpr std::span<const RowShape> versionsOf(RowShape shape) { // none: it has no others
+    if (isSwitchCard(shape)) return kSwitchCards;
+    if (isGameBox(shape)) return kGameBoxes;
+    if (isDsCard(shape)) return kDsCards;
+    return {};
+}
+constexpr RowShape listedShape(RowShape shape) {
+    return isSwitchCard(shape) ? RowShape::CardSwitch : isGameBox(shape) ? RowShape::Case
+        : isDsCard(shape) ? RowShape::Card3ds : shape;
 }
 
 // Its text in the settings and in HOME's menu; no key, the same everywhere.
@@ -48,12 +78,15 @@ constexpr RowShapeName rowShapeName(RowShape shape) {
     switch (shape) {
     case RowShape::Tall:      return {"game.tile_tall", "Tall"};
     case RowShape::Wide:      return {"game.tile_wide", "Wide"};
-    case RowShape::Cartridge: return {"game.tile_cartridge", "Cartridge"};
-    case RowShape::CardDs:    return {"", "DS"};
+    case RowShape::Cartridge:
+    case RowShape::CardSwitch:
+    case RowShape::CardSwitchTall:
+    case RowShape::CardSwitchTint: return {"", "Switch"};
+    case RowShape::CardDs:
     case RowShape::Card3ds:   return {"", "3DS"};
-    case RowShape::Case:      return {"game.tile_box", "Box"};
-    case RowShape::CaseBand:  return {"game.tile_box_band", "Box with band"};
-    case RowShape::CaseSquare: return {"game.tile_box_square", "Square box"};
+    case RowShape::Case:
+    case RowShape::CaseBand:
+    case RowShape::CaseSquare: return {"game.tile_box", "Box"};
     case RowShape::Disc:      return {"game.tile_disc", "Disc"};
     case RowShape::Gb:        return {"", "Game Boy"};
     case RowShape::Gba:       return {"", "GBA"};
@@ -65,9 +98,18 @@ constexpr RowShapeName rowShapeName(RowShape shape) {
     return {"game.tile_square", "Square"};
 }
 
-// Its name among the shells.
-constexpr RowShapeName shellName(RowShape shell) {
-    return shell == RowShape::Cartridge ? RowShapeName{"", "Switch"} : rowShapeName(shell);
+constexpr RowShapeName shapeVersionName(RowShape version) {
+    switch (version) {
+    case RowShape::Card3ds:        return {"", "3DS"}; // a whole name (settings::shells::shapeName)
+    case RowShape::CardDs:         return {"", "DS"};
+    case RowShape::CaseSquare:     return {"game.box_square", "Square"};
+    case RowShape::Case:           return {"game.box_tall", "Tall"};
+    case RowShape::CaseBand:       return {"game.box_band", "With band"};
+    case RowShape::CardSwitch:     return {"game.card_red_band", "Red band"};
+    case RowShape::CardSwitchTall: return {"game.card_tall", "Tall cover"};
+    case RowShape::CardSwitchTint: return {"game.card_color_band", "Color band"};
+    default:                       return {"game.card_classic", "Classic"};
+    }
 }
 
 // The art each shape loads (Mixed: that of each game's own).
@@ -75,6 +117,7 @@ constexpr RowShape artShapeOf(RowShape shape) {
     switch (shape) {
     case RowShape::Case:
     case RowShape::CaseBand:
+    case RowShape::CardSwitchTall:
     case RowShape::Nes: return RowShape::Tall;
     case RowShape::Gba: return RowShape::Wide;
     case RowShape::Mixed: return shape;
@@ -105,7 +148,10 @@ constexpr RowTile rowTile(RowShape shape) {
     // 460x215 art inside the tile's 8 px frame.
     case RowShape::Wide:  return {360.f, 177.f, 1.18f, 0.92f, 0.86f, 408.f, 337.f};
     // Turned, the ones at the sides take less room than their width.
-    case RowShape::Cartridge: return {232.f, 330.f, 1.16f, 0.90f, 0.82f, 258.f, 186.f};
+    case RowShape::Cartridge:
+    case RowShape::CardSwitch:
+    case RowShape::CardSwitchTall:
+    case RowShape::CardSwitchTint: return {232.f, 330.f, 1.16f, 0.90f, 0.82f, 258.f, 186.f};
     case RowShape::CardDs:
     case RowShape::Card3ds: return {244.f, 268.f, 1.16f, 0.90f, 0.82f, 270.f, 207.f};
     // The cover fills them (GlossyIcon::cartridgeLabel).
@@ -136,20 +182,27 @@ constexpr RowTile mixedTile(RowShape shell) {
 
 // The games of an open folder on the grid, when it is a card case: none, or one
 // of the shells for an icon or near it (saved in the config as its number).
-constexpr int kFolderShells = 10;
+constexpr RowShape kFolderShellOrder[] = { // a new one goes last (the boxes for a tall cover are not among them)
+    RowShape::Square, RowShape::Cartridge, RowShape::CardDs, RowShape::Card3ds, RowShape::Gb, RowShape::Gba,
+    RowShape::Nes, RowShape::N64, RowShape::CaseSquare, RowShape::Disc, RowShape::CardSwitch,
+    RowShape::CardSwitchTall, RowShape::CardSwitchTint,
+};
+constexpr int kFolderShells = sizeof(kFolderShellOrder) / sizeof(kFolderShellOrder[0]);
 constexpr RowShape folderShell(int choice) {
-    if (choice == kFolderShells - 1) return RowShape::Disc; // (the boxes for a tall cover are not among them)
-    return choice > 0 && choice < kFolderShells ? kRowShapeOrder[kFlatShapes + choice - 1] : RowShape::Square;
+    return choice > 0 && choice < kFolderShells ? kFolderShellOrder[choice] : RowShape::Square;
 }
-constexpr RowShapeName folderShellName(int choice) {
-    const RowShape shell = folderShell(choice);
-    return isShell(shell) ? shellName(shell) : RowShapeName{"folder.case_no_border", "None"};
+// As the player goes through them: the versions of a cartridge, together.
+constexpr int kFolderShellShown[kFolderShells] = {0, 1, 10, 11, 12, 8, 3, 2, 4, 5, 6, 7, 9};
+constexpr int folderShellPlace(int choice) {
+    for (int i = 0; i < kFolderShells; ++i)
+        if (kFolderShellShown[i] == choice) return i;
+    return 0;
 }
 // How much taller than wide they are there: a cartridge has to be shorter than
 // on the row, or its art would be tiny.
 constexpr float folderShellAspect(RowShape shell) {
-    if (shell == RowShape::Cartridge) return 1.24f;
-    if (shell == RowShape::CardDs || shell == RowShape::Card3ds) return 1.1f;
+    if (isSwitchCard(shell)) return 1.24f;
+    if (isDsCard(shell)) return 1.1f;
     const RowTile tile = rowTile(shell);
     return tile.height / tile.width;
 }

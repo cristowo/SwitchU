@@ -208,7 +208,7 @@ float titleSimilarity(const std::string& requested, const std::string& candidate
 }
 
 nlohmann::json apiData(const std::string& url, const std::list<std::string>& headers,
-                       const themeshop::http::AbortCheck& shouldAbort = {}) {
+                       const themeshop::http::AbortCheck& shouldAbort = {}, int* total = nullptr) {
     auto body = themeshop::http::getText(url, headers, shouldAbort);
     auto json = nlohmann::json::parse(body, nullptr, false);
     if (!json.is_object()) // no connection, or a web page instead of the answer
@@ -220,6 +220,8 @@ nlohmann::json apiData(const std::string& url, const std::list<std::string>& hea
             error = json["errors"].front().get<std::string>();
         throw std::runtime_error(error);
     }
+    if (total && json.contains("total") && json["total"].is_number_integer())
+        *total = json["total"].get<int>();
     return json.value("data", nlohmann::json::array());
 }
 
@@ -476,33 +478,8 @@ void removePreparedArtwork(SteamGridDbManager::ArtworkKind kind, const std::stri
     steamgriddb::artwork::remove(path, info.prepW, info.prepH);
 }
 
-/// Cheap existence check for the selected artwork kind. Network failures return
-/// true so a flaky probe does not wipe the whole result list.
-bool probeGameHasArtwork(const std::string& apiKey, long long gameId,
-                         SteamGridDbManager::ArtworkKind kind) {
-    if (apiKey.empty() || gameId <= 0 || kind == SteamGridDbManager::ArtworkKind::None)
-        return false;
-    const std::list<std::string> headers = {
-        "Authorization: Bearer " + apiKey,
-        "Accept: application/json",
-    };
-    try {
-        const auto info = kindInfo(kind);
-        std::string url = std::string(kApiBase) + info.endpoint + "/game/"
-                        + std::to_string(gameId) + "?nsfw=false&humor=false";
-        if (info.useStaticTypes) url += "&types=static";
-        url += info.querySuffix;
-        const auto images = apiData(url, headers);
-        const auto ranked = rankedImages(images, info.requireLandscape,
-                                         info.requirePortrait);
-        for (const auto* image : ranked) {
-            if (image && !image->value("url", std::string()).empty())
-                return true;
-        }
-        return false;
-    } catch (...) {
-        return true;
-    }
+std::string nothingFor(const std::string& query) {
+    return nxui::I18n::instance().tr("artwork.no_games", "Nothing found for") + " \"" + query + "\"";
 }
 
 } // namespace
@@ -511,9 +488,27 @@ SteamGridDbManager::~SteamGridDbManager() {
     cancelAndWait();
 }
 
+std::vector<std::string> SteamGridDbManager::stylesOf(ArtworkKind kind) {
+    switch (kind) {
+    case ArtworkKind::Hero: return {"alternate", "blurred", "material"};
+    case ArtworkKind::Logo: return {"official", "white", "black", "custom"};
+    case ArtworkKind::Icon: return {"official", "custom"};
+    case ArtworkKind::None: return {};
+    default: return {"alternate", "no_logo", "white_logo", "blurred", "material"};
+    }
+}
+
+long long SteamGridDbManager::chosenId(std::uint64_t titleId, ArtworkKind kind) {
+    std::error_code ec;
+    if (!std::filesystem::exists(pathForKind(kind, titleId), ec)) return 0;
+    const auto metadata = readMetadata(titleId);
+    const auto id = metadata.find(kindInfo(kind).idKey);
+    return id != metadata.end() && id->is_number_integer() && id->get<long long>() > 0 ? id->get<long long>() : -1;
+}
+
 SteamGridDbManager::BrowseResult SteamGridDbManager::browse(
     const std::string& apiKey, std::uint64_t titleId, const std::string& title,
-    const std::string& query, ArtworkKind kind) {
+    const std::string& query, ArtworkKind kind, BrowseJob& job) {
     BrowseResult result;
     result.titleId = titleId;
     result.title = title;
@@ -530,9 +525,10 @@ SteamGridDbManager::BrowseResult SteamGridDbManager::browse(
     };
     try {
         const auto games = apiData(std::string(kApiBase) + "/search/autocomplete/"
-                                   + percentEncode(result.query), headers);
+                                   + percentEncode(result.query), headers,
+                                   [&job]() { return job.cancelled.load(); });
         if (!games.is_array() || games.empty())
-            throw std::runtime_error("No SteamGridDB games for '" + result.query + "'");
+            throw std::runtime_error(nothingFor(result.query));
 
         std::vector<GameMatch> ranked;
         ranked.reserve(games.size());
@@ -557,37 +553,7 @@ SteamGridDbManager::BrowseResult SteamGridDbManager::browse(
         while (ranked.size() > 1 && ranked.back().score < 0.40f)
             ranked.pop_back();
         if (ranked.empty())
-            throw std::runtime_error("No sufficiently close game match for '" + result.query + "'");
-
-        // Probe each ranked game for the requested artwork kind so empty
-        // SteamGridDB entries (no icons/heroes/logos) never reach the picker.
-        {
-            std::vector<std::future<bool>> probes;
-            probes.reserve(ranked.size());
-            for (const auto& match : ranked) {
-                probes.push_back(std::async(std::launch::async,
-                    [apiKey, kind, id = match.id]() {
-                        return probeGameHasArtwork(apiKey, id, kind);
-                    }));
-            }
-            std::vector<GameMatch> withArt;
-            withArt.reserve(ranked.size());
-            for (std::size_t i = 0; i < ranked.size(); ++i) {
-                bool keep = true;
-                try {
-                    keep = probes[i].get();
-                } catch (...) {
-                    keep = true;
-                }
-                if (keep)
-                    withArt.push_back(std::move(ranked[i]));
-            }
-            ranked = std::move(withArt);
-        }
-        if (ranked.empty())
-            throw std::runtime_error(
-                "No games with " + std::string(kindInfo(kind).label) +
-                " artwork for '" + result.query + "'");
+            throw std::runtime_error(nothingFor(result.query));
 
         result.gameMatches = ranked;
         result.matchScore = ranked.front().score;
@@ -604,7 +570,7 @@ SteamGridDbManager::BrowseResult SteamGridDbManager::browse(
         }
 
         auto artwork = browseGame(apiKey, titleId, title, result.query, kind,
-                                  ranked.front().id, ranked.front().name);
+                                  ranked.front().id, ranked.front().name, job);
         // Keep the list available for B→games when search was ambiguous-but-clear.
         if (ranked.size() > 1)
             artwork.gameMatches = ranked;
@@ -621,8 +587,11 @@ SteamGridDbManager::BrowseResult SteamGridDbManager::browse(
 SteamGridDbManager::BrowseResult SteamGridDbManager::browseGame(
     const std::string& apiKey, std::uint64_t titleId, const std::string& title,
     const std::string& query, ArtworkKind kind, long long gameId,
-    const std::string& gameName) {
+    const std::string& gameName, BrowseJob& job, const std::string& style, int page) {
+    job.gameFound.store(true);
     BrowseResult result;
+    result.style = style;
+    result.page = page;
     result.titleId = titleId;
     result.title = title;
     result.query = query.empty() ? title : query;
@@ -644,20 +613,20 @@ SteamGridDbManager::BrowseResult SteamGridDbManager::browseGame(
                         + std::to_string(gameId) + "?nsfw=false&humor=false";
         if (info.useStaticTypes) url += "&types=static";
         url += info.querySuffix;
-        const auto images = apiData(url, headers);
+        if (!style.empty()) url += "&styles=" + style;
+        if (page > 0) url += "&page=" + std::to_string(page);
+        const auto images = apiData(url, headers, [&job]() { return job.cancelled.load(); }, &result.total);
         const auto ranked = rankedImages(images, info.requireLandscape,
                                          info.requirePortrait);
-        constexpr std::size_t kMaxCandidates = 18;
-        for (std::size_t i = 0; i < ranked.size() && i < kMaxCandidates; ++i) {
+        for (const auto* image : ranked) {
             Candidate candidate;
-            candidate.id = ranked[i]->value("id", 0LL);
-            candidate.url = ranked[i]->value("url", std::string());
-            candidate.thumbnailUrl = ranked[i]->value("thumb", candidate.url);
-            candidate.width = ranked[i]->value("width", 0);
-            candidate.height = ranked[i]->value("height", 0);
+            candidate.id = image->value("id", 0LL);
+            candidate.url = image->value("url", std::string());
+            candidate.thumbnailUrl = image->value("thumb", candidate.url);
+            candidate.width = image->value("width", 0);
+            candidate.height = image->value("height", 0);
             if (!candidate.url.empty()) result.candidates.push_back(std::move(candidate));
         }
-        if (result.candidates.empty()) throw std::runtime_error("No artwork available");
         result.success = true;
     } catch (const std::exception& ex) {
         result.error = friendlySteamGridDbTransportError(ex.what() ? ex.what() : "");
@@ -677,6 +646,10 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
     auto aborted = [&]() {
         return shouldAbort && shouldAbort();
     };
+    const auto& i18n = nxui::I18n::instance();
+    const std::string downloading = i18n.tr("artwork.downloading", "Downloading...");
+    const std::string saving = i18n.tr("artwork.saving", "Saving...");
+    const std::string failed = i18n.tr("artwork.failed", "This image could not be downloaded. Try another one.");
     try {
         if (aborted()) {
             result.cancelled = true;
@@ -689,7 +662,7 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
         std::filesystem::create_directories(titleDirectory(result.titleId), ec);
         if (info.prepareCache)
             removePreparedArtwork(result.kind, destination);
-        if (onProgress) onProgress("Downloading artwork...", 0.02f);
+        if (onProgress) onProgress(downloading, 0.02f);
         DebugLog::log("[steamgriddb] apply start title=%016llX kind=%d url=%s %dx%d",
                       static_cast<unsigned long long>(result.titleId),
                       static_cast<int>(result.kind),
@@ -701,10 +674,10 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
             const float networkProgress = total > 0
                 ? std::clamp(static_cast<float>(downloaded) / static_cast<float>(total), 0.f, 1.f)
                 : 0.f;
-            onProgress("Downloading artwork...", 0.02f + networkProgress * 0.68f);
+            onProgress(downloading, 0.02f + networkProgress * 0.68f);
         };
         if (candidate.url.empty())
-            throw std::runtime_error("Artwork download failed");
+            throw std::runtime_error(failed);
         auto bytes = themeshop::http::getBytes(candidate.url, {}, downloadProgress, shouldAbort);
         if (aborted()) {
             result.cancelled = true;
@@ -714,7 +687,7 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
             return result;
         }
         if (bytes.empty() || !saveBytes(destination, bytes))
-            throw std::runtime_error("Artwork download failed");
+            throw std::runtime_error(failed);
         DebugLog::log("[steamgriddb] apply downloaded title=%016llX bytes=%zu",
                       static_cast<unsigned long long>(result.titleId),
                       bytes.size());
@@ -725,16 +698,16 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
                 result.message = "Cancelled";
                 return result;
             }
-            if (onProgress) onProgress("Preparing artwork cache...", 0.74f);
+            if (onProgress) onProgress(saving, 0.74f);
             if (!prepareArtwork(result.kind, destination))
-                throw std::runtime_error("Artwork decode failed");
+                throw std::runtime_error(failed);
         }
         if (aborted()) {
             result.cancelled = true;
             result.message = "Cancelled";
             return result;
         }
-        if (onProgress) onProgress("Saving artwork...", 0.96f);
+        if (onProgress) onProgress(saving, 0.96f);
 
         nlohmann::json metadata = readMetadata(result.titleId);
         metadata["titleId"] = result.titleId;
@@ -749,7 +722,7 @@ SteamGridDbManager::ApplyResult SteamGridDbManager::applyCandidate(
         metadata[info.idKey] = candidate.id;
         writeMetadata(result.titleId, metadata);
         result.success = true;
-        result.message = std::string(info.label) + " applied";
+        result.message = i18n.tr("artwork.applied", "Image applied.");
         if (onProgress) onProgress(result.message, 1.f);
         DebugLog::log("[steamgriddb] apply done title=%016llX kind=%d",
                       static_cast<unsigned long long>(result.titleId),

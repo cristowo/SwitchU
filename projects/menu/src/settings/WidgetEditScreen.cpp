@@ -2,6 +2,7 @@
 #include "SettingItemWidgets.hpp"
 #include "ShellRows.hpp"
 #include "tabs/TabBuilders.hpp"
+#include "icons/PackGlyphs.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -32,7 +33,6 @@ TypeText textOf(WidgetType type) {
         case WidgetType::NowPlaying: return {"widget.now_playing", "Music", "What is playing, with its controls", 0xE405};
         case WidgetType::Calendar: return {"widget.calendar", "Calendar", "The day, the week or the month", 0xE935};
         case WidgetType::SpotifyPlaylists: return {"widget.spotify_playlists", "Playlist", "Your Spotify and YouTube playlists", 0xE03D};
-        case WidgetType::Frog: return {"widget.frog", "Froggy", "It dances, sleeps and keeps you company", 0xE91D};
         case WidgetType::Profile: return {"widget.profile", "My profile", "Your level and your next medal", 0xE7FD};
         case WidgetType::RandomGame: return {"widget.random", "Which game?", "A die that chooses for you", 0xEB40};
         case WidgetType::Storage: return {"widget.storage", "Storage", "Free space on the console and the microSD", 0xE1DB};
@@ -60,10 +60,7 @@ bool WidgetEditScreen::isPinned(const Widget& widget) {
     return widget.type == WidgetType::ImagePin && widget.assetRef.rfind("widget:pins/", 0) == 0;
 }
 
-WidgetEditScreen::WidgetEditScreen() : TabbedOverlayScreen(ScreenMode::GameOptions) {
-    constexpr float width = 920.f;
-    setRect({(1280.f - width) * 0.5f, 32.f, width, 656.f});
-}
+WidgetEditScreen::WidgetEditScreen() : TabbedOverlayScreen(ScreenMode::GameOptions) {}
 
 void WidgetEditScreen::openToAdd() {
     m_adding = true;
@@ -530,7 +527,9 @@ TabbedOverlayScreen::Tab WidgetEditScreen::mainTab() {
     Tab tab;
     const WidgetType type = isPinned(m_widget) ? WidgetType::SpotifyPlaylists : m_widget.type;
     tab.name = typeName(type);
-    tab.glyph = static_cast<TabGlyph>(typeGlyph(type));
+    // Its own, unless the icon pack dresses the tabs beside it.
+    tab.glyph = switchu::icons::packGlyph(switchu::icons::PackSlot::OptionsWidget)
+        ? TabGlyph::Widget : static_cast<TabGlyph>(typeGlyph(type));
     addSection(tab, isPlainPhoto() ? tr("widget.photo_picture", "Picture") : tr("widget.tab_content", "Content"));
     addContent(tab);
     if (tab.items.size() == 1) tab.items.clear();
@@ -636,7 +635,7 @@ TabbedOverlayScreen::Tab WidgetEditScreen::frameTab() {
     using settings::tabs::addSection;
     Tab tab;
     tab.name = tr("widget.frame", "Frame");
-    tab.glyph = static_cast<TabGlyph>(0xE3D9u); // filter_frames
+    tab.glyph = TabGlyph::Frame;
     const auto changed = [this] { if (m_host.change) m_host.change(m_widget); };
     addSection(tab, tr("widget.frame", "Frame"));
     SettingItem on;
@@ -700,13 +699,15 @@ TabbedOverlayScreen::Tab WidgetEditScreen::artworkTab() {
         auto row = askRow(name, art.inUse ? tr("game.cover_in_use", "In use on this shape") : std::string(), choose, ask);
         if (!art.path.empty() && m_host.picture)
             row.thumb = [this, path = art.path]() { return m_host.picture(path); };
-        if (art.own) {
-            row.secondaryButtonLabel = tr("button.clear_x", "×");
-            row.onSecondary = [this, format](SettingItem&) { if (m_host.clearArt) m_host.clearArt(Widget(m_widget), format); };
-        }
+        row.pencilAndBin(!art.own ? nullptr : std::function<void(SettingItem&)>([this, format](SettingItem&) {
+            if (m_host.clearArt) m_host.clearArt(Widget(m_widget), format);
+        }));
         if (format) {
             const bool use = !art.path.empty() && !art.inUse; // there already: only shown
-            if (use) row.buttonLabel = tr("widget.use", "Use");
+            if (use) {
+                row.buttonLabel = tr("widget.use", "Use");
+                row.buttonGlyph = 0xE5CA; // check
+            }
             row.onChange = [this, use, format, at = static_cast<std::size_t>(shape())](SettingItem&) {
                 Widget wanted = m_widget;
                 wanted.art[at] = *format;
@@ -721,11 +722,11 @@ TabbedOverlayScreen::Tab WidgetEditScreen::artworkTab() {
         }
         tab.items.push_back(std::move(row));
     };
-    artRow(tr("game.cover_square", "Square cover"), PhotoArt::Square, Ask::OtherPicture);
+    artRow(tr("game.steamgriddb.square_cover", "Square"), PhotoArt::Square, Ask::OtherPicture);
     artRow(tr("widget.format_icon", "Icon"), PhotoArt::Icon, Ask::OtherPicture);
-    artRow(tr("game.cover_wide", "Wide cover"), PhotoArt::Wide, Ask::OtherPicture);
+    artRow(tr("game.steamgriddb.poster_wide", "Wide"), PhotoArt::Wide, Ask::OtherPicture);
     artRow(tr("widget.format_hero", "Background"), PhotoArt::Hero, Ask::OtherPicture);
-    artRow(tr("game.cover_tall", "Vertical cover"), PhotoArt::Poster, Ask::OtherPicture);
+    artRow(tr("game.steamgriddb.poster", "Tall"), PhotoArt::Poster, Ask::OtherPicture);
     artRow(tr("widget.photo_logo", "Logo"), std::nullopt, Ask::Logo);
     SettingItem logo;
     logo.type = ItemType::Toggle;

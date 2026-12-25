@@ -1,4 +1,5 @@
 #include "AchievementsScreen.hpp"
+#include "../widgets/MedalArt.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
@@ -24,10 +25,7 @@ std::string unit(const Medal& medal) {
 } // namespace
 
 AchievementsScreen::AchievementsScreen()
-    : TabbedOverlayScreen(ScreenMode::FolderOptions) {
-    constexpr float width = 920.f;
-    setRect({(1280.f - width) * 0.5f, 32.f, width, 656.f});
-}
+    : TabbedOverlayScreen(ScreenMode::FolderOptions) {}
 
 void AchievementsScreen::setProfile(std::string name, std::shared_ptr<nxui::Texture> avatar,
                                     Summary summary,
@@ -51,6 +49,7 @@ TabbedOverlayScreen::SettingItem AchievementsScreen::medalRow(const Medal& medal
     it.infoText = progress >= medal.goal
         ? i18n.tr("medals.earned", "Earned")
         : std::to_string(progress) + " / " + std::to_string(medal.goal) + unit(medal);
+    it.picture = switchu::medals::medalPicture(medal.tier, progress >= medal.goal);
     return it;
 }
 
@@ -67,13 +66,18 @@ void AchievementsScreen::buildTabs() {
 
     Tab games;
     games.name = i18n.tr("medals.tab_games", "Games");
-    games.glyph = TabGlyph::Themes;
+    games.glyph = TabGlyph::Game;
     for (const auto& game : m_summary.games) {
         int earned = 0;
         const Medal* next = nullptr;
+        Tier best = Tier::Bronze;
         for (const auto& medal : kPerGame) {
-            if (hours(game.seconds) >= medal.goal) ++earned;
-            else if (!next) next = &medal;
+            if (hours(game.seconds) >= medal.goal) {
+                ++earned;
+                best = medal.tier;
+            } else if (!next) {
+                next = &medal;
+            }
         }
         SettingItem it;
         it.type = ItemType::Info;
@@ -84,6 +88,7 @@ void AchievementsScreen::buildTabs() {
             ? i18n.tr("medals.next", "Next:") + " " + i18n.tr(std::string("medals.") + next->key, next->name)
                 + " (" + std::to_string(next->goal) + " h)"
             : i18n.tr("medals.all_game", "Every medal of this game.");
+        it.picture = switchu::medals::medalPicture(best, earned > 0);
         games.items.push_back(std::move(it));
     }
     if (games.items.empty()) {

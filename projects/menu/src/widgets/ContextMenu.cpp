@@ -35,9 +35,11 @@ ContextMenu::ContextMenu() {
     addAction(static_cast<std::uint64_t>(nxui::Button::B),
               [this]() { cancel(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::Minus),
-              [this]() { followGrid(); });
+              [this]() { if (m_palette.canApplyAll()) paletteDid(ColorPalette::Did::All); else followGrid(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::X),
               [this]() { if (m_palette.isOpen()) paletteDid(m_palette.remove()); });
+    addAction(static_cast<std::uint64_t>(nxui::Button::Y),
+              [this]() { if (m_palette.canChangeArt()) paletteDid(ColorPalette::Did::Art); });
     addAction(static_cast<std::uint64_t>(nxui::Button::Plus),
               [this]() { if (m_palette.openBars()) paletteDid(ColorPalette::Did::Changed); });
 }
@@ -74,6 +76,8 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     m_touchWasSelected = false;
     m_gridPicker = false;
     m_onGridChange = {};
+    m_onStop = {};
+    m_pickWait = 0.f;
     m_palette.close(false);
 
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
@@ -94,6 +98,7 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
     m_scroll = 0;
     m_visibleItems = 0;
     m_onCancel = {};
+    m_onStop = {};
     m_touchItem = -1;
     m_touchWasSelected = false;
     m_gridPicker = true;
@@ -154,13 +159,22 @@ void ContextMenu::showLook(ColorPalette::Request request, std::function<void(int
     m_keepLook = std::move(keep);
     m_palette.open(std::move(request), lookRoom());
     setAccessibilityLabel(m_palette.describe());
-    setAccessibilityHint("Left and right to choose, up and down between shapes and colors. "
+    setAccessibilityHint("Left and right to choose, up and down between shapes and colors; over them, its buttons. "
                          "A to keep. B to cancel. Plus to create a color.");
 }
 
 void ContextMenu::paletteDid(ColorPalette::Did did) {
     using Did = ColorPalette::Did;
     if (did == Did::Nothing) return;
+    if (did == Did::Art || did == Did::All) { // it opens what is needed, with what was chosen so far
+        const auto& look = *m_palette.request().look;
+        const auto change = did == Did::Art ? look.changeArt : look.applyAll;
+        const int shape = m_palette.shape(), color = m_palette.value();
+        if (m_onActivate) m_onActivate();
+        hide();
+        change(shape, color);
+        return;
+    }
     if (did == Did::Closed) {
         const auto keep = std::move(m_keepLook);
         const int shape = m_palette.shape(), color = m_palette.value();
@@ -178,6 +192,7 @@ void ContextMenu::applyPick() {
     m_pickWait = 0.f;
     // Copy: the callback may hide this menu, which clears the member.
     if (auto onChange = m_onGridChange) onChange(m_pickColumns, m_pickRows);
+    else if (auto preview = m_onStop) preview(m_selected);
 }
 
 void ContextMenu::hide(bool notify) {
@@ -190,6 +205,7 @@ void ContextMenu::hide(bool notify) {
     m_onCancel = {};
     m_gridPicker = false;
     m_onGridChange = {};
+    m_onStop = {};
     m_pickAllowed = {};
     m_pickFollowColumns = 0;
     if (notify && m_onClose) m_onClose();
@@ -204,6 +220,7 @@ void ContextMenu::moveSelection(int direction) {
         if (m_items[static_cast<std::size_t>(next)].enabled) {
             m_selected = next;
             keepSelectedVisible();
+            if (m_onStop) m_pickWait = 0.2f;
             if (m_onNavigate) m_onNavigate();
             return;
         }
@@ -280,6 +297,10 @@ void ContextMenu::cancel() {
             else onChange(m_pickColumns, m_pickRows);
         }
     }
+    if (auto preview = m_onStop) {
+        m_pickWait = 0.f;
+        preview(m_stopFirst);
+    }
     auto callback = std::move(m_onCancel);
     hide();
     if (callback) callback();
@@ -354,6 +375,7 @@ void ContextMenu::handleTouch(nxui::Input& input) {
             } else {
                 m_selected = m_touchItem;
                 keepSelectedVisible();
+                if (m_onStop) m_pickWait = 0.2f;
                 if (m_onNavigate) m_onNavigate();
             }
         } else if (!m_rect.contains(input.touchX(), input.touchY())) {

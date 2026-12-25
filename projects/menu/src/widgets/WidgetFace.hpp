@@ -84,7 +84,6 @@ struct FaceLive {
     std::string nextMedal;
     float nextMedalProgress = 0.f;
 
-    float hopAge = 10.f;          // seconds since the frog was asked to hop
     float rollAge = 10.f;         // seconds since the die was thrown
     bool music3d = false;         // its machines, in space
 };
@@ -136,6 +135,10 @@ inline bool isBare(const WidgetFace& face, const FaceLive& live) {
     return face.framed() || (face.columns == 1 && face.rows == 1 && solidOf(face, live) != Solid::None);
 }
 
+/// The lean with which one is turned as the games at its side of the row are
+/// (`turn`: theirs, up to kCartridgeTurn); it rests half turned, they do not.
+float leanAside(const WidgetFace& face, const FaceLive& live, float turn);
+
 /// What such a machine covers on the screen, leaned like that on its tile.
 nxui::Silhouette solidOutline(const WidgetFace& face, const FaceLive& live, nxui::Vec2 lean,
                               const nxui::Rect& card);
@@ -161,6 +164,10 @@ struct SleeveArt {
 /// that of the two.
 void drawSleeve3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, const SleeveArt& sleeve,
                   nxui::Vec2 centre, float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
+/// The machine of `face.style` (never a cover) in the middle of the lock
+/// screen, `width` wide: in space or, without FaceLive::music3d, flat.
+void drawMusicMachine(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, nxui::Vec2 centre,
+                      float width, nxui::Vec2 lean, float load, float loadAngle, float opacity);
 /// That lean one frame later, after the stick.
 nxui::Vec2 turntableLean(nxui::Vec2 lean, float stickX, float stickY, float dt);
 

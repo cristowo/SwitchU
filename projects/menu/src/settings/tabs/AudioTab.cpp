@@ -37,7 +37,7 @@ void addTurntableRow(SettingsScreen::Tab& tab, bool& on, SettingsScreen::BoolCb&
     SettingsScreen::SettingItem it;
     it.label = i18n.tr("settings.sleep.turntable_3d", "Music in 3D");
     it.description = i18n.tr("settings.sleep.turntable_3d_desc",
-        "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on; both in the music widget too. The right stick moves them; the volume is ZL + right stick.");
+        "A turntable in the music menu; what you choose for the lock screen, and the music widgets, in space too. The right stick moves them; the volume is ZL + right stick.");
     it.type = SettingsScreen::ItemType::Toggle;
     it.boolVal = on;
     it.anim01 = on ? 1.f : 0.f;

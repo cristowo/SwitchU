@@ -53,7 +53,7 @@ int main() {
     }
     // On the shelves each takes the cells its shape fills best, out of
     // sizes a tile can have (they are demoted and packed as those).
-    for (int i = kFlatShapes; i < kFlatShapes + kGameShells; ++i) {
+    for (int i = kFirstShell; i < kRowShapes; ++i) {
         const RowShape shell = kRowShapeOrder[i];
         const ShellCells cells = shellCells(shell);
         assert(switchu::widgets::isGameTileSize(cells.columns, cells.rows));
@@ -80,14 +80,17 @@ int main() {
     // The borders of the games in an open folder: none, or a shell for an icon.
     assert(folderShell(0) == RowShape::Square && folderShell(1) == RowShape::Cartridge
            && folderShell(3) == RowShape::Card3ds && folderShell(7) == RowShape::N64 && folderShell(8) == RowShape::CaseSquare
-           && folderShell(kFolderShells - 1) == RowShape::Disc
+           && folderShell(9) == RowShape::Disc
+           && folderShell(10) == RowShape::CardSwitch && folderShell(kFolderShells - 1) == RowShape::CardSwitchTint
            && folderShell(kFolderShells) == RowShape::Square);
-    // Every shape is once in the order they are gone through.
+    for (int i = 0; i < kFolderShells; ++i) assert(kFolderShellShown[folderShellPlace(i)] == i); // each is shown
+    // Every shape is once in the order they are gone through; each its own, before the shells.
+    assert(kRowShapeOrder[kFirstShell - 1] == RowShape::Mixed);
     for (int i = 0; i < kRowShapes; ++i)
         assert(std::count(kRowShapeOrder, kRowShapeOrder + kRowShapes, static_cast<RowShape>(i)) == 1);
     // On the row where each game has its own, none is larger than the steps allow.
     for (int i = 0; i < kGameShells; ++i) {
-        const RowTile own = mixedTile(kRowShapeOrder[kFlatShapes + i]), row = rowTile(RowShape::Mixed);
+        const RowTile own = mixedTile(kRowShapeOrder[kFirstShell + i]), row = rowTile(RowShape::Mixed);
         assert(own.width <= row.width && own.height * own.scaleFocus <= 492.f && own.stepSide == row.stepSide);
     }
     // Contours: closed, clockwise, with the area they should have. A square, one
@@ -173,7 +176,20 @@ int main() {
            && artShapeOf(RowShape::Gba) == RowShape::Wide && artShapeOf(RowShape::Mixed) == RowShape::Mixed);
     assert(static_cast<int>(RowShape::Cartridge) == 3 && static_cast<int>(RowShape::Case) == 6
            && static_cast<int>(RowShape::Mixed) == 11 && static_cast<int>(RowShape::CaseSquare) == 13
-           && static_cast<int>(RowShape::Disc) == kRowShapes - 1);
+           && static_cast<int>(RowShape::Disc) == 14 && static_cast<int>(RowShape::CardSwitch) == 15
+           && static_cast<int>(RowShape::CardSwitchTint) == kRowShapes - 1);
+    // The versions of one: together in the order, one of them in the lists.
+    int listed = 0;
+    for (int i = kFirstShell; i < kRowShapes; ++i) listed += listedShape(kRowShapeOrder[i]) == kRowShapeOrder[i];
+    assert(listed == kGameShells - 3 - 2 - 1 && listedShape(RowShape::CardDs) == RowShape::Card3ds);
+    for (const auto family : kShapeFamilies) {
+        const auto* first = std::find(kRowShapeOrder, kRowShapeOrder + kRowShapes, family.front());
+        assert(std::equal(family.begin(), family.end(), first));
+        for (const RowShape version : family)
+            assert(versionsOf(version).data() == family.data() && listedShape(version) == listedShape(family.front()));
+    }
+    assert(versionsOf(RowShape::Disc).empty() && listedShape(RowShape::Mixed) == RowShape::Mixed);
+    assert(artShapeOf(RowShape::CardSwitchTall) == RowShape::Tall && artShapeOf(RowShape::CardSwitchTint) == RowShape::Square);
     // The wide art (460x215) fills its tile inside the 8 px frame.
     const RowTile wide = rowTile(RowShape::Wide);
     assert(std::fabs((wide.width - 16.f) / (wide.height - 16.f) - 460.f / 215.f) < 0.01f);

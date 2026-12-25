@@ -18,7 +18,6 @@ const char* typeKey(WidgetType type) {
         case WidgetType::NowPlaying: return "now_playing";
         case WidgetType::Calendar: return "calendar";
         case WidgetType::SpotifyPlaylists: return "spotify_playlists";
-        case WidgetType::Frog: return "frog";
         case WidgetType::Profile: return "profile";
         case WidgetType::RandomGame: return "random_game";
         case WidgetType::Storage: return "storage";
@@ -64,7 +63,6 @@ std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout) {
             case WidgetType::SpotifyPlaylists:
             case WidgetType::ImagePin:
             case WidgetType::Pin:
-            case WidgetType::Frog:
             case WidgetType::RandomGame:
             case WidgetType::Storage:
             case WidgetType::Note:
@@ -77,7 +75,6 @@ std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout) {
     // The first is what a saved widget of no known size becomes.
     switch (type) {
         case WidgetType::Clock:
-        case WidgetType::Frog:
         case WidgetType::Note:
             return {{1, 1}, {2, 1}, {2, 2}};
         case WidgetType::RandomGame:

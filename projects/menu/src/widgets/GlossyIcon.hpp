@@ -69,7 +69,8 @@ public:
     nxui::Silhouette contour(const nxui::Rect& body, float radius) const;
     // The corners of a small shell are not as round as a tile's.
     static float labelRadius(RowShape shell, const nxui::Rect& label) {
-        return label.width * (shell == RowShape::Disc ? 0.5f : isGameBox(shell) ? 0.012f : shell == RowShape::Gba ? 0.03f : 0.07f);
+        return label.width * (shell == RowShape::Disc ? 0.5f : isGameBox(shell) ? 0.012f
+            : shell == RowShape::Gba ? 0.03f : isSwitchCard(shell) && shell != RowShape::Cartridge ? 0.05f : 0.07f);
     }
     static float shellRadius(RowShape shell, float tileRadius, float width) {
         if (shell == RowShape::Disc) return width * 0.5f;
@@ -148,6 +149,8 @@ public:
     bool hasOwnRing() const { return isPin() && m_widgetLogoTexture && m_widgetLogoTexture->valid(); }
     // A photo in its frame, or a machine of the music's: that alone too.
     bool isFramed() const { return isWidget() && m_face.framed(); }
+    // A widget with no card, that turns by itself as it is drawn.
+    bool standsAlone() const { return isPin() || isBare(); }
     bool isBare() const { return isWidget() && m_faceLive && switchu::widgets::isBare(m_face, *m_faceLive); }
     // A folder drawn as a case for cards: it turns with the shells of the row.
     bool isCardCase() const {
@@ -274,7 +277,8 @@ protected:
 
 private:
     nxui::Vec2 turnedBy() const {
-        return isWidget() && !isPin() && !isBare() ? nxui::Vec2{} : nxui::Vec2{m_turn, 0.f} + lean();
+        if (isWidget() && !standsAlone()) return {m_turn, 0.f}; // its card, only on the row
+        return nxui::Vec2{isBare() ? switchu::widgets::leanAside(m_face, *m_faceLive, m_turn) : m_turn, 0.f} + lean();
     }
     float thickness(const nxui::Rect& body) const { // of its edge
         if (isPin()) return 0.f;

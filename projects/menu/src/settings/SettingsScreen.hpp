@@ -68,6 +68,7 @@ public:
     // 1 Spotify, 2 YouTube: stop its service and start it again.
     void onRestartMusicService(IntCb cb) { m_restartMusicServiceCb = std::move(cb); }
     void onLockStyleChange(IntCb cb) { m_lockStyleCb = std::move(cb); }
+    void onLockModelChange(IntCb cb) { m_lockModelCb = std::move(cb); }
     void onLockHiddenChange(IntCb cb) { m_lockHiddenCb = std::move(cb); }
     void onMusicChipChange(IntCb cb) { m_musicChipCb = std::move(cb); }
     void onTurntable3dChange(BoolCb cb) { m_turntable3dCb = std::move(cb); }
@@ -137,6 +138,7 @@ public:
         m_musicEnabled = enabled; m_musicVolume = musicVol; m_sfxVolume = sfxVol; m_musicResumePosition = resume;
     }
     void setLockStyleState(int style) { m_lockStyle = style; }
+    void setLockModelState(int model) { m_lockModel = model; }
     void setLockHiddenState(int sources) { m_lockHidden = sources; }
     void setMusicChipState(int sources) { m_musicChip = sources; }
     void setTurntable3dState(bool on) { m_turntable3d = on; }
@@ -203,6 +205,7 @@ private:
     BoolCb m_musicResumePositionCb;
     IntCb m_restartMusicServiceCb;
     IntCb m_lockStyleCb;
+    IntCb m_lockModelCb;
     IntCb m_lockHiddenCb;
     IntCb m_musicChipCb;
     BoolCb m_turntable3dCb;
@@ -249,6 +252,7 @@ private:
     float m_sfxVolume = 0.7f;
     bool m_musicResumePosition = true;
     int m_lockStyle = 0;
+    int m_lockModel = 2;
     int m_lockHidden = 0;
     int m_musicChip = 3;
     bool m_turntable3d = false;

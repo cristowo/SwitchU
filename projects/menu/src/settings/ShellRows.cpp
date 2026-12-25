@@ -9,6 +9,30 @@
 
 namespace settings::shells {
 
+std::string shapeName(RowShape shape) {
+    auto& i18n = nxui::I18n::instance();
+    const std::string name = i18n.tr(rowShapeName(shape).key, rowShapeName(shape).name);
+    if (versionsOf(shape).empty()) return name;
+    return shapeVersionName(shape).key[0] ? name + " \xC2\xB7 " + versionName(shape) : versionName(shape);
+}
+
+std::string versionName(RowShape version) {
+    return nxui::I18n::instance().tr(shapeVersionName(version).key, shapeVersionName(version).name);
+}
+
+std::string folderShellName(int choice) {
+    const RowShape shell = folderShell(choice);
+    return isShell(shell) ? shapeName(shell) : nxui::I18n::instance().tr("folder.case_no_border", "None");
+}
+
+std::vector<RowShape> listed(int from, int to, RowShape now) {
+    std::vector<RowShape> shapes;
+    for (int i = from; i < to; ++i)
+        if (const RowShape shape = kRowShapeOrder[i]; listedShape(shape) == shape)
+            shapes.push_back(shape == listedShape(now) ? now : shape);
+    return shapes;
+}
+
 using ItemType = TabbedOverlayScreen::ItemType;
 
 void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape shell, const nxui::Color& base,
@@ -28,10 +52,10 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
                               label.width * fill, label.height * fill};
         const float fit = std::min(label.width / w, label.height / h);
         const nxui::Rect whole{label.center().x - w * fit * 0.5f, label.center().y - h * fit * 0.5f, w * fit, h * fit};
-        const bool round = shell == RowShape::Disc; // it cuts the cover itself
-        if (!round && (whole.width < label.width * 0.85f || whole.height < label.height * 0.85f))
+        const bool fills = shell == RowShape::Disc || (shell == RowShape::CardSwitchTall && h > w); // cut, as on HOME
+        if (!fills && (whole.width < label.width * 0.85f || whole.height < label.height * 0.85f))
             ren.drawTextureSubRounded(cover, part, label, corner, {0.34f, 0.34f, 0.34f, opacity});
-        if (round)
+        if (fills)
             ren.drawTextureSubRounded(cover, part, label, corner, nxui::Color::white().withAlpha(opacity));
         else
             ren.drawTextureRounded(cover, whole, std::min({whole.width * 0.07f, whole.height * 0.07f, corner}),
@@ -42,6 +66,12 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
     GlossyIcon::drawShine(ren, shell, body, {turn, 0.f}, shine * opacity);
     GlossyIcon::drawOverArt(ren, shell, body, base, 1.f, opacity);
     ren.endTilt();
+}
+
+nxui::Rect shellIn(const nxui::Rect& area, RowShape shell) {
+    const float aspect = folderShellAspect(shell);
+    const float width = std::min(area.width, area.height / aspect);
+    return {area.center().x - width * 0.5f, area.center().y - width * aspect * 0.5f, width, width * aspect};
 }
 
 Item shapeCards(std::string label, std::string description, std::vector<RowShape> shapes, int columns,

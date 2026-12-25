@@ -1,6 +1,8 @@
 #include "WidgetFace.hpp"
 
 #include "BatteryDrawing.hpp"
+#include "MedalArt.hpp"
+#include "core/AppLayoutMode.hpp"
 #include "QuickSettingsOverlay.hpp"
 #include "settings/SettingItemWidgets.hpp"
 #include <nxui/core/Font.hpp>
@@ -353,7 +355,8 @@ void drawClock(const Pen& p) {
         p.line(day + ", " + date, {in.x, in.y + in.height * 0.68f, in.width, in.height * 0.22f}, 16.f,
                p.soft(), Align::Center);
     } else {
-        p.line(time, in, 34.f, p.ink(), Align::Center);
+        p.line(time, {in.x, in.y + in.height * 0.16f, in.width, in.height * 0.44f}, 46.f, p.ink(), Align::Center);
+        p.line(day, {in.x, in.y + in.height * 0.64f, in.width, in.height * 0.20f}, 15.f, p.soft(), Align::Center);
     }
 }
 
@@ -1244,9 +1247,9 @@ void drawPicture(const Pen& p) {
     }
     if (!p.face.caption.empty()) {
         const Rect strip{area.x, area.bottom() - p.px(30.f), area.width, p.px(30.f)};
-        p.ren.pushClipRect(strip); // the card's own round corners at its foot
-        p.ren.drawRoundedRect(area, p.black(0.58f), p.radius);
-        p.ren.popClipRect();
+        // (Not a clip rect, that would not be turned: the card's own round corners at its foot.)
+        p.ren.drawSilhouette({{{strip.right(), strip.bottom()}, p.radius}, {{strip.x, strip.bottom()}, p.radius},
+                              {{strip.x, strip.y}, 0.f}, {{strip.right(), strip.y}, 0.f}}, p.black(0.58f), p.black(0.58f));
         p.line(p.face.caption, {strip.x + p.px(8.f), strip.y, strip.width - p.px(16.f), strip.height}, 14.f, p.white(), Align::Center);
     }
 }
@@ -1306,189 +1309,6 @@ void drawPhoto(const Pen& p) {
     else drawPicture(p);
 }
 
-// ── The frog ──
-
-enum class FrogMood { Awake, Dancing, Sleeping, Tired };
-
-FrogMood frogMood(const FaceLive& l) {
-    if (l.songPlaying) return FrogMood::Dancing;
-    if (l.batteryPercent <= 20 && !l.batteryCharging) return FrogMood::Tired;
-    return l.now.tm_hour >= 22 || l.now.tm_hour < 7 ? FrogMood::Sleeping : FrogMood::Awake;
-}
-
-std::string frogSays(const FaceLive& l, FrogMood mood) {
-    if (l.hopAge < 2.f) return tr("frog.croak", "Ribbit!");
-    switch (mood) {
-        case FrogMood::Dancing: return tr("frog.dancing", "I love this one!");
-        case FrogMood::Sleeping: return tr("frog.sleeping", "Shh... sleeping");
-        case FrogMood::Tired: return tr("frog.tired", "I need to charge");
-        case FrogMood::Awake: break;
-    }
-    return l.now.tm_hour < 12 ? tr("frog.morning", "Good morning!")
-         : l.now.tm_hour < 20 ? tr("frog.afternoon", "Shall we play?")
-                              : tr("frog.evening", "One more game?");
-}
-
-// `side`: the frog's own width; it sits at `seat` (the middle of its feet).
-void drawFrog(const Pen& p, const Vec2& seat, float side, FrogMood mood) {
-    const auto& l = p.live;
-    const Color skin(0.42f, 0.76f, 0.34f, p.a), shade(0.33f, 0.64f, 0.28f, p.a), belly(0.80f, 0.92f, 0.62f, p.a);
-    const Color dark(0.10f, 0.14f, 0.12f, p.a), cheek(0.98f, 0.56f, 0.55f, 0.60f * p.a);
-    // The pad it sits on, with its notch.
-    const Vec2 pad{seat.x, seat.y + side * 0.02f};
-    p.ellipse({pad.x, pad.y + side * 0.035f}, side * 0.62f, side * 0.150f, p.black(0.16f));
-    p.ellipse(pad, side * 0.62f, side * 0.145f, Color(0.20f, 0.50f, 0.32f, p.a));
-    p.ellipse({pad.x, pad.y - side * 0.012f}, side * 0.57f, side * 0.120f, Color(0.27f, 0.60f, 0.38f, p.a));
-
-    float beat = 0.f;
-    if (l.bars && l.barCount > 3) beat = (l.bars[0] + l.bars[1] + l.bars[2]) / 3.f;
-    float up = 0.f, sway = 0.f, squash = 0.f;
-    if (mood == FrogMood::Dancing) {
-        const float step = std::sin(l.time * 6.5f);
-        up = std::fabs(step) * side * (0.05f + 0.07f * beat);
-        sway = std::sin(l.time * 3.25f) * side * 0.05f;
-        squash = (1.f - std::fabs(step)) * 0.05f;
-    } else {
-        squash = 0.018f * std::sin(l.time * (mood == FrogMood::Sleeping ? 1.3f : 2.1f)); // its breath
-    }
-    if (l.hopAge < 0.6f) up += std::sin(l.hopAge / 0.6f * kPi) * side * 0.34f;
-    const float x = seat.x + sway, y = seat.y - up;
-    const float bodyW = side * 0.66f * (1.f + squash), bodyH = side * 0.42f * (1.f - squash);
-    const auto pill = [&](float cx, float cy, float w, float h, const Color& c) {
-        p.ren.drawRoundedRect({cx - w * 0.5f, cy - h * 0.5f, w, h}, c, std::min(w, h) * 0.5f);
-    };
-    // Back legs, body and belly, front feet.
-    for (const float s : {-1.f, 1.f}) p.ellipse({x + s * side * 0.30f, y - side * 0.10f}, side * 0.16f, side * 0.13f, shade);
-    p.ellipse({x, y - bodyH * 0.52f}, bodyW * 0.5f, bodyH * 0.56f, skin);
-    p.ellipse({x, y - bodyH * 0.36f}, bodyW * 0.32f, bodyH * 0.36f, belly);
-    for (const float s : {-1.f, 1.f}) pill(x + s * side * 0.17f, y - side * 0.015f, side * 0.17f, side * 0.07f, shade);
-    // The head, wide, over the body.
-    const float headY = y - bodyH - side * 0.13f;
-    p.ellipse({x, headY}, side * 0.36f, side * 0.215f, skin);
-    for (const float s : {-1.f, 1.f}) {
-        const Vec2 eye{x + s * side * 0.20f, headY - side * 0.17f};
-        p.ren.drawCircle(eye, side * 0.125f, skin, 40);
-        const bool blink = mood == FrogMood::Awake && std::fmod(l.time, 4.2f) < 0.14f;
-        if (mood == FrogMood::Sleeping || blink || (mood == FrogMood::Dancing && beat > 0.55f)) {
-            // Shut: a curve, down asleep and up when happy.
-            const float way = mood == FrogMood::Dancing ? -1.f : 1.f;
-            Vec2 last{};
-            for (int i = 0; i <= 8; ++i) {
-                const float t = -1.f + 0.25f * static_cast<float>(i);
-                const Vec2 at{eye.x + t * side * 0.070f, eye.y + way * (1.f - t * t) * side * 0.035f};
-                if (i > 0) p.ren.drawLine(last, at, dark, std::max(1.5f, side * 0.022f));
-                last = at;
-            }
-        } else {
-            p.ren.drawCircle(eye, side * 0.092f, p.white(1.f), 36);
-            const float look = mood == FrogMood::Awake ? std::sin(l.time * 0.7f) * side * 0.022f : 0.f;
-            p.ren.drawCircle({eye.x + look, eye.y + side * 0.008f}, side * 0.056f, dark, 28);
-            p.ren.drawCircle({eye.x + look + side * 0.018f, eye.y - side * 0.014f}, side * 0.018f, p.white(1.f), 16);
-            if (mood == FrogMood::Tired) { // heavy lids
-                p.ren.pushClipRect({eye.x - side * 0.13f, eye.y - side * 0.13f, side * 0.26f, side * 0.125f});
-                p.ren.drawCircle(eye, side * 0.105f, shade, 36);
-                p.ren.popClipRect();
-            }
-        }
-        p.ellipse({x + s * side * 0.255f, headY + side * 0.055f}, side * 0.045f, side * 0.030f, cheek);
-    }
-    if (l.hopAge < 0.6f || (mood == FrogMood::Dancing && beat > 0.35f)) {
-        p.ellipse({x, headY + side * 0.085f}, side * 0.075f, side * 0.050f, Color(0.62f, 0.20f, 0.24f, p.a));
-    } else {
-        const float smile = mood == FrogMood::Tired ? -0.030f : 0.050f;
-        Vec2 last{};
-        for (int i = 0; i <= 10; ++i) {
-            const float t = -1.f + 0.2f * static_cast<float>(i);
-            const Vec2 at{x + t * side * 0.15f, headY + side * 0.065f + (1.f - t * t) * side * smile};
-            if (i > 0) p.ren.drawLine(last, at, dark, std::max(1.5f, side * 0.020f));
-            last = at;
-        }
-    }
-    // What floats over it: notes, z's or a drop of sweat.
-    const auto floating = [&](int i, float speed) { return std::fmod(l.time * speed + static_cast<float>(i) * 0.5f, 1.f); };
-    if (mood == FrogMood::Dancing) {
-        for (int i = 0; i < 2; ++i) {
-            const float t = floating(i, 0.45f);
-            const Vec2 at{x + (i == 0 ? -1.f : 1.f) * side * (0.44f + 0.05f * std::sin(t * 9.f)), headY - side * (0.02f + 0.30f * t)};
-            p.icon(0xE405, at, side * 0.20f / p.k, p.accent(std::sin(t * kPi)));
-        }
-    } else if (mood == FrogMood::Sleeping && l.font) {
-        for (int i = 0; i < 2; ++i) {
-            const float t = floating(i, 0.28f), size = side * (0.13f + 0.10f * t);
-            p.line("z", {x + side * (0.32f + 0.16f * t), headY - side * (0.16f + 0.34f * t), size * 2.f, size * 1.4f},
-                   size / p.k, p.ink(0.85f * std::sin(t * kPi)));
-        }
-    } else if (mood == FrogMood::Tired) {
-        const float t = floating(0, 0.35f);
-        p.ellipse({x + side * 0.38f, headY - side * (0.12f - 0.16f * t)}, side * 0.026f, side * 0.040f,
-                  Color(0.45f, 0.75f, 0.98f, 0.9f * std::sin(t * kPi) * p.a));
-    }
-}
-
-void drawFrogWidget(const Pen& p) {
-    p.background();
-    const FrogMood mood = frogMood(p.live);
-    if (p.face.columns == 1) {
-        const float side = std::min(p.card.width, p.card.height);
-        drawFrog(p, {p.card.x + p.card.width * 0.5f, p.card.center().y + side * 0.33f}, side * 0.74f, mood);
-        return;
-    }
-    const std::string says = frogSays(p.live, mood);
-    const auto bubble = [&](const Rect& r, const Vec2& tip, float size) {
-        const Color paper = p.face.light ? Color(1.f, 1.f, 1.f, 0.92f * p.a) : Color(1.f, 1.f, 1.f, 0.16f * p.a);
-        p.ren.drawRoundedRect(r, paper, std::min(p.px(16.f), r.height * 0.5f));
-        const bool below = tip.y > r.bottom();
-        if (below) p.ren.drawTriangle({tip.x - p.px(8.f), r.bottom()}, {tip.x + p.px(8.f), r.bottom()}, tip, paper);
-        else p.ren.drawTriangle({r.x, tip.y - p.px(8.f)}, {r.x, tip.y + p.px(8.f)}, tip, paper);
-        p.line(says, {r.x + p.px(10.f), r.y, r.width - p.px(20.f), r.height}, size, p.ink(), Align::Center);
-    };
-    if (p.face.rows == 1) {
-        const float side = p.card.height * 0.76f;
-        const float x = p.card.x + p.card.width * 0.27f;
-        drawFrog(p, {x, p.card.center().y + p.card.height * 0.33f}, side, mood);
-        const float left = p.card.x + p.card.width * 0.50f;
-        const Rect r{left, p.card.center().y - p.px(24.f), p.card.right() - p.px(14.f) - left, p.px(48.f)};
-        bubble(r, {left - p.px(10.f), p.card.center().y}, 16.f);
-        return;
-    }
-    // Its pond: sky, sun or moon, and rings on the water.
-    const auto& now = p.live.now;
-    const bool night = now.tm_hour >= 20 || now.tm_hour < 7;
-    p.ren.drawRoundedGradient(p.card, night ? Color(0.07f, 0.10f, 0.22f, p.a) : Color(0.55f, 0.82f, 0.95f, p.a),
-                              night ? Color(0.10f, 0.26f, 0.32f, p.a) : Color(0.36f, 0.72f, 0.70f, p.a), p.radius);
-    const Vec2 sky{p.card.right() - p.card.width * 0.17f, p.card.y + p.card.height * 0.17f};
-    const float orb = p.px(17.f);
-    p.ren.drawCircle(sky, orb * 1.5f, night ? p.white(0.07f) : Color(1.f, 0.92f, 0.50f, 0.28f * p.a), 40);
-    p.ren.drawCircle(sky, orb, night ? Color(0.95f, 0.94f, 0.82f, p.a) : Color(1.f, 0.88f, 0.38f, p.a), 40);
-    if (night) {
-        constexpr float kStars[][2] = {{0.10f, 0.40f}, {0.20f, 0.52f}, {0.86f, 0.44f}, {0.93f, 0.36f}, {0.07f, 0.55f}, {0.80f, 0.55f}};
-        for (int i = 0; i < 6; ++i)
-            p.ren.drawCircle({p.card.x + p.card.width * kStars[i][0], p.card.y + p.card.height * kStars[i][1]}, p.px(1.6f),
-                             p.white(0.45f + 0.35f * std::sin(p.live.time * 1.7f + static_cast<float>(i) * 1.9f)), 10);
-    }
-    const Vec2 seat{p.card.x + p.card.width * 0.5f, p.card.y + p.card.height * 0.84f};
-    const float side = p.card.width * 0.56f;
-    for (int i = 0; i < 2; ++i) {
-        const float t = std::fmod(p.live.time * 0.22f + static_cast<float>(i) * 0.5f, 1.f);
-        const float rx = side * (0.62f + 0.24f * t), ry = rx * 0.24f;
-        Vec2 last{seat.x + rx, seat.y + side * 0.03f};
-        for (int s = 1; s <= 48; ++s) {
-            const float angle = kTau * static_cast<float>(s) / 48.f;
-            const Vec2 at{seat.x + std::cos(angle) * rx, seat.y + side * 0.03f + std::sin(angle) * ry};
-            p.ren.drawLine(last, at, p.white(0.34f * (1.f - t)), std::max(1.f, p.px(1.4f)));
-            last = at;
-        }
-    }
-    drawFrog(p, seat, side, mood);
-    // Over a picture of its own, whatever the theme: white words.
-    const float w = p.card.width * 0.56f;
-    const Rect r{p.card.x + p.px(12.f), p.card.y + p.px(12.f), w, p.px(38.f)};
-    p.ren.drawRoundedRect(r, p.black(0.34f), r.height * 0.5f);
-    p.ren.drawTriangle({r.x + w * 0.62f, r.bottom() - 0.5f}, {r.x + w * 0.62f + p.px(16.f), r.bottom() - 0.5f},
-                       {r.x + w * 0.62f + p.px(12.f), r.bottom() + p.px(11.f)}, p.black(0.34f));
-    p.line(says, {r.x + p.px(12.f), r.y, r.width - p.px(24.f), r.height}, 16.f, p.white(), Align::Center);
-}
-
 // ── You, a die, the space left, a note and a day to come ──
 
 void drawProfile(const Pen& p) {
@@ -1532,18 +1352,18 @@ void drawProfile(const Pen& p) {
     y += p.px(28.f);
     p.bar({p.card.x + pad, y, w, p.px(7.f)}, toNext, p.accent());
     y += p.px(16.f);
-    const Color metals[3] = {{0.80f, 0.52f, 0.32f, p.a}, {0.72f, 0.75f, 0.80f, p.a}, {0.98f, 0.78f, 0.24f, p.a}};
     for (int i = 0; i < 3; ++i) { // gold first
         const int tier = 2 - i;
         const float cell = w / 3.f, x = p.card.x + pad + cell * static_cast<float>(i);
-        p.ren.drawCircle({x + cell * 0.36f, y + p.px(13.f)}, p.px(9.f), metals[tier], 28);
-        p.ren.drawCircle({x + cell * 0.36f, y + p.px(13.f)}, p.px(5.5f), p.white(0.35f), 24);
+        switchu::medals::drawMedal(p.ren, {x + cell * 0.34f, y + p.px(13.f)}, p.px(13.f),
+                                   static_cast<switchu::medals::Tier>(tier), p.a);
         p.line(std::to_string(l.medals[static_cast<std::size_t>(tier)]), {x + cell * 0.36f + p.px(14.f), y, cell * 0.6f, p.px(26.f)}, 17.f, p.ink());
     }
     y += p.px(32.f);
     if (!l.nextMedal.empty()) {
         p.line(tr("widget.profile_next", "Next") + ": " + l.nextMedal, {p.card.x + pad, y, w, p.px(20.f)}, 14.f, p.soft(), Align::Center);
-        p.bar({p.card.x + pad + w * 0.2f, y + p.px(24.f), w * 0.6f, p.px(5.f)}, l.nextMedalProgress, metals[2]);
+        p.bar({p.card.x + pad + w * 0.2f, y + p.px(24.f), w * 0.6f, p.px(5.f)}, l.nextMedalProgress,
+              switchu::medals::tierColor(switchu::medals::Tier::Gold, p.a));
     }
 }
 
@@ -1966,6 +1786,46 @@ Solid solidOf(const WidgetFace& face, const FaceLive& live) {
     return Solid::None;
 }
 
+void drawMusicMachine(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, Vec2 centre,
+                      float width, Vec2 lean, float load, float loadAngle, float opacity) {
+    if (opacity <= 0.01f) return;
+    const Solid solid = solidOf(face, live);
+    const bool deck = static_cast<MusicStyle>(face.style) == MusicStyle::Turntable;
+    if (solid == Solid::Turntable) {
+        drawTurntable3d(ren, face, live, centre, width, lean, load, loadAngle, opacity);
+        return;
+    }
+    if (solid == Solid::Sleeve) {
+        drawSleeve3d(ren, face, live, sleeveOf(face, live), centre, width / 1.44f, lean, load, loadAngle, opacity);
+        return;
+    }
+    const float high = deck ? width : width / kCassetteShape;
+    const Rect area{centre.x - width * 0.5f, centre.y - high * 0.5f, width, high};
+    WidgetFace held = face;
+    held.lean = {lean.x * 0.90f, lean.y * 0.65f}; // (as tiles lean: stickOf)
+    const Pen p{ren, held, live, area, 0.f, high / kUnit, opacity};
+    if (solid == Solid::Cassette) drawCassette3d(p, centre, high, false);
+    else drawMusicArt(p, area, true);
+    if (load > 0.01f)
+        QuickSettingsOverlay::drawLoadingComet(ren, centre, width * (deck ? 0.60f : 0.5f) + 12.f, loadAngle, p.white(0.9f * load));
+}
+
+float leanAside(const WidgetFace& face, const FaceLive& live, float turn) {
+    const Solid solid = solidOf(face, live);
+    if (solid == Solid::None || turn == 0.f) return turn;
+    const auto angle = [solid](float lean) {
+        return (solid == Solid::Turntable ? deckAngles(stickOf({lean, 0.f})) : solid == Solid::Sleeve
+            ? sleeveAngles(stickOf({lean, 0.f})) : cassetteAngles({lean, 0.f})).x;
+    };
+    const float rest = angle(0.f), wanted = rest + (std::copysign(kCartridgeTurn, turn) - rest) * std::fabs(turn) / kCartridgeTurn;
+    float low = -0.90f, high = 0.90f;
+    for (int i = 0; i < 16; ++i) {
+        const float middle = (low + high) * 0.5f;
+        (angle(middle) < wanted ? low : high) = middle;
+    }
+    return (low + high) * 0.5f;
+}
+
 // Of the same measures as their drawings.
 nxui::Silhouette solidOutline(const WidgetFace& face, const FaceLive& live, Vec2 lean, const Rect& card) {
     using nxui::Silhouette;
@@ -2043,7 +1903,6 @@ void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive&
         case WidgetType::NowPlaying: drawMusic(p); return;
         case WidgetType::Calendar: drawCalendar(p); return;
         case WidgetType::SpotifyPlaylists: drawPlaylist(p); return;
-        case WidgetType::Frog: drawFrogWidget(p); return;
         case WidgetType::Profile: drawProfile(p); return;
         case WidgetType::RandomGame: drawRandomGame(p); return;
         case WidgetType::Storage: drawStorage(p); return;

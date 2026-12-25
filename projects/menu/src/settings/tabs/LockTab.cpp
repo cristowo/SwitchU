@@ -1,11 +1,15 @@
 #include "TabBuilders.hpp"
+#include "core/Config.hpp"
+#include "core/LockMusic.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/ThreadPool.hpp>
 #include <switchu/lock_picture.hpp>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Everything about the lock screen. Customize shows it; the values stay here,
@@ -158,51 +162,76 @@ SettingsScreen::Tab settings::tabs::LockTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    addSection(t, i18n.tr("settings.tabs.music", "Music"));
+    addSection(t, i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"));
 
-    addSourceSelector(t, i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"),
-        i18n.tr("settings.sleep.lock_music_desc",
-            "While a song plays on the lock screen: bars, its name and cover, and controls on L, R and ZR. The screen stays on while it plays."),
-        screen.m_lockMusic, screen.m_lockMusicCb);
-    addSourceSelector(t, i18n.tr("settings.sleep.lock_album", "Cover on the Lock Screen"),
-        i18n.tr("settings.sleep.lock_album_desc",
-            "While it plays, the song's cover takes the middle of the lock screen, with a spinning record and the bars below. Not with a password, which needs the middle."),
-        screen.m_lockStyle, screen.m_lockStyleCb);
-    addSourceSelector(t, i18n.tr("settings.sleep.lock_hidden", "Lock Screen Without the Song"),
-        i18n.tr("settings.sleep.lock_hidden_desc",
-            "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off."),
-        screen.m_lockHidden, screen.m_lockHiddenCb);
-    // What shows the song and what hides it: ticking one clears the other's box.
-    {
-        const std::size_t hidden = t.items.size() - 1; // after "music" and "cover"
-        const auto yields = [&screen](int SettingsScreen::* mask, SettingsScreen::IntCb SettingsScreen::* changed, int to) {
-            if (!(screen.*mask & to)) return;
-            screen.*mask &= ~to;
-            if (screen.*changed) (screen.*changed)(screen.*mask);
+    // One choice for each source, kept in four masks.
+    const std::size_t music = t.items.size();
+    static constexpr int kSources[] = {kMusicSourceSongs, kMusicSourceSpotify, kMusicSourceYouTube};
+    const std::string names[] = {i18n.tr("quicksettings.source_local", "Songs"),
+                                 i18n.tr("quicksettings.source_spotify", "Spotify"),
+                                 i18n.tr("quicksettings.source_youtube", "YouTube")};
+    const auto masks = [&screen]() -> LockMusicMasks {
+        return {screen.m_lockMusic, screen.m_lockStyle, screen.m_lockHidden, screen.m_screenOffMusic};
+    };
+    for (int i = 0; i < 3; ++i) {
+        SettingItem it; it.label = names[i]; it.type = ItemType::Selector;
+        it.options = { // LockMusic
+            i18n.tr("settings.sleep.lock_mode_off", "Does not play"),
+            i18n.tr("settings.sleep.lock_mode_hidden", "Plays, shows nothing"),
+            i18n.tr("settings.sleep.lock_mode_bars", "Bars and name"),
+            i18n.tr("settings.sleep.lock_mode_cover", "Cover"),
         };
-        for (std::size_t row = hidden - 2; row <= hidden; ++row)
-            t.items[row].onChange = [yields, hides = row == hidden,
-                                     set = std::move(t.items[row].onChange)](SettingItem& self) {
-                if (hides) {
-                    yields(&SettingsScreen::m_lockMusic, &SettingsScreen::m_lockMusicCb, self.intVal);
-                    yields(&SettingsScreen::m_lockStyle, &SettingsScreen::m_lockStyleCb, self.intVal);
-                } else {
-                    yields(&SettingsScreen::m_lockHidden, &SettingsScreen::m_lockHiddenCb, self.intVal);
-                }
-                set(self);
+        it.onChange = [&screen, masks, source = kSources[i]](SettingItem& self) {
+            const auto now = withLockMusic(masks(), source, static_cast<LockMusic>(std::clamp(self.intVal, 0, 3)));
+            const auto keep = [](int& mask, int value, const SettingsScreen::IntCb& changed) {
+                if (std::exchange(mask, value) != value && changed) changed(value);
             };
-        t.onUpdate = [&screen, hidden, picture](Tab& tab, TabbedOverlayScreen& base) {
-            tab.items[hidden - 2].intVal = screen.m_lockMusic;
-            tab.items[hidden - 1].intVal = screen.m_lockStyle;
-            tab.items[hidden].intVal = screen.m_lockHidden;
-            // The Album's pictures, once read (startLockPictures).
-            if (screen.m_lockPicturesTask.valid() && !base.dropdownOpen() &&
-                screen.m_lockPicturesTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-                screen.m_lockPictures = screen.m_lockPicturesTask.get();
-                fillPictures(screen, tab.items[picture]);
-            }
+            keep(screen.m_lockMusic, now.music, screen.m_lockMusicCb);
+            keep(screen.m_lockStyle, now.album, screen.m_lockStyleCb);
+            keep(screen.m_lockHidden, now.hidden, screen.m_lockHiddenCb);
+            keep(screen.m_screenOffMusic, now.screenOff, screen.m_screenOffMusicCb);
         };
+        t.items.push_back(std::move(it));
     }
+    {
+        SettingItem it; it.label = i18n.tr("settings.sleep.lock_model", "Lock Screen Player"); it.type = ItemType::Selector;
+        it.description = i18n.tr("settings.sleep.lock_model_desc",
+            "What the cover plays on, for the music set to \"Cover\". With Music in 3D, the right stick moves it.");
+        it.options = { // widgets::MusicStyle, from the turntable on
+            i18n.tr("widget.style_turntable", "Turntable"),
+            i18n.tr("settings.sleep.lock_model_sleeve", "Record and sleeve"),
+            i18n.tr("widget.style_cassette", "Cassette"),
+        };
+        it.intVal = std::clamp(screen.m_lockModel, 1, 3) - 1;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_lockModel = std::clamp(self.intVal, 0, 2) + 1;
+            if (screen.m_lockModelCb) screen.m_lockModelCb(screen.m_lockModel);
+        };
+        t.items.push_back(std::move(it));
+    }
+    t.onUpdate = [&screen, music, picture, masks, what = std::array{
+                      i18n.tr("settings.sleep.lock_mode_off_desc", "It stops as the console locks, also with the screen off."),
+                      i18n.tr("settings.sleep.lock_mode_hidden_desc", "Nothing of the song on screen; L, R and ZR still control it."),
+                      i18n.tr("settings.sleep.lock_mode_bars_desc", "Its bars, its name and small cover, and controls on L, R and ZR."),
+                      i18n.tr("settings.sleep.lock_mode_cover_desc",
+                              "Its cover in the middle, on the player below, over the bars. Not with a password, which needs the middle."),
+                  }](Tab& tab, TabbedOverlayScreen& base) {
+        bool cover = false;
+        for (std::size_t i = 0; i < 3 && !base.dropdownOpen(); ++i) {
+            const auto mode = lockMusicOf(masks(), kSources[i]);
+            tab.items[music + i].intVal = static_cast<int>(mode);
+            tab.items[music + i].description = what[static_cast<std::size_t>(mode)];
+            cover = cover || mode == LockMusic::Cover;
+        }
+        if (!base.dropdownOpen()) tab.items[music + 3].enabled = cover;
+        // The Album's pictures, once read (startLockPictures).
+        if (screen.m_lockPicturesTask.valid() && !base.dropdownOpen() &&
+            screen.m_lockPicturesTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            screen.m_lockPictures = screen.m_lockPicturesTask.get();
+            fillPictures(screen, tab.items[picture]);
+        }
+    };
+    t.onUpdate(t, screen);
 
     return t;
 }

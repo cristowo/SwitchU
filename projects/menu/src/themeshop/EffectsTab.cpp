@@ -58,6 +58,21 @@ ThemeShopScreen::Tab themeshop::tabs::EffectsTab::build(ThemeShopScreen& screen)
         t.items.push_back(std::move(it));
     }
 
+    {
+        SettingItem it;
+        it.label = i18n.tr("settings.display.endless", "Endless scrolling");
+        it.description = i18n.tr("settings.display.endless_desc",
+                                 "After the last page or game comes the first, and the other way round.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_endlessScroll;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_endlessScroll = self.boolVal;
+            if (screen.m_endlessScrollCb) screen.m_endlessScrollCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
+
     settings::tabs::addSection(t, i18n.tr("themeshop.options.performance_section", "Performance"));
     settings::tabs::HomeRows::addGlass(t, *screen.m_console);
     const std::size_t batteryIndex = t.items.size();

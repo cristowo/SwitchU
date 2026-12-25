@@ -211,6 +211,8 @@ private:
     void syncEditJiggle();
     void syncPageIndicator();
     void flipPageFromEdge(int dir);
+    int pageTowards(int dir) const; // -1: none that way
+    void applyLoops();
     void requestOpenFolder(std::uint32_t folderId, std::uint64_t focusTitleId = 0);
     void openCapturedFolder();
     // Applies folderDefaultView without writing appLayoutMode to config.
@@ -450,7 +452,7 @@ private:
     // album: the cover in the middle with a record behind it (lockAlbumSources).
     void renderLockMusic(nxui::Renderer& ren, float y, float a, bool album, bool overGame = false);
     bool lockAlbumStyle() const;
-    bool lockSleeve3d() const; // the sleeve and record that the right stick moves
+    bool lockMusic3d() const; // what the right stick moves there
     void enterScreenOff();
     void leaveScreenOff();
     // Thumbnail atlases (WiiUMenuAppThumbs.cpp).
@@ -510,6 +512,7 @@ private:
     void clearStaleSlots();
     // A game changed its shell for one of other cells: once its options close.
     void settleShellCells();
+    void repackShelves(); // many of them did
     // The size its wide or tall art goes by; a cartridge has its own.
     switchu::widgets::WidgetSize gameFaceSize(std::uint64_t titleId) const;
     switchu::widgets::WidgetSize gameGridSize(std::uint64_t titleId,
@@ -568,8 +571,7 @@ private:
     void confirmSteamGridDbClearDecodeCaches();
     void confirmSteamGridDbClearUnused();
     void confirmSteamGridDbClearAll();
-    void openSteamGridDbPicker(GameOptionsScreen::ArtworkKind kind,
-                               const std::string& query = std::string());
+    void openSteamGridDbPicker(std::uint64_t titleId, GameOptionsScreen::ArtworkKind kind);
     void openSteamGridDbPickerForTitle(std::uint64_t titleId,
                                        const std::string& title,
                                        GameOptionsScreen::ArtworkKind kind,
@@ -579,8 +581,12 @@ private:
     void clearSteamGridDbArtwork(std::uint64_t titleId,
                                  GameOptionsScreen::ArtworkKind kind);
     void editSteamGridDbPickerQuery();
+    void removeChosenArtwork(SteamGridDbManager::ArtworkKind kind);
+    void browseSteamGridDb(const SteamGridDbPickerScreen::Ask& ask);
+    nxui::Color gameShellColor(std::uint64_t titleId, RowShape shell, int color, int coverColor) const;
     void applySteamGridDbCandidate(const SteamGridDbManager::BrowseResult& browse,
-                                   const SteamGridDbManager::Candidate& candidate);
+                                   const SteamGridDbManager::Candidate& candidate,
+                                   std::optional<RowShape> shell);
     void syncSteamGridDb();
     void showFocusedSteamGridDbArtwork(bool forceReload = false);
     bool steamGridDbArtworkAllowedHere() const;
@@ -698,6 +704,7 @@ private:
     float m_addPageHold = 0.f;
     bool  m_addPageMode = false;
     bool  m_addPageTouchHold = false;
+    bool  m_loopOnRelease = false; // ZR on the last page: held it adds one, tapped it goes round
     float m_deletePageShow = 0.f;
     float m_deletePageHold = 0.f;
     bool  m_touchDeletePage = false;
@@ -739,6 +746,8 @@ private:
     RowShape gameArt(std::uint64_t titleId) const;
     AppConfig::GameShell gameShell(std::uint64_t titleId) const;
     void setGameShell(std::uint64_t titleId, AppConfig::GameShell shell);
+    AppConfig::GameShell usualShell() const { return {m_config.usualShell, kShellSameColor}; }
+    void dressIcons(std::uint64_t titleId = 0); // in the shell each has now; 0, all of them
     // Folders and widgets are as tall as the covers of the row.
     bool preferSingleRowPosters() const {
         return m_appLayoutMode == AppLayoutMode::DynamicLine && isPosterRow(rowShape())
@@ -746,7 +755,9 @@ private:
     }
     bool rowPosterFrame(const GlossyIcon& icon) const; // it is drawn as a tall cover
     // Its focused tile stands out of the row (and of a folder's plate).
-    bool rowTileRises() const { return preferSingleRowPosters() || isShell(rowShape()); }
+    bool rowTileRises() const {
+        return preferSingleRowPosters() || isShell(rowShape()) || (m_grid && m_grid->lineAllRise());
+    }
     // centerIndex < 0 or radius < 0 → all folders; otherwise only nearby slots
     // (used by slim layout morph so commit stays cheap).
     // allowColdLoad == false keeps SD-card reads and GPU uploads off the frame:
@@ -813,7 +824,25 @@ private:
     bool ownShellsShown() const;
     int quickLookIndex(); // of the focused one, in the model; -1, it has nothing to choose
     void openQuickLook();
-    ColorPalette::Request gameLook(std::uint64_t titleId, int cover);
+    // A context menu, or Artwork (it opens over HOME from that window).
+    bool menuOverHome() const {
+        return (m_contextMenu && m_contextMenu->isActive())
+            || (m_steamGridDbPicker && m_steamGridDbPicker->isActive());
+    }
+    // The same window over a game's options; `shown`: what it comes with.
+    void openGameLook(std::uint64_t titleId, AppConfig::GameShell shown);
+    void showLook(ColorPalette::Request ask, std::function<void(int shape, int color)> keep);
+    // Its Y: Artwork, and back to the window with what was chosen so far.
+    struct LookBack { std::uint64_t titleId; AppConfig::GameShell shown; RowShape own; };
+    std::optional<LookBack> m_lookBack;
+    void returnToLook();
+    bool focusUnderLook(std::uint64_t titleId); // the game, on HOME or in its options
+    void askLookForAll(); // the one of m_lookBack, for every game
+    void applyLookToAll(bool shape, bool color);
+    int coverColorOf(std::uint64_t titleId) const;
+    void drawGameShell(nxui::Renderer& ren, const nxui::Rect& area, std::uint64_t titleId, AppConfig::GameShell shell,
+                       float turn, float opacity);
+    ColorPalette::Request gameLook(std::uint64_t titleId);
     ColorPalette::Request folderLook(std::uint32_t folderId);
     ColorPalette::Request widgetLook(std::uint32_t widgetId);
     void setFolderColor(std::uint32_t folderId, int color);
@@ -1397,7 +1426,7 @@ private:
     mutable std::unordered_map<std::string, std::optional<PlaylistPin>> m_pinFiles;
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
     bool m_pinPicturesChecked = false;
-    nxui::Vec2 m_lockSleeveLean; // how the right stick holds them
+    nxui::Vec2 m_lockMusicLean; // how the right stick holds it
     float m_lockDiscAngle = 0.f; // the album lock screen's record, turning
     // A song change, any source: the record goes into its sleeve (lock) and the
     // loading dots turn (lock, player) until the new song plays with its cover.
@@ -1794,6 +1823,7 @@ private:
     SteamGridDbManager m_steamGridDb;
     std::future<std::vector<std::uint64_t>> m_steamGridDbClear; // deleting every cover
     std::future<SteamGridDbManager::BrowseResult> m_steamGridDbBrowseFuture;
+    std::optional<RowShape> m_steamGridDbShell; // the game takes it with the image on its way
     std::vector<std::future<SteamGridDbManager::BrowseResult>> m_steamGridDbRetiredBrowses;
     std::uint64_t m_steamGridDbBrowseGeneration = 0;
     std::uint64_t m_steamGridDbBrowseFutureGeneration = 0;

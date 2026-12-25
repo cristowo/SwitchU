@@ -14,10 +14,22 @@ namespace settings::shells {
 using Tab = TabbedOverlayScreen::Tab;
 using Item = TabbedOverlayScreen::SettingItem;
 
+// The whole name of one ("Switch · Red band"), and only which version of
+// it that is.
+std::string shapeName(RowShape shape);
+std::string versionName(RowShape version);
+std::string folderShellName(int choice); // of the games in an open case
+// Those of kRowShapeOrder that a list has: of the versions of one only
+// one, `now` if it is one of them.
+std::vector<RowShape> listed(int from, int to, RowShape now);
+
 // One shell with its art: a picture or, without it, a colour. `turn` as in
 // nxui::Tilt.
 void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape shell, const nxui::Color& base,
                const nxui::Color& art, const nxui::Texture* cover, float opacity, float shine = 0.f);
+
+// Where it goes, as large as it fits.
+nxui::Rect shellIn(const nxui::Rect& area, RowShape shell);
 
 using DrawShape = std::function<void(nxui::Renderer&, const nxui::Rect&, RowShape, bool on, const nxui::Theme&,
                                      float opacity)>;

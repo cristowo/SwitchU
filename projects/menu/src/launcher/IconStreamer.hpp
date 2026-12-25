@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include "core/AppLayoutMode.hpp"
+#include "core/Loop.hpp"
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/GpuDevice.hpp>
 #include <nxui/core/Renderer.hpp>
@@ -103,6 +104,8 @@ public:
     // Single-row carousel: keep the visible ~5-up shelf (±2) warm even when
     // soft-landing / light-path caps would otherwise shrink radius.
     void setCarouselWarmFloor(bool enabled) { m_carouselWarmFloor = enabled; }
+    // Endless row: the last games are the first one's neighbours.
+    void setLoops(bool loops) { m_loops = loops; }
 
     // Destroy GPU textures on free pool slots. onPageChanged normally keeps
     // them for reuse; Frame Tap needs the bytes returned to process free.
@@ -247,6 +250,10 @@ private:
     int uploadsPerFrame() const;
     int maxPendingDecodes() const;
     bool m_carouselWarmFloor = false;
+    bool m_loops = false;
+    bool rowCloses(int iconsPerPage) const {
+        return m_loops && iconsPerPage == 1 && static_cast<int>(m_appToSlot.size()) >= switchu::loop::kMinRow;
+    }
     mutable int m_lastUploadsThisFrame = 0;
     std::chrono::steady_clock::time_point m_softLandingUntil{};
     std::chrono::steady_clock::time_point m_softLandingWidenUntil{};

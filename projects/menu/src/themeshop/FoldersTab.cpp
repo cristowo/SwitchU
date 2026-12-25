@@ -177,11 +177,10 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
         it.label = i18n.tr("folder.case_games", "Borders of the games");
         it.description = i18n.tr("folder.case_games_desc", "In the open case, in the grid view.");
         it.type = ItemType::Selector;
-        for (int i = 0; i < kFolderShells; ++i)
-            it.options.push_back(i18n.tr(folderShellName(i).key, folderShellName(i).name));
-        it.intVal = std::clamp(screen.m_folderCaseShell, 0, kFolderShells - 1);
+        for (const int choice : kFolderShellShown) it.options.push_back(settings::shells::folderShellName(choice));
+        it.intVal = folderShellPlace(screen.m_folderCaseShell);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_folderCaseShell = std::clamp(self.intVal, 0, kFolderShells - 1);
+            screen.m_folderCaseShell = kFolderShellShown[std::clamp(self.intVal, 0, kFolderShells - 1)];
             if (screen.m_folderCaseCb) screen.m_folderCaseCb(screen.m_folderCaseOpen, screen.m_folderCaseShell);
         };
         t.items.push_back(std::move(it));

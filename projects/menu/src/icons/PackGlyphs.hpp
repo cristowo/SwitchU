@@ -22,6 +22,10 @@ enum class PackSlot {
     SettingsSystem, SettingsAccessibility, SettingsStorage, SettingsAudio,
     SettingsDisplay, SettingsInternet, SettingsSteamGridDb, SettingsControllers,
     SettingsBluetooth, SettingsSleep, SettingsAbout,
+    // The tabs of Customize, and those of the options of a game, a folder or a widget.
+    CustomizeThemes, CustomizeShop, CustomizeIcons, CustomizeChange, CustomizeEffects,
+    CustomizeHome, CustomizeRow, CustomizeFolders, CustomizeLock,
+    OptionsGame, OptionsSize, OptionsMedals, OptionsWidget, OptionsFrame,
     // The battery by charge: 100 for 75-100 %, 75 for 40-75, 50 for 15-40,
     // 25 for 5-15, 0 below 5. Each shows its own level, so none is filled.
     Battery100, Battery75, Battery50, Battery25, Battery0,

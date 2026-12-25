@@ -42,10 +42,7 @@ std::string ellipsize(nxui::Font* font, const std::string& text, float maxWidth,
 }
 
 GameOptionsScreen::GameOptionsScreen()
-    : TabbedOverlayScreen(ScreenMode::GameOptions) {
-    constexpr float width = 920.f;
-    setRect({(1280.f - width) * 0.5f, 32.f, width, 656.f});
-}
+    : TabbedOverlayScreen(ScreenMode::GameOptions) {}
 
 void GameOptionsScreen::setGame(const GameInfo& info) {
     m_game = info;
@@ -126,81 +123,6 @@ bool GameOptionsScreen::hasArt(ArtworkKind kind) const {
         case Kind::None: return true;
     }
     return false;
-}
-
-// The cartridge it has on the row where each game has its own.
-GameOptionsScreen::Tab GameOptionsScreen::shellTab() {
-    namespace shells = settings::shells;
-    auto& i18n = nxui::I18n::instance();
-    Tab t;
-    t.name = i18n.tr("game.tile_cartridge", "Cartridge");
-    t.glyph = static_cast<TabGlyph>(0xE623u); // sd_card
-
-    const std::size_t showIndex = t.items.size();
-    SettingItem show;
-    show.type = ItemType::Action;
-    show.label = i18n.tr("game.own_shells", "Show each game's cartridge");
-    show.description = i18n.tr("game.own_shells_desc",
-        "The one-row view shows the same one for every game now. This changes it to \"Per game\".");
-    show.buttonLabel = i18n.tr("game.own_shells_button", "Turn on");
-    show.onChange = [this](SettingItem&) {
-        m_game.ownShellsShown = true;
-        if (m_showOwnShellsCb) m_showOwnShellsCb();
-    };
-    t.items.push_back(std::move(show));
-
-    const std::vector<RowShape> choices(kRowShapeOrder + kFlatShapes, kRowShapeOrder + kFlatShapes + kGameShells);
-    const auto apply = [this]() { if (m_shellCb) m_shellCb(m_game.shell, m_game.shellColor); };
-    const auto colorOf = [this](RowShape shell, int color) {
-        return GlossyIcon::shellColor(shell, switchu::tones::apply(
-            color == kShellSameColor ? m_game.othersColor : color, m_game.titleId), m_game.coverColor);
-    };
-    const auto draw = [this, colorOf](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell,
-                                      const nxui::Theme& theme, float opacity) {
-        const RowTile tile = mixedTile(shell);
-        const float k = std::min(area.width / 300.f, area.height / 384.f);
-        const float w = tile.width * k, h = tile.height * k;
-        const nxui::Vec2 mid = area.center();
-        const RowShape art = artShapeOf(shell);
-        const auto* cover = art == RowShape::Tall ? artOf(ArtworkKind::Poster)
-            : art == RowShape::Wide ? artOf(usedKind(1)) : nullptr;
-        if (!cover) cover = artOf(squareKind());
-        shells::drawShell(ren, {mid.x - w * 0.5f, mid.y - h * 0.5f, w, h}, 0.f, shell, colorOf(shell, m_game.shellColor),
-                          theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
-    };
-    const std::size_t cards = t.items.size();
-    t.items.push_back(shells::shapeCards(
-        i18n.tr("game.own_shell", "Cartridge of this game"),
-        i18n.tr("game.own_shell_desc", "On the shelf, and in the one-row view with the covers set to \"Per game\"."),
-        choices, 4, m_game.shell,
-        [this, apply](RowShape shell) {
-            m_game.shell = shell;
-            apply();
-        },
-        [draw](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell, bool, const nxui::Theme& theme, float opacity) {
-            draw(ren, area, shell, theme, opacity);
-        }));
-    ColorPalette::Request color;
-    color.title = i18n.tr("game.own_shell_color", "Color");
-    color.first = shells::shellColorChoices(true);
-    color.set = [this, apply](int value) {
-        m_game.shellColor = value;
-        apply();
-    };
-    color.preview = [this, draw](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
-        draw(ren, area, m_game.shell, theme, opacity);
-    };
-    color.colorOf = [this, colorOf](int value) { return colorOf(m_game.shell, value); };
-    const auto syncColor = shells::addColorRow(t, *this,
-        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), std::move(color),
-        [this]() { return m_game.shellColor; });
-    t.onUpdate = [this, showIndex, cards, choices, syncColor](Tab& tab, TabbedOverlayScreen&) {
-        tab.items[showIndex].hidden = m_game.ownShellsShown;
-        shells::syncShapeCards(tab.items[cards], choices, m_game.shell);
-        syncColor(tab, false);
-    };
-    t.onUpdate(t, *this);
-    return t;
 }
 
 void GameOptionsScreen::buildTabs() {
@@ -291,11 +213,43 @@ void GameOptionsScreen::buildTabs() {
         m_tabs.push_back(std::move(size));
     }
 
-    m_tabs.push_back(shellTab());
-
     Tab artwork;
     artwork.name = i18n.tr("themeshop.tabs.artwork", "Artwork"); // SteamGridDB's
     artwork.glyph = TabGlyph::SteamGridDb;
+    if (m_game.drawLook) { // its cartridge, its box... : R's window
+        SettingItem look;
+        look.type = ItemType::Action;
+        look.label = i18n.tr("palette.game_look", "Look of the game");
+        look.picture = m_game.drawLook;
+        look.extraHeight = 40.f;
+        const auto reset = [this](SettingItem&) { if (m_resetLookCb) m_resetLookCb(); };
+        look.pencilAndBin(reset);
+        look.onChange = [this](SettingItem&) { if (m_openLookCb) m_openLookCb(); };
+        artwork.items.push_back(std::move(look));
+
+        SettingItem show;
+        show.type = ItemType::Action;
+        show.label = i18n.tr("game.own_shells", "Show each game's cartridge");
+        show.description = i18n.tr("game.own_shells_desc",
+            "The one-row view shows the same one for every game now. This changes it to \"Per game\".");
+        show.buttonLabel = i18n.tr("game.own_shells_button", "Turn on");
+        show.indentLevel = 3;
+        show.onChange = [this](SettingItem&) {
+            m_game.ownShellsShown = true;
+            if (m_showOwnShellsCb) m_showOwnShellsCb();
+        };
+        artwork.items.push_back(std::move(show));
+        artwork.onUpdate = [this, reset](Tab& tab, TabbedOverlayScreen&) {
+            auto& look = tab.items[0];
+            look.description = m_game.lookName();
+            if (const bool own = m_game.hasOwnLook(); own != static_cast<bool>(look.onSecondary)) {
+                look.onSecondary = own ? std::function<void(SettingItem&)>(reset) : nullptr;
+                look.actionButtonFocus = 0;
+            }
+            tab.items[1].hidden = m_game.ownShellsShown;
+        };
+        artwork.onUpdate(artwork, *this);
+    }
     auto addArtworkActions = [this, &artwork, &i18n](const char* labelKey,
                                                      const char* label,
                                                      const char* descriptionKey,
@@ -304,13 +258,9 @@ void GameOptionsScreen::buildTabs() {
                                                      bool hasArt) {
         SettingItem row;
         row.label = i18n.tr(labelKey, label);
-        row.buttonLabel = i18n.tr("button.select", "Select");
-        if (hasArt) {
-            row.secondaryButtonLabel = i18n.tr("button.clear_x", "×");
-            row.onSecondary = [this, kind](SettingItem&) {
-                if (m_clearArtworkCb) m_clearArtworkCb(kind);
-            };
-        }
+        row.pencilAndBin(!hasArt ? nullptr : std::function<void(SettingItem&)>([this, kind](SettingItem&) {
+            if (m_clearArtworkCb) m_clearArtworkCb(kind);
+        }));
         row.description = i18n.tr(descriptionKey, description);
         row.type = ItemType::Action;
         row.thumb = [this, kind]() { return artOf(kind); };
@@ -319,16 +269,16 @@ void GameOptionsScreen::buildTabs() {
         };
         artwork.items.push_back(std::move(row));
     };
-    addArtworkActions("game.steamgriddb.hero", "Hero",
+    addArtworkActions("game.steamgriddb.hero", "Background",
                       "game.steamgriddb.hero_desc",
-                      "HOME's background, and the wide tile's with the logo.",
+                      "Behind the menu.",
                       ArtworkKind::Hero, m_game.hasHeroArt);
     {
         SettingItem background;
         background.type = ItemType::Toggle;
-        background.label = i18n.tr("game.steamgriddb.background", "Changes HOME's background");
+        background.label = i18n.tr("game.steamgriddb.background", "Show on HOME");
         background.description = i18n.tr("game.steamgriddb.background_desc",
-            "Off: the hero only shows on the tile.");
+            "Off: only on its tile.");
         background.indentLevel = 3; // under the hero's text
         background.enabled = m_game.hasHeroArt;
         background.boolVal = SteamGridDbManager::backgroundAllowed(m_game.titleId);
@@ -341,16 +291,12 @@ void GameOptionsScreen::buildTabs() {
     {
         SettingItem customize;
         customize.type = ItemType::Action;
-        customize.label = i18n.tr("game.steamgriddb.customize_hero", "Customize Hero");
-        customize.buttonLabel = i18n.tr("button.open", "Open");
-        if (m_game.hasHeroPresentation) {
-            customize.secondaryButtonLabel = i18n.tr("button.clear_x", "×");
-            customize.onSecondary = [this](SettingItem&) {
-                if (m_clearHeroPresentationCb) m_clearHeroPresentationCb();
-            };
-        }
+        customize.label = i18n.tr("game.steamgriddb.customize_hero", "Crop");
+        customize.pencilAndBin(!m_game.hasHeroPresentation ? nullptr : std::function<void(SettingItem&)>([this](SettingItem&) {
+            if (m_clearHeroPresentationCb) m_clearHeroPresentationCb();
+        }));
         customize.description = i18n.tr("game.steamgriddb.customize_hero_desc",
-            "Crop and pan this title's hero.");
+            "Zoom and position.");
         customize.indentLevel = 3;
         customize.enabled = m_game.hasHeroArt;
         customize.onChange = [this](SettingItem&) {
@@ -360,25 +306,25 @@ void GameOptionsScreen::buildTabs() {
     }
     addArtworkActions("game.steamgriddb.logo", "Logo",
                       "game.steamgriddb.logo_desc",
-                      "Choose a logo.",
+                      "Over the background.",
                       ArtworkKind::Logo, m_game.hasLogoArt);
-    addArtworkActions("game.steamgriddb.poster", "Poster",
+    addArtworkActions("game.steamgriddb.poster", "Tall",
                       "game.steamgriddb.poster_desc",
-                      "Tall art in single-row and 2x3.",
+                      "2x3 and one row.",
                       ArtworkKind::Poster, m_game.hasPosterArt);
     // Always list Poster wide so it can be set before/after resizing;
     // art still applies on 2x1 / 4x2 faces.
-    addArtworkActions("game.steamgriddb.poster_wide", "Poster wide",
+    addArtworkActions("game.steamgriddb.poster_wide", "Wide",
                       "game.steamgriddb.poster_wide_desc",
-                      "Landscape grid art for 2x1 / 4x2 tiles.",
+                      "2x1 and 4x2.",
                       ArtworkKind::PosterWide, m_game.hasPosterWideArt);
-    addArtworkActions("game.steamgriddb.icon", "Replacement icon",
+    addArtworkActions("game.steamgriddb.icon", "Icon",
                       "game.steamgriddb.icon_desc",
-                      "Applies to 1x1 and 2x2.",
+                      "1x1, 2x2 and 3x3.",
                       ArtworkKind::Icon, m_game.hasIconArt);
-    addArtworkActions("game.steamgriddb.square_cover", "Square cover",
+    addArtworkActions("game.steamgriddb.square_cover", "Square",
                       "game.steamgriddb.square_cover_desc",
-                      "Applies to 1x1 and 2x2.",
+                      "1x1, 2x2 and 3x3.",
                       ArtworkKind::SquareCover, m_game.hasSquareCoverArt);
     m_tabs.push_back(std::move(artwork));
 
@@ -546,6 +492,14 @@ bool GameOptionsScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&,
         if (covers.size() > 1 && i < covers.size()) previewCover(face, covers[i]);
         return true;
     }
+    for (const auto& [area, button] : m_sizeActions) {
+        if (!area.contains(input.touchX(), input.touchY()))
+            continue;
+        if (button == nxui::Button::A) handleCustomPressA();
+        else if (button == nxui::Button::Y) handleCustomPressY();
+        else handleCustomPressX();
+        return true;
+    }
     if (m_previewTile.contains(input.touchX(), input.touchY())) {
         if (m_focusArea != FocusArea::Content) handleCustomNavRight();
         handleCustomPressY(); // tapping the cover goes to the next one
@@ -627,7 +581,7 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     struct CoverText { const char* key; const char* name; };
     const auto nameOf = [&i18n](Kind which) {
         const CoverText text = which == Kind::SquareCover ? CoverText{"game.cover_square", "Square cover"}
-            : which == Kind::Icon ? CoverText{"game.cover_icon", "Replacement icon"}
+            : which == Kind::Icon ? CoverText{"game.cover_icon", "Icon"}
             : which == Kind::PosterWide ? CoverText{"game.cover_wide", "Wide cover"}
             : which == Kind::Hero ? CoverText{"game.cover_hero", "Background with the logo"}
             : which == Kind::Poster ? CoverText{"game.cover_tall", "Vertical cover"}
@@ -653,18 +607,37 @@ void GameOptionsScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&
     ren.drawText(ellipsize(m_smallFont, background, cr.width - 64.f - gridLabelW, 0.72f), {cr.x + 24.f, y + 25.f},
                  m_smallFont, (changes ? accent : soft).withAlpha(opacity), 0.72f);
 
-    std::string hints;
-    if (inContent) {
-        if (m_sizeHover != m_game.sizeIndex)
-            hints = i18n.tr("game.tile_apply", "A: use this size") + "   ";
-        if (covers.size() > 1)
-            hints += i18n.tr("game.cover_next", "Y: another cover") + "   ";
-        hints += i18n.tr("game.cover_search", "X: look for one");
-    } else {
-        hints = i18n.tr("game.tile_enter", "Press right to try other sizes");
+    m_sizeActions.clear();
+    if (!inContent) {
+        ren.drawText(ellipsize(m_smallFont, i18n.tr("game.tile_enter", "Press right to try other sizes"),
+                               cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 50.f},
+                     m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+        return;
     }
-    ren.drawText(ellipsize(m_smallFont, hints, cr.width - 48.f, 0.72f), {cr.x + 24.f, y + 50.f},
-                 m_smallFont, soft.withAlpha(0.9f * opacity), 0.72f);
+    // Buttons too, for the touch screen: narrower text before they do not fit.
+    std::vector<std::pair<nxui::Button, std::string>> actions;
+    if (m_sizeHover != m_game.sizeIndex)
+        actions.emplace_back(nxui::Button::A, i18n.tr("game.tile_apply", "A: use this size"));
+    if (covers.size() > 1)
+        actions.emplace_back(nxui::Button::Y, i18n.tr("game.cover_next", "Y: another cover"));
+    actions.emplace_back(nxui::Button::X, i18n.tr("game.cover_search", "X: look for one"));
+    constexpr float kActionH = 30.f, kActionPad = 14.f, kActionGap = 8.f;
+    const float count = static_cast<float>(actions.size());
+    float words = 0.f;
+    for (const auto& [button, label] : actions) words += m_smallFont->measure(label).x;
+    const float textScale = std::min(0.72f, (cr.width - 48.f - count * kActionPad * 2.f - (count - 1.f) * kActionGap) / words);
+    float x = cr.x + 24.f;
+    for (const auto& [button, label] : actions) {
+        const auto size = m_smallFont->measure(label);
+        const nxui::Rect area{x, y + 46.f, size.x * textScale + kActionPad * 2.f, kActionH};
+        const bool first = button == nxui::Button::A; // what is new to accept
+        ren.drawRoundedRect(area, first ? accent.withAlpha(0.92f * opacity) : m_theme->panelBorder.withAlpha(0.24f * opacity),
+                            kActionH * 0.5f);
+        ren.drawText(label, {area.x + kActionPad, area.y + (kActionH - size.y * textScale) * 0.5f}, m_smallFont,
+                     (first ? nxui::Color::white() : text).withAlpha(opacity), textScale);
+        m_sizeActions.emplace_back(area, button);
+        x = area.right() + kActionGap;
+    }
 }
 
 // Under the page: what the tile shows for this shape, and its covers side by

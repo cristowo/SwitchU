@@ -25,7 +25,21 @@
     "change_view_cover": "mii_editor.png",
     "change_view_grid": "menu.png",
     "charging": "power.png",
+    "customize_change": "change.png",
+    "customize_effects": "sparkles.png",
+    "customize_folders": "folder.png",
+    "customize_home": "home.png",
+    "customize_icons": "icons.png",
+    "customize_lock": "lock.png",
+    "customize_row": "carousel.png",
+    "customize_shop": "shop.png",
+    "customize_themes": "theme.png",
     "mii_editor": "mii_editor_old.png",
+    "options_frame": "picture.png",
+    "options_game": "controller.png",
+    "options_medals": "medal.png",
+    "options_size": "size.png",
+    "options_widget": "widget.png",
     "screen_rotate": "grid.png",
     "settings_about": "star.png",
     "settings_accessibility": "accesibilidad.png",
@@ -40,5 +54,5 @@
     "settings_system": "settings.png",
     "themes": "theme.png"
   },
-  "version": "2.0.0"
+  "version": "2.1.0"
 }

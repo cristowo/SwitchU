@@ -13,7 +13,8 @@ namespace colors = switchu::folders;
 
 namespace {
 
-constexpr int kShapeLine = -9; // and those after it, up to
+// From the top down. The buttons are over it all: going to them changes nothing.
+constexpr int kButtonLine = -3, kVersionLine = -2, kShapeLine = -1;
 constexpr int kFirstLine = 0, kBaseLine = 1, kVividLine = 2, kMineLine = 3, kBarLine = 4;
 constexpr int kBarSteps[3] = {36, 20, 20};
 constexpr const char* kBarNames[3][2] = {{"folder.color_hue", "Hue"},
@@ -34,6 +35,10 @@ const std::vector<int>& namedColors() {
     return kNamed;
 }
 static_assert(colors::kFolderColorCount + 2 == ColorPalette::kBaseColors);
+
+std::string buttonName(bool art) {
+    return art ? tr("palette.change_art", "Change the cover") : tr("palette.apply_all", "Apply to all");
+}
 
 template <class List>
 bool has(const List& list, int value) { return std::find(list.begin(), list.end(), value) != list.end(); }
@@ -76,6 +81,7 @@ void ColorPalette::open(Request request, const nxui::Rect& room) {
     m_dragging = -1;
     m_touchSeen = false;
     m_bars = false;
+    m_versions.assign(m_request.look ? m_request.look->versions.size() : 0, -1);
     m_upFrom.reset();
     m_loose = m_request.look && canAdd() ? m_request.value : -1;
     m_reveal.set(1.f, 0.18f, nxui::Easing::outCubic);
@@ -105,12 +111,21 @@ bool ColorPalette::colored() const {
     return !m_request.look || !m_request.look->colored || m_request.look->colored(m_request.look->shape);
 }
 
+int ColorPalette::familyOf(int shape) const {
+    if (m_request.look)
+        for (std::size_t i = 0; i < m_request.look->versions.size(); ++i)
+            for (const auto& [version, name] : m_request.look->versions[i])
+                if (version == shape) return static_cast<int>(i);
+    return -1;
+}
+
 void ColorPalette::layout(const nxui::Rect& room) {
     m_room = room;
+    const int family = familyOf(shape());
+    if (family >= 0) m_versions[static_cast<std::size_t>(family)] = shape();
     const Look* look = m_request.look ? &*m_request.look : nullptr;
     constexpr float kPad = 24.f, kGap = 24.f, kTitle = 44.f, kPills = 52.f, kLabel = 34.f, kBar = 44.f, kBarName = 118.f,
-                    kTopLabel = 28.f, kShape = 88.f;
-    constexpr int kShapeColumns = 6;
+                    kTopLabel = 28.f;
     const bool upright = room.height > room.width;
     const float width = std::min(room.width - 24.f, upright ? 640.f : look ? 1040.f : 880.f);
     const float across = width - kPad * 2.f;
@@ -120,8 +135,9 @@ void ColorPalette::layout(const nxui::Rect& room) {
     const float pills = m_request.first.empty() ? 0.f : kPills;
     // A Look's shapes and, in their place, its bars.
     const int shapes = look ? static_cast<int>(look->shapes.size()) : 0;
-    const int lines = (shapes + kShapeColumns - 1) / kShapeColumns;
-    const float top = !look ? 0.f : std::max(shapes > 0 ? kTopLabel + kShape * static_cast<float>(lines) : 0.f,
+    // (all in one line: down from any of them are the colours, not another shape)
+    const float shapeH = shapes > 6 ? 100.f : 88.f;
+    const float top = !look ? 0.f : std::max(shapes > 0 ? kTopLabel + shapeH : 0.f,
                                              m_bars ? kTopLabel + kBar * 3.f + 10.f : 0.f);
     const float colorLabel = shapes > 0 ? kLabel : 0.f;
     // (the room of the colours stays, whichever shape it is)
@@ -149,17 +165,43 @@ void ColorPalette::layout(const nxui::Rect& room) {
     if (m_bars) {
         bars(y + kTopLabel);
     } else {
-        const float wide = rightW / kShapeColumns;
-        for (int i = 0; i < shapes; ++i) { // each line in the middle
-            const int line = i / kShapeColumns, count = std::min(kShapeColumns, shapes - line * kShapeColumns);
-            m_cells.push_back({Kind::Shape, kShapeLine + line, look->shapes[static_cast<std::size_t>(i)].first,
-                               nxui::Rect{x + (rightW - wide * static_cast<float>(count)) * 0.5f + wide * static_cast<float>(i % kShapeColumns),
-                                          y + kTopLabel + kShape * static_cast<float>(line), wide, kShape}.shrunk(3.f)});
+        const float wide = rightW / static_cast<float>(std::max(shapes, 6));
+        for (int i = 0; i < shapes; ++i) { // in the middle
+            const int its = look->shapes[static_cast<std::size_t>(i)].first;
+            const int of = familyOf(its), last = of < 0 ? -1 : m_versions[static_cast<std::size_t>(of)];
+            m_cells.push_back({Kind::Shape, kShapeLine, last >= 0 ? last : its,
+                               nxui::Rect{x + (rightW - wide * static_cast<float>(shapes)) * 0.5f + wide * static_cast<float>(i),
+                                          y + kTopLabel, wide, shapeH}.shrunk(3.f)});
         }
     }
+    // The buttons, at the right of the title. The versions go in the line of the
+    // label; last in the list, as they come and go.
+    const auto finish = [&, labelY = y]() {
+        const float button = std::min(232.f, across * 0.31f);
+        m_title = {m_card.x + kPad, m_card.y + 18.f, across, 40.f};
+        for (const auto& [kind, has] : {std::pair{Kind::All, canApplyAll()}, std::pair{Kind::Art, canChangeArt()}}) {
+            if (!has) continue;
+            m_cells.push_back({kind, kButtonLine, 0, {m_title.right() - button, m_card.y + 16.f, button, 36.f}});
+            m_title.width -= button + 10.f;
+        }
+        // (from left to right, as the D-pad goes)
+        if (canApplyAll() && canChangeArt()) std::swap(m_cells[m_cells.size() - 1], m_cells[m_cells.size() - 2]);
+        if (!m_bars && family >= 0) {
+            const Choices& versions = look->versions[static_cast<std::size_t>(family)];
+            const float count = static_cast<float>(versions.size());
+            const float pill = std::min(132.f, (rightW - 84.f) / count - 6.f);
+            float px = x + rightW - (pill + 6.f) * count + 6.f;
+            m_topLabel.width = px - 8.f - x;
+            for (const auto& [version, name] : versions) {
+                m_cells.push_back({Kind::Version, kVersionLine, version, {px, labelY - 8.f, pill, 32.f}});
+                px += pill + 6.f;
+            }
+        }
+        m_at = std::min(m_at, m_cells.size() - 1);
+    };
     y += top;
     if (!colored()) {
-        m_at = std::min(m_at, m_cells.size() - 1);
+        finish();
         return;
     }
     if (colorLabel > 0.f) m_colorLabel = {x, y, rightW, colorLabel};
@@ -197,7 +239,7 @@ void ColorPalette::layout(const nxui::Rect& room) {
     // By touch, what X does.
     m_remove = has(s_mine, m_request.value) ? nxui::Rect{x + rightW - 130.f, m_mineLabel.y + 2.f, 130.f, kLabel - 6.f}
                                             : nxui::Rect{};
-    m_at = std::min(m_at, m_cells.size() - 1);
+    finish();
 }
 
 const ColorPalette::Cell* ColorPalette::focused() const {
@@ -206,7 +248,7 @@ const ColorPalette::Cell* ColorPalette::focused() const {
 
 void ColorPalette::focusOn(int value) {
     const auto cell = std::find_if(m_cells.begin(), m_cells.end(), [value](const Cell& c) {
-        return c.kind != Kind::Add && c.kind != Kind::Bar && c.kind != Kind::Shape && c.value == value;
+        return (c.kind == Kind::First || c.kind == Kind::Named || c.kind == Kind::Mine) && c.value == value;
     });
     const auto bar = std::find_if(m_cells.begin(), m_cells.end(), [](const Cell& c) { return c.kind == Kind::Bar; });
     const auto at = cell != m_cells.end() ? cell : bar != m_cells.end() ? bar : m_cells.begin();
@@ -223,7 +265,8 @@ void ColorPalette::focusShape() {
 
 void ColorPalette::land() {
     const Cell cell = *focused();
-    if (cell.kind == Kind::Shape) {
+    if (cell.line == kButtonLine) return;
+    if (cell.kind == Kind::Shape || cell.kind == Kind::Version) {
         m_request.look->shape = cell.value;
         layout(m_room);
     } else if (cell.kind != Kind::Add && cell.kind != Kind::Bar && cell.value != m_request.value) {
@@ -292,13 +335,12 @@ ColorPalette::Did ColorPalette::step(int columns, int rows) {
         slideTo(cell->value, next);
         return Did::Slid;
     }
-    const bool look = m_request.look.has_value(), onShape = cell->kind == Kind::Shape;
-    if (columns != 0) { // around its line; the shapes, all of them
-        const auto lineOf = [](const Cell& c) { return std::max(c.line, kFirstLine - 1); };
-        const int count = static_cast<int>(m_cells.size()), line = lineOf(*cell);
+    const bool look = m_request.look.has_value(), onShape = cell->line < kFirstLine;
+    if (columns != 0) { // around its line
+        const int count = static_cast<int>(m_cells.size()), line = cell->line;
         int at = static_cast<int>(m_at);
         do at = (at + columns + count) % count;
-        while (lineOf(m_cells[static_cast<std::size_t>(at)]) != line);
+        while (m_cells[static_cast<std::size_t>(at)].line != line);
         if (at == static_cast<int>(m_at)) return Did::Nothing;
         m_at = static_cast<std::size_t>(at);
         m_column = m_cells[m_at].rect.center().x;
@@ -310,13 +352,16 @@ ColorPalette::Did ColorPalette::step(int columns, int rows) {
     if (std::exchange(m_rest, 0.f) > 0.5f || rows > 0) m_upFrom.reset();
     if (rows < 0 && !onShape && !m_upFrom) m_upFrom = m_request.value;
     // The nearest one of the next line there is.
-    for (int line = cell->line + rows; line >= (m_bars ? kBarLine : kShapeLine) && line < kBarLine + 3; line += rows) {
+    for (int line = cell->line + rows; line >= (m_bars ? kBarLine : kButtonLine) && line < kBarLine + 3; line += rows) {
         int nearest = -1;
         const auto away = [this](int i) { return std::abs(m_cells[static_cast<std::size_t>(i)].rect.center().x - m_column); };
         for (int i = 0; i < static_cast<int>(m_cells.size()); ++i)
             if (m_cells[static_cast<std::size_t>(i)].line == line && (nearest < 0 || away(i) < away(nearest))) nearest = i;
         if (nearest < 0) continue;
-        const bool toShape = m_cells[static_cast<std::size_t>(nearest)].kind == Kind::Shape;
+        if (line == kVersionLine || line == kShapeLine) // the one it has
+            for (int i = 0; i < static_cast<int>(m_cells.size()); ++i)
+                if (const Cell& c = m_cells[static_cast<std::size_t>(i)]; c.line == line && c.value == shape()) nearest = i;
+        const bool toShape = line < kFirstLine;
         if (look && toShape != onShape) { // to the one it has
             if (toShape && m_upFrom) choose(*m_upFrom);
             m_upFrom.reset();
@@ -356,6 +401,7 @@ ColorPalette::Did ColorPalette::press() {
     const Cell* cell = focused();
     if (!m_open || !cell) return Did::Nothing;
     if (m_request.look) {
+        if (cell->line == kButtonLine) return cell->kind == Kind::Art ? Did::Art : Did::All;
         if (cell->kind == Kind::Add) return openBars() ? Did::Changed : Did::Nothing;
         if (cell->kind == Kind::Bar) {
             closeBars();
@@ -434,7 +480,7 @@ ColorPalette::Did ColorPalette::touch(nxui::Input& input) {
         m_at = i;
         m_column = cell.rect.center().x;
         m_upFrom.reset();
-        if (m_request.look && cell.kind != Kind::Add) {
+        if (m_request.look && cell.kind != Kind::Add && cell.line != kButtonLine) {
             land();
             return Did::Moved;
         }
@@ -446,7 +492,8 @@ ColorPalette::Did ColorPalette::touch(nxui::Input& input) {
 std::string ColorPalette::describe() const {
     const Cell* cell = focused();
     if (!cell) return m_request.title;
-    if (cell->kind == Kind::Shape) return lookName();
+    if (cell->kind == Kind::Shape || cell->kind == Kind::Version) return lookName();
+    if (cell->line == kButtonLine) return buttonName(cell->kind == Kind::Art);
     if (cell->kind == Kind::Add)
         return m_request.look ? tr("palette.create", "Create a color") : tr("palette.add", "Save this color");
     if (cell->kind == Kind::Bar) {
@@ -461,9 +508,14 @@ std::string ColorPalette::describe() const {
 // What it has: its shape and its colour.
 std::string ColorPalette::lookName() const {
     std::string name;
-    if (m_request.look)
-        for (const auto& [shape, its] : m_request.look->shapes)
-            if (shape == m_request.look->shape) name = its;
+    if (m_request.look) {
+        const int family = familyOf(shape());
+        for (const auto& [listed, its] : m_request.look->shapes)
+            if (family >= 0 ? familyOf(listed) == family : listed == shape()) name = its;
+        if (family >= 0)
+            for (const auto& [version, its] : m_request.look->versions[static_cast<std::size_t>(family)])
+                if (version == shape()) name = name.find(its) != std::string::npos ? its : name + " · " + its; // "DS", of "3DS"
+    }
     if (!colored()) return name;
     return (name.empty() ? name : name + " · ") + nameOf(m_request.first, m_request.value);
 }
@@ -490,7 +542,7 @@ void ColorPalette::render(nxui::Renderer& ren, const nxui::Rect& room, const Sty
     ren.drawRoundedRectOutline(m_card, theme.panelBorder.withAlpha(0.6f * a), 24.f, 1.2f);
     const auto primary = theme.textPrimary.withAlpha(a), secondary = theme.textSecondary.withAlpha(a);
 
-    drawFitted(ren, style.font, m_request.title, {m_card.x + 24.f, m_card.y + 18.f, m_card.width - 48.f, 40.f}, 1.f, primary, false);
+    drawFitted(ren, style.font, m_request.title, m_title, 1.f, primary, false);
 
     // The thing itself and, under it, the name of what it has.
     ren.drawRoundedRect(m_preview, theme.panelBorder.withAlpha(0.16f * a), 18.f);
@@ -513,12 +565,33 @@ void ColorPalette::render(nxui::Renderer& ren, const nxui::Rect& room, const Sty
     for (const Cell& cell : m_cells) {
         const bool chosen = cell.value == m_request.value;
         switch (cell.kind) {
+            case Kind::Art:
+            case Kind::All: {
+                const nxui::Rect& r = cell.rect;
+                const bool art = cell.kind == Kind::Art;
+                ren.drawRoundedRect(r, theme.panelBorder.withAlpha(0.22f * a), r.height * 0.5f);
+                switchu::material::drawCentered(ren, style.icons, art ? 0xE3F4 : 0xE877, {r.x + 24.f, r.center().y}, primary, 22.f); // image, done_all
+                drawFitted(ren, style.small, buttonName(art), {r.x + 42.f, r.y, r.width - 56.f, r.height}, 0.80f, primary, true);
+                break;
+            }
             case Kind::Shape: {
                 if (cell.value == shape()) {
                     ren.drawRoundedRect(cell.rect, theme.cursorNormal.withAlpha(0.20f * a), 14.f);
                     ren.drawRoundedRectOutline(cell.rect, theme.cursorNormal.withAlpha(0.55f * a), 14.f, 2.5f);
                 }
                 m_request.look->draw(ren, cell.rect.shrunk(8.f), cell.value, m_request.value, a);
+                break;
+            }
+            case Kind::Version: {
+                const bool has = cell.value == shape();
+                const float radius = cell.rect.height * 0.5f;
+                ren.drawRoundedRect(cell.rect, (has ? theme.cursorNormal.withAlpha(0.22f * a)
+                                                    : theme.panelBorder.withAlpha(0.18f * a)), radius);
+                if (has) ren.drawRoundedRectOutline(cell.rect, theme.cursorNormal.withAlpha(0.55f * a), radius, 2.5f);
+                for (const auto& [version, name] : m_request.look->versions[static_cast<std::size_t>(familyOf(cell.value))])
+                    if (version == cell.value)
+                        drawFitted(ren, style.small, name, {cell.rect.x + 10.f, cell.rect.y, cell.rect.width - 20.f, cell.rect.height},
+                                   0.74f, primary, true);
                 break;
             }
             case Kind::First: {

@@ -75,6 +75,7 @@ public:
         IconShop,
         ThemeChange,
         Interface,
+        RowView,
         LockScreen,
         Folders,
         Effects,
@@ -83,6 +84,9 @@ public:
         Game,
         TileSize,
         Medals,
+        // A widget's.
+        Widget,
+        Frame,
     };
 
     // When iconFont is set, draws a Material Icon codepoint; else line-art fallback.
@@ -210,6 +214,8 @@ public:
         std::string buttonLabel;
         // Optional second action drawn beside the primary button (e.g. Select + ×).
         std::string secondaryButtonLabel;
+        // Material icons drawn instead of those labels, which are still spoken.
+        std::uint32_t buttonGlyph = 0, secondaryGlyph = 0;
         ItemType    type = ItemType::Info;
         std::string description;
         // Compact status grid (System / Storage / Internet). Non-focusable.
@@ -238,6 +244,8 @@ public:
         // A small picture before the text, asked for each frame (null: none, or
         // still loading).
         std::function<nxui::Texture*()> thumb;
+        // Or drawn, as tall as the row.
+        std::function<void(nxui::Renderer&, const nxui::Rect&, float opacity)> picture;
         // Of an action, its colour beside the button's text: it opens the palette.
         std::function<nxui::Color()> swatch;
         nxui::Font*              previewFont = nullptr;
@@ -290,6 +298,10 @@ public:
                 if (checkHits[i].contains(x, y)) return static_cast<int>(i);
             return -1;
         }
+
+        // An action on something that can be there or not: a pencil to choose it and
+        // a bin to take it away (dim, without `remove`).
+        void pencilAndBin(std::function<void(SettingItem&)> remove);
 
         const std::string& effectiveButtonLabel() const {
             return buttonLabel.empty() ? label : buttonLabel;

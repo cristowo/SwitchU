@@ -478,8 +478,11 @@ constexpr float kThumbW = kIndentStep * 3.f - kColumnGap; // its text starts at 
 constexpr float kThumbH = 56.f;
 constexpr float kLabelLineSpacing = 1.15f;
 
+constexpr float kGlyphButton = 56.f, kButtonGap = 8.f;
+
 float preferredRightWidth(const Item& item, float rowWidth) {
-    if (item.thumb || item.indentLevel >= 3) { // the picture takes room from the text
+    if (item.secondaryGlyph) return 2.f * kGlyphButton + kButtonGap;
+    if (item.thumb || item.picture || item.indentLevel >= 3) { // the picture takes room from the text
         if (item.type == IT::Action) return 184.f;
         if (item.type == IT::Toggle) return 72.f;
     }
@@ -656,12 +659,13 @@ void drawSelector(nxui::Renderer& ren, const Item& item, const nxui::Rect& rr, f
 
 void drawAction(nxui::Renderer& ren, Item& item, const nxui::Rect& rr, const nxui::Rect& row,
                 const SettingWidgetContext& ctx, float alpha) {
-    const bool hasSecondary = !item.secondaryButtonLabel.empty();
-    const float btnH = std::max(30.f, row.height - 16.f);
+    const bool glyphs = item.secondaryGlyph != 0;
+    const bool hasSecondary = glyphs || !item.secondaryButtonLabel.empty();
+    const float btnH = std::clamp(row.height - 16.f, 30.f, glyphs ? 60.f : row.height);
     float primaryW = std::max(120.f, std::min(rr.width * (hasSecondary ? 0.58f : 1.f), row.width * 0.28f));
     float secondaryW = hasSecondary ? std::max(48.f, std::min(64.f, rr.width * 0.22f)) : 0.f;
-    constexpr float kBtnGap = 8.f;
-    const float totalW = primaryW + (hasSecondary ? secondaryW + kBtnGap : 0.f);
+    if (glyphs) primaryW = secondaryW = kGlyphButton;
+    const float totalW = primaryW + (hasSecondary ? secondaryW + kButtonGap : 0.f);
     if (totalW > rr.width) {
         const float s = rr.width / std::max(1.f, totalW);
         primaryW *= s;
@@ -671,12 +675,12 @@ void drawAction(nxui::Renderer& ren, Item& item, const nxui::Rect& rr, const nxu
     // Select on the left, × on the right of the pair.
     const nxui::Rect secondaryRect = {rr.right() - secondaryW, rr.y + (rr.height - btnH) * 0.5f, secondaryW, btnH};
     const nxui::Rect primaryRect = {
-        hasSecondary ? secondaryRect.x - kBtnGap - primaryW : rr.right() - primaryW,
+        hasSecondary ? secondaryRect.x - kButtonGap - primaryW : rr.right() - primaryW,
         rr.y + (rr.height - btnH) * 0.5f, primaryW, btnH};
 
     // Single-button rows keep the full-row focus treatment (card + cursor).
     // Dual-button rows light only the focused Select/× control.
-    const bool primaryFocused = hasSecondary && item.contentFocused && item.actionButtonFocus == 0;
+    const bool primaryFocused = item.hasSecondaryAction() && item.contentFocused && item.actionButtonFocus == 0;
     const bool secondaryFocused = hasSecondary && item.contentFocused && item.actionButtonFocus == 1;
     const nxui::Color textCol = ctx.theme ? ctx.theme->textPrimary : nxui::Color::white();
 
@@ -690,16 +694,22 @@ void drawAction(nxui::Renderer& ren, Item& item, const nxui::Rect& rr, const nxu
     }
     const nxui::Rect textBox{primaryRect.x + 10.f + inset, primaryRect.y + 4.f,
                              std::max(0.f, primaryRect.width - 20.f - inset), std::max(0.f, primaryRect.height - 8.f)};
-    drawLine(ren, ctx.smallFont,
+    if (glyphs)
+        switchu::material::drawCentered(ren, ctx.iconFont, item.buttonGlyph, primaryRect.center(), textCol.withAlpha(alpha), 24.f);
+    else drawLine(ren, ctx.smallFont,
              item.swatch ? fitTextToWidth(ctx.smallFont, trText(item.buttonLabel), 0.84f, textBox.width)
                          : trText(item.effectiveButtonLabel()),
              0.84f, textBox, HA::Center, textCol, alpha);
     item.primaryHit = primaryRect;
 
     if (hasSecondary) {
-        ActionButton::drawChrome(ren, secondaryRect, 9.f, ctx.theme, alpha,
+        const bool can = !glyphs || item.hasSecondaryAction();
+        ActionButton::drawChrome(ren, secondaryRect, 9.f, ctx.theme, can ? alpha : alpha * 0.45f,
                                  secondaryFocused ? 1.f : 0.f, 1.f, false);
-        drawLine(ren, ctx.smallFont, trText(item.secondaryButtonLabel), 0.90f,
+        if (glyphs)
+            switchu::material::drawCentered(ren, ctx.iconFont, item.secondaryGlyph, secondaryRect.center(),
+                                            textCol.withAlpha(can ? alpha : alpha * 0.3f), 24.f);
+        else drawLine(ren, ctx.smallFont, trText(item.secondaryButtonLabel), 0.90f,
                  {secondaryRect.x + 4.f, secondaryRect.y + 4.f, std::max(0.f, secondaryRect.width - 8.f),
                   std::max(0.f, secondaryRect.height - 8.f)},
                  HA::Center, textCol, alpha);
@@ -733,12 +743,15 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     const bool isSection = item.type == IT::Section;
     const float contentOp = op * (item.enabled ? 1.f : 0.42f);
     const float indent = std::max(0, item.indentLevel) * kIndentStep;
-    const float thumbW = item.thumb ? kThumbW + kColumnGap : 0.f;
+    const bool pictured = item.thumb || item.picture;
+    const float thumbW = pictured ? kThumbW + kColumnGap : 0.f;
     const float innerX = row.x + kHorizontalInset + indent + thumbW;
     const float innerW = std::max(0.f, row.width - kHorizontalInset * 2.f - indent - thumbW);
     if (item.thumb) {
         const float h = std::min(kThumbH, row.height - 4.f);
         drawThumb(ren, item, {innerX - thumbW, row.y + (row.height - h) * 0.5f, kThumbW, h}, ctx, contentOp);
+    } else if (item.picture) {
+        item.picture(ren, {innerX - thumbW, row.y + 6.f, kThumbW, row.height - 12.f}, contentOp);
     }
 
     float rightW = std::clamp(preferredRightWidth(item, row.width), 0.f, innerW);
@@ -770,7 +783,7 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     nxui::Font* small = ctx.smallFont;
     const float labelScale = isSection ? 0.82f : 0.94f;
     std::string label = trText(item.label);
-    if (item.thumb) label = fitTextToWidth(font, label, labelScale, leftW);
+    if (pictured) label = fitTextToWidth(font, label, labelScale, leftW);
     std::vector<std::string> labelLines;
     float labelH = 0.f;
     if (font && !label.empty()) {

@@ -105,7 +105,6 @@ private:
                  const nxui::Color& c, float scale = 1.f);
     std::string fit(nxui::Font* font, const std::string& text, float maxW, float scale) const;
     void drawAvatar(nxui::Renderer& ren, const nxui::Texture* tex, nxui::Vec2 c, float radius, float a);
-    void drawCoin(nxui::Renderer& ren, nxui::Vec2 c, float radius, int tier, float a);
     void drawGlyph(nxui::Renderer& ren, int button, nxui::Vec2 c, const nxui::Color& col);
 
     std::function<std::optional<AccountUid>()> m_homeUser;

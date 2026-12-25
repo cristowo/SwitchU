@@ -261,6 +261,16 @@ private:
 
 } // namespace
 
+void TabbedOverlayScreen::SettingItem::pencilAndBin(std::function<void(SettingItem&)> remove) {
+    auto& i18n = nxui::I18n::instance();
+    buttonLabel = i18n.tr("button.select", "Select");
+    buttonGlyph = 0xE3C9;    // edit
+    secondaryGlyph = 0xE872; // delete
+    if (!remove) return;
+    secondaryButtonLabel = i18n.tr("button.remove", "Remove");
+    onSecondary = std::move(remove);
+}
+
 std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     // Material Icons Private Use Area (MaterialIcons-Regular.ttf).
     switch (glyph) {
@@ -281,6 +291,7 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::IconShop:      return 0xEA12; // storefront (same shop mark)
     case TabGlyph::ThemeChange:   return 0xE863; // autorenew
     case TabGlyph::Interface:     return 0xE871; // dashboard
+    case TabGlyph::RowView:       return 0xE8EB; // view_carousel
     case TabGlyph::LockScreen:    return 0xE897; // lock
     case TabGlyph::Folders:       return 0xE2C7; // folder
     case TabGlyph::Effects:       return 0xE3A5; // blur_on
@@ -288,6 +299,8 @@ std::uint32_t TabbedOverlayScreen::tabGlyphCodepoint(TabGlyph glyph) {
     case TabGlyph::Game:          return 0xEA28; // sports_esports
     case TabGlyph::TileSize:      return 0xE85B; // aspect_ratio
     case TabGlyph::Medals:        return 0xEA3F; // military_tech
+    case TabGlyph::Widget:        return 0xE1BD; // widgets
+    case TabGlyph::Frame:         return 0xE3D9; // filter_frames
     case TabGlyph::None:          return 0;
     default:                      return static_cast<std::uint32_t>(glyph);
     }
@@ -340,6 +353,21 @@ void TabbedOverlayScreen::drawTabGlyph(nxui::Renderer& ren,
         case Glyph::Bluetooth:     slot = PackSlot::SettingsBluetooth; break;
         case Glyph::Sleep:         slot = PackSlot::SettingsSleep; break;
         case Glyph::About:         slot = PackSlot::SettingsAbout; break;
+        case Glyph::Themes:        slot = PackSlot::CustomizeThemes; break;
+        case Glyph::ThemeShop:
+        case Glyph::IconShop:      slot = PackSlot::CustomizeShop; break;
+        case Glyph::ThemeIcons:    slot = PackSlot::CustomizeIcons; break;
+        case Glyph::ThemeChange:   slot = PackSlot::CustomizeChange; break;
+        case Glyph::Effects:       slot = PackSlot::CustomizeEffects; break;
+        case Glyph::Interface:     slot = PackSlot::CustomizeHome; break;
+        case Glyph::RowView:       slot = PackSlot::CustomizeRow; break;
+        case Glyph::Folders:       slot = PackSlot::CustomizeFolders; break;
+        case Glyph::LockScreen:    slot = PackSlot::CustomizeLock; break;
+        case Glyph::Game:          slot = PackSlot::OptionsGame; break;
+        case Glyph::TileSize:      slot = PackSlot::OptionsSize; break;
+        case Glyph::Medals:        slot = PackSlot::OptionsMedals; break;
+        case Glyph::Widget:        slot = PackSlot::OptionsWidget; break;
+        case Glyph::Frame:         slot = PackSlot::OptionsFrame; break;
         case Glyph::Music: // HOME's own mark, in a pack that dresses Settings too
             if (switchu::icons::packGlyph(PackSlot::SettingsAudio)) slot = PackSlot::Music;
             break;
@@ -574,13 +602,6 @@ void TabbedOverlayScreen::applyCanvasChrome() {
         setRect({kMarginX, kMarginY,
                  m_canvasW - 2.f * kMarginX,
                  m_canvasH - 2.f * kMarginY});
-        return;
-    }
-    if (m_mode == ScreenMode::GameOptions || m_mode == ScreenMode::FolderOptions) {
-        constexpr float kWidth = 920.f;
-        const float width = std::min(kWidth, m_canvasW - 2.f * kPanelMargin);
-        const float height = std::min(656.f, m_canvasH - 64.f);
-        setRect({(m_canvasW - width) * 0.5f, 32.f, width, height});
         return;
     }
     setRect({kPanelMargin, kPanelMargin,

@@ -49,6 +49,7 @@ int main() {
     WidgetType joined = WidgetType::Clock;
     assert(switchu::widgets::parseType("recent_playtime", joined));
     assert(joined == WidgetType::RecentlyPlayed);
+    assert(!parseType("frog", joined)); // gone: a saved one is dropped as it is read
     assert(!switchu::widgets::parseType("random_screenshot", joined));
 
     using switchu::widgets::daysUntil;

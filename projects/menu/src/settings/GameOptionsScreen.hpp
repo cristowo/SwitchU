@@ -40,13 +40,11 @@ public:
         bool hasPosterArt = false;
         bool hasPosterWideArt = false;
         bool hasSquareCoverArt = false;
-        // Its cartridge on the row where each game has its own (RowShape::Mixed),
-        // the colour of those that chose none, and its cover's.
-        RowShape shell = RowShape::Cartridge;
-        int shellColor = kShellSameColor;
-        int othersColor = kShellOwnColor;
-        int coverColor = -1;
-        bool ownShellsShown = false; // the row is that one
+        // Its cartridge, or box: as it is now, and its name.
+        std::function<void(nxui::Renderer&, const nxui::Rect&, float opacity)> drawLook;
+        std::function<std::string()> lookName;
+        std::function<bool()> hasOwnLook; // not the usual one
+        bool ownShellsShown = false; // HOME's view shows each game's
     };
 
     /// The one of its covers that its square tiles, or (Wide) the wide ones, show;
@@ -80,7 +78,9 @@ public:
                                 bool hasHeroPresentation = false,
                                 bool hasSquareCover = false);
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
-    void onShellChange(std::function<void(RowShape, int color)> cb) { m_shellCb = std::move(cb); }
+    /// The window that chooses its cartridge, and back to the usual one.
+    void onOpenLook(VoidCb cb) { m_openLookCb = std::move(cb); }
+    void onResetLook(VoidCb cb) { m_resetLookCb = std::move(cb); }
     void onShowOwnShells(VoidCb cb) { m_showOwnShellsCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onToggleSidebar(VoidCb cb) { m_toggleSidebarCb = std::move(cb); }
@@ -120,8 +120,8 @@ protected:
     bool handleCustomNavDown() override { return usesCustomContentLayout() && jumpSizeGroup(+1); }
 
 private:
-    Tab shellTab();
-    std::function<void(RowShape, int)> m_shellCb;
+    VoidCb m_openLookCb;
+    VoidCb m_resetLookCb;
     VoidCb m_showOwnShellsCb;
     bool stepSize(int delta);
     bool jumpSizeGroup(int delta);
@@ -141,6 +141,7 @@ private:
                       const std::function<std::string(ArtworkKind)>& nameOf, float opacity);
     std::vector<nxui::Rect> m_sizeChips; // as drawn, for the touch screen
     std::vector<nxui::Rect> m_coverPills; // the cover box's, same order as coversOf()
+    std::vector<std::pair<nxui::Rect, nxui::Button>> m_sizeActions; // the buttons under it all
     nxui::Rect m_previewTile{};
     std::function<nxui::Texture*(ArtworkKind)> m_previewArt;
     std::function<void(ArtworkKind)> m_chooseCoverCb;

@@ -20,10 +20,7 @@ std::string ellipsize(nxui::Font* font, const std::string& text, float maxWidth)
 } // namespace
 
 FolderOptionsScreen::FolderOptionsScreen()
-    : TabbedOverlayScreen(ScreenMode::FolderOptions) {
-    constexpr float width = 920.f;
-    setRect({(1280.f - width) * 0.5f, 32.f, width, 656.f});
-}
+    : TabbedOverlayScreen(ScreenMode::FolderOptions) {}
 
 void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     m_folder = info;
@@ -135,7 +132,7 @@ void FolderOptionsScreen::buildTabs() {
     artwork.glyph = TabGlyph::SteamGridDb;
 
     // Invoke member callbacks at click time — setFolder/buildTabs often runs
-    // before showFolderContextMenu rebinds onCustom*Select, and capturing the
+    // before showFolderContextMenu rebinds onSelectArtwork, and capturing the
     // VoidCb by value left rows dead or wired to the previous folder (search leak).
     using ArtAction = GameOptionsScreen::ArtworkKind;
     auto addArtRow = [this, &artwork, &i18n](const char* labelKey,
@@ -146,83 +143,33 @@ void FolderOptionsScreen::buildTabs() {
                                              ArtAction action) {
         SettingItem row;
         row.label = i18n.tr(labelKey, label);
-        row.buttonLabel = i18n.tr("button.select", "Select");
-        if (hasArt) {
-            row.secondaryButtonLabel = i18n.tr("button.clear_x", "×");
-            row.onSecondary = [this, action](SettingItem&) {
-                switch (action) {
-                    case ArtAction::Hero:
-                        if (m_customHeroClearCb) m_customHeroClearCb();
-                        break;
-                    case ArtAction::Logo:
-                        if (m_customLogoClearCb) m_customLogoClearCb();
-                        break;
-                    case ArtAction::Poster:
-                        if (m_customPosterClearCb) m_customPosterClearCb();
-                        break;
-                    case ArtAction::PosterWide:
-                        if (m_customPosterWideClearCb) m_customPosterWideClearCb();
-                        break;
-                    case ArtAction::Icon:
-                        if (m_customIconClearCb) m_customIconClearCb();
-                        break;
-                    case ArtAction::SquareCover:
-                        if (m_customSquareCoverClearCb) m_customSquareCoverClearCb();
-                        break;
-                    case ArtAction::None:
-                        break;
-                }
-            };
-        }
+        row.pencilAndBin(!hasArt ? nullptr : std::function<void(SettingItem&)>([this, action](SettingItem&) {
+            if (m_clearArtworkCb) m_clearArtworkCb(action);
+        }));
         row.description = i18n.tr(descKey, desc);
         row.type = ItemType::Action;
         row.thumb = [this, action, hasArt]() {
             return hasArt && m_previewArt ? m_previewArt(action) : nullptr;
         };
         row.onChange = [this, action](SettingItem&) {
-            switch (action) {
-                case ArtAction::Hero:
-                    if (m_customHeroSelectCb) m_customHeroSelectCb();
-                    break;
-                case ArtAction::Logo:
-                    if (m_customLogoSelectCb) m_customLogoSelectCb();
-                    break;
-                case ArtAction::Poster:
-                    if (m_customPosterSelectCb) m_customPosterSelectCb();
-                    break;
-                case ArtAction::PosterWide:
-                    if (m_customPosterWideSelectCb) m_customPosterWideSelectCb();
-                    break;
-                case ArtAction::Icon:
-                    if (m_customIconSelectCb) m_customIconSelectCb();
-                    break;
-                case ArtAction::SquareCover:
-                    if (m_customSquareCoverSelectCb) m_customSquareCoverSelectCb();
-                    break;
-                case ArtAction::None:
-                    break;
-            }
+            if (m_selectArtworkCb) m_selectArtworkCb(action);
         };
         artwork.items.push_back(std::move(row));
     };
 
-    addArtRow("game.steamgriddb.hero", "Hero",
-              "game.steamgriddb.hero_desc", "Choose a hero image.",
+    addArtRow("game.steamgriddb.hero", "Background",
+              "game.steamgriddb.hero_desc", "Behind the menu.",
               m_folder.hasCustomHero, ArtAction::Hero);
 
     SettingItem customizeHero;
     customizeHero.type = ItemType::Action;
-    customizeHero.label = i18n.tr("game.steamgriddb.customize_hero", "Customize Hero");
-    customizeHero.buttonLabel = i18n.tr("button.open", "Open");
-    if (m_folder.hasHeroPresentation) {
-        customizeHero.secondaryButtonLabel = i18n.tr("button.clear_x", "×");
-        customizeHero.onSecondary = [this](SettingItem&) {
-            if (m_clearHeroPresentationCb) m_clearHeroPresentationCb();
-        };
-    }
+    customizeHero.label = i18n.tr("game.steamgriddb.customize_hero", "Crop");
+    customizeHero.pencilAndBin(!m_folder.hasHeroPresentation ? nullptr : std::function<void(SettingItem&)>([this](SettingItem&) {
+        if (m_clearHeroPresentationCb) m_clearHeroPresentationCb();
+    }));
     customizeHero.description = i18n.tr(
         "folder.customize_hero_desc",
-        "Crop and pan this folder's hero.");
+        "Zoom and position.");
     customizeHero.indentLevel = 3; // under the hero's text
     customizeHero.enabled = m_folder.hasCustomHero;
     customizeHero.onChange = [this](SettingItem&) {
@@ -231,10 +178,10 @@ void FolderOptionsScreen::buildTabs() {
     artwork.items.push_back(std::move(customizeHero));
 
     SettingItem overrideHeroes;
-    overrideHeroes.label = i18n.tr("folder.override_title_heroes", "Override Title Heroes");
+    overrideHeroes.label = i18n.tr("folder.override_title_heroes", "On its games too");
     overrideHeroes.description = i18n.tr(
         "folder.override_title_heroes_desc",
-        "Use folders hero for all folder items.");
+        "Instead of each one's.");
     overrideHeroes.type = ItemType::Toggle;
     overrideHeroes.indentLevel = 3;
     overrideHeroes.boolVal = m_folder.overrideTitleHeroes;
@@ -247,14 +194,14 @@ void FolderOptionsScreen::buildTabs() {
     artwork.items.push_back(std::move(overrideHeroes));
 
     addArtRow("game.steamgriddb.logo", "Logo",
-              "game.steamgriddb.logo_desc", "Choose a logo.",
+              "game.steamgriddb.logo_desc", "Over the background.",
               m_folder.hasCustomLogo, ArtAction::Logo);
 
     SettingItem logoFace;
-    logoFace.label = i18n.tr("folder.logo_face", "Logo as folder face");
+    logoFace.label = i18n.tr("folder.logo_face", "Show on the folder");
     logoFace.description = i18n.tr(
         "folder.logo_face_desc",
-        "Shows the logo on the folder instead of its covers and name.");
+        "Instead of its covers.");
     logoFace.type = ItemType::Toggle;
     logoFace.boolVal = m_folder.logoFace;
     logoFace.anim01 = logoFace.boolVal ? 1.f : 0.f;
@@ -265,23 +212,23 @@ void FolderOptionsScreen::buildTabs() {
         if (m_logoFaceCb) m_logoFaceCb(m_folder.logoFace);
     };
     artwork.items.push_back(std::move(logoFace));
-    addArtRow("game.steamgriddb.poster", "Poster",
-              "game.steamgriddb.poster_desc", "Tall art in single-row and 2x3.",
+    addArtRow("game.steamgriddb.poster", "Tall",
+              "game.steamgriddb.poster_desc", "2x3 and one row.",
               m_folder.hasCustomPoster, ArtAction::Poster);
     // Always list Poster wide (same as Square cover) so it can be set
     // before/after resizing; art still applies on 2x1 / 4x2 faces.
-    addArtRow("game.steamgriddb.poster_wide", "Poster wide",
+    addArtRow("game.steamgriddb.poster_wide", "Wide",
               "game.steamgriddb.poster_wide_desc",
-              "Landscape grid art for 2x1 / 4x2 tiles.",
+              "2x1 and 4x2.",
               m_folder.hasCustomPosterWide, ArtAction::PosterWide);
-    addArtRow("game.steamgriddb.icon", "Replacement icon",
-              "game.steamgriddb.icon_desc", "Applies to 1x1 and 2x2.",
+    addArtRow("game.steamgriddb.icon", "Icon",
+              "game.steamgriddb.icon_desc", "1x1, 2x2 and 3x3.",
               m_folder.hasCustomIcon, ArtAction::Icon);
     // Always list Square cover (same as titles) so it can be set before/after
     // resizing; art still applies on 1x1 / 2x2 faces.
-    addArtRow("game.steamgriddb.square_cover", "Square cover",
+    addArtRow("game.steamgriddb.square_cover", "Square",
               "game.steamgriddb.square_cover_desc",
-              "Applies to 1x1 and 2x2.",
+              "1x1, 2x2 and 3x3.",
               m_folder.hasCustomSquareCover, ArtAction::SquareCover);
     m_tabs.push_back(std::move(artwork));
 

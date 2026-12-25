@@ -1,4 +1,5 @@
 #include "ProfileCarouselScreen.hpp"
+#include "MedalArt.hpp"
 #include "ProfileDrawing.hpp"
 #include "social/FriendStore.hpp"
 
@@ -20,12 +21,6 @@ constexpr float kHintBar = 64.f; // HOME's hints stay visible under the card
 
 bool sameUid(const AccountUid& a, const AccountUid& b) {
     return a.uid[0] == b.uid[0] && a.uid[1] == b.uid[1];
-}
-
-const nxui::Color& tierColour(int tier) {
-    static const nxui::Color kTier[3] = {{0.84f, 0.54f, 0.30f, 1.f}, {0.78f, 0.81f, 0.86f, 1.f},
-                                         {1.00f, 0.80f, 0.27f, 1.f}};
-    return kTier[std::clamp(tier, 0, 2)];
 }
 
 std::string playTime(std::uint64_t seconds) {
@@ -388,24 +383,10 @@ void ProfileCarouselScreen::drawAvatar(nxui::Renderer& ren, const nxui::Texture*
     switchu::ui::drawProfileSilhouette(ren, r.shrunk(radius * 0.3f), m_theme->textPrimary.withAlpha(0.6f * a));
 }
 
-void ProfileCarouselScreen::drawCoin(nxui::Renderer& ren, nxui::Vec2 c, float radius, int tier, float a) {
-    const nxui::Color& col = tierColour(tier);
-    ren.drawCircle(c, radius, col.withAlpha(a), 40);
-    ren.drawCircle(c, radius * 0.72f, nxui::Color(1.f, 1.f, 1.f, 0.28f * a), 32);
-    ren.drawCircle(c, radius * 0.6f, col.withAlpha(a), 32);
-    nxui::Vec2 pts[10]; // a star on the coin
-    for (int k = 0; k < 10; ++k) {
-        const float ang = -1.5707963f + k * 0.6283185f, rad = radius * ((k % 2) ? 0.2f : 0.46f);
-        pts[k] = {c.x + std::cos(ang) * rad, c.y + std::sin(ang) * rad};
-    }
-    const nxui::Color star(0.1f, 0.08f, 0.05f, 0.75f * a);
-    for (int k = 0; k < 10; ++k) ren.drawTriangle(c, pts[k], pts[(k + 1) % 10], star);
-}
-
 void ProfileCarouselScreen::drawGlyph(nxui::Renderer& ren, int button, nxui::Vec2 c, const nxui::Color& col) {
     const nxui::Rect r{c.x - 12.f, c.y - 12.f, 24.f, 24.f};
     switch (button) {
-        case kAchievements: drawCoin(ren, c, 11.f, 2, col.a); break;
+        case kAchievements: switchu::medals::drawMedal(ren, c, 14.f, switchu::medals::Tier::Gold, col.a); break;
         case kAddFriend:
             switchu::ui::drawProfileSilhouette(ren, r, col);
             ren.drawCircle({r.right() - 2.f, r.bottom() - 4.f}, 7.f, col, 16);
@@ -465,7 +446,7 @@ void ProfileCarouselScreen::renderYou(nxui::Renderer& ren, const nxui::Rect& box
     }
     for (int t = 2, at = 0; t >= 0; --t, ++at) { // your medals: gold, silver, bronze
         const float mx = box.right() - 70.f - 84.f * at;
-        drawCoin(ren, {mx, ay - 20.f}, 24.f, t, a);
+        switchu::medals::drawMedal(ren, {mx, ay - 20.f}, 29.f, static_cast<switchu::medals::Tier>(t), a);
         const std::string n = stats ? std::to_string(upTo(stats->medals[(size_t)t])) : std::string("-");
         textMid(ren, m_font, n, mx - m_font->measure(n).x * 0.4f, ay + 24.f, ink.withAlpha(a), 0.8f);
     }
@@ -486,7 +467,7 @@ void ProfileCarouselScreen::renderYou(nxui::Renderer& ren, const nxui::Rect& box
         const nxui::Rect t{x0 + (sw + 12.f) * i, y0 + 214.f, sw, 92.f};
         ren.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
         const ShelfMedal& s = m_shelf[i];
-        drawCoin(ren, {t.x + t.width * 0.5f, t.y + 30.f}, 20.f, s.tier, a);
+        switchu::medals::drawMedal(ren, {t.x + t.width * 0.5f, t.y + 29.f}, 24.f, static_cast<switchu::medals::Tier>(s.tier), a);
         const std::string label = fit(small, s.name, sw - 14.f, 0.72f);
         textMid(ren, small, label, t.x + (t.width - small->measure(label).x * 0.72f) * 0.5f, t.y + 62.f,
                 ink.withAlpha(a), 0.72f);

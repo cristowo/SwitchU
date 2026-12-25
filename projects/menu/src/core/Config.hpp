@@ -56,6 +56,8 @@ struct AppConfig {
     // 0 = pages slide sideways, 1 = the icons pop in, 2 = fade in, 3 = no animation,
     // 4 = fall in.
     int pageTransitionMode = 0;
+    bool endlessScroll = false; // after the last page or game, the first
+    bool rowSidesLow = false; // one row: the sides below the focused one, as with the logo
     std::string uiLanguageOverride = "auto";
     std::string soundPreset = "wiiu";
     bool  defaultProfileEnabled = false;
@@ -90,13 +92,14 @@ struct AppConfig {
     int   screenOffMusicSources = 0;
     bool  musicKeepsAwake = true; // no auto-sleep while music plays
     int   lockAlbumSources = 0;   // the album lock screen: cover, spinning record
+    int   lockMusicModel = 2;     // what it shows: widgets::MusicStyle, but the cover alone
     // Plays on the lock screen and shows nothing of the song. A source has this
     // or the two that show it (lockMusicSources, lockAlbumSources), never both.
     int   lockHiddenSources = 0;
     // The song tile next to the profile in HOME (it was always shown).
     int   musicChipSources = kMusicSourceAll;
-    // Music in space: a turntable in its menu, and the record with its sleeve on
-    // the lock screen.
+    // Music in space: a turntable in its menu, and what the lock screen and the
+    // widgets show of it.
     bool  turntable3d = false;
     // Off: frosted panels without the shader glass or blur.
     bool  glassEffects = true;
@@ -122,7 +125,8 @@ struct AppConfig {
     bool themeColors = false;
     // The player's own, of the palette: free ones (FolderPalette.hpp).
     std::vector<int> myColors;
-    // RowShape::Mixed: the games whose shell is not the usual cartridge.
+    // RowShape::Mixed: the shell a game has, and the games with another or a colour of their own.
+    RowShape usualShell = RowShape::Cartridge;
     struct GameShell { RowShape shell = RowShape::Cartridge; int color = kShellSameColor; };
     std::map<std::uint64_t, GameShell> gameShells;
     // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.

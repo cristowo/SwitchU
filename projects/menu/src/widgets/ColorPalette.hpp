@@ -30,9 +30,13 @@ public:
     struct Look {
         std::string name; // of the shapes: "Shape", "Style"
         Choices shapes;   // none, only the colour
+        std::vector<Choices> versions; // of some shapes, any of them in its place there: seen over them while it has one
         int shape = 0;    // now
         std::function<void(nxui::Renderer&, const nxui::Rect&, int shape, int color, float opacity)> draw;
         std::function<bool(int shape)> colored; // whether that one has a colour to choose; none, they all do
+        // Its buttons, beside the title: another picture for it (Y), and that look for
+        // every other one (-). None, there is no such button.
+        std::function<void(int shape, int color)> changeArt, applyAll;
     };
     struct Request {
         std::string title;
@@ -49,7 +53,7 @@ public:
         nxui::Font* icons = nullptr;
         const nxui::Theme* theme = nullptr;
     };
-    enum class Did { Nothing, Moved, Slid, Changed, Closed };
+    enum class Did { Nothing, Moved, Slid, Changed, Closed, Art, All };
 
     // `room`: the area it can take, and stays in the middle of.
     void open(Request request, const nxui::Rect& room);
@@ -69,6 +73,9 @@ public:
     int value() const { return m_request.value; }
     bool onSlider() const;
     bool onMine() const;
+    bool canChangeArt() const { return m_open && m_request.look && m_request.look->changeArt && !m_bars; }
+    bool canApplyAll() const { return m_open && m_request.look && m_request.look->applyAll && !m_bars; }
+    const Request& request() const { return m_request; }
     bool canOpenBars() const { return m_open && m_request.look && !m_bars && colored(); }
     std::string describe() const; // where the D-pad is
 
@@ -93,11 +100,11 @@ public:
     static inline std::function<void()> s_mineChanged; // to save them
 
 private:
-    enum class Kind { Shape, First, Named, Mine, Add, Bar };
+    enum class Kind { Art, All, Version, Shape, First, Named, Mine, Add, Bar };
     struct Cell {
         Kind kind;
         int line;
-        int value;       // the colour; of a bar or a shape, which one
+        int value;       // the colour; of a bar, a shape or a version, which one
         nxui::Rect rect; // of what is drawn
     };
     void layout(const nxui::Rect& room);
@@ -108,6 +115,7 @@ private:
     void land(); // of a Look: it has what the D-pad came to
     void closeBars();
     bool colored() const;
+    int familyOf(int shape) const; // which of the versions it is among; -1, none
     std::string lookName() const;
     void readBars();
     bool canAdd() const;
@@ -125,9 +133,10 @@ private:
     bool m_touchSeen = false;
     // Of a Look.
     bool m_bars = false;
+    std::vector<int> m_versions; // the last one it had of each; -1, none yet
     int m_before = 0;            // the colour, as the bars came up
     int m_loose = -1;            // the one it came with, when it is on no list
     std::optional<int> m_upFrom; // the colour the D-pad began to go up from
     float m_rest = 0.f;          // since its last step: one it stops at is chosen
-    nxui::Rect m_topLabel{}, m_colorLabel{};
+    nxui::Rect m_title{}, m_topLabel{}, m_colorLabel{};
 };

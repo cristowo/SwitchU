@@ -174,6 +174,8 @@ public:
     }
     void onGiftWrapNewInstallsChange(BoolCb cb) { m_giftWrapNewInstallsCb = std::move(cb); }
     void onPageTransitionModeChange(IntCb cb) { m_pageTransitionModeCb = std::move(cb); }
+    void onEndlessScrollChange(BoolCb cb) { m_endlessScrollCb = std::move(cb); }
+    void onRowSidesLowChange(BoolCb cb) { m_rowSidesLowCb = std::move(cb); }
     void onNextTrack(VoidCb cb)          { m_nextTrackCb = std::move(cb); }
     void onThemeShopApply(StringCb cb)   { m_themeShopApplyCb = std::move(cb); }
     void onIconPackApply(StringCb cb)    { m_iconPackApplyCb = std::move(cb); }
@@ -276,6 +278,8 @@ public:
     void setPageTransitionModeState(int mode) {
         m_pageTransitionMode = std::clamp(mode, 0, 4);
     }
+    void setEndlessScrollState(bool enabled) { m_endlessScroll = enabled; }
+    void setRowSidesLowState(bool enabled) { m_rowSidesLow = enabled; }
 
     // Holds the lock screen, glass and orientation values. Set once, before the first tab.
     void setConsoleSettings(SettingsScreen* settings) { m_console = settings; }
@@ -604,6 +608,8 @@ private:
     std::function<const nxui::Texture*()> m_heroPreview;
     BoolCb m_giftWrapNewInstallsCb;
     IntCb m_pageTransitionModeCb;
+    BoolCb m_endlessScrollCb;
+    BoolCb m_rowSidesLowCb;
     VoidCb m_nextTrackCb;
     StringCb m_themeShopApplyCb;
     StringCb m_iconPackApplyCb;
@@ -675,6 +681,8 @@ private:
     bool m_steamGridDbRunning = false;
     bool m_giftWrapNewInstalls = true;
     int m_pageTransitionMode = 0;
+    bool m_endlessScroll = false;
+    bool m_rowSidesLow = false;
     std::string m_searchQuery;
     CatalogSortMode m_catalogSortMode = CatalogSortMode::Newest;
     std::vector<ThemeShopEntry> m_allThemeShopEntries;

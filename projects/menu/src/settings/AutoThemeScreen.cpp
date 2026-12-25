@@ -7,10 +7,7 @@
 #include <cstdio>
 
 AutoThemeScreen::AutoThemeScreen()
-    : TabbedOverlayScreen(ScreenMode::FolderOptions) {
-    constexpr float width = 900.f;
-    setRect({(1280.f - width) * 0.5f, 40.f, width, 640.f});
-}
+    : TabbedOverlayScreen(ScreenMode::FolderOptions) {}
 
 void AutoThemeScreen::configure(const State& state, std::vector<PresetOption> presets) {
     m_state = state;

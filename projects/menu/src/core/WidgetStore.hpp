@@ -19,7 +19,6 @@ enum class WidgetType : std::uint8_t {
     NowPlaying,
     Calendar,
     SpotifyPlaylists,
-    Frog,
     Profile,
     RandomGame,
     Storage,
@@ -35,7 +34,7 @@ inline constexpr WidgetType kWidgetTypes[] = {
     WidgetType::ImagePin, WidgetType::Pin,
     WidgetType::Clock, WidgetType::Calendar, WidgetType::Batteries,
     WidgetType::Storage, WidgetType::Profile,
-    WidgetType::Frog, WidgetType::Note, WidgetType::Countdown,
+    WidgetType::Note, WidgetType::Countdown,
 };
 
 /// Styles are saved as their index; 0 is each type's look from before styles.

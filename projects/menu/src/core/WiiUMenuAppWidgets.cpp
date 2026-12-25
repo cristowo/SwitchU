@@ -90,7 +90,6 @@ std::string WiiUMenuApp::widgetActionLabel(const Widget& widget) const {
         case WidgetType::ImagePin:
             return widgetGame(widget) ? tr("hint.launch", "Launch") : tr("hint.open", "Open");
         case WidgetType::RandomGame: return tr("widget.random_roll", "Roll the die");
-        case WidgetType::Frog: return tr("widget.frog_greet", "Say hello");
         case WidgetType::Note: return tr("widget.write", "Write");
         case WidgetType::Countdown: return tr("widget.edit", "Edit widget");
         case WidgetType::Storage:
@@ -994,10 +993,6 @@ void WiiUMenuApp::activateWidget(std::uint32_t id) {
                 rollRandomGame();
             }
             break;
-        case WidgetType::Frog:
-            m_faceLive.hopAge = 0.f;
-            m_audio.playSfx(Sfx::Activate);
-            break;
         case WidgetType::Note: askWidget(Ask::Write, widget); break;
         case WidgetType::Countdown: showWidgetScreen(id, true); break;
         case WidgetType::Storage:
@@ -1134,10 +1129,11 @@ bool WiiUMenuApp::widgetOnScreen(WidgetType type) const {
     const auto& icons = m_grid->allIcons();
     const bool row = m_appLayoutMode == AppLayoutMode::DynamicLine;
     const int perPage = std::max(1, m_grid->iconsPerPage());
-    const int start = row ? std::max(0, m_grid->focusedGlobalIndex() - 3) : m_grid->currentPage() * perPage;
-    const int end = std::min(row ? m_grid->focusedGlobalIndex() + 4 : start + perPage, static_cast<int>(icons.size()));
+    const int start = row ? m_grid->focusedGlobalIndex() - 3 : m_grid->currentPage() * perPage;
+    const int end = row ? start + 7 : std::min(start + perPage, static_cast<int>(icons.size()));
     for (int i = start; i < end; ++i)
-        if (const auto& icon = icons[static_cast<std::size_t>(i)];
+        if (const int index = row ? m_grid->rowIndex(i) : i; index >= 0)
+        if (const auto& icon = icons[static_cast<std::size_t>(index)];
             icon && icon->entryKind() == GridEntryKind::Widget && icon->widgetType() == type)
             return true;
     return false;
@@ -1157,14 +1153,13 @@ void WiiUMenuApp::updateWidgetLive(float dt) {
         break;
     }
     if (m_screenOff || !m_grid) return;
-    live.hopAge += dt;
     live.rollAge += dt;
     live.minuteAge += dt;
     live.music3d = m_config.turntable3d;
     if (!m_config.batterySaver && !m_lockScreenActive) live.time = std::fmod(live.time + dt, 3600.f);
     if (m_diceWait > 0.f && (m_diceWait -= dt) <= 0.f
         && m_navigator.route() == switchu::navigation::Route::Home && !m_lockScreenActive
-        && !(m_dialog && m_dialog->isActive()) && !(m_contextMenu && m_contextMenu->isActive())
+        && !(m_dialog && m_dialog->isActive()) && !menuOverHome()
         && !(m_quickSettings && m_quickSettings->isActive()))
         offerRandomGame();
 
