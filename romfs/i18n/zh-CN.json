@@ -198,6 +198,7 @@
     "music": "音乐"
   },
   "hint": {
+    "hold_shell": "长按：外形和颜色",
     "shell_change": "形状和颜色",
     "repeat": "重复",
     "voice": "语音",
@@ -637,6 +638,7 @@
     "case_no_border": "无",
     "style_case": "卡带盒",
     "color_white": "白色",
+    "color_vivid": "（鲜艳）",
     "color_black": "黑色",
     "create": "创建文件夹",
     "create_hint": "按 A 创建文件夹。",

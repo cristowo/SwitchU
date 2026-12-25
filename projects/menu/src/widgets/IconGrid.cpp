@@ -561,12 +561,13 @@ float IconGrid::cartridgeTurn(int index) const {
     return -std::clamp(d, -1.f, 1.f) * kCartridgeTurn * row;
 }
 
-void IconGrid::leanFocused(const nxui::Vec2& angles) {
+void IconGrid::leanFocused(const nxui::Vec2& angles, bool swings) {
     const nxui::Widget* focused = m_focus.current();
-    for (auto& icon : m_allIcons)
-        icon->leanTo(icon.get() == focused && !icon->isGifted()
-                         && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isPin())
-                     ? angles : nxui::Vec2{});
+    for (auto& icon : m_allIcons) {
+        const bool leans = icon.get() == focused && !icon->isGifted()
+            && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isPin());
+        icon->leanTo(leans ? angles : nxui::Vec2{}, leans && swings);
+    }
 }
 
 nxui::Vec2 IconGrid::anglesOf(const nxui::Widget* tile) const {

@@ -1949,6 +1949,7 @@ private:
     static constexpr float kHomeChordGraceSec = 0.f;
     // L/R/Y/A/ZL/ZR/Plus/Minus: release under this = tap; hold longer = modifier.
     static constexpr float kHomeChordTapMaxSec = 0.35f;
+    static constexpr float kQuickShellHoldSec = 0.45f;
     static constexpr float kMinusViewHoldSec = 0.5f; // Minus held: switch view
     nxui::AnimatedFloat m_hintPanelW{0.f};
     nxui::AnimatedFloat m_hintPanelH{0.f};

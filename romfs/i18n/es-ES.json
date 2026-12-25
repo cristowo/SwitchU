@@ -1000,6 +1000,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Mantén: forma y color",
     "shell_change": "Forma y color",
     "section": "Sección",
     "zoom": "Zoom",
@@ -1300,6 +1301,7 @@
     "case_no_border": "Sin borde",
     "style_case": "Estuche",
     "color_white": "Blanco",
+    "color_vivid": "vivo",
     "color_black": "Negro",
     "hint_menu": "Carpeta",
     "all_folders": "Estilo, vista y portada de todas",

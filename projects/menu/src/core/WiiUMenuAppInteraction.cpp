@@ -1876,7 +1876,11 @@ void WiiUMenuApp::openQuickShell() {
         const RowShape shell = kRowShapeOrder[kFlatShapes + i];
         picker.shells.emplace_back(shell, i18n.tr(rowShapeName(shell).key, rowShapeName(shell).name));
     }
-    picker.colors = shells::withNamedColors(shells::shellColorChoices(true));
+    const auto first = shells::shellColorChoices(true);
+    picker.colors = shells::withNamedColors(first);
+    picker.lowerUnder = static_cast<int>(first.size());
+    picker.lowerCount = shells::kVividColors;
+    picker.lowerAt = static_cast<int>(picker.colors.size()) - picker.lowerCount;
     if (std::none_of(picker.colors.begin(), picker.colors.end(),
                      [&now](const auto& color) { return color.first == now.color; }))
         picker.colors.emplace_back(now.color, i18n.tr("folder.color_custom", "Custom")); // from its options
@@ -1903,7 +1907,12 @@ void WiiUMenuApp::openQuickShell() {
                           colorOf(shell, color), m_theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
     };
     picker.colorOf = colorOf;
-    picker.onChoose = [this, titleId](RowShape shell, int color) {
+    picker.onChoose = [this, titleId, now](RowShape shell, int color) {
+        if (shell == now.shell && color == now.color) {
+            // R still down since HOME: a slow title override (R + A).
+            if (app().input().isHeld(nxui::Button::R)) tryActivateFocusedHomeIcon();
+            return;
+        }
         setGameShell(titleId, {shell, color});
         settleShellCells();
         updateCursor();
@@ -1991,7 +2000,15 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
             return;
         openQuickSettings();
     });
-    settleTapOnly(HomeChordShortcut::QuickShell, nxui::Button::R, [this]() { openQuickShell(); });
+    // R: held alone. With A right after, it is Atmosphere's title override.
+    if (float& held = m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::QuickShell)]; held >= 0.f) {
+        held = homeChordHasCompanions(input, nxui::Button::R) || !input.isHeld(nxui::Button::R) ? -1.f : held + dt;
+        if (held >= kQuickShellHoldSec) {
+            held = -1.f;
+            openQuickShell();
+            return;
+        }
+    }
     settleTapOnly(HomeChordShortcut::EditMove, nxui::Button::Y, [this]() {
         if ((m_contextMenu && m_contextMenu->isActive()) ||
             (m_dialog && m_dialog->isActive()) ||
@@ -2170,7 +2187,6 @@ void WiiUMenuApp::wireGlobalActions() {
     });
 
     root.addAction(static_cast<uint64_t>(nxui::Button::R), [this]() {
-        // A tap: held, it is Atmosphere's title override (R + A).
         if (quickShellTitle() != 0) armHomeChordShortcut(HomeChordShortcut::QuickShell);
     });
 

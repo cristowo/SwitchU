@@ -15,6 +15,7 @@
     "case_no_border": "Нет",
     "style_case": "Футляр",
     "color_white": "Белый",
+    "color_vivid": "(яркий)",
     "color_black": "Чёрный"
   },
   "gamecard": {
@@ -501,6 +502,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Удерживать: форма и цвет",
     "shell_change": "Форма и цвет",
     "repeat": "Повтор",
     "voice": "Голос",

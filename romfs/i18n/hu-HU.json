@@ -198,6 +198,7 @@
     "music": "Zene"
   },
   "hint": {
+    "hold_shell": "Tartva: forma és szín",
     "shell_change": "Forma és szín",
     "repeat": "Ismétlés",
     "voice": "Hang",
@@ -655,6 +656,7 @@
     "case_no_border": "Nincs",
     "style_case": "Kártyatok",
     "color_white": "Fehér",
+    "color_vivid": "(élénk)",
     "color_black": "Fekete",
     "create": "Mappa létrehozása",
     "create_hint": "A: mappa létrehozása.",

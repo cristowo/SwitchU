@@ -15,6 +15,7 @@
     "case_no_border": "Nessuno",
     "style_case": "Custodia per schede",
     "color_white": "Bianco",
+    "color_vivid": "acceso",
     "color_black": "Nero"
   },
   "gamecard": {
@@ -501,6 +502,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Tieni premuto: forma e colore",
     "shell_change": "Forma e colore",
     "repeat": "Ripeti",
     "voice": "Voce",

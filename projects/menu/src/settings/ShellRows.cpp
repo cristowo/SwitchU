@@ -91,6 +91,10 @@ ColorChoices withNamedColors(ColorChoices choices) {
     for (int i = 0; i < colors::kFolderColorCount; ++i) choices.emplace_back(i, i18n.tr(names[i][0], names[i][1]));
     choices.emplace_back(kWhite, i18n.tr("folder.color_white", "White"));
     choices.emplace_back(kBlack, i18n.tr("folder.color_black", "Black"));
+    constexpr int kVivid[kVividColors] = {0x0062FF, 0x00C424, 0xFFD400, 0xFF6200, 0xEB0014, 0xFF0A8C, 0x7A0DFF};
+    for (int i = 0; i < kVividColors; ++i) // of the same names
+        choices.emplace_back(colors::kCustomColorFlag | kVivid[i], i18n.tr(names[i][0], names[i][1]) + " "
+                             + i18n.tr("folder.color_vivid", "(vivid)"));
     return choices;
 }
 

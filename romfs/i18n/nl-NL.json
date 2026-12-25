@@ -15,6 +15,7 @@
     "case_no_border": "Geen",
     "style_case": "Kaartetui",
     "color_white": "Wit",
+    "color_vivid": "(fel)",
     "color_black": "Zwart"
   },
   "gamecard": {
@@ -501,6 +502,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Vasthouden: vorm en kleur",
     "shell_change": "Vorm en kleur",
     "repeat": "Herhaal",
     "voice": "Stem",

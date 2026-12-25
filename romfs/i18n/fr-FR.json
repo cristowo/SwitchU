@@ -177,6 +177,7 @@
     "music": "Musique"
   },
   "hint": {
+    "hold_shell": "Maintenir : forme et couleur",
     "shell_change": "Forme et couleur",
     "repeat": "Répéter",
     "voice": "Voix",
@@ -618,6 +619,7 @@
     "case_no_border": "Aucun",
     "style_case": "Étui à cartes",
     "color_white": "Blanc",
+    "color_vivid": "vif",
     "color_black": "Noir",
     "create": "Créer un dossier",
     "create_hint": "A pour créer un dossier.",

@@ -198,6 +198,7 @@
     "music": "ミュージック"
   },
   "hint": {
+    "hold_shell": "長押し：形と色",
     "shell_change": "形と色",
     "repeat": "繰り返し",
     "voice": "音声",
@@ -637,6 +638,7 @@
     "case_no_border": "なし",
     "style_case": "カードケース",
     "color_white": "ホワイト",
+    "color_vivid": "（鮮やか）",
     "color_black": "ブラック",
     "create": "フォルダーを作成",
     "create_hint": "Aでフォルダーを作成。",

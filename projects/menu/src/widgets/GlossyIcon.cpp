@@ -382,8 +382,7 @@ const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
     m_face.poster = m_posterFrame;
     if (isPin()) {
         m_face.halo = m_focusGlow.value();
-        m_face.lean = m_lean;
-        if (m_faceLive) m_face.lean.x += switchu::widgets::pinSwing(m_faceLive->time) * m_face.halo;
+        m_face.lean = lean();
     }
     return m_face;
 }
@@ -695,9 +694,9 @@ nxui::Color GlossyIcon::shellColor(RowShape shell, int choice, int coverColor) {
     if (choice >= 0) return switchu::folders::colorForIndex(choice);
     switch (shell) {
     case RowShape::Card3ds: return {0.76f, 0.76f, 0.78f, 1.f};
-    case RowShape::Case:
-    case RowShape::CaseBand:
-    case RowShape::CaseSquare: return {0.05f, 0.34f, 0.90f, 1.f};
+    case RowShape::Case:       return {0.86f, 0.05f, 0.09f, 1.f};
+    case RowShape::CaseBand:   return {0.09f, 0.09f, 0.10f, 1.f};
+    case RowShape::CaseSquare: return {0.93f, 0.93f, 0.94f, 1.f};
     case RowShape::CardDs:  return {0.20f, 0.20f, 0.21f, 1.f};
     case RowShape::Gb:      return {0.63f, 0.63f, 0.62f, 1.f};
     case RowShape::Gba:     return {0.31f, 0.31f, 0.32f, 1.f};
@@ -926,6 +925,38 @@ void GlossyIcon::drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Re
     corner(edge + 0.5f, grown, plastic);
 }
 
+void GlossyIcon::drawShine(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Vec2& angles,
+                           float alpha) {
+    if (alpha <= 0.01f) return;
+    nxui::Rect art = cartridgeLabel(shell, body);
+    if (shell == RowShape::CaseBand) { // its plastic is over the band too
+        const float band = kBoxBand * body.width / 108.f;
+        art.y -= band;
+        art.height += band;
+    }
+    const float round = labelRadius(shell, art);
+    const float middle = 0.30f - angles.x * 1.5f + angles.y * 0.4f; // of its width, as on a pin
+    const auto light = [&](float x, float y) {
+        const float off = (x + (y - 0.5f) * 0.28f - middle) / 0.15f;
+        return nxui::Color(1.f, 1.f, 1.f, 0.26f * alpha * std::exp(-off * off));
+    };
+    constexpr int kStrips = 32, kRows = 4;
+    const float width = art.width / kStrips;
+    for (int i = 0; i < kStrips; ++i) {
+        const float x = (static_cast<float>(i) + 0.5f) / kStrips;
+        if (std::fabs(x - middle) > 0.50f) continue;
+        // Shorter at the round corners.
+        const float in = std::max(0.f, round - std::min(x, 1.f - x) * art.width);
+        const float cut = round - std::sqrt(std::max(0.f, round * round - in * in));
+        const float top = art.y + cut, height = art.height - cut * 2.f;
+        for (int row = 0; row < kRows; ++row) {
+            const float from = static_cast<float>(row) / kRows, to = static_cast<float>(row + 1) / kRows;
+            ren.drawGradientRect({art.x + width * static_cast<float>(i), top + height * from, width, height / kRows},
+                                 light(x, from), light(x, to));
+        }
+    }
+}
+
 // Art of another shape than its place on the shell (a game without a tall or a
 // wide cover shows its icon there): large and dark, it fills it from behind.
 void GlossyIcon::drawCaseBackdrop(nxui::Renderer& ren, const nxui::Rect& cover, float radius,
@@ -953,6 +984,11 @@ void GlossyIcon::onContentUpdate(float dt) {
         m_lean += left * (1.f - std::exp(-dt * 13.f));
         if (std::abs(left.x) + std::abs(left.y) < 0.002f)
             m_lean = m_leanTarget;
+    }
+    if (m_swings || m_swing > 0.f) {
+        if (!m_motionPaused) m_swingTime += dt;
+        m_swing += ((m_swings ? 1.f : 0.f) - m_swing) * (1.f - std::exp(-dt * 6.f));
+        if (!m_swings && m_swing < 0.003f) m_swing = m_swingTime = 0.f;
     }
     if (m_appearing) {
         m_appearTimer += dt;
@@ -1134,7 +1170,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     m_opacity = a * savedOp;
 
     // Turned: everything from here to endTilt(), its edge first.
-    const nxui::Vec2 angles{m_turn + m_lean.x, m_lean.y};
+    const nxui::Vec2 angles = nxui::Vec2{m_turn, 0.f} + lean();
     const bool turned = !isPin() // (it turns on its own: drawPin)
         && std::abs(angles.x) + std::abs(angles.y) > 0.001f;
     const float inShell = std::clamp(m_cartridge, 0.f, 1.f);
@@ -1205,6 +1241,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         if (m_notLaunchable)
             ren.drawRoundedRect(label, nxui::Color(0.f, 0.f, 0.f, 0.38f * cart * m_opacity),
                                 labelRadius(m_shell, label));
+        drawShine(ren, m_shell, drawRect, angles, m_focusGlow.value() * cart * m_opacity);
         drawOverArt(ren, m_shell, drawRect, m_shellColor, m_light, m_opacity * cart);
         m_rect = drawRect;
         setCornerRadius(radius);

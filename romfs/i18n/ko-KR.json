@@ -198,6 +198,7 @@
     "music": "음악"
   },
   "hint": {
+    "hold_shell": "길게 누르기: 모양과 색",
     "shell_change": "모양과 색상",
     "repeat": "반복",
     "voice": "음성",
@@ -637,6 +638,7 @@
     "case_no_border": "없음",
     "style_case": "카드 케이스",
     "color_white": "흰색",
+    "color_vivid": "(선명)",
     "color_black": "검은색",
     "create": "폴더 만들기",
     "create_hint": "A: 폴더 만들기.",

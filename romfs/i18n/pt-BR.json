@@ -15,6 +15,7 @@
     "case_no_border": "Sem borda",
     "style_case": "Estojo",
     "color_white": "Branco",
+    "color_vivid": "vivo",
     "color_black": "Preto"
   },
   "gamecard": {
@@ -501,6 +502,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Segurar: forma e cor",
     "shell_change": "Forma e cor",
     "repeat": "Repetir",
     "voice": "Voz",

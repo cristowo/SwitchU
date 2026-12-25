@@ -197,6 +197,7 @@
     "music": "Music"
   },
   "hint": {
+    "hold_shell": "Hold: shape and color",
     "shell_change": "Shape and color",
     "section": "Section",
     "scroll": "Scroll",
@@ -806,6 +807,7 @@
     "case_no_border": "None",
     "style_case": "Card case",
     "color_white": "White",
+    "color_vivid": "(vivid)",
     "color_black": "Black",
     "hint_menu": "Folder",
     "all_folders": "Style, view and cover of every folder",

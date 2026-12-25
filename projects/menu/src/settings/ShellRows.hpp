@@ -35,7 +35,9 @@ SyncColor addColorRows(Tab& tab, std::string label, std::string description, con
                        std::function<int()> get, std::function<void(int)> set);
 // What a shell can be besides a colour: its own, the cover's, the others'.
 ColorChoices shellColorChoices(bool ofOneGame);
-// Those choices and, after them, the colours with a name.
+// Those choices and, after them, the colours with a name: the folders', two more
+// and, last, a vivid one of each of the folders' but the grey.
+constexpr int kVividColors = 7;
 ColorChoices withNamedColors(ColorChoices first);
 
 } // namespace settings::shells

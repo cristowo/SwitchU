@@ -1,13 +1,14 @@
 // The quick change of a game's shell: the game, large, over a strip with every
-// shell and, below, every colour. Nothing changes on HOME until A.
+// shell and, below, every colour, in two lines. Nothing changes on HOME until A.
 #include "ContextMenu.hpp"
 
 #include <nxui/core/Renderer.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace {
-constexpr float kPad = 16.f, kNameHeight = 38.f, kCardHeight = 104.f, kDotsHeight = 50.f;
+constexpr float kPad = 16.f, kNameHeight = 38.f, kCardHeight = 104.f, kDotLine = 44.f;
 } // namespace
 
 void ContextMenu::showShellPicker(ShellPicker picker) {
@@ -23,7 +24,7 @@ void ContextMenu::showShellPicker(ShellPicker picker) {
     m_colorAt = color == m_shells->colors.end() ? 0 : static_cast<int>(color - m_shells->colors.begin());
     m_onColors = false;
     m_shellColumns = m_canvasW < m_canvasH ? 5 : 10;
-    const float height = kPad * 2.f + kNameHeight + kCardHeight * shellLines() + kDotsHeight;
+    const float height = kPad * 2.f + kNameHeight + kCardHeight * shellLines() + kDotLine * 2.f;
     place({}, height);
     const float width = std::min(1140.f, m_canvasW - 40.f);
     setRect({(m_canvasW - width) * 0.5f, m_canvasH - 64.f - height, width, height});
@@ -48,26 +49,52 @@ nxui::Rect ContextMenu::shellCardRect(int index) const {
             width, kCardHeight};
 }
 
+bool ContextMenu::colorIsLower(int index) const {
+    return index >= m_shells->lowerAt && index < m_shells->lowerAt + m_shells->lowerCount;
+}
+
+int ContextMenu::colorColumn(int index) const {
+    if (colorIsLower(index)) return index - m_shells->lowerAt + m_shells->lowerUnder;
+    return index < m_shells->lowerAt ? index : index - m_shells->lowerCount;
+}
+
 nxui::Rect ContextMenu::colorDotRect(int index) const {
-    const float count = static_cast<float>(m_shells->colors.size());
-    const float size = std::min(46.f, (m_rect.width - kPad * 2.f) / count);
-    return {m_rect.center().x + (static_cast<float>(index) - count * 0.5f) * size,
-            m_rect.bottom() - kPad - kDotsHeight * 0.5f - size * 0.5f + 4.f, size, size};
+    const float count = static_cast<float>(static_cast<int>(m_shells->colors.size()) - m_shells->lowerCount);
+    const float width = std::min(50.f, (m_rect.width - kPad * 2.f) / count);
+    return {m_rect.center().x + (static_cast<float>(colorColumn(index)) - count * 0.5f) * width,
+            m_rect.bottom() - kPad + 4.f - kDotLine * (colorIsLower(index) ? 1.f : 2.f), width, kDotLine};
 }
 
 void ContextMenu::stepShell(int columns, int rows) {
     if (!m_active) return;
     const int shells = static_cast<int>(m_shells->shells.size());
-    if (rows != 0) {
+    const int colors = static_cast<int>(m_shells->colors.size());
+    if (rows != 0 && m_onColors) {
+        const bool lower = colorIsLower(m_colorAt);
+        if (lower && rows > 0) return;
+        if (!lower && rows < 0) {
+            m_onColors = false; // back to the shape it was on
+        } else { // to the nearest of the other line
+            const int column = colorColumn(m_colorAt);
+            int nearest = -1;
+            for (int i = 0; i < colors; ++i)
+                if (colorIsLower(i) != lower && (nearest < 0
+                        || std::abs(colorColumn(i) - column) < std::abs(colorColumn(nearest) - column)))
+                    nearest = i;
+            if (nearest < 0) return;
+            m_colorAt = nearest;
+        }
+    } else if (rows != 0) {
         const int next = m_shellAt + rows * m_shellColumns;
-        if (m_onColors ? rows > 0 : rows < 0 && next < 0) return;
-        if (m_onColors) m_onColors = false; // back to the shape it was on
-        else if (next < shells) m_shellAt = next;
+        if (next < 0) return;
+        if (next < shells) m_shellAt = next;
         else m_onColors = true;
+    } else if (m_onColors) { // around its line
+        const bool lower = colorIsLower(m_colorAt);
+        do m_colorAt = (m_colorAt + columns + colors) % colors;
+        while (colorIsLower(m_colorAt) != lower);
     } else {
-        int& at = m_onColors ? m_colorAt : m_shellAt;
-        const int count = m_onColors ? static_cast<int>(m_shells->colors.size()) : shells;
-        at = (at + columns + count) % count;
+        m_shellAt = (m_shellAt + columns + shells) % shells;
     }
     setAccessibilityLabel(shellPickName());
     if (m_onNavigate) m_onNavigate();
@@ -132,7 +159,7 @@ void ContextMenu::renderShellPicker(nxui::Renderer& ren, float reveal) {
     for (int i = 0; i < static_cast<int>(colors.size()); ++i) {
         const nxui::Rect dot = colorDotRect(i);
         const nxui::Vec2 mid = dot.center();
-        const float radius = dot.width * 0.30f;
+        const float radius = std::min(dot.width, dot.height) * 0.31f;
         ren.drawCircle(mid, radius + 1.2f, primary.withAlpha(0.35f * reveal));
         ren.drawCircle(mid, radius, m_shells->colorOf(shell, colors[static_cast<std::size_t>(i)].first).withAlpha(reveal));
         if (i == m_colorAt) {

@@ -65,6 +65,8 @@ public:
     struct ShellPicker {
         std::vector<std::pair<RowShape, std::string>> shells;
         std::vector<std::pair<int, std::string>> colors; // as a folder's, or kShell...Color
+        // Those of a second line: from which, how many, and the column they start at.
+        int lowerAt = 0, lowerCount = 0, lowerUnder = 0;
         RowShape shell = RowShape::Cartridge;            // now
         int color = kShellSameColor;
         // The game in that shell, as large as it fits there.
@@ -133,6 +135,8 @@ private:
     bool m_onColors = false;          // where the D-pad is
     int m_shellColumns = 10;
     int shellLines() const;
+    bool colorIsLower(int index) const;
+    int colorColumn(int index) const;
     std::string shellPickName() const;
     nxui::Rect shellCardRect(int index) const;
     nxui::Rect colorDotRect(int index) const;

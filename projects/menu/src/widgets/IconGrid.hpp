@@ -73,8 +73,9 @@ public:
     // already; neither there nor on a shelf is an empty cell drawn.
     void setCardCase(bool inCase, RowShape shell);
     void setShelfColor(const nxui::Color& color) { m_shelfColor = color; }
-    // Leans the focused game that way (nxui::Tilt angles); the others stand up.
-    void leanFocused(const nxui::Vec2& angles);
+    // Leans the focused game that way (nxui::Tilt angles), and it swings a little
+    // from there; the others stand up.
+    void leanFocused(const nxui::Vec2& angles, bool swings);
     // How that tile is turned on the screen now, for the ring around it.
     nxui::Vec2 anglesOf(const nxui::Widget* tile) const;
     // When true (logos off), single-row tiles sit at mid-band; when false they

@@ -198,6 +198,7 @@
     "music": "音樂"
   },
   "hint": {
+    "hold_shell": "長按：外形和顏色",
     "shell_change": "形狀和顏色",
     "repeat": "重複",
     "voice": "語音",
@@ -637,6 +638,7 @@
     "case_no_border": "無",
     "style_case": "卡帶盒",
     "color_white": "白色",
+    "color_vivid": "（鮮豔）",
     "color_black": "黑色",
     "create": "建立資料夾",
     "create_hint": "按 A 建立資料夾。",

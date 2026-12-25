@@ -15,6 +15,7 @@
     "case_no_border": "Keiner",
     "style_case": "Kartenetui",
     "color_white": "Weiß",
+    "color_vivid": "(kräftig)",
     "color_black": "Schwarz"
   },
   "gamecard": {
@@ -501,6 +502,7 @@
     }
   },
   "hint": {
+    "hold_shell": "Halten: Form und Farbe",
     "shell_change": "Form und Farbe",
     "repeat": "Wiederholen",
     "voice": "Stimme",

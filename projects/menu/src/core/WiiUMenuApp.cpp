@@ -13400,7 +13400,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 lean = {axis(input.rightStickX()) * (row ? 0.90f : 0.45f),
                         axis(input.rightStickY()) * (row ? 0.65f : 0.38f)};
             }
-            m_grid->leanFocused(lean);
+            m_grid->leanFocused(lean, !m_editMode);
         }
         if (focused && focused->tag() == "glossy_icon") {
             bool resample = m_grid->isDynamicLine() || m_grid->isLayoutMorphing();
@@ -13772,7 +13772,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                         : i18n.tr("hint.launch", "Launch"));
                 add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
                 if (quickShellTitle() != 0)
-                    add(buttonGlyph(nxui::Button::R), i18n.tr("hint.shell_change", "Shape and color"));
+                    add(buttonGlyph(nxui::Button::R), i18n.tr("hint.hold_shell", "Hold: shape and color"));
 #else
                 add(buttonGlyph(nxui::Button::A), i18n.tr("hint.open", "Open"));
 #endif

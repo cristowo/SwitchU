@@ -73,11 +73,18 @@ public:
     // Over the art, once drawn: the cut of a card, the plastic of a box.
     static void drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
                              const nxui::Color& base, float light, float alpha);
+    // The light that goes across the art as it turns.
+    static void drawShine(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Vec2& angles,
+                          float alpha);
     // What the player chose (kShellOwnColor...), for a cover of that main colour.
     static nxui::Color shellColor(RowShape shell, int choice = kShellOwnColor, int coverColor = -1);
-    // Where the player leans it, and where it is on its way there.
-    void leanTo(const nxui::Vec2& angles) { m_leanTarget = angles; }
-    const nxui::Vec2& lean() const { return m_lean; }
+    // Where the player leans it and, for the focused one, that it swings on its
+    // own; then where it is now.
+    void leanTo(const nxui::Vec2& angles, bool swings) { m_leanTarget = angles; m_swings = swings; }
+    nxui::Vec2 lean() const {
+        const float shown = isPin() ? 1.f : isCardCase() ? 0.f : std::clamp(m_cartridge, 0.f, 1.f);
+        return {m_lean.x + switchu::widgets::pinSwing(m_swingTime) * m_swing * shown, m_lean.y};
+    }
 
     void setGameCardTexture(nxui::Texture* tex) { m_gameCardTex = tex; }
     nxui::Texture* gameCardTexture() const      { return m_gameCardTex; }
@@ -267,6 +274,8 @@ private:
     float m_light = 1.f; // of the art, as it turns away
     nxui::Vec2 m_lean{};
     nxui::Vec2 m_leanTarget{};
+    bool m_swings = false;
+    float m_swing = 0.f, m_swingTime = 0.f; // how much, from 0 at rest
     nxui::Texture*    m_tex = nullptr;
     nxui::Texture*    m_gameCardTex = nullptr;
     nxui::Texture*    m_wideGameHero = nullptr;
