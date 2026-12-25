@@ -188,7 +188,8 @@
     "sort_alpha": "A-Z",
     "sort_recent": "Récents",
     "modes": "Modes",
-    "skip": "Passer"
+    "skip": "Passer",
+    "shell_shape": "Forme"
   },
   "settings": {
     "tabs": {
@@ -508,7 +509,8 @@
       "used": "Utilisé",
       "summary": "Résumé",
       "details": "Détails",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "measuring": "Calcul..."
     },
     "about": {
       "version": "Version",
@@ -916,7 +918,9 @@
       "sort_large_tiles": "Trier aussi les grandes tuiles",
       "sort_large_tiles_desc": "A-Z et Récents déplacent aussi les applications avec une tuile plus grande.",
       "hint_panel": "Panneau",
-      "hint_capsules": "Capsules"
+      "hint_capsules": "Capsules",
+      "theme_colors": "Couleurs du thème",
+      "theme_colors_desc": "Jaquettes, dossiers et cadres prennent la couleur du thème, chacun un peu différent. Les tiennes reviennent si tu le désactives."
     },
     "accessibility": {
       "fullscreen_preview": "Aperçu plein écran",
@@ -1024,7 +1028,10 @@
       "prepare_download": "Préparation du téléchargement...",
       "finalize_download": "Finalisation de l'installation...",
       "fallback": "Les icônes manquantes reprennent celles de Default.",
-      "apply_hint": "Appliquez pour changer les icônes tout de suite."
+      "apply_hint": "Appliquez pour changer les icônes tout de suite.",
+      "tint_color": "Couleur",
+      "tint_title": "Couleur des icônes",
+      "tint_theme": "Celle du thème"
     }
   },
   "page": {
@@ -1149,7 +1156,11 @@
     "hint": "A pour le lecteur de musique."
   },
   "music": {
-    "legend": {"search": "Rechercher", "back": "Retour", "close": "Fermer"},
+    "legend": {
+      "search": "Rechercher",
+      "back": "Retour",
+      "close": "Fermer"
+    },
     "search_songs": "Rechercher des morceaux",
     "filter_empty": "Aucun morceau ne correspond",
     "page": "Page",
@@ -1176,5 +1187,16 @@
     "top_hits": "Top des titres",
     "search_title": "Rechercher sur YouTube Music"
   },
-  "network": {"offline": "Pas de connexion", "reconnect": "A pour se reconnecter."}
+  "network": {
+    "offline": "Pas de connexion",
+    "reconnect": "A pour se reconnecter."
+  },
+  "palette": {
+    "mine": "Mes couleurs",
+    "mine_one": "Une des tiennes",
+    "add": "Enregistrer cette couleur",
+    "remove": "Retirer",
+    "more": "Plus de couleurs",
+    "by_theme": "C'est le thème qui les donne : « Couleurs du thème », dans Personnaliser > HOME menu."
+  }
 }

@@ -214,7 +214,8 @@
     "artwork": "圖片",
     "place": "放置",
     "modes": "模式",
-    "skip": "跳過"
+    "skip": "跳過",
+    "shell_shape": "形狀"
   },
   "settings": {
     "tabs": {
@@ -524,7 +525,8 @@
       "used": "已用",
       "summary": "摘要",
       "details": "詳細資訊",
-      "delete": "刪除"
+      "delete": "刪除",
+      "measuring": "正在計算..."
     },
     "about": {
       "version": "版本",
@@ -988,7 +990,9 @@
       "frame_tap_engaged": "Frame Tap 已啟用",
       "frame_tap_engaged_desc": "Frame Tap 串流期間保持不變。中斷連線後才能變更。",
       "icon_contrast": "自適應圖示對比",
-      "icon_contrast_desc": "單列有主視覺時，HOME 圖示配合介面。"
+      "icon_contrast_desc": "單列有主視覺時，HOME 圖示配合介面。",
+      "theme_colors": "主題顏色",
+      "theme_colors_desc": "封面、資料夾和邊框採用主題顏色，每個略有不同。關閉後恢復你的顏色。"
     },
     "badge": {
       "icons": "圖示",
@@ -1115,7 +1119,10 @@
       "prepare_download": "正在準備下載圖示包...",
       "finalize_download": "正在完成圖示包安裝...",
       "fallback": "缺少的圖示會改用預設圖示。",
-      "apply_hint": "套用後會立即切換側邊欄圖示。"
+      "apply_hint": "套用後會立即切換側邊欄圖示。",
+      "tint_color": "顏色",
+      "tint_title": "圖示顏色",
+      "tint_theme": "主題的"
     }
   },
   "page": {
@@ -1206,5 +1213,16 @@
       "12": "12月"
     }
   },
-  "network": {"offline": "無連線", "reconnect": "按A重新連線"}
+  "network": {
+    "offline": "無連線",
+    "reconnect": "按A重新連線"
+  },
+  "palette": {
+    "mine": "我的顏色",
+    "mine_one": "你的顏色之一",
+    "add": "儲存此顏色",
+    "remove": "移除",
+    "more": "更多顏色",
+    "by_theme": "目前由主題決定：個人化 > HOME menu中的「主題顏色」"
+  }
 }

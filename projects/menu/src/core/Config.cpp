@@ -205,6 +205,16 @@ bool AppConfig::load() {
             for (std::size_t i = 0; i < shellColors.size() && i < it->size(); ++i)
                 if ((*it)[i].is_number_integer()) shellColors[i] = (*it)[i].get<int>();
         for (int& value : shellColors) value = color(value, kShellCoverColor);
+        readJsonOpt(j, "themeColors", themeColors);
+        myColors.clear();
+        if (auto it = j.find("myColors"); it != j.end() && it->is_array())
+            for (const auto& own : *it) {
+                if (!own.is_number_integer() || myColors.size() >= 10) continue;
+                const int value = own.get<int>();
+                if (value < 0 || !switchu::folders::isCustomColor(value)) continue;
+                const int clean = switchu::folders::sanitizeColorIndex(value);
+                if (std::find(myColors.begin(), myColors.end(), clean) == myColors.end()) myColors.push_back(clean);
+            }
         gameShells.clear();
         if (auto it = j.find("gameShells"); it != j.end() && it->is_object())
             for (const auto& [id, own] : it->items()) {
@@ -290,6 +300,9 @@ bool AppConfig::load() {
             readJsonOpt(value, "hue", tint.hue);
             readJsonOpt(value, "sat", tint.sat);
             readJsonOpt(value, "light", tint.light);
+            readJsonOpt(value, "color", tint.color);
+            tint.color = tint.color > 0 && switchu::folders::isCustomColor(tint.color)
+                ? switchu::folders::sanitizeColorIndex(tint.color) : 0;
             if (tint.matchTheme)
                 tint.enabled = true;
             tint.hue = std::clamp(tint.hue, 0.f, 1.f);
@@ -540,6 +553,8 @@ bool AppConfig::save() const {
     j["steamGridDbShowInFolders"] = steamGridDbShowInFolders;
     j["rowShape"] = static_cast<int>(rowShape);
     j["shellColors"] = shellColors;
+    j["themeColors"] = themeColors;
+    j["myColors"] = myColors;
     {
         auto own = nlohmann::json::object();
         for (const auto& [id, shell] : gameShells) {
@@ -591,6 +606,7 @@ bool AppConfig::save() const {
                 {"hue", std::clamp(tint.hue, 0.f, 1.f)},
                 {"sat", std::clamp(tint.sat, 0.f, 1.f)},
                 {"light", std::clamp(tint.light, 0.f, 1.f)},
+                {"color", tint.color},
             };
         }
         j["iconPackTints"] = std::move(tints);

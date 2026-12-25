@@ -7,6 +7,7 @@
 #include <nxui/Theme.hpp>
 #include <nxui/core/Animation.hpp>
 #include <nxui/widgets/GlassWidget.hpp>
+#include "widgets/ColorPalette.hpp"
 #include "widgets/SelectionCursor.hpp"
 #include <cstdint>
 #include <string>
@@ -237,6 +238,8 @@ public:
         // A small picture before the text, asked for each frame (null: none, or
         // still loading).
         std::function<nxui::Texture*()> thumb;
+        // Of an action, its colour beside the button's text: it opens the palette.
+        std::function<nxui::Color()> swatch;
         nxui::Font*              previewFont = nullptr;
         std::string              previewText;
         // Destructive actions (delete/uninstall/wipe) — red link, no chevron.
@@ -318,6 +321,8 @@ public:
     // The row left where an option was: opens its new place.
     SettingItem movedRow(std::string label, CustomizeTab tab);
     bool dropdownOpen() const { return m_dropdownOpen || m_dropdownClosing; }
+    void openPalette(ColorPalette::Request request);
+    const ColorPalette& palette() const { return m_palette; }
 
 protected:
     virtual void buildTabs() = 0;
@@ -518,6 +523,9 @@ protected:
     void drawDropdown(nxui::Renderer& ren, const nxui::Rect& panel, float opacity);
     void drawTrackChangedToast(nxui::Renderer& ren, const nxui::Rect& panel, float opacity);
     void syncDebugWireframeRects(const nxui::Rect& panel);
+    void drawPalette(nxui::Renderer& ren, const nxui::Rect& panel, float opacity);
+    // What the palette did with a button; true: it was open, and it is dealt with.
+    bool paletteDid(ColorPalette::Did did);
     void openDropdown(int rawIdx);
     void closeDropdown(bool animated);
 
@@ -562,6 +570,7 @@ protected:
     float m_contentStaggerT = kContentStaggerDone;
 
     IntCb m_openCustomizeCb;
+    ColorPalette m_palette;
     bool m_dropdownOpen = false;
     bool m_dropdownClosing = false;
     int  m_dropdownRawIdx = -1;

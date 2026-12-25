@@ -1,4 +1,6 @@
 #include "WiiUMenuApp.hpp"
+#include "widgets/ThemeTone.hpp"
+#include "core/Discard.hpp"
 #include "icons/IconPackInstaller.hpp"
 #include "icons/IconPackManager.hpp"
 #include "icons/PackGlyphs.hpp"
@@ -42,12 +44,6 @@ size_t appendMp3TracksFromDir(AudioManager& audio,
 namespace {
 
 void invalidateThemeShopScanCache();
-
-bool removeDirectoryRecursive(const std::string& path) {
-    std::error_code ec;
-    std::filesystem::remove_all(path, ec);
-    return !ec;
-}
 
 bool pathExists(const std::string& path) {
     if (path.empty())
@@ -2367,18 +2363,13 @@ void WiiUMenuApp::createThemeShop() {
             startThemePackageTransfer(entryCopy, applyAfterInstall);
         };
 
-        // Finish any in-flight uninstall before we decide "already installed".
-        if (m_themeDeleteFuture.valid()) {
-            m_themeDeleteFuture.wait();
-            m_themeDeleteFuture = {};
-        }
-
         // Only a real package (theme.json) counts. Empty/orphan folders left by a
         // failed async delete used to trigger a bogus "Replace Installed Theme".
         const bool packagePresent = pathExists(joinPath(destination, "theme.json"));
         if (!packagePresent) {
             if (pathExists(destination)) {
-                const bool cleaned = removeDirectoryRecursive(destination);
+                const bool cleaned = switchu::discard::folder(destination);
+                emptyTrash();
                 DebugLog::log("[themeshop] cleared orphan theme folder before install: %s (%s)",
                               safeLogPath(destination), cleaned ? "ok" : "failed");
             }
@@ -2433,6 +2424,7 @@ void WiiUMenuApp::createThemeShop() {
     };
 
     m_themeShop = std::make_shared<ThemeShopScreen>();
+    emptyTrash(); // (of another day)
     if (m_overlayLayer) {
         m_overlayLayer->addChild(m_themeShop);
     }
@@ -2449,6 +2441,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
     m_themeShop->setBatterySaverState(m_config.batterySaver);
+    m_themeShop->setThemeColorsState(m_config.themeColors);
     m_themeShop->setLockScreenState(m_config.lockScreenEnabled);
     m_themeShop->setPowerButtonAction(m_config.powerButtonAction);
     m_themeShop->setLockScreenClockFontState(m_config.lockScreenClockFont);
@@ -2475,21 +2468,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,
                                      m_activeColors.accentS,
                                      m_activeColors.accentL);
-    {
-        std::unordered_map<std::string, ThemeShopScreen::IconPackTintState> tints;
-        for (const auto& [packId, tint] : m_config.iconPackTints) {
-            ThemeShopScreen::IconPackTintState state;
-            state.enabled = tint.enabled;
-            state.flatten = tint.flatten;
-            state.grayscale = tint.grayscale;
-            state.matchTheme = tint.matchTheme;
-            state.hue = tint.hue;
-            state.sat = tint.sat;
-            state.light = tint.light;
-            tints[packId] = state;
-        }
-        m_themeShop->setIconPackTintState(tints);
-    }
+    m_themeShop->setIconPackTintState(m_config.iconPackTints);
     m_themeShop->setInputSource(&app().input());
     refreshAutoThemeSummary();
     m_themeShop->setCursorMotionModeState(m_config.cursorMotionMode);
@@ -2523,6 +2502,11 @@ void WiiUMenuApp::createThemeShop() {
         m_config.sortLargeTiles = enabled;
         queueConfigSave();
         reflowHomeGrid();
+    });
+    m_themeShop->onThemeColorsChange([this](bool enabled) {
+        m_config.themeColors = enabled;
+        queueConfigSave();
+        syncThemeTones();
     });
     m_themeShop->onBatterySaverChange([this](bool enabled) {
         applyBatterySaver(enabled);
@@ -2841,11 +2825,7 @@ void WiiUMenuApp::createThemeShop() {
     });
     m_themeShop->onIconPackTintChange([this](const std::string& packId,
                                              const ThemeShopScreen::IconPackTintState& tint) {
-        AppConfig::IconPackTint cfg;
-        cfg.enabled = tint.enabled;
-        cfg.flatten = tint.flatten;
-        cfg.grayscale = tint.grayscale;
-        cfg.matchTheme = tint.matchTheme;
+        AppConfig::IconPackTint cfg = tint;
         cfg.hue = std::clamp(tint.hue, 0.f, 1.f);
         cfg.sat = std::clamp(tint.sat, 0.f, 1.f);
         cfg.light = std::clamp(tint.light, 0.f, 1.f);
@@ -2854,6 +2834,7 @@ void WiiUMenuApp::createThemeShop() {
             && previous.flatten == cfg.flatten
             && previous.grayscale == cfg.grayscale
             && previous.matchTheme == cfg.matchTheme
+            && previous.color == cfg.color
             && std::fabs(previous.hue - cfg.hue) < 0.0005f
             && std::fabs(previous.sat - cfg.sat) < 0.0005f
             && std::fabs(previous.light - cfg.light) < 0.0005f)
@@ -3223,6 +3204,7 @@ void WiiUMenuApp::removeIconPack(const std::string& packId) {
         return;
     }
 
+    emptyTrash();
     m_config.iconPackTints.erase(packId);
     queueConfigSave();
     invalidateThemeShopScanCache();
@@ -3934,6 +3916,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
     m_themeShop->setBatterySaverState(m_config.batterySaver);
+    m_themeShop->setThemeColorsState(m_config.themeColors);
     m_themeShop->setLockScreenState(m_config.lockScreenEnabled);
     m_themeShop->setPowerButtonAction(m_config.powerButtonAction);
     m_themeShop->setLockScreenClockFontState(m_config.lockScreenClockFont);
@@ -3973,21 +3956,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,
                                      m_activeColors.accentS,
                                      m_activeColors.accentL);
-    {
-        std::unordered_map<std::string, ThemeShopScreen::IconPackTintState> tints;
-        for (const auto& [packId, tint] : m_config.iconPackTints) {
-            ThemeShopScreen::IconPackTintState state;
-            state.enabled = tint.enabled;
-            state.flatten = tint.flatten;
-            state.grayscale = tint.grayscale;
-            state.matchTheme = tint.matchTheme;
-            state.hue = tint.hue;
-            state.sat = tint.sat;
-            state.light = tint.light;
-            tints[packId] = state;
-        }
-        m_themeShop->setIconPackTintState(tints);
-    }
+    m_themeShop->setIconPackTintState(m_config.iconPackTints);
     // The entry scans stat / parse every installed theme and icon pack on the SD
     // card (~350 ms). Mutations call this with forceEntries=true; the open path
     // only rebuilds when the inputs the lists depend on actually changed.
@@ -4987,6 +4956,7 @@ void WiiUMenuApp::rebuildThemeFromColors() {
                   safeLogPath(m_effectivePreset.installPath));
     m_theme = m_effectivePreset.toTheme();
     DebugLog::log("[theme-apply] theme object rebuilt");
+    syncThemeTones();
 
     DebugLog::log("[theme-apply] applyThemeResources start: preset=%s",
                   safeLogPath(m_effectivePreset.id.empty() ? m_effectivePreset.name : m_effectivePreset.id));
@@ -5010,6 +4980,14 @@ ThemePreset* WiiUMenuApp::findPresetPtr(const std::string& name) {
     for (auto& p : m_allPresets)
         if (p.id == name || p.name == name) return &p;
     return nullptr;
+}
+
+// What switchu::discard::folder() moved aside, out of the menu's thread.
+void WiiUMenuApp::emptyTrash() {
+    if (m_trashFuture.valid() && m_trashFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return; // it looks again before it ends
+    m_stopEmptyingTrash = false;
+    m_trashFuture = m_threadPool.submit([this]() { switchu::discard::empty(m_stopEmptyingTrash); });
 }
 
 void WiiUMenuApp::deletePreset(const std::string& presetId) {
@@ -5099,21 +5077,11 @@ void WiiUMenuApp::deletePreset(const std::string& presetId) {
     }
 
     if (source == ThemePresetSource::InstalledPackage && !installPath.empty()) {
-        if (m_themeDeleteFuture.valid()) {
-            m_themeDeleteFuture.wait();
-            m_themeDeleteFuture = {};
-        }
-        // Sync remove so Installed → Community reinstall does not race an orphan folder.
-        const bool removed = removeDirectoryRecursive(installPath);
+        const bool removed = switchu::discard::folder(installPath);
         DebugLog::log("[theme-delete] removal %s: %s",
                       removed ? "complete" : "failed", safeLogPath(installPath));
-        if (!removed || pathExists(installPath)) {
-            // One more pass after resources have switched away.
-            const bool retry = removeDirectoryRecursive(installPath);
-            DebugLog::log("[theme-delete] retry %s: %s",
-                          retry ? "complete" : "failed", safeLogPath(installPath));
-        }
     }
+    emptyTrash();
 
     invalidateThemeShopScanCache();
     refreshThemeShopState();
@@ -5318,16 +5286,38 @@ void WiiUMenuApp::syncSoftwareDeletion() {
     m_softwareDeleteClosesGameOptions = false;
 }
 
-void WiiUMenuApp::rematchIconPackTintsToTheme(bool syncSidebar) {
-    float accentH = m_activeColors.accentH;
-    float accentS = m_activeColors.accentS;
-    float accentL = m_activeColors.accentL;
-    if (accentS < 0.05f && accentL < 0.08f
-        && (m_activeColors.cursorS >= 0.05f || m_activeColors.cursorL >= 0.08f)) {
-        accentH = m_activeColors.cursorH;
-        accentS = std::max(0.f, m_activeColors.cursorS);
-        accentL = std::max(0.f, m_activeColors.cursorL);
+std::array<float, 3> WiiUMenuApp::themeAccentHsl() const {
+    const auto& c = m_activeColors;
+    if (c.accentS < 0.05f && c.accentL < 0.08f && (c.cursorS >= 0.05f || c.cursorL >= 0.08f))
+        return {c.cursorH, std::max(0.f, c.cursorS), std::max(0.f, c.cursorL)};
+    return {c.accentH, c.accentS, c.accentL};
+}
+
+// "Theme colors", as the config and the theme are now. What is drawn asks for
+// its tone at each frame; only what keeps its colour is done again.
+void WiiUMenuApp::syncThemeTones() {
+    namespace tones = switchu::tones;
+    const auto [h, s, l] = themeAccentHsl();
+    const nxui::Color accent = nxui::Color::fromHSL(h, s, l);
+    const bool same = tones::s_on == m_config.themeColors
+        && (!tones::s_on || switchu::folders::packCustomColor(tones::s_accent) == switchu::folders::packCustomColor(accent));
+    tones::s_on = m_config.themeColors;
+    tones::s_accent = accent;
+    if (same || !m_grid) return;
+    for (const auto& folder : m_folderStore.all()) refreshFolderPeekComposite(folder.id);
+    if (const auto* open = m_openFolderId != 0 ? m_folderStore.find(m_openFolderId) : nullptr) {
+        if (m_pageIndicator) m_pageIndicator->setActiveColor(folderTint(*open));
+        if (m_folderZoom) m_folderZoom->showStatic(folderPanelRect(), folderTint(*open));
     }
+    for (const auto& widget : m_widgetStore.all()) refreshWidgetIcon(widget.id);
+}
+
+nxui::Color WiiUMenuApp::folderTint(const switchu::folders::Folder& folder) {
+    return switchu::folders::colorForIndex(switchu::tones::apply(folder.colorIndex, folderTitleId(folder.id)));
+}
+
+void WiiUMenuApp::rematchIconPackTintsToTheme(bool syncSidebar) {
+    const auto [accentH, accentS, accentL] = themeAccentHsl();
     if (m_themeShop)
         m_themeShop->setThemeMatchAccent(accentH, accentS, accentL);
 
@@ -5366,19 +5356,7 @@ void WiiUMenuApp::rematchIconPackTintsToTheme(bool syncSidebar) {
         syncColourIconContrast();
     // Push rematched tints into Theme Shop before invalidating so hslKeys match.
     if (m_themeShop) {
-        std::unordered_map<std::string, ThemeShopScreen::IconPackTintState> tints;
-        for (const auto& [packId, tint] : m_config.iconPackTints) {
-            ThemeShopScreen::IconPackTintState state;
-            state.enabled = tint.enabled;
-            state.flatten = tint.flatten;
-            state.grayscale = tint.grayscale;
-            state.matchTheme = tint.matchTheme;
-            state.hue = tint.hue;
-            state.sat = tint.sat;
-            state.light = tint.light;
-            tints[packId] = state;
-        }
-        m_themeShop->setIconPackTintState(tints);
+        m_themeShop->setIconPackTintState(m_config.iconPackTints);
         m_themeShop->setThemeMatchAccent(accentH, accentS, accentL);
         m_themeShop->invalidateIconPackPreviews();
     }

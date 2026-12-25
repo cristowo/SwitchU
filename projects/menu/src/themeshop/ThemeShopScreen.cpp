@@ -1,4 +1,5 @@
 #include "ThemeShopScreen.hpp"
+#include "widgets/FolderPalette.hpp"
 
 #include "ThemeShopLayout.hpp"
 #include "ThemeShopPreviewPipeline.hpp"
@@ -692,15 +693,6 @@ bool ThemeShopScreen::showSelectedIconTintControls() const {
     return entry && entry->installed;
 }
 
-bool ThemeShopScreen::selectedIconShowsHueSat() const {
-    if (!selectedIconCustomTint())
-        return false;
-    // Grayscale + Custom tint colorizes with H/S (uniform hue). Flatten alone
-    // still shows H/S unless grayscale+flatten uses the flat gray fill path —
-    // keep H/S visible whenever Custom tint is on so Match/tint stay editable.
-    return true;
-}
-
 ThemeShopScreen::IconPackTintState ThemeShopScreen::iconPackTintFor(const std::string& packId) const {
     auto it = m_iconPackTints.find(packId.empty() ? "default" : packId);
     if (it != m_iconPackTints.end())
@@ -737,7 +729,18 @@ void ThemeShopScreen::beginIconPackTintDraft() {
     m_draftTintPackId = (entry && !entry->id.empty()) ? entry->id : "default";
     m_draftTint = iconPackTintFor(m_draftTintPackId);
     m_draftTintActive = true;
-    m_tintSliderHoldTime = 0.f;
+    // One from when it was three sliders over the icons' own colours: the one those give.
+    if (m_draftTint.enabled && !m_draftTint.matchTheme && m_draftTint.color == 0) {
+        float h = 0.f, s = 0.45f, l = 0.55f;
+        if (entry) switchu::icons::probeIconMeanHsl(entry->coverPath, h, s, l);
+        const auto moved = [](float value, float pivot) {
+            return pivot <= 0.5f ? value * pivot * 2.f : value + (1.f - value) * (pivot - 0.5f) * 2.f;
+        };
+        h = m_draftTint.grayscale ? m_draftTint.hue : h + m_draftTint.hue - 0.5f;
+        s = m_draftTint.grayscale ? m_draftTint.sat : moved(s, m_draftTint.sat);
+        m_draftTint.color = switchu::folders::packCustomColor(
+            nxui::Color::fromHSL(h - std::floor(h), s, moved(l, m_draftTint.light)));
+    }
 }
 
 void ThemeShopScreen::discardIconPackTintDraft() {
@@ -756,7 +759,6 @@ void ThemeShopScreen::discardIconPackTintDraft() {
     m_draftTintActive = false;
     m_draftTintPackId.clear();
     m_draftTint = {};
-    m_tintSliderHoldTime = 0.f;
 }
 
 void ThemeShopScreen::commitDraftIconPackTint() {
@@ -775,42 +777,65 @@ bool ThemeShopScreen::applyMatchThemePivotsToTint(IconPackTintState& tint,
                                                  const std::string& meanSamplePath) const {
     if (!m_themeMatchAccentValid)
         return false;
-    float meanH = 0.f, meanS = 0.45f, meanL = 0.55f;
-    if (!meanSamplePath.empty())
-        switchu::icons::probeIconMeanHsl(meanSamplePath, meanH, meanS, meanL);
-    float accentH = m_themeMatchAccentH;
-    float accentS = m_themeMatchAccentS;
-    float accentL = m_themeMatchAccentL;
+    float accentS = m_themeMatchAccentS, accentL = m_themeMatchAccentL;
     // Prefer cursor-like accent when theme accent is near-black with no chroma.
     if (accentS < 0.05f && accentL < 0.08f) {
         accentS = std::max(accentS, 0.45f);
         accentL = std::max(accentL, 0.45f);
     }
-    tint.enabled = true;
     tint.matchTheme = true;
-    if (tint.grayscale) {
-        // Grayscale colorize uses absolute H/S (one accent hue over gray luma).
-        tint.hue = accentH - std::floor(accentH);
-        tint.sat = accentS;
-        tint.light = switchu::icons::computeMatchThemePivots(
-            meanH, meanS, meanL, accentH, accentS, accentL).light;
-    } else {
-        const auto pivots = switchu::icons::computeMatchThemePivots(
-            meanH, meanS, meanL, accentH, accentS, accentL);
-        tint.hue = pivots.hue;
-        tint.sat = pivots.sat;
-        tint.light = pivots.light;
-    }
+    tintTowards(tint, meanSamplePath, m_themeMatchAccentH, accentS, accentL, false);
     return true;
 }
 
-void ThemeShopScreen::setIconCustomTintEnabled(bool enabled) {
+void ThemeShopScreen::tintTowards(IconPackTintState& tint, const std::string& samplePath, float h, float s, float l,
+                                  bool exact) {
+    // Kept: a bar asks at each step, and it reads the whole picture.
+    static std::string probed;
+    static std::array<float, 3> mean;
+    if (probed != samplePath || samplePath.empty()) {
+        mean = {0.f, 0.45f, 0.55f};
+        const bool ok = switchu::icons::probeIconMeanHsl(samplePath, mean[0], mean[1], mean[2]);
+        probed = ok ? samplePath : std::string();
+    }
+    const auto pivots = switchu::icons::computeMatchThemePivots(mean[0], mean[1], mean[2], h, s, l, exact);
+    tint.enabled = true;
+    // Grayscale colorize uses absolute H/S (one hue over gray luma).
+    tint.hue = tint.grayscale ? h - std::floor(h) : pivots.hue;
+    tint.sat = tint.grayscale ? s : pivots.sat;
+    tint.light = pivots.light;
+}
+
+int ThemeShopScreen::iconTintColor() const {
+    const auto& tint = selectedIconPackTint();
+    if (tint.matchTheme)
+        return switchu::folders::packCustomColor(
+            nxui::Color::fromHSL(m_themeMatchAccentH, m_themeMatchAccentS, m_themeMatchAccentL));
+    if (!tint.enabled) return kNoIconTint;
+    return tint.color != 0 ? tint.color : switchu::folders::packCustomColor(nxui::Color::fromHSL(tint.hue, tint.sat, tint.light));
+}
+
+void ThemeShopScreen::setIconTintColor(int color) {
     auto& tint = selectedIconPackTint();
-    if (tint.enabled == enabled)
-        return;
-    tint.enabled = enabled;
-    if (!enabled)
-        tint.matchTheme = false;
+    tint.matchTheme = false;
+    tint.enabled = color >= 0;
+    if (color < 0) return;
+    // Packed, so that 0 is none.
+    tint.color = switchu::folders::packCustomColor(switchu::folders::colorForIndex(color));
+    retint(tint);
+}
+
+// Again, to what it has to look like.
+void ThemeShopScreen::retint(IconPackTintState& tint) {
+    const auto* entry = selectedThemeShopEntry();
+    const std::string samplePath = entry ? entry->coverPath : std::string();
+    if (tint.matchTheme) {
+        applyMatchThemePivotsToTint(tint, samplePath);
+    } else if (tint.enabled && tint.color != 0) {
+        float h = 0.f, s = 0.f, l = 0.f;
+        switchu::folders::colorForIndex(tint.color).toHSL(h, s, l);
+        tintTowards(tint, samplePath, h, s, l, true);
+    }
 }
 
 void ThemeShopScreen::setIconMatchThemeEnabled(bool enabled) {
@@ -827,9 +852,8 @@ void ThemeShopScreen::setIconMatchThemeEnabled(bool enabled) {
     } else {
         if (!tint.matchTheme)
             return;
-        // Leave auto-adjusted HSL as the Custom tint starting point.
-        tint.matchTheme = false;
-        tint.enabled = true;
+        // The theme's of now stays, as a color chosen by hand.
+        setIconTintColor(iconTintColor());
     }
     // Persist Match immediately so theme switches keep the mode (and HOME
     // rematch) even if the user has not pressed Apply yet.
@@ -848,14 +872,7 @@ void ThemeShopScreen::setIconFlattenEnabled(bool enabled) {
     if (tint.flatten == enabled)
         return;
     tint.flatten = enabled;
-    // Solid keeps the pack's mean hue now — do not seed Light to 0/1 (that
-    // forced black-on-Light / white-on-Dark and made L feel broken).
-    if (tint.matchTheme) {
-        std::string samplePath;
-        if (const auto* entry = selectedThemeShopEntry())
-            samplePath = entry->coverPath;
-        applyMatchThemePivotsToTint(tint, samplePath);
-    }
+    retint(tint);
 }
 
 void ThemeShopScreen::setIconGrayscaleEnabled(bool enabled) {
@@ -863,58 +880,7 @@ void ThemeShopScreen::setIconGrayscaleEnabled(bool enabled) {
     if (tint.grayscale == enabled)
         return;
     tint.grayscale = enabled;
-    // Keep Match theme: rematch so H/S become absolute accent colorize pivots.
-    if (tint.matchTheme) {
-        std::string samplePath;
-        if (const auto* entry = selectedThemeShopEntry())
-            samplePath = entry->coverPath;
-        applyMatchThemePivotsToTint(tint, samplePath);
-    }
-}
-
-void ThemeShopScreen::maybeSeedFlattenLightDefault() {
-    // No-op: Solid no longer forces theme-polarity black/white.
-}
-
-void ThemeShopScreen::setIconTintHue(float hue01) {
-    hue01 = std::clamp(hue01, 0.f, 1.f);
-    auto& tint = selectedIconPackTint();
-    if (std::fabs(tint.hue - hue01) < 0.0005f)
-        return;
-    tint.hue = hue01;
-    tint.matchTheme = false;
-}
-
-void ThemeShopScreen::setIconTintSat(float sat01) {
-    sat01 = std::clamp(sat01, 0.f, 1.f);
-    auto& tint = selectedIconPackTint();
-    if (std::fabs(tint.sat - sat01) < 0.0005f)
-        return;
-    tint.sat = sat01;
-    tint.matchTheme = false;
-}
-
-void ThemeShopScreen::setIconTintLight(float light01) {
-    light01 = std::clamp(light01, 0.f, 1.f);
-    auto& tint = selectedIconPackTint();
-    if (std::fabs(tint.light - light01) < 0.0005f)
-        return;
-    tint.light = light01;
-    tint.matchTheme = false;
-}
-
-void ThemeShopScreen::nudgeIconTintHue(float delta) {
-    float hue = selectedIconPackTint().hue + delta;
-    hue -= std::floor(hue);
-    setIconTintHue(hue);
-}
-
-void ThemeShopScreen::nudgeIconTintSat(float delta) {
-    setIconTintSat(selectedIconPackTint().sat + delta);
-}
-
-void ThemeShopScreen::nudgeIconTintLight(float delta) {
-    setIconTintLight(selectedIconPackTint().light + delta);
+    retint(tint); // its H/S become absolute, or pivots again
 }
 
 switchu::icons::HslAdjust ThemeShopScreen::hslAdjustFromTint(const IconPackTintState& tint) const {
@@ -931,39 +897,6 @@ switchu::icons::HslAdjust ThemeShopScreen::hslAdjustFromTint(const IconPackTintS
 switchu::icons::HslAdjust ThemeShopScreen::hslAdjustForPack(const std::string& packId) const {
     // Committed tint only - Icons grid + HOME stay frozen while drafting.
     return hslAdjustFromTint(iconPackTintFor(packId));
-}
-
-void ThemeShopScreen::updateTintSliderAnalog(float dt) {
-    if (!m_input || !m_detailOpen || !selectedIconCustomTint())
-        return;
-    if (m_detailFocusArea != DetailFocusArea::TintHue
-        && m_detailFocusArea != DetailFocusArea::TintSat
-        && m_detailFocusArea != DetailFocusArea::TintLight)
-        return;
-
-    // Stick only here - D-pad uses discrete steps in handleCustomNavLeft/Right.
-    // Stick magnitude = walk→run; hold time adds a light accel curve.
-    float axis = m_input->leftStickX();
-
-    constexpr float kDead = 0.16f;
-    if (std::fabs(axis) < kDead) {
-        m_tintSliderHoldTime = 0.f;
-        return;
-    }
-
-    m_tintSliderHoldTime += dt;
-    const float mag = std::clamp((std::fabs(axis) - kDead) / (1.f - kDead), 0.f, 1.f);
-    // Walk→run from stick throw; hold accel ramps slower and caps lower.
-    const float speed = 0.14f + mag * mag * 1.40f;
-    const float accel = 1.f + std::min(1.55f, m_tintSliderHoldTime * 0.42f);
-    const float delta = std::copysign(speed * accel * dt, axis);
-
-    if (m_detailFocusArea == DetailFocusArea::TintHue)
-        nudgeIconTintHue(delta);
-    else if (m_detailFocusArea == DetailFocusArea::TintSat)
-        nudgeIconTintSat(delta);
-    else
-        nudgeIconTintLight(delta);
 }
 
 void ThemeShopScreen::invalidateIconPackPreviews(const std::string& coverPathFilter) {

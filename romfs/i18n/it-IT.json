@@ -281,7 +281,8 @@
       "used": "Usato",
       "summary": "Riepilogo",
       "details": "Dettagli",
-      "delete": "Elimina"
+      "delete": "Elimina",
+      "measuring": "Calcolo..."
     },
     "about": {
       "version": "Versione",
@@ -500,6 +501,15 @@
       "pagination_actions": "Sinistra e destra cambiano pulsante. A cambia pagina. Su alla griglia.",
       "no_theme": "Nessun tema",
       "grid_actions": "Croce direzionale per navigare. A apre dettagli. B torna alle schede."
+    },
+    "options": {
+      "theme_colors": "Colori del tema",
+      "theme_colors_desc": "Custodie, cartelle e cornici prendono il colore del tema, ognuna un po' diversa. Disattivandolo tornano i tuoi."
+    },
+    "icons": {
+      "tint_color": "Colore",
+      "tint_title": "Colore delle icone",
+      "tint_theme": "Quello del tema"
     }
   },
   "hint": {
@@ -509,7 +519,8 @@
     "voice": "Voce",
     "sort_custom": "Il mio ordine",
     "sort_alpha": "A-Z",
-    "sort_recent": "Recenti"
+    "sort_recent": "Recenti",
+    "shell_shape": "Forma"
   },
   "accessibility": {
     "speech": {
@@ -892,7 +903,11 @@
     "hint": "A per il lettore musicale."
   },
   "music": {
-    "legend": {"search": "Cerca", "back": "Indietro", "close": "Chiudi"},
+    "legend": {
+      "search": "Cerca",
+      "back": "Indietro",
+      "close": "Chiudi"
+    },
     "search_songs": "Cerca brani",
     "filter_empty": "Nessun brano corrisponde",
     "page": "Pagina",
@@ -919,5 +934,16 @@
     "top_hits": "Successi del momento",
     "search_title": "Cerca su YouTube Music"
   },
-  "network": {"offline": "Nessuna connessione", "reconnect": "A per riconnettersi."}
+  "network": {
+    "offline": "Nessuna connessione",
+    "reconnect": "A per riconnettersi."
+  },
+  "palette": {
+    "mine": "I miei colori",
+    "mine_one": "Uno dei tuoi",
+    "add": "Salva questo colore",
+    "remove": "Rimuovi",
+    "more": "Altri colori",
+    "by_theme": "Ora li dà il tema: \"Colori del tema\", in Personalizza > HOME menu."
+  }
 }

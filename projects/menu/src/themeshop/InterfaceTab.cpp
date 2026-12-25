@@ -1,5 +1,6 @@
 #include "ThemeShopTabBuilders.hpp"
 #include "settings/tabs/TabBuilders.hpp"
+#include "widgets/ThemeTone.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
@@ -75,6 +76,30 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
     }
 
     addSection(i18n.tr("themeshop.options.both_section", "In both views"));
+    {
+        SettingItem it;
+        it.label = i18n.tr("themeshop.options.theme_colors", "Theme colors");
+        it.description = i18n.tr("themeshop.options.theme_colors_desc",
+            "Covers, folders and frames take the theme's color, each a little different. Yours come back when off.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_themeColors;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.extraHeight = 46.f;
+        it.drawExtra = [](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
+            const float side = std::min(34.f, area.height);
+            for (int i = 0; i < 8; ++i) {
+                const int tone = switchu::tones::toneOf(switchu::tones::s_accent, static_cast<std::uint64_t>(i));
+                ColorPalette::drawSwatch(ren, {area.x + (side + 10.f) * static_cast<float>(i), area.y, side, side},
+                                         switchu::folders::colorForIndex(tone), false, &theme,
+                                         opacity * (switchu::tones::s_on ? 1.f : 0.45f));
+            }
+        };
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_themeColors = self.boolVal;
+            if (screen.m_themeColorsCb) screen.m_themeColorsCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.action_hints", "Action Hints");

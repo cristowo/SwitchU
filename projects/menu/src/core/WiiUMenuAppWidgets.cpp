@@ -184,7 +184,7 @@ WidgetFace WiiUMenuApp::widgetFaceFor(const Widget& widget) const {
     face.pinned = WidgetEditScreen::isPinned(widget);
     face.style = std::clamp(widget.style, 0, styleCount(widget.type) - 1);
     if ((widget.type == WidgetType::Pin && widget.border != kPinNoBorder) || face.framed())
-        face.border = switchu::folders::colorForIndex(widget.border);
+        face.border = switchu::folders::colorForIndex(switchu::tones::apply(widget.border, widget.id));
     if (face.pinned) {
         SpotifyPin pin;
         if (loadSpotifyPin(widget.assetRef, pin)) {

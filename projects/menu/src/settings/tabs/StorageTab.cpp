@@ -6,7 +6,9 @@
 #include <switchu/control_cache.hpp>
 #endif
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <cstring>
 #include <cstdio>
 #include <fmt/format.h>
@@ -84,50 +86,23 @@ uint64_t queryApplicationSize(uint64_t titleId) {
 namespace {
 
 std::string storageLocationLabel(const nxui::I18n& i18n, u8 storageId);
-std::string formatAppDetails(const std::string& location,
-                             const std::string& sizeText,
-                             const std::string& status);
 
-std::string applicationStorageLocation(uint64_t titleId, const nxui::I18n& i18n) {
-#ifdef SWITCHU_HOMEBREW
-    (void)titleId;
-    (void)i18n;
-    return std::string();
-#else
-    if (titleId == 0)
-        return std::string();
-
+// Where it is, or None.
+NcmStorageId applicationStorage(uint64_t titleId) {
+#ifndef SWITCHU_HOMEBREW
     NsApplicationContentMetaStatus statuses[64] = {};
     s32 count = 0;
-    if (R_FAILED(nsListApplicationContentMetaStatus(titleId, 0, statuses, 64, &count)) || count <= 0)
-        return std::string();
-
+    if (titleId == 0 || R_FAILED(nsListApplicationContentMetaStatus(titleId, 0, statuses, 64, &count)))
+        return NcmStorageId_None;
     for (int i = 0; i < count; ++i) {
-        switch (static_cast<NcmStorageId>(statuses[i].storageID)) {
-            case NcmStorageId_SdCard:
-                return storageLocationLabel(i18n, statuses[i].storageID);
-            case NcmStorageId_BuiltInUser:
-                return storageLocationLabel(i18n, statuses[i].storageID);
-            case NcmStorageId_BuiltInSystem:
-                return storageLocationLabel(i18n, statuses[i].storageID);
-            default:
-                break;
-        }
+        const auto storage = static_cast<NcmStorageId>(statuses[i].storageID);
+        if (storage == NcmStorageId_SdCard || storage == NcmStorageId_BuiltInUser || storage == NcmStorageId_BuiltInSystem)
+            return storage;
     }
-
-    return std::string();
+#else
+    (void)titleId;
 #endif
-}
-
-std::string formatAppOption(const std::string& title,
-                            const std::string& location,
-                            const std::string& sizeText,
-                            const std::string& status) {
-    std::string result = title;
-    std::string detail = formatAppDetails(location, sizeText, status);
-    if (!detail.empty())
-        result += "  -  " + detail;
-    return result;
+    return NcmStorageId_None;
 }
 
 std::string formatMessageWithTitle(const std::string& pattern, const std::string& title) {
@@ -139,22 +114,6 @@ std::string formatMessageWithTitle(const std::string& pattern, const std::string
     fmtPattern.replace(pos, 2, "{}");
     return fmt::format(fmt::runtime(fmtPattern), title);
 }
-
-std::string formatAppPreview(const std::string& title,
-                             const std::string& location,
-                             const std::string& sizeText) 
-{
-    std::string result = title;
-
-    if (!location.empty())
-        result += " — " + location;
-
-    if (!sizeText.empty())
-        result += " — " + sizeText;
-
-    return result;
-}
-
 
 std::string formatAppDetails(const std::string& location,
                              const std::string& sizeText,
@@ -327,6 +286,7 @@ SettingsScreen::Tab settings::tabs::StorageTab::build(SettingsScreen& screen) {
         std::string location;
         std::string sizeText;
         AppState  state;
+        bool measured = false;
     };
 
     std::vector<AppEntry> apps;
@@ -344,13 +304,7 @@ SettingsScreen::Tab settings::tabs::StorageTab::build(SettingsScreen& screen) {
             auto controlInfo = queryApplicationControlInfo(titleId);
             app.title = std::move(controlInfo.title);
             app.state = controlInfo.state;
-            app.location = applicationStorageLocation(titleId, i18n);
-            uint64_t sizeBytes = queryApplicationSize(titleId);
-            if (sizeBytes > 0) {
-                app.sizeText = formatBytes(sizeBytes);
-            } else {
-                app.sizeText = i18n.tr("settings.storage.size_unknown", "Unknown size");
-            }
+            app.sizeText = i18n.tr("settings.storage.measuring", "Calculating...");
             apps.push_back(std::move(app));
         }
     }
@@ -410,18 +364,40 @@ SettingsScreen::Tab settings::tabs::StorageTab::build(SettingsScreen& screen) {
         }
     };
 
-    selector.onChange = [selectedIndex, appsPtr, &i18n, &selector, &selectedDeck](SettingItem& self) {
-        int newIndex = std::clamp(self.intVal, 0, (int)self.options.size() - 1);
-        *selectedIndex = newIndex;
-        const auto& app = (*appsPtr)[newIndex];
-        std::string details = formatAppDetails(app.location,
-                                               app.sizeText,
-                                               appStateLabel(i18n, app.state));
+    const auto showSelected = [selectedIndex, appsPtr, &i18n, &selector, &selectedDeck]() {
+        const auto& app = (*appsPtr)[static_cast<std::size_t>(*selectedIndex)];
+        const std::string details = formatAppDetails(app.location, app.sizeText, appStateLabel(i18n, app.state));
         selector.description = details;
-        if (selectedDeck.deckEntries.size() >= 2) {
-            selectedDeck.deckEntries[0].value = fmt::format("{:016X}", app.titleId);
-            selectedDeck.deckEntries[1].value = details;
+        selectedDeck.deckEntries[0].value = fmt::format("{:016X}", app.titleId);
+        selectedDeck.deckEntries[1].value = details;
+    };
+    selector.onChange = [selectedIndex, appsPtr, showSelected](SettingItem& self) {
+        *selectedIndex = std::clamp(self.intVal, 0, (int)appsPtr->size() - 1);
+        showSelected();
+    };
+    // Where a game is and its size take ~30 ms: of the chosen one only, and
+    // elsewhere. All of them kept this screen from opening for seconds.
+    struct Measure {
+        std::future<std::pair<NcmStorageId, uint64_t>> work;
+        std::size_t app = 0;
+    };
+    t.onUpdate = [appsPtr, selectedIndex, showSelected, &i18n,
+                  measure = std::make_shared<Measure>()](Tab&, TabbedOverlayScreen&) {
+        if (measure->work.valid()) {
+            if (measure->work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            const auto [storage, bytes] = measure->work.get();
+            auto& app = (*appsPtr)[measure->app];
+            app.measured = true;
+            app.location = storage == NcmStorageId_None ? std::string() : storageLocationLabel(i18n, storage);
+            app.sizeText = bytes > 0 ? formatBytes(bytes) : i18n.tr("settings.storage.size_unknown", "Unknown size");
+            showSelected();
         }
+        const auto& app = (*appsPtr)[static_cast<std::size_t>(*selectedIndex)];
+        if (app.measured) return;
+        measure->app = static_cast<std::size_t>(*selectedIndex);
+        measure->work = std::async(std::launch::async, [id = app.titleId]() {
+            return std::pair{applicationStorage(id), queryApplicationSize(id)};
+        });
     };
 
     auto& uninstall = t.items.emplace_back();

@@ -1275,7 +1275,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         ren.beginTilt({drawRect.center(), angles});
         const nxui::Color glass = nxui::Color::lerp(baseColor().withAlpha(1.f),
                                                     shellColor(RowShape::Cartridge), 0.45f);
-        const nxui::Color side = isCardCase() ? switchu::folders::colorForIndex(m_folderColorIndex)
+        const nxui::Color side = isCardCase() ? switchu::folders::colorForIndex(switchu::tones::apply(m_folderColorIndex, m_titleId))
                                               : nxui::Color::lerp(glass, m_shellColor, cart);
         drawShellSides(ren, cart > 0.f ? m_shell : RowShape::Square, drawRect, plateRadius,
                        thickness(drawRect),
@@ -1574,7 +1574,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
         args.scale = s;
         args.opacity = m_opacity;
         args.styleIndex = style;
-        args.accent = switchu::folders::colorForIndex(m_folderColorIndex);
+        args.accent = switchu::folders::colorForIndex(switchu::tones::apply(m_folderColorIndex, m_titleId));
         args.themeMode = m_themeMode;
         args.font = m_font;
         args.title = &m_title;

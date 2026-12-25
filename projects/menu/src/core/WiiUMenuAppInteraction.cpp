@@ -1,6 +1,7 @@
 #include "WiiUMenuApp.hpp"
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/FolderPalette.hpp"
+#include "widgets/ThemeTone.hpp"
 #include "DebugLog.hpp"
 #include "settings/tabs/TabBuilders.hpp" // queryApplicationSize
 #include "settings/ShellRows.hpp"
@@ -1876,20 +1877,13 @@ void WiiUMenuApp::openQuickShell() {
         const RowShape shell = kRowShapeOrder[kFlatShapes + i];
         picker.shells.emplace_back(shell, i18n.tr(rowShapeName(shell).key, rowShapeName(shell).name));
     }
-    const auto first = shells::shellColorChoices(true);
-    picker.colors = shells::withNamedColors(first);
-    picker.lowerUnder = static_cast<int>(first.size());
-    picker.lowerCount = shells::kVividColors;
-    picker.lowerAt = static_cast<int>(picker.colors.size()) - picker.lowerCount;
-    if (std::none_of(picker.colors.begin(), picker.colors.end(),
-                     [&now](const auto& color) { return color.first == now.color; }))
-        picker.colors.emplace_back(now.color, i18n.tr("folder.color_custom", "Custom")); // from its options
+    if (!switchu::tones::s_on) picker.first = shells::shellColorChoices(true); // (the theme gives them, if it does)
     picker.shell = now.shell;
     picker.color = now.color;
     const int cover = static_cast<GlossyIcon*>(focusManager().current())->coverColor();
     const int others = m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)];
-    const auto colorOf = [cover, others](RowShape shell, int color) {
-        return GlossyIcon::shellColor(shell, color == kShellSameColor ? others : color, cover);
+    const auto colorOf = [cover, others, titleId](RowShape shell, int color) {
+        return GlossyIcon::shellColor(shell, switchu::tones::apply(color == kShellSameColor ? others : color, titleId), cover);
     };
     using Screen = GameOptionsScreen;
     const auto square = Screen::faceOf(titleId, RowShape::Square), wide = Screen::faceOf(titleId, RowShape::Wide);
@@ -2755,7 +2749,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
                 icons[static_cast<std::size_t>(index)]->setFolderColorIndex(colorIndex);
         }
         if (m_openFolderId == folderId && m_pageIndicator)
-            m_pageIndicator->setActiveColor(switchu::folders::colorForIndex(colorIndex));
+            m_pageIndicator->setActiveColor(folderTint(*m_folderStore.find(folderId)));
         refreshFolderPeekComposite(folderId);
     });
     m_folderOptions->onGridPick([this, folderId]() { openFolderGridPicker(folderId); });

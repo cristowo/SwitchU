@@ -281,7 +281,8 @@
       "used": "Verwendet",
       "summary": "Zusammenfassung",
       "details": "Details",
-      "delete": "Löschen"
+      "delete": "Löschen",
+      "measuring": "Wird berechnet …"
     },
     "about": {
       "version": "Version",
@@ -500,6 +501,15 @@
       "pagination_actions": "Links und rechts wechseln die Taste. A wechselt die Seite. Hoch zum Raster.",
       "no_theme": "Kein Theme",
       "grid_actions": "Steuerkreuz zum Navigieren. A öffnet Details. B zurück zu den Tabs."
+    },
+    "options": {
+      "theme_colors": "Designfarben",
+      "theme_colors_desc": "Hüllen, Ordner und Rahmen nehmen die Farbe des Designs an, jede etwas anders. Ausgeschaltet kommen deine zurück."
+    },
+    "icons": {
+      "tint_color": "Farbe",
+      "tint_title": "Farbe der Symbole",
+      "tint_theme": "Die des Designs"
     }
   },
   "hint": {
@@ -509,7 +519,8 @@
     "voice": "Stimme",
     "sort_custom": "Meine Reihenfolge",
     "sort_alpha": "A-Z",
-    "sort_recent": "Zuletzt"
+    "sort_recent": "Zuletzt",
+    "shell_shape": "Form"
   },
   "accessibility": {
     "speech": {
@@ -892,7 +903,11 @@
     "hint": "A für den Musikplayer."
   },
   "music": {
-    "legend": {"search": "Suchen", "back": "Zurück", "close": "Schließen"},
+    "legend": {
+      "search": "Suchen",
+      "back": "Zurück",
+      "close": "Schließen"
+    },
     "search_songs": "Songs suchen",
     "filter_empty": "Keine passenden Songs",
     "page": "Seite",
@@ -919,5 +934,16 @@
     "top_hits": "Top-Hits",
     "search_title": "YouTube Music durchsuchen"
   },
-  "network": {"offline": "Keine Verbindung", "reconnect": "A zum erneuten Verbinden."}
+  "network": {
+    "offline": "Keine Verbindung",
+    "reconnect": "A zum erneuten Verbinden."
+  },
+  "palette": {
+    "mine": "Meine Farben",
+    "mine_one": "Eine deiner Farben",
+    "add": "Diese Farbe speichern",
+    "remove": "Entfernen",
+    "more": "Mehr Farben",
+    "by_theme": "Jetzt gibt sie das Design vor: „Designfarben“ unter Anpassen > HOME menu."
+  }
 }

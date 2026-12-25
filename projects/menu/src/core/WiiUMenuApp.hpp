@@ -263,6 +263,9 @@ private:
     GameOptionsScreen::ArtworkKind photoArtKind(const switchu::widgets::Widget& widget) const;
     AppEntry* widgetGame(const switchu::widgets::Widget& widget) const; // what A starts
     std::pair<std::string, std::string> widgetPicturePaths(const switchu::widgets::Widget& widget) const;
+    std::array<float, 3> themeAccentHsl() const;
+    void syncThemeTones();
+    static nxui::Color folderTint(const switchu::folders::Folder& folder);
     switchu::widgets::WidgetFace widgetFaceFor(const switchu::widgets::Widget& widget) const;
     void configureWidgetIcon(GlossyIcon& icon, const AppEntry& entry);
     void refreshWidgetIcon(std::uint32_t id);
@@ -1241,7 +1244,9 @@ private:
     std::future<void>    m_saveFuture; // settings and layout, one write at a time
     bool                 m_configSaveWanted = false;
     bool                 m_layoutSaveWanted = false;
-    std::future<void>    m_themeDeleteFuture;
+    std::future<void>    m_trashFuture; // switchu::discard
+    std::atomic<bool>    m_stopEmptyingTrash{false};
+    void emptyTrash();
     bool                 m_audioStarted = false;
     bool  m_audioPlaybackRestorePending = false;
     bool  m_audioSeekAfterHoldoff = false;

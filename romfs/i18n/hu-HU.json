@@ -212,13 +212,14 @@
     "cancel": "Mégse",
     "close": "Bezárás",
     "resume": "Folytatás",
-	"launch": "Indítás",
+    "launch": "Indítás",
     "fullscreen": "Teljes képernyő",
     "artwork": "Kép",
     "place": "Elhelyezés",
     "modes": "Módok",
-	"move": "Mozgatás",
-    "skip": "Kihagyás"
+    "move": "Mozgatás",
+    "skip": "Kihagyás",
+    "shell_shape": "Forma"
   },
   "settings": {
     "tabs": {
@@ -476,7 +477,7 @@
       "sleep_confirm": "Alvó módba helyezed a konzolt?",
       "sleep_now": "Alvó mód",
       "sleep_now_desc": "A konzol alvó módba helyezése.",
-	        "handheld": "Automatikus alvó mód kézikonzolként",
+      "handheld": "Automatikus alvó mód kézikonzolként",
       "handheld_desc": "Ennyi tétlenség után lép alvó módba kézikonzolként.",
       "docked": "Automatikus alvó mód dokkolva",
       "docked_desc": "Ennyi tétlenség után lép alvó módba dokkolva.",
@@ -513,7 +514,7 @@
       "internal": "Rendszermemória",
       "internal_desc": "A foglalt rendszermemória és a szabad hely megjelenítése.",
       "internal_unavailable": "Nem sikerült lekérdezni a belső tárhelyet.",
-	  "manage_title": "Szoftverek kezelése",
+      "manage_title": "Szoftverek kezelése",
       "sd": "microSD-kártya",
       "sd_desc": "A foglalt és szabad microSD-tárhely megjelenítése.",
       "sd_unavailable": "Nincs microSD-kártya, vagy a hozzáférés megtagadva.",
@@ -537,12 +538,13 @@
       "location_sd": "microSD",
       "location_system": "Rendszer",
       "size_unknown": "Ismeretlen méret",
-	  "title_id": "Címazonosító",
+      "title_id": "Címazonosító",
       "capacity": "Méret",
       "used": "Foglalt",
       "summary": "Összefoglaló",
       "details": "Részletek",
-      "delete": "Törlés"
+      "delete": "Törlés",
+      "measuring": "Számítás..."
     },
     "about": {
       "version": "Verzió",
@@ -906,7 +908,7 @@
     "en-US": "Amerikai angol",
     "fr-FR": "Francia",
     "de-DE": "Német",
-	"hu-HU": "Magyar",
+    "hu-HU": "Magyar",
     "it-IT": "Olasz",
     "es-ES": "Spanyol",
     "zh-CN": "Egyszerűsített kínai",
@@ -962,8 +964,8 @@
       "community": "Közösségi",
       "options": "Beállítások",
       "themes": "Témák",
-	  "theme_shop": "Témabolt",
-	  "icons": "Ikonok",
+      "theme_shop": "Témabolt",
+      "icons": "Ikonok",
       "lock_screen": "Zárolási képernyő"
     },
     "options": {
@@ -1011,7 +1013,9 @@
       "frame_tap_engaged": "Frame Tap aktív",
       "frame_tap_engaged_desc": "Frame Tap-adatfolyam közben zárolva. A módosításhoz bontsd a kapcsolatot.",
       "icon_contrast": "Adaptív ikonkontraszt",
-      "icon_contrast_desc": "Egysoros nézetben, háttérképpel a főmenű ikonjai a felülethez igazodnak."
+      "icon_contrast_desc": "Egysoros nézetben, háttérképpel a főmenű ikonjai a felülethez igazodnak.",
+      "theme_colors": "Témaszínek",
+      "theme_colors_desc": "A borítók, mappák és keretek a téma színét veszik fel, mind kicsit másképp. Kikapcsolva visszatérnek a tieid."
     },
     "badge": {
       "icons": "Ikonok",
@@ -1061,7 +1065,7 @@
       "remove_confirm": "Eltávolítod ezt a témát a konzolról?",
       "remove_confirm_yes": "Eltávolítás"
     },
-    "community": {	
+    "community": {
       "title": "Témák böngészése",
       "subtitle": "Témák a katalógusból.",
       "counter_loading": "Betöltés",
@@ -1138,7 +1142,10 @@
       "prepare_download": "Ikoncsomag letöltésének előkészítése...",
       "finalize_download": "Ikoncsomag telepítésének befejezése...",
       "fallback": "A hiányzó ikonokat az alapértelmezettek helyettesítik.",
-      "apply_hint": "Alkalmazás az oldalsáv ikonjainak azonnali cseréjéhez."
+      "apply_hint": "Alkalmazás az oldalsáv ikonjainak azonnali cseréjéhez.",
+      "tint_color": "Szín",
+      "tint_title": "Ikonok színe",
+      "tint_theme": "A témáé"
     }
   },
   "page": {
@@ -1180,7 +1187,7 @@
     "bgm_volume": "♫ Háttérzene",
     "sfx_volume": "♪ Hangeffektek",
     "airplane_mode": "✈ Repülőgép mód",
-    "wifi": "Wi-Fi",		
+    "wifi": "Wi-Fi",
     "on": "BE",
     "off": "Kikapcsolás",
     "power_options": "ENERGIAGAZDÁLKODÁS",
@@ -1262,5 +1269,16 @@
     },
     "title": "Automatikus témaváltás"
   },
-  "network": {"offline": "Nincs kapcsolat", "reconnect": "A az újracsatlakozáshoz."}
+  "network": {
+    "offline": "Nincs kapcsolat",
+    "reconnect": "A az újracsatlakozáshoz."
+  },
+  "palette": {
+    "mine": "Saját színek",
+    "mine_one": "Az egyik sajátod",
+    "add": "Szín mentése",
+    "remove": "Eltávolítás",
+    "more": "Több szín",
+    "by_theme": "Most a téma adja: „Témaszínek”, Testreszabás > HOME menu."
+  }
 }

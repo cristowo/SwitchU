@@ -5,6 +5,7 @@
 #include "widgets/FolderPalette.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include "widgets/GlossyIcon.hpp"
+#include "widgets/ThemeTone.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
@@ -24,7 +25,7 @@ void drawTilesPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::T
         a.radius = 22.f * a.scale;
         a.opacity = opacity;
         a.styleIndex = style;
-        a.accent = switchu::folders::colorForIndex(color);
+        a.accent = switchu::folders::colorForIndex(switchu::tones::apply(color, static_cast<std::uint64_t>(columns + rows)));
         a.themeMode = theme.mode;
         a.font = font;
         a.title = &name;
@@ -49,7 +50,7 @@ void drawOpenPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Th
     const float w = cellW * kColumns + pad.x * (kColumns - 1), h = cellH * kRows + pad.y * (kRows - 1);
     const nxui::Rect cells{area.center().x - w * 0.5f, area.y + margin.y, w, h};
     const nxui::Rect panel{cells.x - margin.x, area.y, w + margin.x * 2.f, h + margin.y * 2.f};
-    const nxui::Color accent = switchu::folders::colorForIndex(color);
+    const nxui::Color accent = switchu::folders::colorForIndex(switchu::tones::apply(color, 2));
     const float radius = isShell(shell) ? GlossyIcon::shellRadius(shell, 20.f, cellW) : 11.f;
     if (open) {
         switchu::folders::drawOpenCase(ren, {panel, cells, kColumns, kRows, cellW, cellH, radius},
@@ -67,7 +68,8 @@ void drawOpenPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Th
             continue;
         }
         settings::shells::drawShell(ren, cell, 0.f, shell,
-            GlossyIcon::shellColor(shell, shellColor, switchu::folders::packCustomColor(art)), art, nullptr, opacity);
+            GlossyIcon::shellColor(shell, switchu::tones::apply(shellColor, static_cast<std::uint64_t>(i)),
+                                   switchu::folders::packCustomColor(art)), art, nullptr, opacity);
     }
 }
 

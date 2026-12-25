@@ -1,4 +1,5 @@
 #include "ThemeShopScreen.hpp"
+#include "widgets/FolderPalette.hpp"
 
 #include "ThemeShopLayout.hpp"
 #include "widgets/ActionButtonStyle.hpp"
@@ -727,29 +728,6 @@ void drawPreviewPlaceholder(nxui::Renderer& ren,
     }
 }
 
-void drawHueSpectrumTrack(nxui::Renderer& ren, const nxui::Rect& track, float hue01, float opacity,
-                          bool focused) {
-    constexpr int kBands = 24;
-    const float bandW = track.width / static_cast<float>(kBands);
-    for (int i = 0; i < kBands; ++i) {
-        const float hue = static_cast<float>(i) / static_cast<float>(kBands);
-        ren.drawRect({track.x + bandW * static_cast<float>(i), track.y, bandW + 0.6f, track.height},
-                     nxui::Color::fromHSL(hue, 0.80f, 0.52f, opacity));
-    }
-    ren.drawRoundedRectOutline(track,
-                               focused ? nxui::Color(1.f, 1.f, 1.f, 0.55f * opacity)
-                                       : nxui::Color(0.f, 0.f, 0.f, 0.28f * opacity),
-                               track.height * 0.5f,
-                               focused ? 2.f : 1.f);
-    const float knobX = track.x + std::clamp(hue01, 0.f, 1.f) * track.width;
-    const float knobR = track.height * 0.72f;
-    const nxui::Vec2 knobC = {knobX, track.y + track.height * 0.5f};
-    ren.drawCircle(knobC, knobR + 2.6f, nxui::Color(0.f, 0.f, 0.f, 0.35f * opacity));
-    ren.drawCircle(knobC, knobR + 1.4f, nxui::Color(1.f, 1.f, 1.f, 0.90f * opacity));
-    ren.drawCircle(knobC, knobR,
-                   nxui::Color::fromHSL(std::clamp(hue01, 0.f, 1.f), 0.78f, 0.55f, opacity));
-}
-
 void drawTintTogglePill(nxui::Renderer& ren,
                         nxui::Font* font,
                         const nxui::Rect& pill,
@@ -782,118 +760,34 @@ struct IconTintLayout {
     nxui::Rect flattenPill;
     nxui::Rect grayLabelRow;
     nxui::Rect grayPill;
-    nxui::Rect hueLabel;
-    nxui::Rect hueTrack;
-    nxui::Rect satLabel;
-    nxui::Rect satTrack;
-    nxui::Rect lightLabel;
-    nxui::Rect lightTrack;
 };
 
-// HSL above toggles so Apply is reached without brushing sliders (which break Match).
-// Block is always vertically centered against the preview band — if HSL makes the
-// stack taller than the art, scale gaps/rows so it still fits and can center.
-IconTintLayout makeIconTintLayout(const nxui::Rect& band, bool showSliders, bool showHueSat) {
+// The block is vertically centered against the preview band.
+IconTintLayout makeIconTintLayout(const nxui::Rect& band) {
     IconTintLayout layout;
-    constexpr float kPillW = 56.f;
-    float rowH = 34.f;
-    float pillH = 28.f;
-    float toggleGap = 6.f;
-    float labelH = 20.f;
-    float trackH = 16.f;
-    float labelGap = 5.f;
-    float sectionGap = 14.f;
-    float sliderToToggleGap = 12.f;
-
-    auto measureBlockH = [&]() {
-        const float togglesH = 4.f * rowH + 3.f * toggleGap;
-        if (!showSliders)
-            return togglesH;
-        const int sliderCount = showHueSat ? 3 : 1;
-        const float slidersH = static_cast<float>(sliderCount) * (labelH + labelGap + trackH)
-            + static_cast<float>(std::max(0, sliderCount - 1)) * sectionGap
-            + sliderToToggleGap;
-        return togglesH + slidersH;
+    constexpr float kPillW = 56.f, kRowH = 34.f, kPillH = 28.f, kGap = 6.f;
+    float y = band.y + std::max(0.f, (band.height - kRowH * 4.f - kGap * 3.f) * 0.5f);
+    const auto place = [&](nxui::Rect& labelRow, nxui::Rect& pill) {
+        labelRow = {band.x, y, band.width, kRowH};
+        pill = {band.right() - kPillW - 2.f, y + (kRowH - kPillH) * 0.5f, kPillW, kPillH};
+        y += kRowH + kGap;
     };
-
-    float blockH = measureBlockH();
-    constexpr float kMinPad = 6.f;
-    if (showSliders && band.height > 1.f && blockH + 2.f * kMinPad > band.height) {
-        const float target = std::max(40.f, band.height - 2.f * kMinPad);
-        const float s = std::clamp(target / blockH, 0.55f, 1.f);
-        rowH *= s;
-        pillH *= s;
-        toggleGap *= s;
-        labelH *= s;
-        trackH *= s;
-        labelGap *= s;
-        sectionGap *= s;
-        sliderToToggleGap *= s;
-        blockH = measureBlockH();
-    }
-    float y = band.y + std::max(0.f, (band.height - blockH) * 0.5f);
-
-    auto placeToggle = [&](nxui::Rect& labelRow, nxui::Rect& pill, float rowY) {
-        labelRow = {band.x, rowY, band.width, rowH};
-        pill = {band.x + band.width - kPillW - 2.f,
-                rowY + std::max(1.f, (rowH - pillH) * 0.5f),
-                kPillW,
-                pillH};
-    };
-
-    if (showSliders) {
-        if (showHueSat) {
-            layout.hueLabel = {band.x, y, band.width, labelH};
-            y = layout.hueLabel.bottom() + labelGap;
-            layout.hueTrack = {band.x, y, band.width, trackH};
-            y = layout.hueTrack.bottom() + sectionGap;
-            layout.satLabel = {band.x, y, band.width, labelH};
-            y = layout.satLabel.bottom() + labelGap;
-            layout.satTrack = {band.x, y, band.width, trackH};
-            y = layout.satTrack.bottom() + sectionGap;
-            layout.lightLabel = {band.x, y, band.width, labelH};
-            y = layout.lightLabel.bottom() + labelGap;
-            layout.lightTrack = {band.x, y, band.width, trackH};
-            y = layout.lightTrack.bottom() + sliderToToggleGap;
-        } else {
-            // Lightness alone reuses the hue slots (same as draw/touch path).
-            layout.hueLabel = {band.x, y, band.width, labelH};
-            y = layout.hueLabel.bottom() + labelGap;
-            layout.hueTrack = {band.x, y, band.width, trackH};
-            y = layout.hueTrack.bottom() + sliderToToggleGap;
-            layout.satLabel = {};
-            layout.satTrack = {};
-            layout.lightLabel = {};
-            layout.lightTrack = {};
-        }
-    } else {
-        layout.hueLabel = {};
-        layout.hueTrack = {};
-        layout.satLabel = {};
-        layout.satTrack = {};
-        layout.lightLabel = {};
-        layout.lightTrack = {};
-    }
-
-    placeToggle(layout.matchLabelRow, layout.matchPill, y);
-    y = layout.matchLabelRow.bottom() + toggleGap;
-    placeToggle(layout.tintLabelRow, layout.tintPill, y);
-    y = layout.tintLabelRow.bottom() + toggleGap;
-    placeToggle(layout.flattenLabelRow, layout.flattenPill, y);
-    y = layout.flattenLabelRow.bottom() + toggleGap;
-    placeToggle(layout.grayLabelRow, layout.grayPill, y);
+    place(layout.matchLabelRow, layout.matchPill);
+    place(layout.tintLabelRow, layout.tintPill);
+    place(layout.flattenLabelRow, layout.flattenPill);
+    place(layout.grayLabelRow, layout.grayPill);
     return layout;
 }
 
 // Landscape: large left preview + tint column. Portrait: stack preview above
-// HSL/toggles so the tall canvas is not wasted on a skinny side-by-side split.
+// the toggles so the tall canvas is not wasted on a skinny side-by-side split.
 nxui::Rect colourIconPreviewBounds(const nxui::Rect& dialog, bool stackPortrait) {
     constexpr float kBodyTopInset = 78.f; // room for title above the studio preview
     constexpr float kBodyBottomInset = 92.f;
     const float bodyTop = dialog.y + kBodyTopInset;
     const float bodyH = dialog.height - kBodyTopInset - kBodyBottomInset;
     if (stackPortrait) {
-        // Full-width collage; leave the lower ~55% for sliders + toggles.
+        // Full-width collage; leave the lower ~55% for the toggles.
         const float previewH = std::clamp(bodyH * 0.40f, 220.f, 360.f);
         return {
             dialog.x + 28.f,
@@ -911,8 +805,7 @@ nxui::Rect colourIconPreviewBounds(const nxui::Rect& dialog, bool stackPortrait)
 }
 
 nxui::Rect colourIconTintBand(const nxui::Rect& dialog, const nxui::Rect& preview,
-                              bool tintExpanded, bool stackPortrait) {
-    (void)tintExpanded;
+                              bool stackPortrait) {
     constexpr float kBodyBottomInset = 92.f;
     if (stackPortrait) {
         constexpr float kGap = 14.f;
@@ -933,32 +826,6 @@ nxui::Rect colourIconTintBand(const nxui::Rect& dialog, const nxui::Rect& previe
         std::max(160.f, dialog.right() - preview.right() - 46.f),
         std::max(80.f, preview.height)
     };
-}
-
-void drawGradientValueTrack(nxui::Renderer& ren,
-                            const nxui::Rect& track,
-                            float value01,
-                            float opacity,
-                            bool focused,
-                            const std::function<nxui::Color(float)>& colorAt) {
-    constexpr int kBands = 24;
-    const float bandW = track.width / static_cast<float>(kBands);
-    for (int i = 0; i < kBands; ++i) {
-        const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(kBands);
-        ren.drawRect({track.x + bandW * static_cast<float>(i), track.y, bandW + 0.6f, track.height},
-                     colorAt(t).withAlpha(opacity));
-    }
-    ren.drawRoundedRectOutline(track,
-                               focused ? nxui::Color(1.f, 1.f, 1.f, 0.55f * opacity)
-                                       : nxui::Color(0.f, 0.f, 0.f, 0.28f * opacity),
-                               track.height * 0.5f,
-                               focused ? 2.f : 1.f);
-    const float knobX = track.x + std::clamp(value01, 0.f, 1.f) * track.width;
-    const float knobR = track.height * 0.72f;
-    const nxui::Vec2 knobC = {knobX, track.y + track.height * 0.5f};
-    ren.drawCircle(knobC, knobR + 2.6f, nxui::Color(0.f, 0.f, 0.f, 0.35f * opacity));
-    ren.drawCircle(knobC, knobR + 1.4f, nxui::Color(1.f, 1.f, 1.f, 0.90f * opacity));
-    ren.drawCircle(knobC, knobR, colorAt(std::clamp(value01, 0.f, 1.f)).withAlpha(opacity));
 }
 
 void drawThemePreview(nxui::Renderer& ren,
@@ -1697,8 +1564,30 @@ void ThemeShopScreen::updateCustomContent(float dt) {
         if (isInstalledTab() || isIconsTab())
             trimInstalledPreviewCache();
     }
+}
 
-    updateTintSliderAnalog(dt);
+void ThemeShopScreen::openIconTintPalette() {
+    auto& i18n = nxui::I18n::instance();
+    ColorPalette::Request ask;
+    ask.title = i18n.tr("themeshop.icons.tint_title", "Color of the icons");
+    ask.first = {{kNoIconTint, i18n.tr("game.color_original", "Original")}};
+    ask.value = iconTintColor();
+    ask.set = [this](int color) { setIconTintColor(color); };
+    ask.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
+        const auto* entry = selectedThemeShopEntry();
+        if (!entry || !showSelectedIconTintControls()) return;
+        const auto draft = hslAdjustFromTint(selectedIconPackTint()); // (the sheet under it asks for it)
+        const auto* texture = installedPreviewTexture(entry->coverPath, true, entry->id, &draft);
+        const float aspect = texture && texture->valid() && texture->height() > 0
+            ? static_cast<float>(texture->width()) / static_cast<float>(texture->height()) : 1.f;
+        const float width = std::min(area.width, (area.height - 20.f) * aspect + 20.f);
+        const float height = std::min(area.height, (width - 20.f) / aspect + 20.f);
+        drawThemePreview(ren, m_smallFont, &theme,
+                         {area.center().x - width * 0.5f, area.center().y - height * 0.5f, width, height}, texture, {},
+                         !texture, m_uiTime, opacity,
+                         installedPreviewAdaptive(entry->coverPath, true, entry->id, &draft), true);
+    };
+    openPalette(std::move(ask));
 }
 
 bool ThemeShopScreen::handleCustomPressA() {
@@ -1758,11 +1647,7 @@ bool ThemeShopScreen::handleCustomPressA() {
         }
 
         if (m_detailFocusArea == DetailFocusArea::TintToggle) {
-            setIconCustomTintEnabled(!selectedIconCustomTint());
-            if (selectedIconCustomTint()) {
-                m_detailFocusArea = selectedIconShowsHueSat()
-                    ? DetailFocusArea::TintHue : DetailFocusArea::TintLight;
-            }
+            openIconTintPalette();
             if (m_activateSfxCb) m_activateSfxCb();
             return true;
         }
@@ -1778,13 +1663,6 @@ bool ThemeShopScreen::handleCustomPressA() {
         }
         if (m_detailFocusArea == DetailFocusArea::GrayscaleToggle) {
             setIconGrayscaleEnabled(!selectedIconPackTint().grayscale);
-            if (m_activateSfxCb) m_activateSfxCb();
-            return true;
-        }
-
-        if (m_detailFocusArea == DetailFocusArea::TintHue
-            || m_detailFocusArea == DetailFocusArea::TintSat
-            || m_detailFocusArea == DetailFocusArea::TintLight) {
             if (m_activateSfxCb) m_activateSfxCb();
             return true;
         }
@@ -1982,8 +1860,7 @@ bool ThemeShopScreen::handleCustomNavUp() {
             ? detailScreenshotCount() > 0
             : (selectedThemeShopEntry() && !selectedThemeShopEntry()->coverPath.empty());
         if (showSelectedIconTintControls()) {
-            // Apply Up → toggles → sliders (above) → Preview. Sliders sit above
-            // toggles so the Apply path does not brush HSL and break Match.
+            // Apply Up → toggles → Preview.
             if (m_detailFocusArea == DetailFocusArea::Buttons) {
                 m_detailFocusArea = DetailFocusArea::GrayscaleToggle;
                 if (m_navSfxCb) m_navSfxCb();
@@ -1997,21 +1874,8 @@ bool ThemeShopScreen::handleCustomNavUp() {
                 m_detailFocusArea = DetailFocusArea::MatchThemeToggle;
                 if (m_navSfxCb) m_navSfxCb();
             } else if (m_detailFocusArea == DetailFocusArea::MatchThemeToggle) {
-                if (selectedIconCustomTint())
-                    m_detailFocusArea = DetailFocusArea::TintLight;
-                else if (canFocusPreview)
+                if (canFocusPreview)
                     m_detailFocusArea = DetailFocusArea::Preview;
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::TintLight) {
-                m_detailFocusArea = selectedIconShowsHueSat()
-                    ? DetailFocusArea::TintSat : (canFocusPreview ? DetailFocusArea::Preview
-                                                                  : DetailFocusArea::MatchThemeToggle);
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::TintSat) {
-                m_detailFocusArea = DetailFocusArea::TintHue;
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::TintHue && canFocusPreview) {
-                m_detailFocusArea = DetailFocusArea::Preview;
                 if (m_navSfxCb) m_navSfxCb();
             }
         } else if (canFocusPreview && m_detailFocusArea == DetailFocusArea::Buttons) {
@@ -2088,8 +1952,7 @@ bool ThemeShopScreen::handleCustomNavDown() {
     if (m_detailFullscreen)
         return true;
     if (m_detailOpen) {
-        // Preview → toggles → Apply. Sliders sit above toggles; reach them via
-        // Custom-tint Right or Up from Match (not on the Apply path).
+        // Preview → toggles → Apply.
         if (m_detailFocusArea == DetailFocusArea::Preview) {
             if (showSelectedIconTintControls()) {
                 m_detailFocusArea = DetailFocusArea::MatchThemeToggle;
@@ -2103,17 +1966,7 @@ bool ThemeShopScreen::handleCustomNavDown() {
             }
         }
         if (showSelectedIconTintControls()) {
-            if (m_detailFocusArea == DetailFocusArea::TintHue) {
-                m_detailFocusArea = selectedIconShowsHueSat()
-                    ? DetailFocusArea::TintSat : DetailFocusArea::TintLight;
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::TintSat) {
-                m_detailFocusArea = DetailFocusArea::TintLight;
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::TintLight) {
-                m_detailFocusArea = DetailFocusArea::MatchThemeToggle;
-                if (m_navSfxCb) m_navSfxCb();
-            } else if (m_detailFocusArea == DetailFocusArea::MatchThemeToggle) {
+            if (m_detailFocusArea == DetailFocusArea::MatchThemeToggle) {
                 m_detailFocusArea = DetailFocusArea::TintToggle;
                 if (m_navSfxCb) m_navSfxCb();
             } else if (m_detailFocusArea == DetailFocusArea::TintToggle) {
@@ -2187,22 +2040,6 @@ bool ThemeShopScreen::handleCustomNavLeft() {
             if (m_navSfxCb) m_navSfxCb();
             return true;
         }
-        if (m_detailFocusArea == DetailFocusArea::TintHue) {
-            nudgeIconTintHue(-1.f / 36.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-        if (m_detailFocusArea == DetailFocusArea::TintSat) {
-            nudgeIconTintSat(-1.f / 20.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-        if (m_detailFocusArea == DetailFocusArea::TintLight) {
-            nudgeIconTintLight(-1.f / 20.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-
         // Icons: Left from Apply → pack preview.
         if (m_detailFocusArea == DetailFocusArea::Buttons
             && m_detailButtonIndex == 0
@@ -2300,26 +2137,7 @@ bool ThemeShopScreen::handleCustomNavRight() {
             return true;
         }
         if (m_detailFocusArea == DetailFocusArea::TintToggle) {
-            setIconCustomTintEnabled(true);
-            m_detailFocusArea = selectedIconShowsHueSat()
-                ? DetailFocusArea::TintHue : DetailFocusArea::TintLight;
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-        if (m_detailFocusArea == DetailFocusArea::TintHue) {
-            nudgeIconTintHue(1.f / 36.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-        if (m_detailFocusArea == DetailFocusArea::TintSat) {
-            nudgeIconTintSat(1.f / 20.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
-        }
-        if (m_detailFocusArea == DetailFocusArea::TintLight) {
-            nudgeIconTintLight(1.f / 20.f);
-            if (m_navSfxCb) m_navSfxCb();
-            return true;
+            return true; // A opens the palette
         }
 
         if (m_detailButtonIndex + 1 < detailButtonCount()) {
@@ -2510,10 +2328,7 @@ bool ThemeShopScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, c
                 const bool stackIconTint = isPortraitCanvas();
                 nxui::Rect previewRect = colourIconPreviewBounds(dialog, stackIconTint);
                 IconTintLayout tintLayout = makeIconTintLayout(
-                    colourIconTintBand(dialog, previewRect, selectedIconCustomTint(),
-                                       stackIconTint),
-                    selectedIconCustomTint(),
-                    selectedIconShowsHueSat());
+                    colourIconTintBand(dialog, previewRect, stackIconTint));
                 if (tintLayout.matchPill.expanded(8.f).contains(x, y)) {
                     m_themeTouchTarget = ThemeTouchTarget::DetailMatchThemeToggle;
                     return true;
@@ -2529,31 +2344,6 @@ bool ThemeShopScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, c
                 if (tintLayout.grayPill.expanded(8.f).contains(x, y)) {
                     m_themeTouchTarget = ThemeTouchTarget::DetailGrayscaleToggle;
                     return true;
-                }
-                if (selectedIconCustomTint()) {
-                    auto hitTrack = [&](const nxui::Rect& track, ThemeTouchTarget target,
-                                       auto setter) {
-                        if (!track.expanded(8.f).contains(x, y))
-                            return false;
-                        m_themeTouchTarget = target;
-                        const float t = std::clamp((x - track.x) / std::max(1.f, track.width), 0.f, 1.f);
-                        setter(t);
-                        return true;
-                    };
-                    if (selectedIconShowsHueSat()) {
-                        if (hitTrack(tintLayout.hueTrack, ThemeTouchTarget::DetailTintHue,
-                                     [this](float t) { setIconTintHue(t); }))
-                            return true;
-                        if (hitTrack(tintLayout.satTrack, ThemeTouchTarget::DetailTintSat,
-                                     [this](float t) { setIconTintSat(t); }))
-                            return true;
-                        if (hitTrack(tintLayout.lightTrack, ThemeTouchTarget::DetailTintLight,
-                                     [this](float t) { setIconTintLight(t); }))
-                            return true;
-                    } else if (hitTrack(tintLayout.hueTrack, ThemeTouchTarget::DetailTintLight,
-                                        [this](float t) { setIconTintLight(t); })) {
-                        return true;
-                    }
                 }
             }
 
@@ -2609,34 +2399,6 @@ bool ThemeShopScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, c
     }
 
     if (input.isTouching() && m_themeTouchTarget != ThemeTouchTarget::None) {
-        if ((m_themeTouchTarget == ThemeTouchTarget::DetailTintHue
-             || m_themeTouchTarget == ThemeTouchTarget::DetailTintSat
-             || m_themeTouchTarget == ThemeTouchTarget::DetailTintLight)
-            && showSelectedIconTintControls()) {
-            nxui::Rect dialog = detailDialogRect(content);
-            const bool stackIconTint = isPortraitCanvas();
-            nxui::Rect previewRect = colourIconPreviewBounds(dialog, stackIconTint);
-            IconTintLayout tintLayout = makeIconTintLayout(
-                colourIconTintBand(dialog, previewRect, selectedIconCustomTint(),
-                                   stackIconTint),
-                selectedIconCustomTint(),
-                selectedIconShowsHueSat());
-            const nxui::Rect* track = &tintLayout.hueTrack;
-            if (m_themeTouchTarget == ThemeTouchTarget::DetailTintSat)
-                track = &tintLayout.satTrack;
-            else if (m_themeTouchTarget == ThemeTouchTarget::DetailTintLight)
-                track = &tintLayout.lightTrack;
-            const float t = std::clamp((input.touchX() - track->x)
-                                           / std::max(1.f, track->width),
-                                       0.f, 1.f);
-            if (m_themeTouchTarget == ThemeTouchTarget::DetailTintHue)
-                setIconTintHue(t);
-            else if (m_themeTouchTarget == ThemeTouchTarget::DetailTintSat)
-                setIconTintSat(t);
-            else
-                setIconTintLight(t);
-            return true;
-        }
         float dx = std::abs(input.touchX() - m_themeTouchStartX);
         float dy = std::abs(input.touchY() - m_themeTouchStartY);
         if (dx > 18.f || dy > 18.f) {
@@ -2745,11 +2507,8 @@ bool ThemeShopScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, c
             }
             case ThemeTouchTarget::DetailTintToggle: {
                 if (showSelectedIconTintControls()) {
-                    setIconCustomTintEnabled(!selectedIconCustomTint());
-                    m_detailFocusArea = selectedIconCustomTint()
-                        ? (selectedIconShowsHueSat() ? DetailFocusArea::TintHue
-                                                     : DetailFocusArea::TintLight)
-                        : DetailFocusArea::TintToggle;
+                    m_detailFocusArea = DetailFocusArea::TintToggle;
+                    openIconTintPalette();
                     if (m_activateSfxCb) m_activateSfxCb();
                 }
                 return true;
@@ -2778,15 +2537,6 @@ bool ThemeShopScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, c
                 }
                 return true;
             }
-            case ThemeTouchTarget::DetailTintHue:
-                m_detailFocusArea = DetailFocusArea::TintHue;
-                return true;
-            case ThemeTouchTarget::DetailTintSat:
-                m_detailFocusArea = DetailFocusArea::TintSat;
-                return true;
-            case ThemeTouchTarget::DetailTintLight:
-                m_detailFocusArea = DetailFocusArea::TintLight;
-                return true;
             case ThemeTouchTarget::FullscreenPreview:
                 if (hitIndex == fullscreenHitIndex(x, y)) {
                     if (hitIndex == 0) {
@@ -3788,9 +3538,7 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
                      0.78f);
 
         IconTintLayout tintLayout = makeIconTintLayout(
-            colourIconTintBand(dialog, preview, selectedIconCustomTint(), stackIconTint),
-            selectedIconCustomTint(),
-            selectedIconShowsHueSat());
+            colourIconTintBand(dialog, preview, stackIconTint));
         auto drawToggleRow = [&](const nxui::Rect& labelRow, const nxui::Rect& pill,
                                  const std::string& label, bool enabled, bool focused) {
             ren.drawText(ellipsize(m_smallFont, label, pill.x - labelRow.x - 12.f, 0.86f),
@@ -3804,10 +3552,19 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
                       i18n.tr("themeshop.icons.match_theme", "Match theme"),
                       selectedIconPackTint().matchTheme,
                       m_detailFocusArea == DetailFocusArea::MatchThemeToggle);
-        drawToggleRow(tintLayout.tintLabelRow, tintLayout.tintPill,
-                      i18n.tr("themeshop.icons.custom_tint", "Custom tint"),
-                      selectedIconCustomTint(),
-                      m_detailFocusArea == DetailFocusArea::TintToggle);
+        {
+            const int color = iconTintColor();
+            const std::string label = i18n.tr("themeshop.icons.tint_color", "Color") + ": "
+                + (color < 0 ? i18n.tr("game.color_original", "Original")
+                   : selectedIconPackTint().matchTheme ? i18n.tr("themeshop.icons.tint_theme", "The theme's")
+                   : ColorPalette::nameOf({}, color));
+            const nxui::Rect& row = tintLayout.tintLabelRow, &pill = tintLayout.tintPill;
+            ren.drawText(ellipsize(m_smallFont, label, pill.x - row.x - 12.f, 0.86f), {row.x, row.y + 6.f}, m_smallFont,
+                         m_theme->textPrimary.withAlpha(detailOpacity), 0.86f);
+            if (color >= 0)
+                ren.drawRoundedRect(pill, switchu::folders::colorForIndex(color).withAlpha(detailOpacity), 9.f);
+            ren.drawRoundedRectOutline(pill, m_theme->textPrimary.withAlpha(0.35f * detailOpacity), 9.f, 1.2f);
+        }
         drawToggleRow(tintLayout.flattenLabelRow, tintLayout.flattenPill,
                       i18n.tr("themeshop.icons.flatten", "Solid"),
                       selectedIconPackTint().flatten,
@@ -3817,49 +3574,6 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
                       selectedIconPackTint().grayscale,
                       m_detailFocusArea == DetailFocusArea::GrayscaleToggle);
 
-        if (selectedIconCustomTint()) {
-            constexpr float kLabelScale = 0.80f;
-            if (selectedIconShowsHueSat()) {
-                ren.drawText(i18n.tr("themeshop.icons.tint_hue", "Hue"),
-                             {tintLayout.hueLabel.x, tintLayout.hueLabel.y},
-                             m_smallFont,
-                             m_theme->textPrimary.withAlpha(0.92f * detailOpacity),
-                             kLabelScale);
-                drawHueSpectrumTrack(ren,
-                                     tintLayout.hueTrack,
-                                     selectedIconPackTint().hue,
-                                     detailOpacity,
-                                     m_detailFocusArea == DetailFocusArea::TintHue);
-                ren.drawText(i18n.tr("themeshop.icons.tint_saturation", "Saturation"),
-                             {tintLayout.satLabel.x, tintLayout.satLabel.y},
-                             m_smallFont,
-                             m_theme->textPrimary.withAlpha(0.92f * detailOpacity),
-                             kLabelScale);
-                drawGradientValueTrack(ren, tintLayout.satTrack, selectedIconPackTint().sat, detailOpacity,
-                                       m_detailFocusArea == DetailFocusArea::TintSat,
-                                       [](float t) {
-                                           return nxui::Color::fromHSL(0.58f, t, 0.55f, 1.f);
-                                       });
-            }
-            // Lightness uses dedicated slots (or the hue slots when H/S are hidden).
-            const nxui::Rect lightLabel = selectedIconShowsHueSat()
-                ? tintLayout.lightLabel : tintLayout.hueLabel;
-            const nxui::Rect lightTrack = selectedIconShowsHueSat()
-                ? tintLayout.lightTrack : tintLayout.hueTrack;
-            ren.drawText(i18n.tr("themeshop.icons.tint_lightness", "Lightness"),
-                         {lightLabel.x, lightLabel.y},
-                         m_smallFont,
-                         m_theme->textPrimary.withAlpha(0.92f * detailOpacity),
-                         kLabelScale);
-            drawGradientValueTrack(ren, lightTrack, selectedIconPackTint().light, detailOpacity,
-                                   m_detailFocusArea == DetailFocusArea::TintLight,
-                                   [](float t) {
-                                       return nxui::Color::fromHSL(0.58f, 0.35f, t, 1.f);
-                                   });
-            if (m_detailOpen && m_detailFocusArea == DetailFocusArea::TintLight)
-                m_focusCursor.moveTo(lightTrack.expanded(8.f), 18.f, 0.08f);
-        }
-
         if (m_detailOpen && m_detailFocusArea == DetailFocusArea::TintToggle) {
             m_focusCursor.moveTo(tintLayout.tintPill.expanded(6.f), 18.f, 0.08f);
         } else if (m_detailOpen && m_detailFocusArea == DetailFocusArea::MatchThemeToggle) {
@@ -3868,20 +3582,6 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
             m_focusCursor.moveTo(tintLayout.flattenPill.expanded(6.f), 18.f, 0.08f);
         } else if (m_detailOpen && m_detailFocusArea == DetailFocusArea::GrayscaleToggle) {
             m_focusCursor.moveTo(tintLayout.grayPill.expanded(6.f), 18.f, 0.08f);
-        } else if (m_detailOpen && m_detailFocusArea == DetailFocusArea::TintHue
-                   && selectedIconCustomTint() && selectedIconShowsHueSat()) {
-            m_focusCursor.moveTo(tintLayout.hueTrack.expanded(8.f), 18.f, 0.08f);
-        } else if (m_detailOpen && m_detailFocusArea == DetailFocusArea::TintSat
-                   && selectedIconCustomTint() && selectedIconShowsHueSat()) {
-            m_focusCursor.moveTo(tintLayout.satTrack.expanded(8.f), 18.f, 0.08f);
-        } else if ((m_detailFocusArea == DetailFocusArea::TintHue
-                    || m_detailFocusArea == DetailFocusArea::TintSat)
-                   && !(selectedIconCustomTint() && selectedIconShowsHueSat())) {
-            m_detailFocusArea = selectedIconCustomTint()
-                ? DetailFocusArea::TintLight : DetailFocusArea::TintToggle;
-        } else if (m_detailFocusArea == DetailFocusArea::TintLight
-                   && !selectedIconCustomTint()) {
-            m_detailFocusArea = DetailFocusArea::TintToggle;
         }
     } else {
         // Full-width title above the screenshot — long theme names fit here.
@@ -4154,10 +3854,7 @@ void ThemeShopScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&, 
     const bool tintFocus = m_detailFocusArea == DetailFocusArea::TintToggle
         || m_detailFocusArea == DetailFocusArea::MatchThemeToggle
         || m_detailFocusArea == DetailFocusArea::FlattenToggle
-        || m_detailFocusArea == DetailFocusArea::GrayscaleToggle
-        || m_detailFocusArea == DetailFocusArea::TintHue
-        || m_detailFocusArea == DetailFocusArea::TintSat
-        || m_detailFocusArea == DetailFocusArea::TintLight;
+        || m_detailFocusArea == DetailFocusArea::GrayscaleToggle;
     // Only drive the ring while detail is actually open - during the close
     // anim the grid snap (above) owns focus so we don't jump Apply -> card.
     if (m_detailOpen

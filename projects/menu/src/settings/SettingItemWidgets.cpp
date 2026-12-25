@@ -682,10 +682,18 @@ void drawAction(nxui::Renderer& ren, Item& item, const nxui::Rect& rr, const nxu
 
     ActionButton::drawChrome(ren, primaryRect, 9.f, ctx.theme, alpha,
                              primaryFocused ? 1.f : 0.f, 1.f, item.destructive);
-    drawLine(ren, ctx.smallFont, trText(item.effectiveButtonLabel()), 0.84f,
-             {primaryRect.x + 10.f, primaryRect.y + 4.f, std::max(0.f, primaryRect.width - 20.f),
-              std::max(0.f, primaryRect.height - 8.f)},
-             HA::Center, textCol, alpha);
+    float inset = 0.f;
+    if (const nxui::Color color = item.swatch ? item.swatch() : nxui::Color(0.f, 0.f, 0.f, 0.f); color.a > 0.f) {
+        const nxui::Rect swatch{primaryRect.x + 12.f, primaryRect.center().y - 13.f, 26.f, 26.f};
+        ColorPalette::drawSwatch(ren, swatch, color, false, ctx.theme, alpha);
+        inset = 34.f;
+    }
+    const nxui::Rect textBox{primaryRect.x + 10.f + inset, primaryRect.y + 4.f,
+                             std::max(0.f, primaryRect.width - 20.f - inset), std::max(0.f, primaryRect.height - 8.f)};
+    drawLine(ren, ctx.smallFont,
+             item.swatch ? fitTextToWidth(ctx.smallFont, trText(item.buttonLabel), 0.84f, textBox.width)
+                         : trText(item.effectiveButtonLabel()),
+             0.84f, textBox, HA::Center, textCol, alpha);
     item.primaryHit = primaryRect;
 
     if (hasSecondary) {

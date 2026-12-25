@@ -281,7 +281,8 @@
       "used": "Gebruikt",
       "summary": "Samenvatting",
       "details": "Details",
-      "delete": "Verwijderen"
+      "delete": "Verwijderen",
+      "measuring": "Berekenen..."
     },
     "about": {
       "version": "Versie",
@@ -500,6 +501,15 @@
       "pagination_actions": "Links en rechts wisselen knop. A wisselt pagina. Omhoog naar het raster.",
       "no_theme": "Geen thema",
       "grid_actions": "Richtingsknoppen om te navigeren. A opent details. B terug naar tabs."
+    },
+    "options": {
+      "theme_colors": "Themakleuren",
+      "theme_colors_desc": "Hoezen, mappen en lijsten krijgen de kleur van het thema, elk net iets anders. Uitgezet komen die van jou terug."
+    },
+    "icons": {
+      "tint_color": "Kleur",
+      "tint_title": "Kleur van de pictogrammen",
+      "tint_theme": "Die van het thema"
     }
   },
   "hint": {
@@ -509,7 +519,8 @@
     "voice": "Stem",
     "sort_custom": "Mijn volgorde",
     "sort_alpha": "A-Z",
-    "sort_recent": "Recent"
+    "sort_recent": "Recent",
+    "shell_shape": "Vorm"
   },
   "accessibility": {
     "speech": {
@@ -892,7 +903,11 @@
     "hint": "A voor de muziekspeler."
   },
   "music": {
-    "legend": {"search": "Zoeken", "back": "Terug", "close": "Sluiten"},
+    "legend": {
+      "search": "Zoeken",
+      "back": "Terug",
+      "close": "Sluiten"
+    },
     "search_songs": "Nummers zoeken",
     "filter_empty": "Geen nummers gevonden",
     "page": "Pagina",
@@ -919,5 +934,16 @@
     "top_hits": "Tophits",
     "search_title": "Zoeken in YouTube Music"
   },
-  "network": {"offline": "Geen verbinding", "reconnect": "A om opnieuw te verbinden."}
+  "network": {
+    "offline": "Geen verbinding",
+    "reconnect": "A om opnieuw te verbinden."
+  },
+  "palette": {
+    "mine": "Mijn kleuren",
+    "mine_one": "Een van jou",
+    "add": "Deze kleur opslaan",
+    "remove": "Verwijderen",
+    "more": "Meer kleuren",
+    "by_theme": "Het thema bepaalt ze nu: \"Themakleuren\", bij Aanpassen > HOME menu."
+  }
 }

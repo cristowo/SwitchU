@@ -4,7 +4,9 @@
 #include "tabs/TabBuilders.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/FolderStyleDraw.hpp"
+#include "widgets/ThemeTone.hpp"
 #include "core/FolderStore.hpp"
+#include "core/GridModel.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -73,14 +75,20 @@ void FolderOptionsScreen::buildTabs() {
         main.items.push_back(std::move(move));
     }
 
-    // Its colour: the sliders, only for the free one.
-    const auto syncColor = settings::shells::addColorRows(main, i18n.tr("folder.color", "Folder color"),
-        i18n.tr("folder.color_desc", "Choose the color used by this folder."), {},
-        [this]() { return m_folder.colorIndex; },
-        [this](int color) {
-            m_folder.colorIndex = color;
-            if (m_colorCb) m_colorCb(color);
-        });
+    ColorPalette::Request color;
+    color.title = i18n.tr("folder.color", "Folder color");
+    color.set = [this](int value) {
+        m_folder.colorIndex = value;
+        if (m_colorCb) m_colorCb(value);
+    };
+    color.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
+        const float side = std::min({area.width, area.height, 220.f});
+        const nxui::Vec2 mid = area.center();
+        drawFolder(ren, {mid.x - side * 0.5f, mid.y - side * 0.5f, side, side}, opacity);
+    };
+    const auto syncColor = settings::shells::addColorRow(main, *this,
+        i18n.tr("folder.color_desc", "Choose the color used by this folder."), std::move(color),
+        [this]() { return m_folder.colorIndex; });
     main.onUpdate = [syncColor](Tab& tab, TabbedOverlayScreen&) { syncColor(tab, false); };
 
     SettingItem tileSize;
@@ -283,21 +291,16 @@ void FolderOptionsScreen::buildTabs() {
     rebuildContentItems();
 }
 
-void FolderOptionsScreen::drawOverlayHeader(nxui::Renderer& ren,
-                                             const nxui::Rect& panel,
-                                             float opacity) {
-    if (!m_theme || !m_font || !m_smallFont)
-        return;
-
-    const nxui::Rect shell{panel.x + 30.f, panel.y + 24.f, 92.f, 92.f};
+void FolderOptionsScreen::drawFolder(nxui::Renderer& ren, const nxui::Rect& shell, float opacity) const {
     switchu::folders::FolderStyleDrawArgs preview;
     preview.renderer = &ren;
     preview.bounds = shell;
-    preview.radius = 18.f;
-    preview.scale = 1.f;
+    preview.scale = shell.width / 92.f;
+    preview.radius = 18.f * preview.scale;
     preview.opacity = opacity;
     preview.styleIndex = m_folder.styleIndex;
-    preview.accent = switchu::folders::colorForIndex(m_folder.colorIndex);
+    preview.accent = switchu::folders::colorForIndex(
+        switchu::tones::apply(m_folder.colorIndex, folderTitleId(m_folder.id)));
     preview.themeMode = m_theme->mode;
     preview.drawName = false;
     preview.showCover = m_folder.showCover;
@@ -305,7 +308,16 @@ void FolderOptionsScreen::drawOverlayHeader(nxui::Renderer& ren,
     preview.schematicPlaceholder = preview.cover == nullptr
         || m_folder.styleIndex == switchu::folders::kFolderStyleCase;
     switchu::folders::drawFolderStyle(preview);
+}
 
+void FolderOptionsScreen::drawOverlayHeader(nxui::Renderer& ren,
+                                             const nxui::Rect& panel,
+                                             float opacity) {
+    if (!m_theme || !m_font || !m_smallFont)
+        return;
+
+    const nxui::Rect shell{panel.x + 30.f, panel.y + 24.f, 92.f, 92.f};
+    drawFolder(ren, shell, opacity);
     const float textX = shell.right() + 24.f;
     const float textW = std::max(0.f, panel.right() - 30.f - textX);
     ren.drawText(ellipsize(m_font, m_folder.name, textW),

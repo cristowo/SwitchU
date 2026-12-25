@@ -4,6 +4,7 @@
 #include "widgets/FolderPalette.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include "widgets/GlossyIcon.hpp"
+#include "widgets/ThemeTone.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
@@ -74,9 +75,10 @@ void drawRowCard(nxui::Renderer& ren, const nxui::Rect& area, RowShape shape, in
             const float w = own.width * scale * k, h = own.height * scale * k;
             const nxui::Rect body{mid.x + side * t.stepFocus * k - w * 0.5f, mid.y - h * 0.5f, w, h};
             const nxui::Color game = switchu::folders::schematicGame(side + 4, opacity);
-            const bool fromCover = color == kShellCoverColor; // three games, to see it
+            const bool fromCover = color == kShellCoverColor && !switchu::tones::s_on; // three games, to see it
             settings::shells::drawShell(ren, body, -side * kCartridgeTurn, mine,
-                GlossyIcon::shellColor(mine, color, switchu::folders::packCustomColor(game)),
+                GlossyIcon::shellColor(mine, switchu::tones::apply(color, static_cast<std::uint64_t>(side + 2)),
+                                       switchu::folders::packCustomColor(game)),
                 fromCover ? game : side == 0 ? focused : grey, nullptr, opacity);
         };
         for (const int side : {-1, 1, 0}) shell(side);
@@ -130,13 +132,20 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
               i18n.tr("game.row_3d_desc",
                       "Move them with the right stick. Per game: choose each one's by holding R, or in its options (X)."));
     // Each shape keeps its own.
-    const auto syncColor = shells::addColorRows(t, i18n.tr("game.shell_color", "Color of these covers"),
-        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), shells::shellColorChoices(false),
-        [&screen]() { return screen.m_shellColors[static_cast<std::size_t>(screen.m_rowShape)]; },
-        [&screen](int color) {
-            screen.m_shellColors[static_cast<std::size_t>(screen.m_rowShape)] = color;
-            if (screen.m_shellColorsCb) screen.m_shellColorsCb(screen.m_shellColors);
-        });
+    ColorPalette::Request color;
+    color.title = i18n.tr("game.shell_color", "Color of these covers");
+    color.first = shells::shellColorChoices(false);
+    color.set = [&screen](int value) {
+        screen.m_shellColors[static_cast<std::size_t>(screen.m_rowShape)] = value;
+        if (screen.m_shellColorsCb) screen.m_shellColorsCb(screen.m_shellColors);
+    };
+    color.preview = [&screen](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
+        drawRowCard(ren, area, screen.m_rowShape, screen.m_shellColors[static_cast<std::size_t>(screen.m_rowShape)],
+                    true, theme, opacity);
+    };
+    const auto syncColor = shells::addColorRow(t, screen,
+        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), std::move(color),
+        [&screen]() { return screen.m_shellColors[static_cast<std::size_t>(screen.m_rowShape)]; });
 
     settings::tabs::addSection(t, i18n.tr("game.row_icons_section", "Logo and side icons"));
     const std::size_t logoIndex = t.items.size();

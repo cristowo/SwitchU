@@ -4,6 +4,7 @@
 #include "SettingItemWidgets.hpp"
 #include "ShellRows.hpp"
 #include "widgets/GlossyIcon.hpp"
+#include "widgets/ThemeTone.hpp"
 #include "steamgriddb/SteamGridDbManager.hpp"
 #include <nxui/core/Input.hpp>
 #include <nxui/core/I18n.hpp>
@@ -150,6 +151,23 @@ GameOptionsScreen::Tab GameOptionsScreen::shellTab() {
 
     const std::vector<RowShape> choices(kRowShapeOrder + kFlatShapes, kRowShapeOrder + kFlatShapes + kGameShells);
     const auto apply = [this]() { if (m_shellCb) m_shellCb(m_game.shell, m_game.shellColor); };
+    const auto colorOf = [this](RowShape shell, int color) {
+        return GlossyIcon::shellColor(shell, switchu::tones::apply(
+            color == kShellSameColor ? m_game.othersColor : color, m_game.titleId), m_game.coverColor);
+    };
+    const auto draw = [this, colorOf](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell,
+                                      const nxui::Theme& theme, float opacity) {
+        const RowTile tile = mixedTile(shell);
+        const float k = std::min(area.width / 300.f, area.height / 384.f);
+        const float w = tile.width * k, h = tile.height * k;
+        const nxui::Vec2 mid = area.center();
+        const RowShape art = artShapeOf(shell);
+        const auto* cover = art == RowShape::Tall ? artOf(ArtworkKind::Poster)
+            : art == RowShape::Wide ? artOf(usedKind(1)) : nullptr;
+        if (!cover) cover = artOf(squareKind());
+        shells::drawShell(ren, {mid.x - w * 0.5f, mid.y - h * 0.5f, w, h}, 0.f, shell, colorOf(shell, m_game.shellColor),
+                          theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
+    };
     const std::size_t cards = t.items.size();
     t.items.push_back(shells::shapeCards(
         i18n.tr("game.own_shell", "Cartridge of this game"),
@@ -159,28 +177,23 @@ GameOptionsScreen::Tab GameOptionsScreen::shellTab() {
             m_game.shell = shell;
             apply();
         },
-        [this](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell, bool, const nxui::Theme& theme,
-               float opacity) {
-            const RowTile tile = mixedTile(shell);
-            const float k = std::min(area.width / 300.f, area.height / 384.f);
-            const float w = tile.width * k, h = tile.height * k;
-            const nxui::Vec2 mid = area.center();
-            const RowShape art = artShapeOf(shell);
-            const auto* cover = art == RowShape::Tall ? artOf(ArtworkKind::Poster)
-                : art == RowShape::Wide ? artOf(usedKind(1)) : nullptr;
-            if (!cover) cover = artOf(squareKind());
-            const int color = m_game.shellColor == kShellSameColor ? m_game.othersColor : m_game.shellColor;
-            shells::drawShell(ren, {mid.x - w * 0.5f, mid.y - h * 0.5f, w, h}, 0.f, shell,
-                              GlossyIcon::shellColor(shell, color, m_game.coverColor),
-                              theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
+        [draw](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell, bool, const nxui::Theme& theme, float opacity) {
+            draw(ren, area, shell, theme, opacity);
         }));
-    const auto syncColor = shells::addColorRows(t, i18n.tr("game.own_shell_color", "Color"),
-        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), shells::shellColorChoices(true),
-        [this]() { return m_game.shellColor; },
-        [this, apply](int color) {
-            m_game.shellColor = color;
-            apply();
-        });
+    ColorPalette::Request color;
+    color.title = i18n.tr("game.own_shell_color", "Color");
+    color.first = shells::shellColorChoices(true);
+    color.set = [this, apply](int value) {
+        m_game.shellColor = value;
+        apply();
+    };
+    color.preview = [this, draw](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
+        draw(ren, area, m_game.shell, theme, opacity);
+    };
+    color.colorOf = [this, colorOf](int value) { return colorOf(m_game.shell, value); };
+    const auto syncColor = shells::addColorRow(t, *this,
+        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), std::move(color),
+        [this]() { return m_game.shellColor; });
     t.onUpdate = [this, showIndex, cards, choices, syncColor](Tab& tab, TabbedOverlayScreen&) {
         tab.items[showIndex].hidden = m_game.ownShellsShown;
         shells::syncShapeCards(tab.items[cards], choices, m_game.shell);

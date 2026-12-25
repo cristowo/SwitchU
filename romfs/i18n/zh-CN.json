@@ -214,7 +214,8 @@
     "artwork": "图片",
     "place": "放置",
     "modes": "模式",
-    "skip": "跳过"
+    "skip": "跳过",
+    "shell_shape": "形状"
   },
   "settings": {
     "tabs": {
@@ -524,7 +525,8 @@
       "used": "已用",
       "summary": "概览",
       "details": "详情",
-      "delete": "删除"
+      "delete": "删除",
+      "measuring": "正在计算..."
     },
     "about": {
       "version": "版本",
@@ -988,7 +990,9 @@
       "frame_tap_engaged": "Frame Tap 已启用",
       "frame_tap_engaged_desc": "Frame Tap 串流期间保持不变。断开连接后可更改。",
       "icon_contrast": "自适应图标对比度",
-      "icon_contrast_desc": "单行带头图时，HOME 图标匹配界面。"
+      "icon_contrast_desc": "单行带头图时，HOME 图标匹配界面。",
+      "theme_colors": "主题颜色",
+      "theme_colors_desc": "封面、文件夹和边框采用主题颜色，每个略有不同。关闭后恢复你的颜色。"
     },
     "badge": {
       "icons": "图标",
@@ -1115,7 +1119,10 @@
       "prepare_download": "正在准备下载图标包...",
       "finalize_download": "正在完成图标包安装...",
       "fallback": "缺失的图标将回退为默认图标。",
-      "apply_hint": "应用后立即切换侧边栏图标。"
+      "apply_hint": "应用后立即切换侧边栏图标。",
+      "tint_color": "颜色",
+      "tint_title": "图标颜色",
+      "tint_theme": "主题的"
     }
   },
   "page": {
@@ -1206,5 +1213,16 @@
       "12": "12月"
     }
   },
-  "network": {"offline": "无连接", "reconnect": "按A重新连接"}
+  "network": {
+    "offline": "无连接",
+    "reconnect": "按A重新连接"
+  },
+  "palette": {
+    "mine": "我的颜色",
+    "mine_one": "你的颜色之一",
+    "add": "保存此颜色",
+    "remove": "移除",
+    "more": "更多颜色",
+    "by_theme": "现在由主题决定：个性化 > HOME menu中的“主题颜色”"
+  }
 }

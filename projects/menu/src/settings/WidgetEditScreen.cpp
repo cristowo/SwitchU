@@ -319,6 +319,35 @@ bool WidgetEditScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, 
 
 // ── Drawing ──
 
+// The widget as it is now, as large as it fits there; where it was drawn.
+nxui::Rect WidgetEditScreen::drawWidget(nxui::Renderer& ren, const nxui::Rect& area, bool centred,
+                                        const nxui::Theme& theme, float opacity) const {
+    const float aspect = static_cast<float>(m_widget.size.columns) / std::max(1, m_widget.size.rows);
+    const float height = std::min(area.height, area.width / aspect);
+    const nxui::Rect box{centred ? area.center().x - height * aspect * 0.5f : area.x, area.center().y - height * 0.5f,
+                         height * aspect, height};
+    const float radius = std::min(16.f, height * 0.16f);
+    const auto face = m_host.face(m_widget);
+    if (m_widget.type != WidgetType::Pin && !face.framed()) // (those have no card)
+        ren.drawRoundedRect(box, theme.panelBorder.withAlpha(0.3f * opacity), radius);
+    drawWidgetFace(ren, face, *m_host.live, box, radius, opacity);
+    return box;
+}
+
+ColorPalette::Request WidgetEditScreen::askBorder(std::string title, ColorPalette::Choices first) {
+    ColorPalette::Request ask;
+    ask.title = std::move(title);
+    ask.first = std::move(first);
+    ask.set = [this](int color) {
+        m_widget.border = color;
+        if (m_host.change) m_host.change(m_widget);
+    };
+    ask.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
+        if (m_host.face && m_host.live) drawWidget(ren, area, true, theme, opacity);
+    };
+    return ask;
+}
+
 void WidgetEditScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {
     if (!m_theme || !m_font || !m_smallFont) return;
     syncDraft();
@@ -332,16 +361,7 @@ void WidgetEditScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& 
                      m_theme->cursorNormal.withAlpha(opacity), 1.7f, m_iconFont);
     } else {
         // The widget itself, always in sight while its content changes.
-        const float aspect = static_cast<float>(m_widget.size.columns) / std::max(1, m_widget.size.rows);
-        const float height = std::min(kBox, 210.f / aspect);
-        box.width = height * aspect;
-        box.y += (kBox - height) * 0.5f;
-        box.height = height;
-        const float radius = std::min(16.f, height * 0.16f);
-        const auto face = m_host.face(m_widget);
-        if (type != WidgetType::Pin && !face.framed()) // (those have no card)
-            ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.3f * opacity), radius);
-        drawWidgetFace(ren, face, *m_host.live, box, radius, opacity);
+        box = drawWidget(ren, {box.x, box.y, 210.f, kBox}, false, *m_theme, opacity);
     }
     const float textX = box.right() + 24.f;
     const float textW = std::max(0.f, panel.right() - kPad - textX);
@@ -547,14 +567,10 @@ void WidgetEditScreen::addContent(Tab& tab) {
             tab.items.push_back(askRow(tr("widget.photo_picture", "Picture"),
                                        tr("widget.pin_picture_desc", "Yours: PNG with a see-through background, up to 2048 px, in config/SwitchU/widgets/assets"),
                                        choose, Ask::SdPicture));
-            const auto sync = settings::shells::addColorRows(tab, tr("widget.pin_border", "Border"),
+            const auto sync = settings::shells::addColorRow(tab, *this,
                 tr("widget.pin_border_desc", "It goes around the shape of the picture"),
-                {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}},
-                [this]() { return m_widget.border; },
-                [this](int color) {
-                    m_widget.border = color;
-                    if (m_host.change) m_host.change(m_widget);
-                });
+                askBorder(tr("widget.pin_border", "Border"), {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}}),
+                [this]() { return m_widget.border; });
             tab.onUpdate = [sync](Tab& t, TabbedOverlayScreen&) { sync(t, false); };
             break;
         }
@@ -628,13 +644,9 @@ TabbedOverlayScreen::Tab WidgetEditScreen::frameTab() {
         changed();
     };
     tab.items.push_back(std::move(on));
-    const auto sync = settings::shells::addColorRows(tab, tr("widget.frame_color", "Its color"), {},
-        {{kFrameWood, tr("widget.frame_wood", "Wood")}},
-        [this]() { return m_widget.border; },
-        [this, changed](int color) {
-            m_widget.border = color;
-            changed();
-        });
+    const auto sync = settings::shells::addColorRow(tab, *this, {},
+        askBorder(tr("widget.frame_color", "Its color"), {{kFrameWood, tr("widget.frame_wood", "Wood")}}),
+        [this]() { return m_widget.border; });
     tab.onUpdate = [this, sync](Tab& t, TabbedOverlayScreen&) { sync(t, m_widget.style != 1); };
     addSection(tab, tr("widget.photo_frame", "Framing"));
     SettingItem fill;

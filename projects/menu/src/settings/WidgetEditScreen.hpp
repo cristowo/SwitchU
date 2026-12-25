@@ -83,6 +83,9 @@ protected:
     float overlayHeaderHeight() const override { return 124.f; }
     float overlayTabWidth() const override { return 282.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
+    nxui::Rect drawWidget(nxui::Renderer& ren, const nxui::Rect& area, bool centred, const nxui::Theme& theme,
+                          float opacity) const;
+    ColorPalette::Request askBorder(std::string title, ColorPalette::Choices first);
     bool usesCustomContentLayout() const override { return m_photo || m_adding || m_tabIndex == m_lookTab; }
     void drawCustomContent(nxui::Renderer& ren, const nxui::Rect& panel, const nxui::Rect& content,
                            float opacity) override;

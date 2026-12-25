@@ -87,7 +87,36 @@
     "charging": "Cargando",
     "none": "sin icono"
   },
-  "page_tools": {"hidden": "Ocultos en esta vista", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_menu": "Menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
+  "page_tools": {
+    "hidden": "Ocultos en esta vista",
+    "show_all_hidden": "Mostrar todos",
+    "grid_change": "Columnas y filas",
+    "hint": "Página",
+    "title": "Página",
+    "move": "Mover esta página",
+    "left": "Mover a la izquierda",
+    "right": "Mover a la derecha",
+    "done": "Listo",
+    "fill": "Ajustar los juegos a la página",
+    "undo_fill": "Deshacer el ajuste",
+    "fill_none": "En esta página no hay juegos que ajustar.",
+    "carry": "Mover página",
+    "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.",
+    "grid": "Columnas y filas",
+    "more_columns": "Más columnas",
+    "fewer_columns": "Menos columnas",
+    "more_rows": "Más filas",
+    "fewer_rows": "Menos filas",
+    "hint_menu": "Menú",
+    "home": "Menú principal",
+    "view": "Vista",
+    "view_grid": "Cuadrícula",
+    "view_row": "Una fila",
+    "order": "Orden",
+    "covers": "Carátulas",
+    "only_personal": "Solo en Mi orden",
+    "more": "Más opciones"
+  },
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -96,7 +125,7 @@
     "loading": "Cargando",
     "none": "Ninguno"
   },
-  "sidebar": {
+  "sidebar": {
     "customize": "Personalizar",
     "change_icon": "Cambiar icono",
     "original_icon": "Usar el icono del juego",
@@ -442,7 +471,8 @@
       "delete": "Eliminar",
       "homebrew_library_unavailable": "La gestión del software instalado no está disponible en modo homebrew.",
       "manage_title": "Gestionar software",
-      "title_id": "ID del título"
+      "title_id": "ID del título",
+      "measuring": "Calculando..."
     },
     "about": {
       "version": "Versión",
@@ -807,7 +837,10 @@
       "apply_hint": "Aplícalo para cambiar los iconos al momento.",
       "apply": "Aplicar iconos",
       "applied": "Paquete de iconos aplicado.",
-      "edit": "Editar iconos"
+      "edit": "Editar iconos",
+      "tint_color": "Color",
+      "tint_title": "Color de los iconos",
+      "tint_theme": "El del tema"
     },
     "source": {
       "builtin": "Incluido",
@@ -993,7 +1026,9 @@
       "hint_panel": "Panel",
       "hint_capsules": "Cápsulas",
       "auto_theme": "Tema automático",
-      "auto_theme_desc": "Alterna automáticamente entre un tema de día y uno de noche."
+      "auto_theme_desc": "Alterna automáticamente entre un tema de día y uno de noche.",
+      "theme_colors": "Colores del tema",
+      "theme_colors_desc": "Las carátulas, carpetas y marcos toman el color del tema, cada uno un poco distinto. Al apagarlo vuelven los tuyos."
     },
     "page": {
       "next": "Siguiente",
@@ -1053,7 +1088,8 @@
     "resume": "Reanudar",
     "select": "Seleccionar",
     "modes": "Modos",
-    "skip": "Saltar"
+    "skip": "Saltar",
+    "shell_shape": "Forma"
   },
   "accessibility": {
     "themeshop": {
@@ -1686,7 +1722,11 @@
     "first_weekday": "1"
   },
   "music": {
-    "legend": {"search": "Buscar", "back": "Volver", "close": "Cerrar"},
+    "legend": {
+      "search": "Buscar",
+      "back": "Volver",
+      "close": "Cerrar"
+    },
     "search_songs": "Buscar canciones",
     "filter_empty": "Ninguna canción coincide",
     "page": "Página",
@@ -1713,7 +1753,10 @@
     "top_hits": "Éxitos",
     "search_title": "Buscar en YouTube Music"
   },
-  "network": {"offline": "Sin conexión", "reconnect": "A para reconectar."},
+  "network": {
+    "offline": "Sin conexión",
+    "reconnect": "A para reconectar."
+  },
   "profile": {
     "ask": "Preguntar siempre",
     "read_slow": "La consola aún no responde. Reintentando...",
@@ -1822,5 +1865,13 @@
     "no_history": "Este perfil todavía no ha jugado a nada.",
     "no_activity": "Nada que mostrar. Puede que tenga su actividad en privado.",
     "launches": "Jugado %u veces"
+  },
+  "palette": {
+    "mine": "Mis colores",
+    "mine_one": "Uno de los tuyos",
+    "add": "Guardar este color",
+    "remove": "Quitar",
+    "more": "Más colores",
+    "by_theme": "Ahora los pone el tema: «Colores del tema», en Personalizar > Menú principal."
   }
 }

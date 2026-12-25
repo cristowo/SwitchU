@@ -26,19 +26,15 @@ Item shapeCards(std::string label, std::string description, std::vector<RowShape
                 RowShape chosen, std::function<void(RowShape)> choose, DrawShape draw);
 void syncShapeCards(Item& cards, const std::vector<RowShape>& shapes, RowShape chosen);
 
-// A selector (`first`, the folders' colours, a free one) and, for the free one,
-// its three sliders. `get` is the choice now; what it returns goes in the tab's
-// onUpdate, and hides them all or shows them.
-using ColorChoices = std::vector<std::pair<int, std::string>>;
+// A colour, which opens the palette: `ask` is what it is to choose, without its
+// value, which `get` gives. What it returns goes in the tab's onUpdate, and hides
+// the row or shows it.
+using ColorChoices = ColorPalette::Choices;
 using SyncColor = std::function<void(Tab&, bool hidden)>;
-SyncColor addColorRows(Tab& tab, std::string label, std::string description, const ColorChoices& first,
-                       std::function<int()> get, std::function<void(int)> set);
+SyncColor addColorRow(Tab& tab, TabbedOverlayScreen& screen, std::string description, ColorPalette::Request ask,
+                      std::function<int()> get);
 // What a shell can be besides a colour: its own, the cover's, the others'.
 ColorChoices shellColorChoices(bool ofOneGame);
-// Those choices and, after them, the colours with a name: the folders', two more
-// and, last, a vivid one of each of the folders' but the grey.
-constexpr int kVividColors = 7;
-ColorChoices withNamedColors(ColorChoices first);
 
 // Which of HOME's views a game or a widget is in, ticked. `hidden`: the ones it
 // is out of (homeViewBit); `row`: whether the one-row view can show it.

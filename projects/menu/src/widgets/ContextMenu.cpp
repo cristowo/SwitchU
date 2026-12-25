@@ -21,7 +21,8 @@ ContextMenu::ContextMenu() {
     // A list has nothing sideways; the pickers step columns.
     const auto onDirection = [this](nxui::FocusDirection direction, int columns, int rows) {
         addDirectionAction(direction, [this, columns, rows]() {
-            if (m_shells) stepShell(columns, rows);
+            if (m_palette.isOpen()) paletteDid(m_palette.step(columns, rows));
+            else if (m_shells) stepShell(columns, rows);
             else if (m_gridPicker) stepGrid(columns, rows);
             else if (rows != 0) moveSelection(rows);
         });
@@ -36,6 +37,8 @@ ContextMenu::ContextMenu() {
               [this]() { cancel(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::Minus),
               [this]() { followGrid(); });
+    addAction(static_cast<std::uint64_t>(nxui::Button::X),
+              [this]() { if (m_palette.isOpen()) paletteDid(m_palette.remove()); });
 }
 
 int ContextMenu::firstEnabled(int preferred) const {
@@ -150,6 +153,7 @@ void ContextMenu::hide(bool notify) {
     if (!m_active && !isVisible()) return;
     applyPick();
     m_active = false;
+    m_palette.close(false);
     setVisible(false);
     m_items.clear();
     m_onCancel = {};
@@ -210,6 +214,10 @@ void ContextMenu::stepGrid(int columns, int rows) {
 }
 
 void ContextMenu::activateSelected() {
+    if (m_palette.isOpen()) {
+        paletteDid(m_palette.press());
+        return;
+    }
     if (m_active && m_shells) {
         keepShell();
         return;
@@ -229,6 +237,11 @@ void ContextMenu::activateSelected() {
 
 void ContextMenu::cancel() {
     if (!m_active) return;
+    if (m_palette.isOpen()) {
+        m_palette.close();
+        paletteDid(ColorPalette::Did::Closed);
+        return;
+    }
     if (m_gridPicker && (m_pickColumns != m_pickStartColumns ||
                          m_pickRows != m_pickStartRows ||
                          m_pickFollowing != m_pickStartFollowing)) {
@@ -267,6 +280,10 @@ nxui::Rect ContextMenu::itemRect(int visibleIndex) const {
 
 void ContextMenu::handleTouch(nxui::Input& input) {
     if (!m_active) return;
+    if (m_palette.isOpen()) {
+        paletteDid(m_palette.touch(input));
+        return;
+    }
     // A release with no press seen is the touch that opened the menu (a
     // long press, a tap on the item that led here): not a tap on it.
     if (input.touchDown()) m_touchSeen = true;
@@ -330,6 +347,7 @@ void ContextMenu::handleTouch(nxui::Input& input) {
 void ContextMenu::update(float dt) {
     if (!m_active) return;
     m_reveal.update(dt);
+    m_palette.update(dt);
     if (m_pickWait > dt) m_pickWait -= dt;
     else applyPick();
     nxui::GlassWidget::update(dt);

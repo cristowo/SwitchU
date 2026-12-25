@@ -96,6 +96,7 @@ struct MatchThemePivots {
     float light = 0.5f;
 };
 MatchThemePivots computeMatchThemePivots(float meanH, float meanS, float meanL,
-                                        float accentH, float accentS, float accentL);
+                                        float accentH, float accentS, float accentL,
+                                        bool exact = false); // that colour, a grey too
 
 } // namespace switchu::icons

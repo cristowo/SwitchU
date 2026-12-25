@@ -625,7 +625,8 @@ float pivotToReach(float from, float target) {
 } // namespace
 
 MatchThemePivots computeMatchThemePivots(float meanH, float meanS, float meanL,
-                                        float accentH, float accentS, float accentL) {
+                                        float accentH, float accentS, float accentL,
+                                        bool exact) {
     MatchThemePivots out;
     meanH -= std::floor(meanH);
     accentH -= std::floor(accentH);
@@ -634,9 +635,9 @@ MatchThemePivots computeMatchThemePivots(float meanH, float meanS, float meanL,
     accentS = std::clamp(accentS, 0.f, 1.f);
     accentL = std::clamp(accentL, 0.f, 1.f);
     // Weak / near-gray accents still get a usable colour (same floor Flatten uses).
-    if (accentS < 0.08f)
+    if (accentS < 0.08f && !exact)
         accentS = 0.45f;
-    accentL = std::clamp(accentL, 0.22f, 0.82f);
+    accentL = std::clamp(accentL, exact ? 0.10f : 0.22f, exact ? 0.92f : 0.82f);
 
     float hue = 0.5f + (accentH - meanH);
     hue -= std::floor(hue);

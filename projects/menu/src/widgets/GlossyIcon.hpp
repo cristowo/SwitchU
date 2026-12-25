@@ -7,6 +7,7 @@
 #include "core/FolderStore.hpp"
 #include "core/GridModel.hpp"
 #include "widgets/FolderStyleDraw.hpp"
+#include "widgets/ThemeTone.hpp"
 #include "widgets/WidgetFace.hpp"
 #include "sidebar/SidebarAnimation.hpp"
 #include <array>
@@ -46,7 +47,7 @@ public:
     void setCartridge(float amount, float turn = 0.f, RowShape shell = RowShape::Square,
                       int colorChoice = kShellOwnColor) {
         m_cartridge = amount; m_turn = turn; m_shell = shell;
-        m_shellColor = shellColor(shell, colorChoice, m_coverColor);
+        m_shellColor = shellColor(shell, switchu::tones::apply(colorChoice, m_titleId), m_coverColor);
     }
     // The shell of its own, on the row where each game has one, and its colour.
     void setOwnShell(RowShape shell, int color) { m_ownShell = shell; m_ownShellColor = color; }

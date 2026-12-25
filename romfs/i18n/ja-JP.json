@@ -214,7 +214,8 @@
     "artwork": "アート",
     "place": "配置",
     "modes": "モード",
-    "skip": "スキップ"
+    "skip": "スキップ",
+    "shell_shape": "形"
   },
   "settings": {
     "tabs": {
@@ -524,7 +525,8 @@
       "used": "使用済み",
       "summary": "概要",
       "details": "詳細",
-      "delete": "削除"
+      "delete": "削除",
+      "measuring": "計算中..."
     },
     "about": {
       "version": "バージョン",
@@ -988,7 +990,9 @@
       "frame_tap_engaged": "フレームタップ接続中",
       "frame_tap_engaged_desc": "フレームタップのストリーミング中は固定されます。変更するには切断してください。",
       "icon_contrast": "アダプティブアイコンコントラスト",
-      "icon_contrast_desc": "1列表示＋ヒーロー時、HOMEアイコンがインターフェースに合わせます。"
+      "icon_contrast_desc": "1列表示＋ヒーロー時、HOMEアイコンがインターフェースに合わせます。",
+      "theme_colors": "テーマカラー",
+      "theme_colors_desc": "ケース、フォルダー、枠がテーマの色になり、それぞれ少しずつ変わります。オフにすると元の色に戻ります。"
     },
     "badge": {
       "icons": "アイコン",
@@ -1115,7 +1119,10 @@
       "prepare_download": "アイコンパックのダウンロードを準備中...",
       "finalize_download": "アイコンパックのインストールを完了しています...",
       "fallback": "ないアイコンはデフォルトで代用されます。",
-      "apply_hint": "適用すると、サイドバーのアイコンがすぐに切り替わります。"
+      "apply_hint": "適用すると、サイドバーのアイコンがすぐに切り替わります。",
+      "tint_color": "色",
+      "tint_title": "アイコンの色",
+      "tint_theme": "テーマの色"
     }
   },
   "page": {
@@ -1206,5 +1213,16 @@
       "12": "12月"
     }
   },
-  "network": {"offline": "接続なし", "reconnect": "Aで再接続"}
+  "network": {
+    "offline": "接続なし",
+    "reconnect": "Aで再接続"
+  },
+  "palette": {
+    "mine": "マイカラー",
+    "mine_one": "あなたの色",
+    "add": "この色を保存",
+    "remove": "削除",
+    "more": "その他の色",
+    "by_theme": "今はテーマの色です：カスタマイズ > HOME menuの「テーマカラー」"
+  }
 }

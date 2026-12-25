@@ -829,6 +829,7 @@ void TabbedOverlayScreen::show() {
     m_dropdownRawIdx = -1;
     m_dropdownHover = 0;
     m_dropdownAnim.setImmediate(0.f);
+    m_palette.close(false);
     m_touchDirectControl = false;
     m_ignoreInitialTouchRelease = true;
     m_trackToastAnim.setImmediate(0.f);
@@ -855,6 +856,7 @@ void TabbedOverlayScreen::hide() {
     DebugLog::log("[settings] hide()");
     if (m_closeSfxCb) m_closeSfxCb();
     closeDropdown(false);
+    m_palette.close();
     m_trackToastAnim.setImmediate(0.f);
     m_trackToastHold = 0.f;
     m_trackToastFading = false;
@@ -959,6 +961,17 @@ void TabbedOverlayScreen::openDropdown(int rawIdx) {
         ? (float)std::clamp(m_dropdownHover - visible / 2, 0, (int)item.options.size() - visible)
         : 0.f;
     m_dropdownAnim.set(1.f, 0.18f, nxui::Easing::outCubic);
+}
+
+void TabbedOverlayScreen::openPalette(ColorPalette::Request request) {
+    m_palette.open(std::move(request), panelRect());
+}
+
+void TabbedOverlayScreen::drawPalette(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {
+    if (!m_palette.visible()) return;
+    ren.drawRoundedRect(panel, nxui::Color(0.02f, 0.03f, 0.05f, 0.55f * opacity * m_palette.reveal()), kPanelRadius);
+    m_palette.render(ren, panel, {m_font, m_smallFont, m_iconFont, m_theme}, opacity);
+    if (m_palette.isOpen()) m_focusCursor.moveTo(m_palette.focusRect(), 14.f, 0.08f);
 }
 
 void TabbedOverlayScreen::closeDropdown(bool animated) {
@@ -1091,6 +1104,7 @@ void TabbedOverlayScreen::onContentRender(nxui::Renderer& ren) {
     drawTabs(ren, p, textOp);
     drawContent(ren, p, textOp);
     drawDropdown(ren, p, textOp);
+    drawPalette(ren, p, textOp);
     drawTrackChangedToast(ren, p, textOp);
     ren.popClipRect();
 }

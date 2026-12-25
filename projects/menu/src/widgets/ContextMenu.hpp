@@ -5,6 +5,7 @@
 #include <nxui/core/Font.hpp>
 #include <nxui/core/Input.hpp>
 #include <nxui/Theme.hpp>
+#include "ColorPalette.hpp"
 #include "core/AppLayoutMode.hpp"
 
 #include <cstdint>
@@ -64,9 +65,8 @@ public:
     // One game's shell and its colour (ContextMenuShells.cpp).
     struct ShellPicker {
         std::vector<std::pair<RowShape, std::string>> shells;
-        std::vector<std::pair<int, std::string>> colors; // as a folder's, or kShell...Color
-        // Those of a second line: from which, how many, and the column they start at.
-        int lowerAt = 0, lowerCount = 0, lowerUnder = 0;
+        // What it can be besides a colour (kShell...Color); none of them, it has no colour to choose.
+        ColorPalette::Choices first;
         RowShape shell = RowShape::Cartridge;            // now
         int color = kShellSameColor;
         // The game in that shell, as large as it fits there.
@@ -76,6 +76,9 @@ public:
     };
     void showShellPicker(ShellPicker picker);
     bool isShellPicker() const { return m_active && m_shells.has_value(); }
+    bool picksColors() const { return isShellPicker() && !m_shells->first.empty(); }
+    const ColorPalette& palette() const { return m_palette; } // over it, for any other colour
+    bool wantsFastNavRepeat() const override { return m_palette.onSlider(); }
     void hide(bool notify = true);
     bool isActive() const { return m_active; }
     int selectedIndex() const { return m_selected; }
@@ -131,6 +134,14 @@ private:
     std::string m_pickFollowLabel;
     void followGrid();
     std::optional<ShellPicker> m_shells;
+    // Its colours: `first`, those with a name (the last seven in a second line,
+    // and after them the way to the palette) and one of the player's, if it has it.
+    static constexpr int kMoreColors = -1000;
+    ColorPalette::Choices m_colors;
+    ColorPalette m_palette;
+    void setShellColor(int color);
+    void openShellPalette();
+    void paletteDid(ColorPalette::Did did);
     int m_shellAt = 0, m_colorAt = 0; // chosen, of each list
     bool m_onColors = false;          // where the D-pad is
     int m_shellColumns = 10;

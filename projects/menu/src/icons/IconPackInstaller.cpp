@@ -1,4 +1,5 @@
 #include "IconPackInstaller.hpp"
+#include "core/Discard.hpp"
 
 #include "IconPackManager.hpp"
 #include "core/DebugLog.hpp"
@@ -185,10 +186,8 @@ bool IconPackInstaller::remove(const std::string& packId) {
     std::error_code ec;
     if (!fs::exists(path, ec))
         return false;
-    fs::remove_all(path, ec);
-    if (ec) {
-        DebugLog::log("[icon-install] remove failed pack=%s: %s",
-                      packId.c_str(), ec.message().c_str());
+    if (!discard::folder(path)) { // (the menu empties the trash)
+        DebugLog::log("[icon-install] remove failed pack=%s", packId.c_str());
         return false;
     }
     DebugLog::log("[icon-install] removed pack=%s", packId.c_str());

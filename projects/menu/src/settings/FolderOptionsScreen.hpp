@@ -70,6 +70,7 @@ protected:
     // content starts at kInnerPad + headerH. 110 leaves ~24px under the preview.
     float overlayHeaderHeight() const override { return 110.f; }
     float overlayTabWidth() const override { return 250.f; }
+    void drawFolder(nxui::Renderer& ren, const nxui::Rect& shell, float opacity) const;
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel,
                            float opacity) override;
 

@@ -281,7 +281,8 @@
       "used": "Usado",
       "summary": "Resumo",
       "details": "Detalhes",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "measuring": "Calculando..."
     },
     "about": {
       "version": "Versão",
@@ -500,6 +501,15 @@
       "pagination_actions": "Esquerda e direita mudam botão. A muda página. Cima para a grade.",
       "no_theme": "Nenhum tema",
       "grid_actions": "Direcional para navegar. A abre detalhes. B volta para abas."
+    },
+    "options": {
+      "theme_colors": "Cores do tema",
+      "theme_colors_desc": "Capas, pastas e molduras usam a cor do tema, cada uma um pouco diferente. Ao desligar, as suas voltam."
+    },
+    "icons": {
+      "tint_color": "Cor",
+      "tint_title": "Cor dos ícones",
+      "tint_theme": "A do tema"
     }
   },
   "hint": {
@@ -509,7 +519,8 @@
     "voice": "Voz",
     "sort_custom": "Minha ordem",
     "sort_alpha": "A-Z",
-    "sort_recent": "Recentes"
+    "sort_recent": "Recentes",
+    "shell_shape": "Forma"
   },
   "accessibility": {
     "speech": {
@@ -892,7 +903,11 @@
     "hint": "A para o player de música."
   },
   "music": {
-    "legend": {"search": "Buscar", "back": "Voltar", "close": "Fechar"},
+    "legend": {
+      "search": "Buscar",
+      "back": "Voltar",
+      "close": "Fechar"
+    },
     "search_songs": "Buscar músicas",
     "filter_empty": "Nenhuma música corresponde",
     "page": "Página",
@@ -919,5 +934,16 @@
     "top_hits": "Mais tocadas",
     "search_title": "Buscar no YouTube Music"
   },
-  "network": {"offline": "Sem conexão", "reconnect": "A para reconectar."}
+  "network": {
+    "offline": "Sem conexão",
+    "reconnect": "A para reconectar."
+  },
+  "palette": {
+    "mine": "Minhas cores",
+    "mine_one": "Uma das suas",
+    "add": "Salvar esta cor",
+    "remove": "Remover",
+    "more": "Mais cores",
+    "by_theme": "Agora o tema as define: \"Cores do tema\", em Personalizar > HOME menu."
+  }
 }

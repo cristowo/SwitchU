@@ -118,6 +118,10 @@ struct AppConfig {
         own.fill(kShellOwnColor);
         return own;
     }();
+    // Everything with a colour takes the theme's (switchu::tones); those chosen wait.
+    bool themeColors = false;
+    // The player's own, of the palette: free ones (FolderPalette.hpp).
+    std::vector<int> myColors;
     // RowShape::Mixed: the games whose shell is not the usual cartridge.
     struct GameShell { RowShape shell = RowShape::Cartridge; int color = kShellSameColor; };
     std::map<std::uint64_t, GameShell> gameShells;
@@ -206,6 +210,7 @@ struct AppConfig {
         float hue = 0.5f;
         float sat = 0.5f;
         float light = 0.5f;
+        int color = 0; // chosen in the palette, that those three come from; 0, none yet
     };
     std::unordered_map<std::string, IconPackTint> iconPackTints;
 

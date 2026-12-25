@@ -96,7 +96,7 @@ inline constexpr bool isTallPosterGameTile(WidgetSize size) {
 }
 
 inline constexpr int kPinNoBorder = -1;
-inline constexpr int kPinWhite = 0x1ECECEF; // the white of addColorRows()
+inline constexpr int kPinWhite = 0x1ECECEF; // the white of ColorPalette
 inline constexpr int kFrameWood = 0x18A5A34;
 
 struct Widget {

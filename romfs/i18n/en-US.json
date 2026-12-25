@@ -25,7 +25,36 @@
     "charging": "Charging",
     "none": "not set"
   },
-  "page_tools": {"hidden": "Hidden from this view", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_menu": "Menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
+  "page_tools": {
+    "hidden": "Hidden from this view",
+    "show_all_hidden": "Show them all",
+    "grid_change": "Columns and rows",
+    "hint": "Page",
+    "title": "Page",
+    "move": "Move this page",
+    "left": "Move left",
+    "right": "Move right",
+    "done": "Done",
+    "fill": "Resize games to fill the page",
+    "undo_fill": "Undo the resize",
+    "fill_none": "There are no games on this page to resize.",
+    "carry": "Move page",
+    "moving": "Moving the page. Left and right carry it, A when done, B to cancel.",
+    "grid": "Grid size",
+    "more_columns": "More columns",
+    "fewer_columns": "Fewer columns",
+    "more_rows": "More rows",
+    "fewer_rows": "Fewer rows",
+    "hint_menu": "Menu",
+    "home": "HOME menu",
+    "view": "View",
+    "view_grid": "Grid",
+    "view_row": "One row",
+    "order": "Order",
+    "covers": "Covers",
+    "only_personal": "Only in My order",
+    "more": "More options"
+  },
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -184,7 +213,7 @@
       "skip_all": "Skip all"
     }
   },
-  "sidebar": {
+  "sidebar": {
     "customize": "Customize",
     "change_icon": "Change icon",
     "original_icon": "Use the game's icon",
@@ -237,7 +266,8 @@
     "select_all": "Select all",
     "show_hide": "Show/Hide",
     "close": "Close",
-    "hold_close": "Hold close"
+    "hold_close": "Hold close",
+    "shell_shape": "Shape"
   },
   "settings": {
     "moved": "Now in Customize.",
@@ -648,7 +678,8 @@
       "used": "Used",
       "summary": "Summary",
       "details": "Details",
-      "delete": "Delete"
+      "delete": "Delete",
+      "measuring": "Calculating..."
     },
     "about": {
       "version": "Version",
@@ -1235,7 +1266,9 @@
       "frame_tap_engaged": "Frame Tap Engaged",
       "frame_tap_engaged_desc": "Held while Frame Tap streams. Disconnect to change.",
       "icon_contrast": "Adaptive icon contrast",
-      "icon_contrast_desc": "In single-row with a hero, HOME icons match the interface."
+      "icon_contrast_desc": "In single-row with a hero, HOME icons match the interface.",
+      "theme_colors": "Theme colors",
+      "theme_colors_desc": "Covers, folders and frames take the theme's color, each a little different. Yours come back when off."
     },
     "badge": {
       "icons": "Icons",
@@ -1367,7 +1400,10 @@
       "prepare_download": "Preparing icon pack download...",
       "finalize_download": "Finishing icon pack install...",
       "fallback": "Missing icons fall back to Default.",
-      "apply_hint": "Apply to switch sidebar icons immediately."
+      "apply_hint": "Apply to switch sidebar icons immediately.",
+      "tint_color": "Color",
+      "tint_title": "Color of the icons",
+      "tint_theme": "The theme's"
     }
   },
   "page": {
@@ -1563,7 +1599,11 @@
     }
   },
   "music": {
-    "legend": {"search": "Search", "back": "Back", "close": "Close"},
+    "legend": {
+      "search": "Search",
+      "back": "Back",
+      "close": "Close"
+    },
     "search_songs": "Search songs",
     "filter_empty": "No songs match",
     "page": "Page",
@@ -1590,7 +1630,10 @@
     "top_hits": "Top hits",
     "search_title": "Search YouTube Music"
   },
-  "network": {"offline": "No connection", "reconnect": "A to reconnect."},
+  "network": {
+    "offline": "No connection",
+    "reconnect": "A to reconnect."
+  },
   "profile": {
     "ask": "Always ask",
     "read_slow": "The console isn't answering yet. Still trying...",
@@ -1699,5 +1742,13 @@
     "no_history": "No games played on this profile yet.",
     "no_activity": "Nothing to show. They may keep their play activity private.",
     "launches": "Played %u times"
+  },
+  "palette": {
+    "mine": "My colors",
+    "mine_one": "One of yours",
+    "add": "Save this color",
+    "remove": "Remove",
+    "more": "More colors",
+    "by_theme": "The theme gives them now: \"Theme colors\", in Customize > HOME menu."
   }
 }

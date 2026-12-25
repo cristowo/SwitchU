@@ -1,17 +1,15 @@
 #include "ShellRows.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/GlossyIcon.hpp"
+#include "widgets/ThemeTone.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
-#include <array>
 #include <bit>
-#include <memory>
 
 namespace settings::shells {
 
 using ItemType = TabbedOverlayScreen::ItemType;
-namespace colors = switchu::folders;
 
 void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape shell, const nxui::Color& base,
                const nxui::Color& art, const nxui::Texture* cover, float opacity) {
@@ -114,75 +112,32 @@ Item homeViewsRow(std::string description, unsigned hidden, bool row, std::funct
     return it;
 }
 
-ColorChoices withNamedColors(ColorChoices choices) {
+SyncColor addColorRow(Tab& tab, TabbedOverlayScreen& screen, std::string description, ColorPalette::Request ask,
+                      std::function<int()> get) {
     auto& i18n = nxui::I18n::instance();
-    // Two of real cases and cartridges, that no slider gives exactly.
-    constexpr int kWhite = colors::kCustomColorFlag | 0xECECEF, kBlack = colors::kCustomColorFlag | 0x1C1C1F;
-    const char* const names[][2] = {{"folder.color_blue", "Blue"}, {"folder.color_green", "Green"},
-                                    {"folder.color_yellow", "Yellow"}, {"folder.color_orange", "Orange"},
-                                    {"folder.color_red", "Red"}, {"folder.color_pink", "Pink"},
-                                    {"folder.color_purple", "Purple"}, {"folder.color_gray", "Gray"}};
-    for (int i = 0; i < colors::kFolderColorCount; ++i) choices.emplace_back(i, i18n.tr(names[i][0], names[i][1]));
-    choices.emplace_back(kWhite, i18n.tr("folder.color_white", "White"));
-    choices.emplace_back(kBlack, i18n.tr("folder.color_black", "Black"));
-    constexpr int kVivid[kVividColors] = {0x0062FF, 0x00C424, 0xFFD400, 0xFF6200, 0xEB0014, 0xFF0A8C, 0x7A0DFF};
-    for (int i = 0; i < kVividColors; ++i) // of the same names
-        choices.emplace_back(colors::kCustomColorFlag | kVivid[i], i18n.tr(names[i][0], names[i][1]) + " "
-                             + i18n.tr("folder.color_vivid", "(vivid)"));
-    return choices;
-}
-
-SyncColor addColorRows(Tab& tab, std::string label, std::string description, const ColorChoices& first,
-                       std::function<int()> get, std::function<void(int)> set) {
-    auto& i18n = nxui::I18n::instance();
-    std::vector<int> choices; // the last option, the free colour, is none of them
     Item it;
-    it.label = std::move(label);
-    it.description = std::move(description);
-    it.type = ItemType::Selector;
-    for (const auto& [choice, name] : withNamedColors(first)) {
-        choices.push_back(choice);
-        it.options.push_back(name);
-    }
-    it.options.push_back(i18n.tr("folder.color_custom", "Custom"));
-
-    // Where the sliders are: a colour alone forgets the hue when it is a grey.
-    const auto hsv = std::make_shared<std::array<float, 3>>(std::array{0.58f, 0.65f, 0.75f});
-    const auto free = [hsv]() { return colors::packCustomColor(colors::hsvToColor((*hsv)[0], (*hsv)[1], (*hsv)[2])); };
-    it.onChange = [choices, set, free](Item& self) {
-        const auto index = static_cast<std::size_t>(std::max(0, self.intVal));
-        set(index < choices.size() ? choices[index] : free());
+    it.label = ask.title;
+    it.type = ItemType::Action;
+    it.swatch = [ask, get]() {
+        const int value = get();
+        return value >= 0 ? switchu::folders::colorForIndex(value)
+            : ask.colorOf ? ask.colorOf(value) : nxui::Color(0.f, 0.f, 0.f, 0.f);
+    };
+    it.onChange = [ask, get, &screen](Item&) {
+        ColorPalette::Request now = ask;
+        now.value = get();
+        screen.openPalette(std::move(now));
     };
     const std::size_t row = tab.items.size();
     tab.items.push_back(std::move(it));
-    const char* const sliders[3][2] = {{"folder.color_hue", "Hue"},
-                                       {"folder.color_saturation", "Saturation"},
-                                       {"folder.color_brightness", "Brightness"}};
-    for (std::size_t i = 0; i < 3; ++i) {
-        Item slider;
-        slider.label = i18n.tr(sliders[i][0], sliders[i][1]);
-        slider.type = ItemType::Slider;
-        slider.indentLevel = 1;
-        slider.sliderSteps = i == 0 ? 36 : 20;
-        slider.onChange = [hsv, i, set, free](Item& self) {
-            (*hsv)[i] = std::clamp(self.floatVal, 0.f, 1.f);
-            set(free());
-        };
-        tab.items.push_back(std::move(slider));
-    }
-    SyncColor sync = [row, choices, get = std::move(get), hsv, free](Tab& t, bool hidden) {
-        const int choice = get();
-        const auto at = std::find(choices.begin(), choices.end(), choice);
-        t.items[row].intVal = static_cast<int>(at - choices.begin());
-        t.items[row].hidden = hidden;
-        const bool isFree = at == choices.end();
-        if (isFree && free() != choice) // set elsewhere
-            colors::colorToHsv(colors::colorForIndex(choice), (*hsv)[0], (*hsv)[1], (*hsv)[2]);
-        for (std::size_t i = 0; i < 3; ++i) {
-            Item& slider = t.items[row + 1 + i];
-            slider.hidden = hidden || !isFree;
-            if (slider.floatVal != (*hsv)[i]) slider.floatVal = slider.anim01 = (*hsv)[i];
-        }
+    SyncColor sync = [row, first = std::move(ask.first), get = std::move(get), description = std::move(description),
+                      byTheme = i18n.tr("palette.by_theme", "The theme gives them now: \"Theme colors\", in Customize > HOME menu.")]
+                     (Tab& t, bool hidden) {
+        Item& self = t.items[row];
+        self.hidden = hidden;
+        self.enabled = !switchu::tones::s_on;
+        self.description = self.enabled ? description : byTheme;
+        self.buttonLabel = ColorPalette::nameOf(first, get());
     };
     sync(tab, false);
     return sync;

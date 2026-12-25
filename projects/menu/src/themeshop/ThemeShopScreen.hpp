@@ -3,6 +3,7 @@
 #include "ThemeCatalogClient.hpp"
 #include "settings/TabbedOverlayScreen.hpp"
 #include "core/AppLayoutMode.hpp"
+#include "core/Config.hpp"
 #include "sidebar/StripLayout.hpp"
 #include "steamgriddb/BulkPlan.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
@@ -82,6 +83,7 @@ public:
     void onGridPickerOpen(VoidCb cb)     { m_gridPickerOpenCb = std::move(cb); }
     void onActionHintStyleChange(IntCb cb) { m_actionHintStyleCb = std::move(cb); }
     void onSortLargeTilesChange(BoolCb cb) { m_sortLargeTilesCb = std::move(cb); }
+    void onThemeColorsChange(BoolCb cb) { m_themeColorsCb = std::move(cb); }
     void onBatterySaverChange(BoolCb cb) { m_batterySaverCb = std::move(cb); }
     void onLockScreenChange(BoolCb cb) { m_lockScreenCb = std::move(cb); }
     void onPowerButtonActionChange(IntCb cb) { m_powerButtonActionCb = std::move(cb); }
@@ -105,15 +107,7 @@ public:
     void onThemeMusicOverrideChange(BoolCb cb) { m_themeMusicOverrideCb = std::move(cb); }
     void onThemeMusicAddToPlaylistChange(BoolCb cb) { m_themeMusicAddToPlaylistCb = std::move(cb); }
     void onThemeMusicPlayOnApplyChange(BoolCb cb) { m_themeMusicPlayOnApplyCb = std::move(cb); }
-    struct IconPackTintState {
-        bool enabled = false;
-        bool flatten = false;
-        bool grayscale = false;
-        bool matchTheme = false;
-        float hue = 0.5f;
-        float sat = 0.5f;
-        float light = 0.5f;
-    };
+    using IconPackTintState = AppConfig::IconPackTint;
     using IconPackTintCb = std::function<void(const std::string& packId, const IconPackTintState& tint)>;
     void onIconPackTintChange(IconPackTintCb cb) { m_iconPackTintCb = std::move(cb); }
     bool detailOpen() const { return m_detailOpen; }
@@ -206,6 +200,7 @@ public:
         m_gridRows = std::clamp(rows, 1, 5);
     }
     void setSortLargeTilesState(bool enabled) { m_sortLargeTiles = enabled; }
+    void setThemeColorsState(bool enabled) { m_themeColors = enabled; }
     void setBatterySaverState(bool enabled) { m_batterySaver = enabled; }
     void setLockScreenState(bool enabled) { m_lockScreenEnabled = enabled; }
     void setPowerButtonAction(int action) { m_powerButtonAction = action; }
@@ -431,9 +426,6 @@ private:
         DetailMatchThemeToggle,
         DetailFlattenToggle,
         DetailGrayscaleToggle,
-        DetailTintHue,
-        DetailTintSat,
-        DetailTintLight,
         FullscreenPreview,
         DetailBackdrop,
     };
@@ -444,9 +436,6 @@ private:
         MatchThemeToggle,
         FlattenToggle,
         GrayscaleToggle,
-        TintHue,
-        TintSat,
-        TintLight,
         Buttons,
     };
 
@@ -529,30 +518,26 @@ private:
     bool selectedIconPackIsColour() const;
     // Installed Icons-tab pack: Custom tint / Flatten / Grayscale controls.
     bool showSelectedIconTintControls() const;
-    bool selectedIconShowsHueSat() const;
     IconPackTintState iconPackTintFor(const std::string& packId) const;
     IconPackTintState& selectedIconPackTint();
     const IconPackTintState& selectedIconPackTint() const;
     bool selectedIconCustomTint() const { return selectedIconPackTint().enabled; }
     void beginIconPackTintDraft();
     void discardIconPackTintDraft();
-    void setIconCustomTintEnabled(bool enabled);
+    static constexpr int kNoIconTint = -1;
+    int iconTintColor() const; // as a folder's free one, or none
+    void setIconTintColor(int color);
+    void openIconTintPalette();
     void setIconMatchThemeEnabled(bool enabled);
     void setIconFlattenEnabled(bool enabled);
     void setIconGrayscaleEnabled(bool enabled);
-    void setIconTintHue(float hue01);
-    void setIconTintSat(float sat01);
-    void setIconTintLight(float light01);
     bool applyMatchThemePivotsToTint(IconPackTintState& tint,
                                      const std::string& meanSamplePath) const;
-    void nudgeIconTintHue(float delta);
-    void nudgeIconTintSat(float delta);
-    void nudgeIconTintLight(float delta);
+    static void tintTowards(IconPackTintState& tint, const std::string& samplePath, float h, float s, float l, bool exact);
+    void retint(IconPackTintState& tint);
     void emitIconPackTint(const std::string& packId, const IconPackTintState& tint);
     switchu::icons::HslAdjust hslAdjustForPack(const std::string& packId) const;
     switchu::icons::HslAdjust hslAdjustFromTint(const IconPackTintState& tint) const;
-    void maybeSeedFlattenLightDefault();
-    void updateTintSliderAnalog(float dt);
     void primeCommunityPreview(const std::string& previewPath);
     void primeCommunityPreview(const ThemeCatalogClient::Entry& entry);
     void primeVisibleCommunityPreviews();
@@ -570,6 +555,7 @@ private:
     VoidCb m_gridPickerOpenCb;
     IntCb m_actionHintStyleCb;
     BoolCb m_sortLargeTilesCb;
+    BoolCb m_themeColorsCb;
     BoolCb m_batterySaverCb;
     BoolCb m_lockScreenCb;
     IntCb m_powerButtonActionCb;
@@ -638,6 +624,7 @@ private:
     int m_actionHintStyle = 1;
     bool m_sortLargeTiles = true;
     bool m_batterySaver = false;
+    bool m_themeColors = false;
     bool m_lockScreenEnabled = false;
     int m_powerButtonAction = 0;
     std::string m_lockScreenClockFont;
@@ -668,7 +655,6 @@ private:
     bool m_draftTintActive = false;
     std::string m_draftTintPackId;
     IconPackTintState m_draftTint;
-    float m_tintSliderHoldTime = 0.f;
     const nxui::Input* m_input = nullptr;
     std::string m_autoThemeSummary;
     int m_cursorMotionMode = 0;

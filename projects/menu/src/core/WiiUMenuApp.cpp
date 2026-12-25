@@ -1810,8 +1810,9 @@ bool WiiUMenuApp::quiesceWritersForPowerAction() {
     // every SD writer owned by the menu. Keep the futures valid where normal
     // UI completion code still consumes their results.
     flushSaves();
-    if (m_themeDeleteFuture.valid())
-        m_themeDeleteFuture.wait();
+    m_stopEmptyingTrash = true;
+    if (m_trashFuture.valid())
+        m_trashFuture.wait();
     if (m_themePackageTransferFuture.valid())
         m_themePackageTransferFuture.wait();
     if (m_softwareDeleteFuture.valid())
@@ -1845,6 +1846,7 @@ void WiiUMenuApp::onDestroy() {
     // activity. Drain them while the entire object graph is still alive, and
     // only then shut down HTTP, Bluetooth, accessibility and audio.
     m_iconStreamer.cancelPending();
+    m_stopEmptyingTrash = true;
     if (m_recentWidgetAssetDecode)
         m_recentWidgetAssetDecode->cancelled.store(true);
     for (auto& job : m_gameArtworkJobs)
@@ -6591,7 +6593,7 @@ void WiiUMenuApp::openCapturedFolder() {
     if (m_leftSidebar) m_leftSidebar->setVisible(false);
     if (m_rightSidebar) m_rightSidebar->setVisible(false);
     if (m_pageIndicator)
-        m_pageIndicator->setActiveColor(switchu::folders::colorForIndex(folder->colorIndex));
+        m_pageIndicator->setActiveColor(folderTint(*folder));
     if (m_folderHeaderLabel) {
         m_folderHeaderLabel->setText(folder->name);
         m_folderHeaderLabel->setTextColor(m_homeChrome.textPrimary);
@@ -6656,7 +6658,7 @@ void WiiUMenuApp::openCapturedFolder() {
     }
     // The panel is sized from the laid-out folder grid, so place it afterwards.
     if (m_folderZoom) {
-        const nxui::Color tint = switchu::folders::colorForIndex(folder->colorIndex);
+        const nxui::Color tint = folderTint(*folder);
         syncFolderCase(folderPanelRect());
         if (zoom) {
             m_folderZoom->open(m_folderZoomOriginRect, folderPanelRect(), tint,
@@ -6754,7 +6756,7 @@ void WiiUMenuApp::refreshOpenFolderChrome() {
     // the folder name does not stay missing / off-screen.
     const nxui::Rect panel = folderPanelRect();
     if (m_folderZoom) {
-        const nxui::Color tint = switchu::folders::colorForIndex(folder->colorIndex);
+        const nxui::Color tint = folderTint(*folder);
         syncFolderCase(panel);
         m_folderZoom->showStatic(panel, tint);
     }
@@ -7012,7 +7014,7 @@ void WiiUMenuApp::closeFolder(bool preserveEditMode, bool animated) {
     cancelHomeChordShortcuts();
     const std::uint32_t oldId = m_openFolderId;
     const auto* old = m_folderStore.find(oldId);
-    const nxui::Color tint = switchu::folders::colorForIndex(old ? old->colorIndex : 0);
+    const nxui::Color tint = old ? folderTint(*old) : switchu::folders::colorForIndex(0);
 
     if (m_folderClosing) {
         // A second B/tap waits for the running close; anything else needs the
@@ -7915,6 +7917,7 @@ void WiiUMenuApp::requestFolderPeekCompositeBake(std::uint32_t folderId) {
     auto state = std::make_shared<FolderPeekCompositeBakeState>();
     state->folderId = folderId;
     state->folderSnapshot = *folder;
+    state->folderSnapshot.colorIndex = switchu::tones::apply(folder->colorIndex, folderTitleId(folderId));
     m_folderPeekCompositeBakeQueued.insert(folderId);
     PendingFolderPeekCompositeBake pending;
     pending.state = state;
@@ -7961,7 +7964,9 @@ nxui::Texture* WiiUMenuApp::folderPeekCompositeTexture(std::uint32_t folderId,
 
     // Fast path: sync disk load + one GPU upload (no per-icon decode).
     switchu::folders::peek_composite::BakedImage image;
-    if (switchu::folders::peek_composite::load(*folder, image) && !image.rgba.empty()) {
+    switchu::folders::Folder toned = *folder;
+    toned.colorIndex = switchu::tones::apply(folder->colorIndex, folderTitleId(folderId));
+    if (switchu::folders::peek_composite::load(toned, image) && !image.rgba.empty()) {
         auto tex = std::make_unique<nxui::Texture>();
         if (tex->loadFromPixels(app().gpu(), app().renderer(),
                                 image.rgba.data(), image.width, image.height)
@@ -8637,6 +8642,12 @@ void WiiUMenuApp::buildGrid() {
 
     m_effectivePreset = buildEffectiveThemePreset();
     m_theme = m_effectivePreset.toTheme();
+    syncThemeTones();
+    ColorPalette::s_mine = m_config.myColors;
+    ColorPalette::s_mineChanged = [this]() {
+        m_config.myColors = ColorPalette::s_mine;
+        queueConfigSave();
+    };
 
     m_background = std::make_shared<WaraWaraBackground>();
     m_homeLayout.orientation = m_config.homeOrientation;
@@ -13556,8 +13567,19 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
         return hints;
     }
+    const auto paletteHints = [&](const ColorPalette& palette) {
+        if (palette.onMine()) add(buttonGlyph(nxui::Button::X), i18n.tr("palette.remove", "Remove"));
+        add(buttonGlyph(nxui::Button::A), palette.onSlider() ? i18n.tr("page_tools.done", "Done")
+                                                             : i18n.tr("hint.select", "Select"));
+        add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+    };
+    if (m_contextMenu && m_contextMenu->isActive() && m_contextMenu->palette().isOpen()) {
+        paletteHints(m_contextMenu->palette());
+        return hints;
+    }
     if (m_contextMenu && m_contextMenu->isShellPicker()) {
-        add(dpadGlyph(), i18n.tr("hint.shell_change", "Shape and color"));
+        add(dpadGlyph(), m_contextMenu->picksColors() ? i18n.tr("hint.shell_change", "Shape and color")
+                                                      : i18n.tr("hint.shell_shape", "Shape"));
         add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
         return hints;
@@ -13635,6 +13657,13 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         add(dpadGlyph(), i18n.tr("hint.move", "Move"));
         add(buttonGlyph(nxui::Button::A), i18n.tr("hint.select", "Select"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
+        return hints;
+    }
+
+    for (const TabbedOverlayScreen* screen : std::initializer_list<const TabbedOverlayScreen*>{
+             m_themeShop.get(), m_gameOptions.get(), m_folderOptions.get(), m_widgetEdit.get()}) {
+        if (!screen || !screen->isActive() || !screen->palette().isOpen()) continue;
+        paletteHints(screen->palette());
         return hints;
     }
 
