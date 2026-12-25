@@ -68,9 +68,9 @@ bool isMusic(const Widget& widget) {
 
 std::string WiiUMenuApp::widgetTitle(const Widget& widget) const {
     if (WidgetEditScreen::isPinned(widget)) {
-        SpotifyPin pin;
-        if (loadSpotifyPin(widget.assetRef, pin) && !pin.name.empty()) return pin.name;
-        return tr("widget.spotify_pin", "Spotify playlist");
+        PlaylistPin pin;
+        if (loadPlaylistPin(widget.assetRef, pin) && !pin.name.empty()) return pin.name;
+        return tr("widget.spotify_playlists", "Playlist");
     }
     if ((widget.type == WidgetType::ImagePin || widget.type == WidgetType::Countdown) && !widget.text.empty())
         return widget.text;
@@ -186,17 +186,21 @@ WidgetFace WiiUMenuApp::widgetFaceFor(const Widget& widget) const {
     if ((widget.type == WidgetType::Pin && widget.border != kPinNoBorder) || face.framed())
         face.border = switchu::folders::colorForIndex(switchu::tones::apply(widget.border, widget.id));
     if (face.pinned) {
-        SpotifyPin pin;
-        if (loadSpotifyPin(widget.assetRef, pin)) {
+        PlaylistPin pin;
+        if (loadPlaylistPin(widget.assetRef, pin)) {
             face.caption = pin.name;
-            face.detail = pin.gone ? tr("widget.pin_unavailable", "Unavailable")
-                                   : tr("quicksettings.source_spotify", "Spotify");
+            face.header = musicSourceName(isYouTubeList(pin.uri) ? 2 : 1);
             face.dimmed = pin.gone;
+            if (pin.gone) face.detail = tr("widget.pin_unavailable", "Unavailable");
         } else {
-            face.caption = tr("widget.spotify_pin", "Spotify playlist");
+            face.caption = tr("widget.spotify_playlists", "Playlist");
         }
         if (m_pinPlay.active && m_pinPlay.widgetId == widget.id)
             face.caption = tr("widget.playlists_starting", "Starting...");
+    }
+    if (face.pinned || widget.type == WidgetType::SpotifyPlaylists) {
+        setPlaylistState(widget, face);
+        face.recordOut = face.playing ? 1.f : 0.f;
     }
     return face;
 }
@@ -332,7 +336,7 @@ std::uint32_t WiiUMenuApp::createWidget(int slot, Widget widget) {
     return id;
 }
 
-void WiiUMenuApp::removeWidget(std::uint32_t widgetId) {
+void WiiUMenuApp::removeWidget(std::uint32_t widgetId, bool byItself) {
     const auto* widget = m_widgetStore.find(widgetId);
     const auto pseudoId = widgetTitleId(widgetId);
     const bool ownArt = widget && widget->type == WidgetType::ImagePin && !widget->text.empty();
@@ -347,8 +351,11 @@ void WiiUMenuApp::removeWidget(std::uint32_t widgetId) {
     if (m_contextMenu) m_contextMenu->hide();
     m_widgetEditId = 0;
     if (m_widgetEdit && m_widgetEdit->isActive()) m_widgetEdit->hide();
-    applyDisplayModel(buildRootFolderModel(), 0, false);
-    m_audio.playSfx(Sfx::ConfirmPositive);
+    std::uint64_t focused = 0; // by itself: the ring stays on what it is on
+    if (auto* current = m_grid ? m_grid->focusManager().current() : nullptr; byItself && current && current->tag() == "glossy_icon")
+        focused = static_cast<GlossyIcon*>(current)->titleId();
+    applyDisplayModel(buildRootFolderModel(), focused == pseudoId ? 0 : focused, false);
+    if (!byItself) m_audio.playSfx(Sfx::ConfirmPositive);
 }
 
 // Its size and style, as chosen in the widget screen.
@@ -590,6 +597,12 @@ const std::pair<std::string, std::string>& WiiUMenuApp::widgetPreviewPaths(const
 
 WidgetFace WiiUMenuApp::widgetPreviewFace(const Widget& widget) {
     auto face = widgetFaceFor(widget);
+    if (isBare(face, m_faceLive)) face.lean.x = pinSwing(m_faceLive.time);
+    if (face.playing) face.recordAngle = m_faceLive.discAngle;
+    if (auto* icon = widgetIcon(widget.id); icon && face.pinned) { // its record's colours
+        face.discOne = icon->widgetFace().discOne;
+        face.discTwo = icon->widgetFace().discTwo;
+    }
     if (widget.type == WidgetType::Pin) { // cut out already, on HOME
         if (auto* icon = widgetIcon(widget.id)) {
             const auto& now = icon->widgetFaceNow();
@@ -604,8 +617,41 @@ WidgetFace WiiUMenuApp::widgetPreviewFace(const Widget& widget) {
     const auto& [picture, logo] = widgetPreviewPaths(widget);
     face.picture = widgetPreviewArt(picture, 512, &face.loading);
     face.logo = widgetPreviewArt(logo, 512, nullptr);
-    if (face.framed()) face.lean.x = pinSwing(m_faceLive.time);
     return face;
+}
+
+// Its style and its border, for R's window.
+ColorPalette::Request WiiUMenuApp::widgetLook(std::uint32_t widgetId) {
+    auto& i18n = nxui::I18n::instance();
+    Widget widget = *m_widgetStore.find(widgetId);
+    if (m_appLayoutMode == AppLayoutMode::DynamicLine) widget.size = {1, 1}; // as that view shows it
+    m_widgetEditId = widgetId; // (its picture is HOME's)
+    m_widgetPreviewArt.clear();
+    m_widgetPreviewOf.reset();
+    ColorPalette::Look look;
+    look.name = i18n.tr("palette.style", "Style");
+    for (const auto& name : WidgetEditScreen::stylesOf(widget, true))
+        look.shapes.emplace_back(static_cast<int>(look.shapes.size()), name);
+    look.shape = widget.style;
+    look.colored = [has = !WidgetEditScreen::borderChoices(widget).empty(), photo = !look.shapes.empty()](int style) {
+        return has && !switchu::tones::s_on && (!photo || style == 1); // a photo's, of its frame
+    };
+    look.draw = [this, widget](nxui::Renderer& ren, const nxui::Rect& area, int style, int color, float opacity) {
+        auto shown = widget;
+        shown.style = style;
+        shown.border = color;
+        WidgetEditScreen::drawWidget(ren, shown, widgetPreviewFace(shown), m_faceLive, area, true, m_theme, opacity);
+    };
+    ColorPalette::Request ask;
+    ask.title = i18n.tr("palette.widget_look", "Look of the widget");
+    ask.first = WidgetEditScreen::borderChoices(widget);
+    ask.value = widget.border;
+    ask.preview = [this, draw = look.draw](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
+        const auto& now = m_contextMenu->palette();
+        draw(ren, area.shrunk(10.f), now.shape(), now.value(), opacity);
+    };
+    ask.look = std::move(look);
+    return ask;
 }
 
 // ── What the screen asks for ──
@@ -718,7 +764,7 @@ void WiiUMenuApp::askWidget(Ask ask, const Widget& widget) {
         }
         case Ask::FixPlaylist:
             m_contextMenuReturnFocus = m_widgetEdit.get();
-            startSpotifyPinPicker(id, {m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f});
+            startPlaylistPinPicker(id, {m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f});
             break;
         case Ask::AllPlaylists: {
             Widget changed = widget;
@@ -889,7 +935,7 @@ void WiiUMenuApp::activateWidget(std::uint32_t id) {
     const Widget widget = *found;
     if (WidgetEditScreen::isPinned(widget)) {
         m_audio.playSfx(Sfx::Activate);
-        playSpotifyPin(id);
+        playPlaylistPin(id);
         return;
     }
     switch (widget.type) {
@@ -984,9 +1030,9 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, const nxui::Rect
         }, true, {}, glyph});
     };
     if (WidgetEditScreen::isPinned(*widget)) {
-        add(0xE037, tr("widget.play_playlist", "Play"), [this, widgetId]() { playSpotifyPin(widgetId); }); // play_arrow
+        add(0xE037, tr("widget.play_playlist", "Play"), [this, widgetId]() { playPlaylistPin(widgetId); }); // play_arrow
         items.push_back({tr("widget.pin_change", "Change playlist"),
-            [this, widgetId, anchor]() { startSpotifyPinPicker(widgetId, anchor); }, true, {}, 0xE03D}); // queue_music
+            [this, widgetId, anchor]() { startPlaylistPinPicker(widgetId, anchor); }, true, {}, 0xE03D}); // queue_music
     } else if (widget->type == WidgetType::NowPlaying) {
         const int nextSource = (m_config.musicSource + 1) % 3;
         add(0xE044, tr("widget.next", "Next track"), [this]() { stepActiveMusic(true); });          // skip_next

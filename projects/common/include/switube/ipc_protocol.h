@@ -70,6 +70,7 @@ typedef enum SwitubeIpcCommand {
     SwitubeIpcCommand_GetAudioLevels = 50, // SwitchU: 32 bytes, one level (0-255) per band
     SwitubeIpcCommand_SearchPlaylists = 51,  // SwitchU: BrowseSearch for playlists
     SwitubeIpcCommand_MoveQueueItem = 52,    // SwitchU: value = from << 16 | to
+    SwitubeIpcCommand_PlayPlaylist = 53,     // SwitchU: the query is its key; index 1: only read it (its cover)
 } SwitubeIpcCommand;
 
 typedef struct SwitubeIpcOnlineTrack {
@@ -127,6 +128,7 @@ typedef enum SwitubeControlResult {
     SwitubeControlResult_InvalidArgument = 2,
     SwitubeControlResult_BackendUnavailable = 3,
     SwitubeControlResult_Busy = 4,
+    SwitubeControlResult_PlaylistFailed = 100, // SwitchU: PlayPlaylist could not read it
 } SwitubeControlResult;
 
 typedef enum SwitubeBrowseState {

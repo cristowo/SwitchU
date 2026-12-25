@@ -145,6 +145,29 @@ int main() {
             assert(area > 0.f && std::fabs(left - low) < 0.5f && std::fabs(right - high) < 0.5f);
         }
     }
+    // Several plates (a record half out of its sleeve): one contour around them all.
+    {
+        const nxui::Plate plates[] = {{Silhouette({0.f, 0.f, 100.f, 100.f}, 4.f), 0.f, 8.f},
+                                      {Silhouette::circle({100.f, 50.f}, 46.f), -3.f, 2.f}};
+        for (const nxui::Vec2 angles : {nxui::Vec2{0.32f, 0.f}, {-0.32f, 0.f}, {-0.6f, 0.3f}}) {
+            const nxui::Tilt tilt({50.f, 50.f}, angles);
+            const Silhouette around = nxui::solidContour(tilt, plates, 2);
+            float left = 1e9f, right = -1e9f, low = 1e9f, high = -1e9f;
+            for (std::size_t i = 0; i < around.size(); ++i) {
+                left = std::min(left, around[i].at.x);
+                right = std::max(right, around[i].at.x);
+            }
+            for (const auto& plate : plates)
+                for (std::size_t i = 0; i < plate.shape.size(); ++i)
+                    for (const float z : {plate.top, plate.top - plate.depth}) {
+                        const float x = tilt.project(plate.shape[i].at.x, plate.shape[i].at.y, z).x;
+                        low = std::min(low, x);
+                        high = std::max(high, x);
+                    }
+            assert(around.size() >= 8 && around.size() <= Silhouette::kMost);
+            assert(std::fabs(left - low) < 0.6f && std::fabs(right - high) < 0.6f && high > 130.f * std::cos(angles.x) * 0.9f);
+        }
+    }
     // The art each one wears; the saved numbers do not move.
     assert(artShapeOf(RowShape::Case) == RowShape::Tall && artShapeOf(RowShape::CardDs) == RowShape::Square
            && artShapeOf(RowShape::Gba) == RowShape::Wide && artShapeOf(RowShape::Mixed) == RowShape::Mixed);

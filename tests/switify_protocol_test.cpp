@@ -1,4 +1,5 @@
 #include "core/SwitifyProtocol.hpp"
+#include <switube/ipc_protocol.h>
 
 #include <cassert>
 #include <cstring>
@@ -7,6 +8,8 @@
 namespace sw = switchu::switify;
 
 int main() {
+    static_assert(static_cast<unsigned>(sw::IpcCommand::YtPlayPlaylist) == SwitubeIpcCommand_PlayPlaylist);
+    static_assert(sw::kResultPlaylistFailed == SwitubeControlResult_PlaylistFailed);
     // FNV-1a 64 reference vectors: Switify names cached covers with it.
     assert(sw::fnv1a64("") == 0xcbf29ce484222325ULL);
     assert(sw::fnv1a64("a") == 0xaf63dc4c8601ec8cULL);

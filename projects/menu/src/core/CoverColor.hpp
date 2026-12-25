@@ -1,7 +1,9 @@
 #pragma once
 
 #include "widgets/FolderPalette.hpp"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace switchu {
@@ -45,6 +47,41 @@ inline int coverColor(const std::uint8_t* rgba, int width, int height) {
                    around(best, &Bin::b) / weight, 1.f}, h, s, v);
     // Plastic: neither black nor a glare.
     return f::packCustomColor(f::hsvToColor(h, std::clamp(s, 0.35f, 0.85f), std::clamp(v, 0.42f, 0.86f)));
+}
+
+// The two main colours of a cover: its pixels sampled into coarse bins, the
+// most weighty bin first (colourful ones weigh more than greys), then the
+// weightiest one clearly unlike it. One pass over a few hundred pixels.
+inline void coverColours(const std::uint8_t* rgba, std::size_t pixels, nxui::Color& first,
+                  nxui::Color& second) {
+    struct Bin { float r = 0, g = 0, b = 0, weight = 0; int count = 0; };
+    Bin bins[64];
+    const std::size_t step = std::max<std::size_t>(1, pixels / 256);
+    for (std::size_t i = 0; i < pixels; i += step) {
+        const float r = rgba[i * 4] / 255.f, g = rgba[i * 4 + 1] / 255.f, b = rgba[i * 4 + 2] / 255.f;
+        const float hi = std::max({r, g, b}), lo = std::min({r, g, b});
+        float weight = 0.3f + (hi > 0.f ? (hi - lo) / hi : 0.f);
+        if (hi < 0.08f || lo > 0.92f) weight *= 0.3f; // near black or white
+        auto& bin = bins[(static_cast<int>(r * 3.99f) << 4) | (static_cast<int>(g * 3.99f) << 2) |
+                         static_cast<int>(b * 3.99f)];
+        bin.r += r; bin.g += g; bin.b += b; bin.weight += weight; ++bin.count;
+    }
+    const auto colour = [](const Bin& bin) {
+        return nxui::Color(bin.r / bin.count, bin.g / bin.count, bin.b / bin.count, 1.f);
+    };
+    int best = -1, next = -1;
+    for (int i = 0; i < 64; ++i)
+        if (bins[i].count && (best < 0 || bins[i].weight > bins[best].weight)) best = i;
+    if (best < 0) return;
+    first = colour(bins[best]);
+    for (int i = 0; i < 64; ++i) {
+        if (!bins[i].count || i == best) continue;
+        const nxui::Color c = colour(bins[i]);
+        const float apart = std::fabs(c.r - first.r) + std::fabs(c.g - first.g) + std::fabs(c.b - first.b);
+        if (apart > 0.35f && (next < 0 || bins[i].weight > bins[next].weight)) next = i;
+    }
+    second = next >= 0 ? colour(bins[next])
+                       : nxui::Color(first.r * 0.5f, first.g * 0.5f, first.b * 0.5f, 1.f);
 }
 
 } // namespace switchu

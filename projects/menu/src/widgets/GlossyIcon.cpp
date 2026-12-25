@@ -1,3 +1,4 @@
+#include "core/CoverColor.hpp"
 #include "core/PinArt.hpp"
 #include "GlossyIcon.hpp"
 #include <nxui/core/SolidContour.hpp>
@@ -30,6 +31,7 @@ struct WidgetGifDecodeState {
     int height = 0;
     long decodeMilliseconds = 0;
     std::vector<std::uint8_t> logo; // over a still picture
+    nxui::Color one, two; // its main colours
     int logoWidth = 0, logoHeight = 0;
     bool staticImage = false; // PNG/JPG: one frame, uploaded as m_widgetTexture
     std::atomic<bool> cancelled{false};
@@ -118,6 +120,7 @@ void decodeWidgetStaticImage(const std::string& path,
     std::vector<std::uint8_t> pixels(decoded, decoded + static_cast<std::size_t>(outputWidth) *
                                                             outputHeight * 4u);
     std::free(decoded);
+    switchu::coverColours(pixels.data(), pixels.size() / 4u, state->one, state->two);
     finish(std::move(pixels), outputWidth, outputHeight);
 }
 
@@ -355,7 +358,13 @@ GlossyIcon::~GlossyIcon() {
 void GlossyIcon::setWidget(const switchu::widgets::WidgetFace& face,
                            const switchu::widgets::FaceLive* live,
                            const std::string& picturePath, const std::string& logoPath) {
-    m_face = face;
+    const auto before = std::exchange(m_face, face);
+    if (m_faceLive) { // its record goes on from where it was, with its picture's colours
+        m_face.recordOut = before.recordOut;
+        m_face.recordAngle = before.recordAngle;
+        m_face.discOne = before.discOne;
+        m_face.discTwo = before.discTwo;
+    }
     m_faceLive = live;
     m_widgetColumns = std::max(1, face.columns);
     m_widgetRows = std::max(1, face.rows);
@@ -371,8 +380,6 @@ void GlossyIcon::setWidget(const switchu::widgets::WidgetFace& face,
 }
 
 const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
-    m_face.columns = m_widgetColumns;
-    m_face.rows = m_widgetRows;
     m_face.picture = m_widgetExternalTexture ? m_widgetExternalTexture
         : m_widgetAnimation.hasFrames() ? m_widgetAnimation.currentFrame() : m_widgetTexture.get();
     m_face.logo = m_widgetExternalLogo ? m_widgetExternalLogo : m_widgetLogoTexture.get();
@@ -381,7 +388,7 @@ const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
     m_face.accent = m_loadingColor;
     m_face.light = m_themeMode == nxui::ThemeMode::Light;
     m_face.poster = m_posterFrame;
-    m_face.lean = isFramed() ? turnedBy() : lean();
+    m_face.lean = isBare() ? turnedBy() : lean();
     if (isPin()) m_face.halo = m_focusGlow.value();
     return m_face;
 }
@@ -453,6 +460,8 @@ bool GlossyIcon::pollWidgetImageAssetLoad(nxui::GpuDevice& gpu,
         if (texture->loadFromPixels(gpu, renderer, state->frames.front().data(),
                                     state->width, state->height))
             m_widgetTexture = std::move(texture);
+        m_face.discOne = state->one;
+        m_face.discTwo = state->two;
         if (!state->logo.empty()) {
             auto logo = std::make_unique<nxui::Texture>();
             if (logo->loadFromPixels(gpu, renderer, state->logo.data(), state->logoWidth, state->logoHeight))
@@ -754,6 +763,7 @@ nxui::Silhouette GlossyIcon::shellOutline(RowShape shell, const nxui::Rect& b, f
 nxui::Silhouette GlossyIcon::contour(const nxui::Rect& body, float radius) const {
     const bool shell = !isCardCase() && m_cartridge > 0.5f;
     const nxui::Vec2 angles = turnedBy();
+    if (isBare() && !isFramed()) return switchu::widgets::solidOutline(m_face, *m_faceLive, angles, body);
     if (isFramed()) radius = 0.f; // its corners are square, turned or not
     else if (std::abs(angles.x) + std::abs(angles.y) <= 0.001f)
         return shell ? shellOutline(m_shell, body, radius) : nxui::Silhouette{};
@@ -1084,6 +1094,12 @@ void GlossyIcon::onContentUpdate(float dt) {
         m_swing += ((m_swings ? 1.f : 0.f) - m_swing) * (1.f - std::exp(-dt * 6.f));
         if (!m_swings && m_swing < 0.003f) m_swing = m_swingTime = 0.f;
     }
+    if (isWidget() && m_faceLive) { // a playlist's record: out while it plays, and it turns
+        m_face.recordOut += ((m_face.playing ? 1.f : 0.f) - m_face.recordOut) * std::min(1.f, dt * 3.f);
+        const float turned = m_faceLive->discAngle - m_discAngle;
+        m_discAngle = m_faceLive->discAngle;
+        if (m_face.playing) m_face.recordAngle = std::fmod(m_face.recordAngle + std::max(0.f, turned), 6.2831853f);
+    }
     if (m_appearing) {
         m_appearTimer += dt;
         if (m_appearTimer >= m_appearDelay) {
@@ -1288,7 +1304,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     const nxui::Rect under{drawRect.x + 1.f, drawRect.y + 6.f, drawRect.width, drawRect.height};
     const nxui::Color shadow(0.02f, 0.04f, 0.06f,
                              (m_entryKind == GridEntryKind::Empty ? 0.12f : 0.20f) * m_opacity);
-    if (isPin() || isFramed()) {
+    if (isPin() || isBare()) {
         // its own, along its shape
     } else if (outline.plain() || outline.size() == 0)
         ren.drawRoundedRect(under, shadow, plateRadius + 1.f);
@@ -1339,7 +1355,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         drawOverArt(ren, m_shell, drawRect, m_shellColor, m_light, m_opacity * cart);
         m_rect = drawRect;
         setCornerRadius(radius);
-    } else if (isCardCase() || isPin() || isFramed()) {
+    } else if (isCardCase() || isPin() || isBare()) {
         onContentRender(ren); // see-through: no glass tile behind it
     } else {
         nxui::GlassWidget::onRender(ren);
@@ -1543,7 +1559,7 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
     if (m_entryKind == GridEntryKind::Widget) {
         if (!m_faceLive) return;
         switchu::widgets::drawWidgetFace(ren, widgetFaceNow(), *m_faceLive,
-                                         isFramed() ? r : r.shrunk(isPin() ? 4.f * s : std::max(8.f, 10.f * s)),
+                                         isBare() ? r : r.shrunk(isPin() ? 4.f * s : std::max(8.f, 10.f * s)),
                                          std::max(8.f, rad - 6.f), m_opacity);
         return;
     }

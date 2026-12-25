@@ -22,7 +22,6 @@ ContextMenu::ContextMenu() {
     const auto onDirection = [this](nxui::FocusDirection direction, int columns, int rows) {
         addDirectionAction(direction, [this, columns, rows]() {
             if (m_palette.isOpen()) paletteDid(m_palette.step(columns, rows));
-            else if (m_shells) stepShell(columns, rows);
             else if (m_gridPicker) stepGrid(columns, rows);
             else if (rows != 0) moveSelection(rows);
         });
@@ -39,6 +38,8 @@ ContextMenu::ContextMenu() {
               [this]() { followGrid(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::X),
               [this]() { if (m_palette.isOpen()) paletteDid(m_palette.remove()); });
+    addAction(static_cast<std::uint64_t>(nxui::Button::Plus),
+              [this]() { if (m_palette.openBars()) paletteDid(ColorPalette::Did::Changed); });
 }
 
 int ContextMenu::firstEnabled(int preferred) const {
@@ -60,7 +61,7 @@ int ContextMenu::firstEnabled(int preferred) const {
 void ContextMenu::show(const nxui::Rect& anchor, std::string title,
                        std::vector<Item> items, int selected,
                        VoidCallback onCancel) {
-    const bool refresh = m_active && !m_gridPicker && !m_shells && title == m_title;
+    const bool refresh = m_active && !m_gridPicker && !m_palette.isOpen() && title == m_title;
     m_title = std::move(title);
     m_items = std::move(items);
     m_touchSeen = false;
@@ -73,7 +74,7 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     m_touchWasSelected = false;
     m_gridPicker = false;
     m_onGridChange = {};
-    m_shells.reset();
+    m_palette.close(false);
 
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
     place(anchor, kPanelPadding * 2.f + titleBand
@@ -96,7 +97,7 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
     m_touchItem = -1;
     m_touchWasSelected = false;
     m_gridPicker = true;
-    m_shells.reset();
+    m_palette.close(false);
     m_pickColumns = m_pickStartColumns = std::clamp(columns, 1, kPickMaxColumns);
     m_pickRows = m_pickStartRows = std::clamp(rows, 1, kPickMaxRows);
     m_onGridChange = std::move(onChange);
@@ -142,6 +143,36 @@ void ContextMenu::place(const nxui::Rect& anchor, float panelHeight, bool animat
     setVisible(true);
 }
 
+// Over the hints.
+nxui::Rect ContextMenu::lookRoom() const { return {0.f, 0.f, m_canvasW, m_canvasH - 24.f}; }
+
+void ContextMenu::showLook(ColorPalette::Request request, std::function<void(int, int)> keep) {
+    hide(false);
+    m_title.clear();
+    place({}, 0.f, false);
+    setRect({0.f, 0.f, m_canvasW, m_canvasH});
+    m_keepLook = std::move(keep);
+    m_palette.open(std::move(request), lookRoom());
+    setAccessibilityLabel(m_palette.describe());
+    setAccessibilityHint("Left and right to choose, up and down between shapes and colors. "
+                         "A to keep. B to cancel. Plus to create a color.");
+}
+
+void ContextMenu::paletteDid(ColorPalette::Did did) {
+    using Did = ColorPalette::Did;
+    if (did == Did::Nothing) return;
+    if (did == Did::Closed) {
+        const auto keep = std::move(m_keepLook);
+        const int shape = m_palette.shape(), color = m_palette.value();
+        if (m_onActivate) m_onActivate();
+        hide(); // first: it may build HOME's tiles again
+        if (keep) keep(shape, color);
+        return;
+    }
+    setAccessibilityLabel(m_palette.describe());
+    if (m_onNavigate && did != Did::Slid) m_onNavigate();
+}
+
 void ContextMenu::applyPick() {
     if (m_pickWait <= 0.f) return;
     m_pickWait = 0.f;
@@ -161,7 +192,6 @@ void ContextMenu::hide(bool notify) {
     m_onGridChange = {};
     m_pickAllowed = {};
     m_pickFollowColumns = 0;
-    m_shells.reset();
     if (notify && m_onClose) m_onClose();
 }
 
@@ -218,10 +248,6 @@ void ContextMenu::activateSelected() {
         paletteDid(m_palette.press());
         return;
     }
-    if (m_active && m_shells) {
-        keepShell();
-        return;
-    }
     if (m_active && m_gridPicker) {
         if (m_onActivate) m_onActivate();
         hide();
@@ -237,9 +263,8 @@ void ContextMenu::activateSelected() {
 
 void ContextMenu::cancel() {
     if (!m_active) return;
-    if (m_palette.isOpen()) {
-        m_palette.close();
-        paletteDid(ColorPalette::Did::Closed);
+    if (m_palette.back()) { // from the bars
+        paletteDid(ColorPalette::Did::Changed);
         return;
     }
     if (m_gridPicker && (m_pickColumns != m_pickStartColumns ||
@@ -289,11 +314,6 @@ void ContextMenu::handleTouch(nxui::Input& input) {
     if (input.touchDown()) m_touchSeen = true;
     if (input.touchUp() && !m_touchSeen) return;
     if (input.touchUp()) m_touchSeen = false;
-    if (m_shells) {
-        const float dx = input.touchDeltaX(), dy = input.touchDeltaY();
-        if (input.touchUp() && dx * dx + dy * dy <= 400.f) tapShell(input.touchX(), input.touchY());
-        return;
-    }
     if (m_gridPicker) {
         // Tap an arrow to step, the mini screen or outside the panel to keep.
         if (!input.touchUp()) return;
@@ -356,9 +376,15 @@ void ContextMenu::update(float dt) {
 void ContextMenu::render(nxui::Renderer& renderer) {
     if (!m_active || !isVisible()) return;
     const float reveal = std::clamp(m_reveal.value(), 0.f, 1.f);
+    if (m_palette.isOpen()) {
+        const nxui::Rect canvas{0.f, 0.f, m_canvasW, m_canvasH};
+        renderer.drawRect(canvas, nxui::Color(0.02f, 0.04f, 0.06f, 0.62f * m_palette.reveal()));
+        m_palette.render(renderer, lookRoom(), {m_font, m_smallFont, m_iconFont, m_theme}, 1.f);
+        if (m_theme)
+            renderer.drawRoundedRectOutline(m_palette.focusRect(), m_theme->cursorNormal.withAlpha(m_palette.reveal()), 14.f, 2.5f);
+        return;
+    }
     const nxui::Rect saved = rect();
-    if (m_shells)
-        renderer.drawRect({0.f, 0.f, m_canvasW, m_canvasH}, nxui::Color(0.02f, 0.04f, 0.06f, 0.62f * reveal));
     const float width = saved.width * reveal;
     const float height = saved.height * reveal;
     setRect({saved.x + (saved.width - width) * 0.5f,
@@ -379,10 +405,6 @@ void ContextMenu::render(nxui::Renderer& renderer) {
     }
     if (m_gridPicker) {
         renderGridPicker(renderer, reveal);
-        return;
-    }
-    if (m_shells) {
-        renderShellPicker(renderer, reveal);
         return;
     }
 

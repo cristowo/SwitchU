@@ -82,9 +82,7 @@ void FolderOptionsScreen::buildTabs() {
         if (m_colorCb) m_colorCb(value);
     };
     color.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
-        const float side = std::min({area.width, area.height, 220.f});
-        const nxui::Vec2 mid = area.center();
-        drawFolder(ren, {mid.x - side * 0.5f, mid.y - side * 0.5f, side, side}, opacity);
+        drawFolderIn(ren, area, m_folder.colorIndex, opacity);
     };
     const auto syncColor = settings::shells::addColorRow(main, *this,
         i18n.tr("folder.color_desc", "Choose the color used by this folder."), std::move(color),
@@ -291,7 +289,10 @@ void FolderOptionsScreen::buildTabs() {
     rebuildContentItems();
 }
 
-void FolderOptionsScreen::drawFolder(nxui::Renderer& ren, const nxui::Rect& shell, float opacity) const {
+void FolderOptionsScreen::drawFolderIn(nxui::Renderer& ren, const nxui::Rect& area, int color, float opacity) const {
+    const float side = std::min({area.width, area.height, 220.f});
+    const nxui::Vec2 mid = area.center();
+    const nxui::Rect shell{mid.x - side * 0.5f, mid.y - side * 0.5f, side, side};
     switchu::folders::FolderStyleDrawArgs preview;
     preview.renderer = &ren;
     preview.bounds = shell;
@@ -300,7 +301,7 @@ void FolderOptionsScreen::drawFolder(nxui::Renderer& ren, const nxui::Rect& shel
     preview.opacity = opacity;
     preview.styleIndex = m_folder.styleIndex;
     preview.accent = switchu::folders::colorForIndex(
-        switchu::tones::apply(m_folder.colorIndex, folderTitleId(m_folder.id)));
+        switchu::tones::apply(color, folderTitleId(m_folder.id)));
     preview.themeMode = m_theme->mode;
     preview.drawName = false;
     preview.showCover = m_folder.showCover;
@@ -317,7 +318,7 @@ void FolderOptionsScreen::drawOverlayHeader(nxui::Renderer& ren,
         return;
 
     const nxui::Rect shell{panel.x + 30.f, panel.y + 24.f, 92.f, 92.f};
-    drawFolder(ren, shell, opacity);
+    drawFolderIn(ren, shell, m_folder.colorIndex, opacity);
     const float textX = shell.right() + 24.f;
     const float textW = std::max(0.f, panel.right() - 30.f - textX);
     ren.drawText(ellipsize(m_font, m_folder.name, textW),

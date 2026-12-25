@@ -4,6 +4,7 @@
 
 #include "core/WidgetStore.hpp"
 
+#include <nxui/core/Silhouette.hpp>
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Types.hpp>
 
@@ -62,6 +63,7 @@ struct FaceLive {
     // Your playlists, one at a time
     std::string listHeader, listName, listDetail;
     nxui::Texture* listCover = nullptr;
+    nxui::Color listOne = discOne, listTwo = discTwo; // its record's
 
     // Console
     int batteryPercent = 0;
@@ -96,8 +98,13 @@ struct WidgetFace {
     int date = 0;
     bool pinned = false;          // an ImagePin that is a playlist
     std::string caption;          // that playlist's name
+    std::string header;           // where it comes from
     std::string detail;           // and its second line
     bool dimmed = false;          // gone from the account
+    bool playing = false;         // a playlist: it is what plays
+    float recordOut = 0.f;        // 0-1: so its record is out of the sleeve,
+    float recordAngle = 0.7f;     // and turned (radians)
+    nxui::Color discOne = FaceLive{}.discOne, discTwo = FaceLive{}.discTwo; // in its picture's colours
     nxui::Texture* picture = nullptr;
     bool loading = false;         // it has a picture, on its way
     bool fill = false;
@@ -120,6 +127,19 @@ inline constexpr float kFrameDepth = 0.075f;
 /// How far a pin on show swings to its sides, at that time.
 inline float pinSwing(float time) { return 0.32f * std::sin(time * 1.4f); }
 
+/// The machine a music widget or a playlist is, in space (FaceLive::music3d).
+enum class Solid : std::uint8_t { None, Turntable, Sleeve, Cassette };
+Solid solidOf(const WidgetFace& face, const FaceLive& live);
+
+/// One cell of it is the machine alone, as large as the tile: no card.
+inline bool isBare(const WidgetFace& face, const FaceLive& live) {
+    return face.framed() || (face.columns == 1 && face.rows == 1 && solidOf(face, live) != Solid::None);
+}
+
+/// What such a machine covers on the screen, leaned like that on its tile.
+nxui::Silhouette solidOutline(const WidgetFace& face, const FaceLive& live, nxui::Vec2 lean,
+                              const nxui::Rect& card);
+
 /// `card` is the widget's own rectangle; every measure follows its size.
 void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live,
                     const nxui::Rect& card, float radius, float opacity);
@@ -129,10 +149,18 @@ void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive&
 /// the right stick turns it; `load` shows its next song coming (0-1), at `loadAngle`.
 void drawTurntable3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, nxui::Vec2 centre,
                      float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
-/// The song's sleeve in space, its record half out, in the album's two colours:
-/// the lock screen's. Its middle is that of the two.
-void drawSleeve3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, nxui::Vec2 centre,
-                  float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
+/// What a sleeve holds: its picture and its record, in two colours.
+struct SleeveArt {
+    const nxui::Texture* cover = nullptr;
+    nxui::Color one, two;
+    float angle = 0.f;
+    float out = 0.44f;            // how far out the record is, of the side
+    bool dimmed = false;
+};
+/// A sleeve in space, its record coming out: the lock screen's. Its middle is
+/// that of the two.
+void drawSleeve3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, const SleeveArt& sleeve,
+                  nxui::Vec2 centre, float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
 /// That lean one frame later, after the stick.
 nxui::Vec2 turntableLean(nxui::Vec2 lean, float stickX, float stickY, float dt);
 

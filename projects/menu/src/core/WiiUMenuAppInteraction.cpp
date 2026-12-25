@@ -1735,7 +1735,7 @@ void WiiUMenuApp::armHomeChordShortcut(HomeChordShortcut which) {
     nxui::Button self = nxui::Button::L;
     switch (which) {
         case HomeChordShortcut::QuickSettings: self = nxui::Button::L; break;
-        case HomeChordShortcut::QuickShell:    self = nxui::Button::R; break;
+        case HomeChordShortcut::QuickLook:     self = nxui::Button::R; break;
         case HomeChordShortcut::EditMove:      self = nxui::Button::Y; break;
         case HomeChordShortcut::Activate:      self = nxui::Button::A; break;
         case HomeChordShortcut::PagePrev:      self = nxui::Button::ZL; break;
@@ -1856,40 +1856,44 @@ bool WiiUMenuApp::ownShellsShown() const {
     return m_appLayoutMode == AppLayoutMode::DynamicLine ? m_config.rowShape == RowShape::Mixed : cartridgeGrid();
 }
 
-std::uint64_t WiiUMenuApp::quickShellTitle() {
-    if (!ownShellsShown() || m_navigator.route() != switchu::navigation::Route::Home || focusRoot() != &rootBox()
-        || m_editMode || m_pageMoveMode || m_sidebarMoving)
-        return 0;
+int WiiUMenuApp::quickLookIndex() {
+    if (m_navigator.route() != switchu::navigation::Route::Home || focusRoot() != &rootBox() || m_editMode
+        || m_pageMoveMode || m_sidebarMoving)
+        return -1;
     auto* current = focusManager().current();
-    if (!current || current->tag() != "glossy_icon") return 0;
+    if (!current || current->tag() != "glossy_icon") return -1;
     const auto& icon = *static_cast<GlossyIcon*>(current);
-    return icon.entryKind() == GridEntryKind::Application && !icon.isGifted() ? icon.titleId() : 0;
+    const int index = icon.titleId() != 0 ? findTitleIndex(icon.titleId()) : -1;
+    if (index < 0) return -1;
+    const auto& entry = m_model.at(index);
+    // (the theme gives the colours, if it does)
+    if (entry.isApplication()) return ownShellsShown() && !icon.isGifted() ? index : -1;
+    if (entry.isFolder()) return switchu::tones::s_on ? -1 : index;
+    if (!entry.isWidget()) return -1;
+    const auto* widget = m_widgetStore.find(entry.widgetId);
+    return widget && (!WidgetEditScreen::stylesOf(*widget, true).empty()
+                      || (!switchu::tones::s_on && !WidgetEditScreen::borderChoices(*widget).empty())) ? index : -1;
 }
 
-void WiiUMenuApp::openQuickShell() {
-    const std::uint64_t titleId = quickShellTitle();
-    if (titleId == 0 || !m_contextMenu) return;
+ColorPalette::Request WiiUMenuApp::gameLook(std::uint64_t titleId, int cover) {
     namespace shells = settings::shells;
+    using Screen = GameOptionsScreen;
     auto& i18n = nxui::I18n::instance();
     const auto now = gameShell(titleId);
-    ContextMenu::ShellPicker picker;
-    for (int i = 0; i < kGameShells; ++i) {
-        const RowShape shell = kRowShapeOrder[kFlatShapes + i];
-        picker.shells.emplace_back(shell, i18n.tr(rowShapeName(shell).key, rowShapeName(shell).name));
-    }
-    if (!switchu::tones::s_on) picker.first = shells::shellColorChoices(true); // (the theme gives them, if it does)
-    picker.shell = now.shell;
-    picker.color = now.color;
-    const int cover = static_cast<GlossyIcon*>(focusManager().current())->coverColor();
+    ColorPalette::Request ask;
+    ask.title = i18n.tr("palette.game_look", "Look of the game");
+    ask.first = shells::shellColorChoices(true);
+    ask.value = now.color;
     const int others = m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)];
-    const auto colorOf = [cover, others, titleId](RowShape shell, int color) {
-        return GlossyIcon::shellColor(shell, switchu::tones::apply(color == kShellSameColor ? others : color, titleId), cover);
+    const auto colorOf = [cover, others, titleId](int shell, int color) {
+        return GlossyIcon::shellColor(static_cast<RowShape>(shell),
+                                      switchu::tones::apply(color == kShellSameColor ? others : color, titleId), cover);
     };
-    using Screen = GameOptionsScreen;
     const auto square = Screen::faceOf(titleId, RowShape::Square), wide = Screen::faceOf(titleId, RowShape::Wide);
     const bool poster = SteamGridDbManager::hasPoster(titleId);
-    picker.draw = [this, titleId, square, wide, poster, colorOf](nxui::Renderer& ren, const nxui::Rect& area,
-                                                                RowShape shell, int color, float opacity) {
+    const auto draw = [this, titleId, square, wide, poster, colorOf](nxui::Renderer& ren, const nxui::Rect& area, int shape,
+                                                                     int color, float turn, float opacity) {
+        const auto shell = static_cast<RowShape>(shape);
         const RowShape art = artShapeOf(shell);
         const nxui::Texture* cover = art == RowShape::Tall && poster ? sizePreviewArt(titleId, Screen::ArtworkKind::Poster)
             : art == RowShape::Wide && wide != Screen::ArtworkKind::None ? sizePreviewArt(titleId, wide) : nullptr;
@@ -1897,24 +1901,81 @@ void WiiUMenuApp::openQuickShell() {
         const float aspect = folderShellAspect(shell);
         const float width = std::min(area.width, area.height / aspect);
         const nxui::Vec2 mid = area.center();
-        shells::drawShell(ren, {mid.x - width * 0.5f, mid.y - width * aspect * 0.5f, width, width * aspect}, 0.f, shell,
-                          colorOf(shell, color), m_theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
+        shells::drawShell(ren, {mid.x - width * 0.5f, mid.y - width * aspect * 0.5f, width, width * aspect}, turn, shell,
+                          colorOf(shape, color), m_theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity,
+                          turn != 0.f ? 1.f : 0.f);
     };
-    picker.colorOf = colorOf;
-    picker.onChoose = [this, titleId, now](RowShape shell, int color) {
-        if (shell == now.shell && color == now.color) {
-            // R still down since HOME: a slow title override (R + A).
-            if (app().input().isHeld(nxui::Button::R)) tryActivateFocusedHomeIcon();
-            return;
-        }
-        setGameShell(titleId, {shell, color});
-        settleShellCells();
-        updateCursor();
+    ColorPalette::Look look;
+    look.name = i18n.tr("hint.shell_shape", "Shape");
+    for (int i = 0; i < kGameShells; ++i) {
+        const RowShape shell = kRowShapeOrder[kFlatShapes + i];
+        look.shapes.emplace_back(static_cast<int>(shell), i18n.tr(rowShapeName(shell).key, rowShapeName(shell).name));
+    }
+    look.shape = static_cast<int>(now.shell);
+    look.colored = [](int) { return !switchu::tones::s_on; };
+    look.draw = [draw](nxui::Renderer& ren, const nxui::Rect& area, int shape, int color, float opacity) {
+        draw(ren, area, shape, color, 0.f, opacity);
     };
+    ask.look = std::move(look);
+    ask.colorOf = [this, colorOf](int color) { return colorOf(m_contextMenu->palette().shape(), color); };
+    ask.preview = [this, draw](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
+        const auto& now = m_contextMenu->palette();
+        const float turn = m_config.batterySaver ? -0.30f : switchu::widgets::pinSwing(m_faceLive.time);
+        // (its sides take some room as it turns; never flat, it is another drawing)
+        draw(ren, area.shrunk(14.f), now.shape(), now.value(), std::abs(turn) < 0.001f ? 0.001f : turn, opacity);
+    };
+    return ask;
+}
+
+ColorPalette::Request WiiUMenuApp::folderLook(std::uint32_t folderId) {
+    createFolderOptions();
+    refreshFolderOptions(folderId); // it draws it
+    ColorPalette::Request ask;
+    ask.title = nxui::I18n::instance().tr("folder.color", "Folder color");
+    ask.value = switchu::folders::sanitizeColorIndex(m_folderStore.find(folderId)->colorIndex);
+    ask.look = ColorPalette::Look{};
+    ask.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
+        m_folderOptions->drawFolderIn(ren, area, m_contextMenu->palette().value(), opacity);
+    };
+    return ask;
+}
+
+void WiiUMenuApp::openQuickLook() {
+    const int index = quickLookIndex();
+    if (index < 0 || !m_contextMenu) return;
+    const auto entry = m_model.at(index);
+    ColorPalette::Request ask;
+    std::function<void(int, int)> keep;
+    if (entry.isApplication()) {
+        ask = gameLook(entry.titleId, static_cast<GlossyIcon*>(focusManager().current())->coverColor());
+        keep = [this, id = entry.titleId](int shape, int color) {
+            setGameShell(id, {static_cast<RowShape>(shape), color});
+            settleShellCells();
+            updateCursor();
+        };
+    } else if (entry.isFolder()) {
+        ask = folderLook(entry.folderId);
+        keep = [this, id = entry.folderId](int, int color) { setFolderColor(id, color); };
+    } else {
+        ask = widgetLook(entry.widgetId);
+        keep = [this, id = entry.widgetId](int style, int color) {
+            const auto* now = m_widgetStore.find(id);
+            if (!now) return;
+            auto changed = *now;
+            changed.style = style;
+            changed.border = color;
+            changeWidget(changed, true);
+        };
+    }
     m_sizePreviewTitleId = 0; // its art is read again
-    m_quickShellTitleId = titleId;
+    m_quickLookTitleId = entry.isApplication() ? entry.titleId : 0;
     m_contextMenuReturnFocus = focusManager().current();
-    m_contextMenu->showShellPicker(std::move(picker));
+    const int shape = ask.look->shape, color = ask.value;
+    m_contextMenu->showLook(std::move(ask), [this, game = entry.isApplication(), shape, color, keep = std::move(keep)](int newShape, int newColor) {
+        if (newShape != shape || newColor != color) keep(newShape, newColor);
+        // R still down since HOME: a slow title override (R + A).
+        else if (game && app().input().isHeld(nxui::Button::R)) tryActivateFocusedHomeIcon();
+    });
     m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
 }
@@ -1995,11 +2056,11 @@ void WiiUMenuApp::tickHomeChordShortcutGuards(float dt) {
         openQuickSettings();
     });
     // R: held alone. With A right after, it is Atmosphere's title override.
-    if (float& held = m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::QuickShell)]; held >= 0.f) {
+    if (float& held = m_pendingHomeChordSec[static_cast<std::size_t>(HomeChordShortcut::QuickLook)]; held >= 0.f) {
         held = homeChordHasCompanions(input, nxui::Button::R) || !input.isHeld(nxui::Button::R) ? -1.f : held + dt;
-        if (held >= kQuickShellHoldSec) {
+        if (held >= kQuickLookHoldSec) {
             held = -1.f;
-            openQuickShell();
+            openQuickLook();
             return;
         }
     }
@@ -2181,7 +2242,7 @@ void WiiUMenuApp::wireGlobalActions() {
     });
 
     root.addAction(static_cast<uint64_t>(nxui::Button::R), [this]() {
-        if (quickShellTitle() != 0) armHomeChordShortcut(HomeChordShortcut::QuickShell);
+        if (quickLookIndex() >= 0) armHomeChordShortcut(HomeChordShortcut::QuickLook);
     });
 
     // The grid holds the open folder's model, so paging works inside a folder too.
@@ -2653,6 +2714,20 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     focusManager().setFocus(m_gameOptions.get());
 }
 
+void WiiUMenuApp::setFolderColor(std::uint32_t folderId, int color) {
+    if (!m_folderStore.setColorIndex(folderId, color) || !saveFoldersOrReport("folder_color")) return;
+    const int index = findTitleIndex(folderTitleId(folderId));
+    if (index >= 0 && index < m_model.count()) {
+        m_model.at(index).folderColorIndex = color;
+        const auto& icons = m_grid->allIcons();
+        if (index < static_cast<int>(icons.size()) && icons[static_cast<std::size_t>(index)])
+            icons[static_cast<std::size_t>(index)]->setFolderColorIndex(color);
+    }
+    if (m_openFolderId == folderId && m_pageIndicator)
+        m_pageIndicator->setActiveColor(folderTint(*m_folderStore.find(folderId)));
+    refreshFolderPeekComposite(folderId);
+}
+
 // What the options of that folder show, as it is now.
 void WiiUMenuApp::refreshFolderOptions(std::uint32_t folderId) {
     const auto* found = m_folderStore.find(folderId);
@@ -2736,22 +2811,7 @@ void WiiUMenuApp::showFolderContextMenu(std::uint32_t folderId) {
         enterEditMode();
         m_audio.playSfx(Sfx::Activate);
     });
-    m_folderOptions->onColorChange([this, folderId](int colorIndex) {
-        if (!m_folderStore.setColorIndex(folderId, colorIndex) ||
-            !saveFoldersOrReport("folder_color"))
-            return;
-        const std::uint64_t id = folderTitleId(folderId);
-        const int index = findTitleIndex(id);
-        if (index >= 0 && index < m_model.count()) {
-            m_model.at(index).folderColorIndex = colorIndex;
-            const auto& icons = m_grid->allIcons();
-            if (index < static_cast<int>(icons.size()) && icons[static_cast<std::size_t>(index)])
-                icons[static_cast<std::size_t>(index)]->setFolderColorIndex(colorIndex);
-        }
-        if (m_openFolderId == folderId && m_pageIndicator)
-            m_pageIndicator->setActiveColor(folderTint(*m_folderStore.find(folderId)));
-        refreshFolderPeekComposite(folderId);
-    });
+    m_folderOptions->onColorChange([this, folderId](int color) { setFolderColor(folderId, color); });
     m_folderOptions->onGridPick([this, folderId]() { openFolderGridPicker(folderId); });
     m_folderOptions->onTileSizeChange([this, folderId](int sizeIndex) {
         const std::uint64_t pseudo = folderTitleId(folderId);

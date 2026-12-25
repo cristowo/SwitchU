@@ -17,7 +17,7 @@ using Item = TabbedOverlayScreen::SettingItem;
 // One shell with its art: a picture or, without it, a colour. `turn` as in
 // nxui::Tilt.
 void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape shell, const nxui::Color& base,
-               const nxui::Color& art, const nxui::Texture* cover, float opacity);
+               const nxui::Color& art, const nxui::Texture* cover, float opacity, float shine = 0.f);
 
 using DrawShape = std::function<void(nxui::Renderer&, const nxui::Rect&, RowShape, bool on, const nxui::Theme&,
                                      float opacity)>;

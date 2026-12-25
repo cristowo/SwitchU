@@ -12,7 +12,7 @@ namespace settings::shells {
 using ItemType = TabbedOverlayScreen::ItemType;
 
 void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape shell, const nxui::Color& base,
-               const nxui::Color& art, const nxui::Texture* cover, float opacity) {
+               const nxui::Color& art, const nxui::Texture* cover, float opacity, float shine) {
     const float radius = GlossyIcon::shellRadius(shell, 20.f, body.width);
     if (turn != 0.f) {
         ren.beginTilt({body.center(), {turn, 0.f}});
@@ -39,6 +39,7 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
     } else {
         ren.drawRoundedRect(label, art, corner);
     }
+    GlossyIcon::drawShine(ren, shell, body, {turn, 0.f}, shine * opacity);
     GlossyIcon::drawOverArt(ren, shell, body, base, 1.f, opacity);
     ren.endTilt();
 }

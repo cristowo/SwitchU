@@ -27,8 +27,7 @@ int main() {
         const auto singleRow = supportedSizes(type, AppLayoutMode::DynamicLine);
         // The ones that were never on the row must not turn up there.
         const bool onRow = type != WidgetType::RecentlyPlayed && type != WidgetType::Batteries &&
-            type != WidgetType::NowPlaying && type != WidgetType::Calendar &&
-            type != WidgetType::SpotifyPlaylists && type != WidgetType::Profile;
+            type != WidgetType::Calendar && type != WidgetType::Profile;
         assert((singleRow == (onRow ? std::vector<WidgetSize>{{1, 1}}
                                     : std::vector<WidgetSize>{})));
         assert((switchu::widgets::validatedSize(type, {2, 1}, AppLayoutMode::DynamicLine) ==

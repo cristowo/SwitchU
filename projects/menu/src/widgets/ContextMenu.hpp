@@ -6,11 +6,9 @@
 #include <nxui/core/Input.hpp>
 #include <nxui/Theme.hpp>
 #include "ColorPalette.hpp"
-#include "core/AppLayoutMode.hpp"
 
 #include <cstdint>
 #include <functional>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,22 +60,11 @@ public:
     }
     bool isGridPicker() const { return m_active && m_gridPicker; }
     bool gridPickerCanFollow() const { return isGridPicker() && m_pickFollowColumns > 0; }
-    // One game's shell and its colour (ContextMenuShells.cpp).
-    struct ShellPicker {
-        std::vector<std::pair<RowShape, std::string>> shells;
-        // What it can be besides a colour (kShell...Color); none of them, it has no colour to choose.
-        ColorPalette::Choices first;
-        RowShape shell = RowShape::Cartridge;            // now
-        int color = kShellSameColor;
-        // The game in that shell, as large as it fits there.
-        std::function<void(nxui::Renderer&, const nxui::Rect&, RowShape, int, float opacity)> draw;
-        std::function<nxui::Color(RowShape, int)> colorOf;
-        std::function<void(RowShape, int)> onChoose; // A, with this closed already
-    };
-    void showShellPicker(ShellPicker picker);
-    bool isShellPicker() const { return m_active && m_shells.has_value(); }
-    bool picksColors() const { return isShellPicker() && !m_shells->first.empty(); }
-    const ColorPalette& palette() const { return m_palette; } // over it, for any other colour
+    // How one thing on HOME looks: the palette, with its Look. `keep` gets the shape
+    // and the colour with A, this closed already.
+    void showLook(ColorPalette::Request request, std::function<void(int shape, int color)> keep);
+    bool isLook() const { return m_active && m_palette.isOpen(); }
+    const ColorPalette& palette() const { return m_palette; }
     bool wantsFastNavRepeat() const override { return m_palette.onSlider(); }
     void hide(bool notify = true);
     bool isActive() const { return m_active; }
@@ -133,28 +120,10 @@ private:
     bool m_pickStartFollowing = false;
     std::string m_pickFollowLabel;
     void followGrid();
-    std::optional<ShellPicker> m_shells;
-    // Its colours: `first`, those with a name (the last seven in a second line,
-    // and after them the way to the palette) and one of the player's, if it has it.
-    static constexpr int kMoreColors = -1000;
-    ColorPalette::Choices m_colors;
     ColorPalette m_palette;
-    void setShellColor(int color);
-    void openShellPalette();
+    std::function<void(int, int)> m_keepLook;
     void paletteDid(ColorPalette::Did did);
-    int m_shellAt = 0, m_colorAt = 0; // chosen, of each list
-    bool m_onColors = false;          // where the D-pad is
-    int m_shellColumns = 10;
-    int shellLines() const;
-    bool colorIsLower(int index) const;
-    int colorColumn(int index) const;
-    std::string shellPickName() const;
-    nxui::Rect shellCardRect(int index) const;
-    nxui::Rect colorDotRect(int index) const;
-    void stepShell(int columns, int rows);
-    void keepShell();
-    void tapShell(float x, float y);
-    void renderShellPicker(nxui::Renderer& renderer, float reveal);
+    nxui::Rect lookRoom() const;
     float m_canvasW = 1280.f;
     float m_canvasH = 720.f;
 

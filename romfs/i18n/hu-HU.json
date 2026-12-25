@@ -198,8 +198,6 @@
     "music": "Zene"
   },
   "hint": {
-    "hold_shell": "Tartva: forma és szín",
-    "shell_change": "Forma és szín",
     "repeat": "Ismétlés",
     "voice": "Hang",
     "options": "Beállítások",
@@ -219,7 +217,8 @@
     "modes": "Módok",
     "move": "Mozgatás",
     "skip": "Kihagyás",
-    "shell_shape": "Forma"
+    "shell_shape": "Forma",
+    "hold_look": "Tartva: megjelenés"
   },
   "settings": {
     "tabs": {
@@ -768,7 +767,7 @@
     "about_batteries": "A konzol és a kontrollerek",
     "about_now_playing": "Ami épp szól, vezérlőkkel",
     "about_calendar": "A nap, a hét vagy a hónap",
-    "about_spotify_playlists": "A Spotify-listáid",
+    "about_spotify_playlists": "A Spotify- és YouTube-listáid",
     "about_frog": "Táncol, alszik és veled van",
     "about_profile": "A szinted és a következő érmed",
     "about_random_game": "Egy kocka, ami választ helyetted",
@@ -828,7 +827,7 @@
     "photo_logo_on": "A játék logója rajta",
     "pin_change": "Lista cseréje",
     "pin_one": "Mindig ugyanaz a lista",
-    "pin_one_desc": "Válassz egyet a könyvtáradból",
+    "pin_one_desc": "Válassz egyet a Spotifyból vagy a YouTube-ról",
     "pin_all": "Végig az összesen",
     "pin_all_desc": "X a widgeten: a következő",
     "note_text": "Szöveg",
@@ -870,7 +869,14 @@
     "error_title": "Widgethiba",
     "save_error": "Nem sikerült menteni a widget módosítását.",
     "no_assets_title": "Nincsenek widgetképek",
-    "no_assets_desc": "Másolj PNG-, JPG-, WebP- vagy GIF-fájlokat az sdmc:/config/SwitchU/widgets/assets/ mappába vagy az aktív téma widgets mappájába."
+    "no_assets_desc": "Másolj PNG-, JPG-, WebP- vagy GIF-fájlokat az sdmc:/config/SwitchU/widgets/assets/ mappába vagy az aktív téma widgets mappájába.",
+    "pin_removed_title": "Lejátszási lista eltávolítva",
+    "pin_removed_desc": "Már nincs a Spotify-könyvtáradban.",
+    "playlists_header": "Spotify · Lejátszási listáid",
+    "playlists_empty": "Nincs lejátszási lista",
+    "playlists_loading": "Könyvtár betöltése...",
+    "playlists_retry": "X: újra",
+    "playlists_a": "A: lejátszás"
   },
   "controller_test": {
     "title": "Kontrollerteszt",
@@ -1278,7 +1284,12 @@
     "mine_one": "Az egyik sajátod",
     "add": "Szín mentése",
     "remove": "Eltávolítás",
-    "more": "Több szín",
-    "by_theme": "Most a téma adja: „Témaszínek”, Testreszabás > HOME menu."
+    "by_theme": "Most a téma adja: „Témaszínek”, Testreszabás > HOME menu.",
+    "game_look": "A játék megjelenése",
+    "widget_look": "A widget megjelenése",
+    "style": "Stílus",
+    "color": "Szín",
+    "create": "Szín létrehozása",
+    "apply": "Alkalmazás"
   }
 }

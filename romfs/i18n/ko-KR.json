@@ -198,8 +198,6 @@
     "music": "음악"
   },
   "hint": {
-    "hold_shell": "길게 누르기: 모양과 색",
-    "shell_change": "모양과 색상",
     "repeat": "반복",
     "voice": "음성",
     "options": "옵션",
@@ -215,7 +213,8 @@
     "place": "배치",
     "modes": "모드",
     "skip": "건너뛰기",
-    "shell_shape": "모양"
+    "shell_shape": "모양",
+    "hold_look": "길게 누르기: 모양"
   },
   "settings": {
     "tabs": {
@@ -750,7 +749,7 @@
     "about_batteries": "본체와 컨트롤러",
     "about_now_playing": "재생 중인 곡과 조작 버튼",
     "about_calendar": "일, 주 또는 월",
-    "about_spotify_playlists": "내 Spotify 플레이리스트",
+    "about_spotify_playlists": "내 Spotify 및 YouTube 플레이리스트",
     "about_frog": "춤추고 자고 함께해요",
     "about_profile": "내 레벨과 다음 메달",
     "about_random_game": "주사위가 대신 골라줘요",
@@ -810,7 +809,7 @@
     "photo_logo_on": "게임 로고 겹치기",
     "pin_change": "플레이리스트 변경",
     "pin_one": "항상 같은 플레이리스트",
-    "pin_one_desc": "라이브러리에서 하나 선택",
+    "pin_one_desc": "Spotify 또는 YouTube에서 하나 선택",
     "pin_all": "전부 둘러보기",
     "pin_all_desc": "위젯에서 X: 다음으로",
     "note_text": "텍스트",
@@ -852,7 +851,14 @@
     "error_title": "위젯 오류",
     "save_error": "위젯 변경 사항을 저장할 수 없습니다.",
     "no_assets_title": "위젯 이미지 없음",
-    "no_assets_desc": "sdmc:/config/SwitchU/widgets/assets/ 또는 활성 테마의 widgets 폴더에 PNG, JPG, WebP 또는 GIF 파일을 추가하세요."
+    "no_assets_desc": "sdmc:/config/SwitchU/widgets/assets/ 또는 활성 테마의 widgets 폴더에 PNG, JPG, WebP 또는 GIF 파일을 추가하세요.",
+    "pin_removed_title": "HOME에서 플레이리스트를 제거했습니다",
+    "pin_removed_desc": "Spotify 라이브러리에 더 이상 없습니다.",
+    "playlists_header": "Spotify · 내 플레이리스트",
+    "playlists_empty": "플레이리스트가 없습니다",
+    "playlists_loading": "라이브러리 불러오는 중...",
+    "playlists_retry": "X로 다시 시도",
+    "playlists_a": "A로 재생"
   },
   "controller_test": {
     "title": "컨트롤러 테스트",
@@ -1222,7 +1228,12 @@
     "mine_one": "내 색상 중 하나",
     "add": "이 색상 저장",
     "remove": "제거",
-    "more": "더 많은 색상",
-    "by_theme": "지금은 테마 색상을 사용합니다: 꾸미기 > HOME menu의 \"테마 색상\""
+    "by_theme": "지금은 테마 색상을 사용합니다: 꾸미기 > HOME menu의 \"테마 색상\"",
+    "game_look": "게임 모양",
+    "widget_look": "위젯 모양",
+    "style": "스타일",
+    "color": "색상",
+    "create": "색상 만들기",
+    "apply": "적용"
   }
 }

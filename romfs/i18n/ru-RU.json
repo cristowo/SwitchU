@@ -513,14 +513,13 @@
     }
   },
   "hint": {
-    "hold_shell": "Удерживать: форма и цвет",
-    "shell_change": "Форма и цвет",
     "repeat": "Повтор",
     "voice": "Голос",
     "sort_custom": "Мой порядок",
     "sort_alpha": "А-Я",
     "sort_recent": "Недавние",
-    "shell_shape": "Форма"
+    "shell_shape": "Форма",
+    "hold_look": "Удерживать: вид"
   },
   "accessibility": {
     "speech": {
@@ -765,7 +764,7 @@
     "about_batteries": "Консоль и контроллеры",
     "about_now_playing": "Что играет, с управлением",
     "about_calendar": "День, неделя или месяц",
-    "about_spotify_playlists": "Ваши плейлисты Spotify",
+    "about_spotify_playlists": "Ваши плейлисты Spotify и YouTube",
     "about_frog": "Танцует, спит и составляет компанию",
     "about_profile": "Уровень и следующая медаль",
     "about_random_game": "Кубик выберет за вас",
@@ -826,7 +825,7 @@
     "photo_logo_on": "Логотип игры поверх",
     "pin_change": "Сменить плейлист",
     "pin_one": "Всегда один плейлист",
-    "pin_one_desc": "Выберите в своей медиатеке",
+    "pin_one_desc": "Выберите из Spotify или YouTube",
     "pin_all": "Листать все",
     "pin_all_desc": "X на виджете: следующий",
     "note_text": "Текст",
@@ -863,7 +862,14 @@
     "switch_to_spotify": "Переключиться на Spotify",
     "switch_to_songs": "Переключиться на песни",
     "play_pause": "Воспроизведение/пауза",
-    "calendar": "Календарь"
+    "calendar": "Календарь",
+    "pin_removed_title": "Плейлист убран с HOME",
+    "pin_removed_desc": "Его больше нет в вашей медиатеке Spotify.",
+    "playlists_header": "Spotify · Ваши плейлисты",
+    "playlists_empty": "Плейлистов нет",
+    "playlists_loading": "Загрузка медиатеки...",
+    "playlists_retry": "X — повторить",
+    "playlists_a": "A — слушать"
   },
   "switify": {
     "refused": "Spotify не отдаёт звук. Повторяю...",
@@ -943,7 +949,12 @@
     "mine_one": "Один из ваших",
     "add": "Сохранить этот цвет",
     "remove": "Убрать",
-    "more": "Другие цвета",
-    "by_theme": "Сейчас их задаёт тема: «Цвета темы», Оформление > HOME menu."
+    "by_theme": "Сейчас их задаёт тема: «Цвета темы», Оформление > HOME menu.",
+    "game_look": "Вид игры",
+    "widget_look": "Вид виджета",
+    "style": "Стиль",
+    "color": "Цвет",
+    "create": "Создать цвет",
+    "apply": "Применить"
   }
 }

@@ -1036,8 +1036,6 @@
     }
   },
   "hint": {
-    "hold_shell": "Mantén: forma y color",
-    "shell_change": "Forma y color",
     "section": "Sección",
     "zoom": "Zoom",
     "type": "Escribir",
@@ -1089,7 +1087,8 @@
     "select": "Seleccionar",
     "modes": "Modos",
     "skip": "Saltar",
-    "shell_shape": "Forma"
+    "shell_shape": "Forma",
+    "hold_look": "Mantén: aspecto"
   },
   "accessibility": {
     "themeshop": {
@@ -1452,7 +1451,7 @@
     "about_batteries": "La consola y sus mandos",
     "about_now_playing": "Lo que suena, con sus controles",
     "about_calendar": "El día, la semana o el mes",
-    "about_spotify_playlists": "Tus playlists de Spotify",
+    "about_spotify_playlists": "Tus playlists de Spotify y YouTube",
     "about_frog": "Baila, duerme y te acompaña",
     "about_profile": "Tu nivel y tu próxima medalla",
     "about_random_game": "Un dado que elige por ti",
@@ -1511,7 +1510,7 @@
     "photo_logo": "Logo",
     "photo_logo_on": "El logo del juego encima",
     "pin_one": "Siempre la misma playlist",
-    "pin_one_desc": "Elige una de tu biblioteca",
+    "pin_one_desc": "Elige una de Spotify o de YouTube",
     "pin_all": "Recorrerlas todas",
     "pin_all_desc": "X sobre el widget pasa a la siguiente",
     "note_text": "Texto",
@@ -1584,7 +1583,9 @@
     "switch_to_spotify": "Cambiar a Spotify",
     "switch_to_songs": "Cambiar a canciones",
     "play_pause": "Reproducir/Pausa",
-    "calendar": "Calendario"
+    "calendar": "Calendario",
+    "pin_removed_title": "Playlist quitada de HOME",
+    "pin_removed_desc": "Ya no está en tu biblioteca de Spotify."
   },
   "controller_test": {
     "title": "Prueba de mando",
@@ -1871,7 +1872,12 @@
     "mine_one": "Uno de los tuyos",
     "add": "Guardar este color",
     "remove": "Quitar",
-    "more": "Más colores",
-    "by_theme": "Ahora los pone el tema: «Colores del tema», en Personalizar > Menú principal."
+    "by_theme": "Ahora los pone el tema: «Colores del tema», en Personalizar > Menú principal.",
+    "game_look": "Aspecto del juego",
+    "widget_look": "Aspecto del widget",
+    "style": "Estilo",
+    "color": "Color",
+    "create": "Crear un color",
+    "apply": "Aplicar"
   }
 }

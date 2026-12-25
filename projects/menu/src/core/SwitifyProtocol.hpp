@@ -61,6 +61,7 @@ enum class IpcCommand : std::uint32_t {
     YtDeletePlaylist = 49,   // our module: Playlists' row goes
     YtSearchPlaylists = 51,  // our module: a search for playlists
     YtMoveQueueItem = 52,    // our module: value = from << 16 | to
+    YtPlayPlaylist = 53,     // our module: the query is its key (playlist_key.hpp); index 1: only read it
     YtGetAudioLevels = 50, // our module; GetAudioLevels' 38 is PlayQueueItem there // its Play (11) does nothing
 };
 
@@ -88,6 +89,12 @@ inline constexpr std::uint32_t kStatusFlagReloading = 1u << 8;
 // Same: Spotify refuses the songs' audio keys, so nothing sounds.
 inline constexpr std::uint32_t kStatusFlagRefused = 1u << 9;
 
+// Our YouTube module's lastResult when it could not read the playlist asked for.
+inline constexpr std::uint32_t kResultPlaylistFailed = 100;
+
+// The page's flags. Our Switify: the library's playlists, and all of them, so
+// one that is not there is no longer in it.
+inline constexpr std::uint32_t kBrowseFlagAllPlaylists = 1u << 0;
 inline constexpr std::uint32_t kBrowseIdle = 0;
 inline constexpr std::uint32_t kBrowseLoading = 1;
 inline constexpr std::uint32_t kBrowseReady = 2;

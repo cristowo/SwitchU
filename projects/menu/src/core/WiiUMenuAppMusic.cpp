@@ -10,6 +10,7 @@
 #include <cerrno>
 #include "WiiUMenuApp.hpp"
 #include "widgets/GlossyIcon.hpp"
+#include "CoverColor.hpp"
 #include "DebugLog.hpp"
 #ifdef SWITCHU_MENU
 #include "smi_commands.hpp"
@@ -130,41 +131,6 @@ std::string clockText(float seconds) {
 }
 
 // "1:23 / 4:50" and how far along, for the 2x2 widget.
-// The two main colours of a cover: its pixels sampled into coarse bins, the
-// most weighty bin first (colourful ones weigh more than greys), then the
-// weightiest one clearly unlike it. One pass over a few hundred pixels.
-void coverColours(const std::uint8_t* rgba, std::size_t pixels, nxui::Color& first,
-                  nxui::Color& second) {
-    struct Bin { float r = 0, g = 0, b = 0, weight = 0; int count = 0; };
-    Bin bins[64];
-    const std::size_t step = std::max<std::size_t>(1, pixels / 256);
-    for (std::size_t i = 0; i < pixels; i += step) {
-        const float r = rgba[i * 4] / 255.f, g = rgba[i * 4 + 1] / 255.f, b = rgba[i * 4 + 2] / 255.f;
-        const float hi = std::max({r, g, b}), lo = std::min({r, g, b});
-        float weight = 0.3f + (hi > 0.f ? (hi - lo) / hi : 0.f);
-        if (hi < 0.08f || lo > 0.92f) weight *= 0.3f; // near black or white
-        auto& bin = bins[(static_cast<int>(r * 3.99f) << 4) | (static_cast<int>(g * 3.99f) << 2) |
-                         static_cast<int>(b * 3.99f)];
-        bin.r += r; bin.g += g; bin.b += b; bin.weight += weight; ++bin.count;
-    }
-    const auto colour = [](const Bin& bin) {
-        return nxui::Color(bin.r / bin.count, bin.g / bin.count, bin.b / bin.count, 1.f);
-    };
-    int best = -1, next = -1;
-    for (int i = 0; i < 64; ++i)
-        if (bins[i].count && (best < 0 || bins[i].weight > bins[best].weight)) best = i;
-    if (best < 0) return;
-    first = colour(bins[best]);
-    for (int i = 0; i < 64; ++i) {
-        if (!bins[i].count || i == best) continue;
-        const nxui::Color c = colour(bins[i]);
-        const float apart = std::fabs(c.r - first.r) + std::fabs(c.g - first.g) + std::fabs(c.b - first.b);
-        if (apart > 0.35f && (next < 0 || bins[i].weight > bins[next].weight)) next = i;
-    }
-    second = next >= 0 ? colour(bins[next])
-                       : nxui::Color(first.r * 0.5f, first.g * 0.5f, first.b * 0.5f, 1.f);
-}
-
 template <class View>
 void setProgress(View& view, float position, float duration) {
     if (duration <= 0.f) return;
@@ -576,9 +542,12 @@ void WiiUMenuApp::musicRowAction(int index) {
           }, true},
          {i18n.tr("ytmusic.rename", "Rename"), [this, generation, position, name = item.name]() {
               const std::string title = nxui::I18n::instance().tr("ytmusic.rename_title", "Rename playlist");
-              requestTextEntry(title, title, name, 60, false, [this, generation, position](const std::string& to) {
-                  if (!to.empty())
-                      m_youtube.browse(sw::IpcCommand::YtRenamePlaylist, generation, position, to);
+              requestTextEntry(title, title, name, 60, false, [this, generation, position, name](const std::string& to) {
+                  if (to.empty()) return;
+                  // A queue goes by its file, which changes with it: its pin follows.
+                  const std::string queue(switube::kQueueKey);
+                  m_ytRenames[queue + name] = queue + switube::playlists::fileName(to);
+                  m_youtube.browse(sw::IpcCommand::YtRenamePlaylist, generation, position, to);
               });
           }, true}}, 2, {});
     focusManager().setFocus(m_dialog.get());
@@ -727,10 +696,13 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
     return view;
 }
 
-// ── A Spotify playlist (album, artist) pinned on HOME ──
+// ── A playlist pinned on HOME ──
 
 namespace {
 constexpr const char* kPinRefPrefix = "widget:pins/";
+constexpr const char* kYouTubePlaylists = "sdmc:/config/SwitchU/ytmusic/playlists";
+
+std::string youtubeKey(const std::string& uri) { return uri.substr(8); } // after "youtube:"
 
 // Beside the picture: URI, name, picture URL, and "gone" once Spotify has
 // answered that it no longer exists for this account.
@@ -746,15 +718,15 @@ std::int64_t fileTime(const std::string& path) {
 }
 } // namespace
 
-bool WiiUMenuApp::isSpotifyPinRef(const std::string& assetRef) {
+bool WiiUMenuApp::isPlaylistPinRef(const std::string& assetRef) {
     return assetRef.rfind(kPinRefPrefix, 0) == 0;
 }
 
-bool WiiUMenuApp::loadSpotifyPin(const std::string& assetRef, SpotifyPin& pin) const {
+bool WiiUMenuApp::loadPlaylistPin(const std::string& assetRef, PlaylistPin& pin) const {
     const auto [found, added] = m_pinFiles.try_emplace(assetRef);
     if (added) {
         if (std::ifstream file(pinTextPath(resolveWidgetAssetRef(assetRef))); file.is_open()) {
-            SpotifyPin read;
+            PlaylistPin read;
             std::string state;
             std::getline(file, read.uri);
             std::getline(file, read.name);
@@ -769,7 +741,7 @@ bool WiiUMenuApp::loadSpotifyPin(const std::string& assetRef, SpotifyPin& pin) c
     return true;
 }
 
-void WiiUMenuApp::saveSpotifyPin(const std::string& assetRef, const SpotifyPin& pin) const {
+void WiiUMenuApp::savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin) const {
     m_pinFiles[assetRef] = pin;
     const std::string path = pinTextPath(resolveWidgetAssetRef(assetRef));
     std::error_code error;
@@ -779,9 +751,82 @@ void WiiUMenuApp::saveSpotifyPin(const std::string& assetRef, const SpotifyPin& 
          << (pin.gone ? "gone" : "") << '\n';
 }
 
-void WiiUMenuApp::refreshSpotifyPinWidgets() {
+void WiiUMenuApp::refreshPlaylistPinWidgets() {
     for (const auto& widget : m_widgetStore.all())
         if (WidgetEditScreen::isPinned(widget)) refreshWidgetIcon(widget.id);
+}
+
+bool WiiUMenuApp::playlistCurrent(const std::string& uri) const {
+    if (uri.empty() || m_config.musicSource != (isYouTubeList(uri) ? 2 : 1) || !remote().status().hasTrack)
+        return false;
+    if (youtubeSource()) return m_youtube.nowPlaying().album == switube::playlistMark(youtubeKey(uri));
+    const auto info = m_switify.pinInfo();
+    return info.state == sw::kPinStarted && info.current && info.uri == uri;
+}
+
+void WiiUMenuApp::playPlaylist(const std::string& uri, const std::string& name) {
+    setMusicSource(isYouTubeList(uri) ? 2 : 1);
+    pauseLocalForSpotify();
+    // Shuffle and repeat are the service's own state (Quick Settings sets
+    // them): it starts on a random song when shuffle is on.
+    clientOf(uri).playUri(isYouTubeList(uri) ? youtubeKey(uri) : uri, name);
+    DebugLog::log("[pin] play %s '%s'", uri.c_str(), name.c_str());
+}
+
+// Whether that is what plays now, and what its second line says of it.
+void WiiUMenuApp::setPlaylistState(const switchu::widgets::Widget& widget, switchu::widgets::WidgetFace& face) const {
+    auto& i18n = nxui::I18n::instance();
+    const bool current = playlistCurrent(playlistUri(widget));
+    face.playing = current && remote().status().playing;
+    if (face.pinned && !face.dimmed)
+        face.detail = !current ? i18n.tr("widget.playlists_a", "A to play")
+            : face.playing ? i18n.tr("widget.playing", "Playing") : i18n.tr("widget.paused", "Paused");
+}
+
+void WiiUMenuApp::refreshPlayingPlaylists() {
+    for (const auto& widget : m_widgetStore.all()) {
+        const bool shelf = widget.type == switchu::widgets::WidgetType::SpotifyPlaylists;
+        if (!shelf && !WidgetEditScreen::isPinned(widget)) continue;
+        if (auto* icon = widgetIcon(widget.id)) setPlaylistState(widget, icon->widgetFace());
+    }
+}
+
+std::string WiiUMenuApp::playlistUri(const switchu::widgets::Widget& widget) const {
+    if (widget.type == switchu::widgets::WidgetType::SpotifyPlaylists) {
+        const auto at = static_cast<std::size_t>(m_playlistShelf.index);
+        return at < m_playlistShelf.uris.size() ? m_playlistShelf.uris[at] : std::string();
+    }
+    PlaylistPin pin;
+    return loadPlaylistPin(widget.assetRef, pin) ? pin.uri : std::string();
+}
+
+// Yours on the SD, saved from the music player.
+void WiiUMenuApp::showYouTubePinPicker(std::uint32_t widgetId, const nxui::Rect& anchor) {
+    bool whole = false;
+    std::vector<ContextMenu::Item> items;
+    for (const auto& list : switchu::ytlists::read(kYouTubePlaylists, whole)) {
+        PlaylistPin pin;
+        pin.uri = "youtube:" + list.key;
+        pin.name = list.title;
+        pin.imageUrl = switchu::ytlists::coverUrl(list.firstSong);
+        items.push_back({list.title, [this, widgetId, pin]() { changePlaylistPin(widgetId, pin); }, true, {}, 0xE03D}); // queue_music
+    }
+    m_contextMenu->show(anchor, "YouTube Music", std::move(items));
+    focusManager().setFocus(m_contextMenu.get());
+}
+
+void WiiUMenuApp::startPlaylistPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor) {
+    auto& i18n = nxui::I18n::instance();
+    // ponytail: read on the spot, a handful of small files; m_ytReading's
+    // worker if someone keeps hundreds.
+    if (bool whole = false; !switchu::ytlists::read(kYouTubePlaylists, whole).empty()) {
+        m_contextMenu->show(anchor, i18n.tr("widget.pin_choose", "Choose playlist"),
+            {{musicSourceName(1), [this, widgetId, anchor]() { startSpotifyPinPicker(widgetId, anchor); }, true, {}, 0xE030}, // library_music
+             {musicSourceName(2), [this, widgetId, anchor]() { showYouTubePinPicker(widgetId, anchor); }, true, {}, 0xE064}}); // subscriptions
+        focusManager().setFocus(m_contextMenu.get());
+        return;
+    }
+    startSpotifyPinPicker(widgetId, anchor);
 }
 
 void WiiUMenuApp::startSpotifyPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor) {
@@ -797,15 +842,19 @@ void WiiUMenuApp::startSpotifyPinPicker(std::uint32_t widgetId, const nxui::Rect
         focusManager().setFocus(m_dialog.get());
         return;
     }
+    if (m_playlistShelf.step == PlaylistShelf::Step::Listing) { // the same pages: it reads them later
+        m_playlistShelf.step = PlaylistShelf::Step::Idle;
+        m_playlistShelf.listed = false;
+    }
     m_pinPicker = {};
     m_pinPicker.anchor = anchor;
     m_pinPicker.widgetId = widgetId;
     m_switify.setDemand(sw::Client::Demand::Active);
     m_switify.browse(sw::IpcCommand::BrowseLibrary);
-    showSpotifyPinPickerLoading();
+    showPlaylistPinPickerLoading();
 }
 
-void WiiUMenuApp::showSpotifyPinPickerLoading() {
+void WiiUMenuApp::showPlaylistPinPickerLoading() {
     auto& i18n = nxui::I18n::instance();
     m_pinPicker.waiting = true;
     m_pinPicker.waited = 0.f;
@@ -831,7 +880,7 @@ bool WiiUMenuApp::spotifyLibraryList(const sw::BrowsePage& page) {
     return false;
 }
 
-void WiiUMenuApp::pollSpotifyPinPicker() {
+void WiiUMenuApp::pollPlaylistPinPicker() {
     auto& picker = m_pinPicker;
     if (!picker.waiting) return;
     if (!m_contextMenu || !m_contextMenu->isActive()) {
@@ -871,20 +920,20 @@ void WiiUMenuApp::pollSpotifyPinPicker() {
             pages.push_back({std::move(label),
                 [this, generation = page.generation, index = static_cast<std::uint32_t>(i)]() {
                     m_switify.browse(sw::IpcCommand::BrowseOpen, generation, index);
-                    showSpotifyPinPickerLoading();
+                    showPlaylistPinPickerLoading();
                 }, true, {}, 0xE5CC, pages.empty()}); // chevron_right
             continue;
         }
         anyCollection = true;
         if (item.uri.empty()) continue;
-        SpotifyPin pin;
+        PlaylistPin pin;
         pin.uri = item.uri;
         pin.name = item.name;
         pin.imageUrl = item.imageUrl;
         std::string label = item.name;
         if (!item.detail.empty()) label += " · " + item.detail;
         items.push_back({std::move(label),
-            [this, id = picker.widgetId, pin]() { changeSpotifyPin(id, pin); },
+            [this, id = picker.widgetId, pin]() { changePlaylistPin(id, pin); },
             true, {}, 0xE03D}); // queue_music
     }
     DebugLog::log("[pin] library depth=%u items=%zu with a link=%zu pages=%zu",
@@ -907,23 +956,25 @@ void WiiUMenuApp::pollSpotifyPinPicker() {
     focusManager().setFocus(m_contextMenu.get());
 }
 
-std::string WiiUMenuApp::spotifyPinRef(const std::string& uri) {
+std::string WiiUMenuApp::playlistPinRef(const std::string& uri) {
     // spotify:playlist:xyz -> pins/spotify_playlist_xyz.jpg. Two tiles of the
-    // same playlist share the files.
+    // same playlist share the files. YouTube's keys tell upper case, "-" and
+    // "_" apart, which file names would not.
+    if (isYouTubeList(uri)) return kPinRefPrefix + ("youtube_" + switube::playlistMark(youtubeKey(uri))) + ".jpg";
     std::string key = uri;
     for (char& ch : key)
         if (!std::isalnum(static_cast<unsigned char>(ch))) ch = '_';
     return std::string(kPinRefPrefix) + key + ".jpg";
 }
 
-std::string WiiUMenuApp::prepareSpotifyPin(const SpotifyPin& pin) {
-    const std::string assetRef = spotifyPinRef(pin.uri);
-    saveSpotifyPin(assetRef, pin);
-    requestSpotifyPinPicture(assetRef, pin, false);
+std::string WiiUMenuApp::preparePlaylistPin(const PlaylistPin& pin) {
+    const std::string assetRef = playlistPinRef(pin.uri);
+    savePlaylistPin(assetRef, pin);
+    requestPlaylistPinPicture(assetRef, pin, false);
     return assetRef;
 }
 
-void WiiUMenuApp::changeSpotifyPin(std::uint32_t widgetId, const SpotifyPin& pin) {
+void WiiUMenuApp::changePlaylistPin(std::uint32_t widgetId, const PlaylistPin& pin) {
     m_contextMenu->hide();
     const auto* now = m_widgetStore.find(widgetId);
     if (!now) return;
@@ -932,71 +983,76 @@ void WiiUMenuApp::changeSpotifyPin(std::uint32_t widgetId, const SpotifyPin& pin
         widget.type = switchu::widgets::WidgetType::ImagePin;
         widget.style = 1 - std::clamp(widget.style, 0, 1); // the same look, told the other way round
     }
-    widget.assetRef = prepareSpotifyPin(pin);
+    widget.assetRef = preparePlaylistPin(pin);
     DebugLog::log("[pin] widget %u now %s '%s'", static_cast<unsigned>(widgetId),
                   pin.uri.c_str(), pin.name.c_str());
     changeWidget(widget, true);
+    if (isYouTubeList(pin.uri) && pin.imageUrl.empty()) { // our module finds out which its cover is
+        if (m_youtube.status().state == sw::ServiceState::NotRunning) m_youtube.launchService();
+        m_ytCoverTries = 10;
+        m_ytReadIn = 0.f;
+    }
 }
 
-void WiiUMenuApp::requestSpotifyPinPicture(const std::string& assetRef, const SpotifyPin& pin,
+void WiiUMenuApp::requestPlaylistPinPicture(const std::string& assetRef, const PlaylistPin& pin,
                                            bool again) {
     const std::string path = resolveWidgetAssetRef(assetRef);
     if (pin.imageUrl.empty() || path.empty()) return;
     const std::int64_t before = fileTime(path);
     if (before != 0 && !again) return;         // already has its picture
     if (!m_pinPicturesAsked.insert(pin.imageUrl).second) return;
-    m_switify.start(); // its worker does the download; Spotify need not run
-    m_switify.fetchImage(pin.imageUrl, path);
+    auto& client = clientOf(pin.uri);
+    client.start(); // its worker does the download; the service need not run
+    client.fetchImage(pin.imageUrl, path);
     m_pinPictures[path] = {before, 0.f};
 }
 
-void WiiUMenuApp::playSpotifyPin(std::uint32_t widgetId) {
-    if (!m_widgetStore.find(widgetId)) return;
-    if (!m_switify.status().controllable()) {
-        // Starting the service asks first; the playlist starts once it is up.
+void WiiUMenuApp::playPlaylistPin(std::uint32_t widgetId) {
+    const auto* widget = m_widgetStore.find(widgetId);
+    PlaylistPin pin;
+    if (!widget || !loadPlaylistPin(widget->assetRef, pin)) return;
+    if (!clientOf(pin.uri).status().controllable()) {
+        // Starting the service may ask first; the playlist starts once it is up.
         m_pinPlay = {};
         m_pinPlay.widgetId = widgetId;
         m_pinPlay.waitingForService = true;
-        requestSwitifyPlayback();
+        withMusicSource(isYouTubeList(pin.uri) ? 2 : 1, [this]() { requestSwitifyPlayback(); });
         return;
     }
-    startSpotifyPin(widgetId);
+    startPlaylistPin(widgetId);
 }
 
-void WiiUMenuApp::startSpotifyPin(std::uint32_t widgetId) {
+void WiiUMenuApp::startPlaylistPin(std::uint32_t widgetId) {
     const auto* widget = m_widgetStore.find(widgetId);
-    SpotifyPin pin;
-    if (!widget || !loadSpotifyPin(widget->assetRef, pin)) return;
-    const auto info = m_switify.pinInfo();
+    PlaylistPin pin;
+    if (!widget || !loadPlaylistPin(widget->assetRef, pin)) return;
     // Already what plays: A is play/pause, like the song's widget.
-    if (spotifySource() && info.state == sw::kPinStarted && info.current &&
-        info.uri == pin.uri && m_switify.status().hasTrack) {
+    if (playlistCurrent(pin.uri)) {
         toggleActiveMusic();
         return;
     }
-    if (!spotifySource()) setMusicSource(1);
-    pauseLocalForSpotify();
-    // Shuffle and repeat are Switify's own state (Quick Settings sets them):
-    // it starts on a random song when shuffle is on.
-    m_switify.playUri(pin.uri, pin.name);
+    playPlaylist(pin.uri, pin.name);
     m_pinPlay = {};
     m_pinPlay.widgetId = widgetId;
     m_pinPlay.uri = pin.uri;
     m_pinPlay.active = true;
     m_switify.setPinWatch(true);
     refreshWidgetIcon(widgetId); // "Starting..."
-    DebugLog::log("[pin] play %s '%s'", pin.uri.c_str(), pin.name.c_str());
 }
 
-void WiiUMenuApp::pollSpotifyPins() {
+void WiiUMenuApp::pollPlaylistPins() {
     const auto& widgets = m_widgetStore.all();
     const auto isPin = [](const switchu::widgets::Widget& widget) {
         return widget.type == switchu::widgets::WidgetType::ImagePin &&
-               isSpotifyPinRef(widget.assetRef);
+               isPlaylistPinRef(widget.assetRef);
     };
     const bool any = std::any_of(widgets.begin(), widgets.end(), isPin);
     auto& play = m_pinPlay;
-    m_switify.setPinWatch(any || play.active);
+    const bool shelf = widgetWanted(switchu::widgets::WidgetType::SpotifyPlaylists);
+    m_switify.setPinWatch(any || shelf || play.active);
+    if (any || shelf) refreshPlayingPlaylists();
+    pollYouTubePins();
+    removeGonePlaylists();
     if (!any && !play.active && !play.waitingForService && m_pinPictures.empty()) return;
     auto& i18n = nxui::I18n::instance();
 
@@ -1004,9 +1060,9 @@ void WiiUMenuApp::pollSpotifyPins() {
     if (!m_pinPicturesChecked) {
         m_pinPicturesChecked = true;
         for (const auto& widget : widgets) {
-            SpotifyPin pin;
-            if (isPin(widget) && loadSpotifyPin(widget.assetRef, pin))
-                requestSpotifyPinPicture(widget.assetRef, pin, false);
+            PlaylistPin pin;
+            if (isPin(widget) && loadPlaylistPin(widget.assetRef, pin))
+                requestPlaylistPinPicture(widget.assetRef, pin, false);
         }
     }
 
@@ -1034,10 +1090,11 @@ void WiiUMenuApp::pollSpotifyPins() {
 
     if (play.waitingForService) {
         play.waited += kMusicLinkPeriod;
-        if (m_switify.status().controllable()) {
+        const auto* waiting = m_widgetStore.find(play.widgetId);
+        if (waiting && clientOf(playlistUri(*waiting)).status().controllable()) {
             const std::uint32_t widgetId = play.widgetId;
             play = {};
-            startSpotifyPin(widgetId);
+            startPlaylistPin(widgetId);
         } else if (play.waited > 90.f) {
             play = {};
         }
@@ -1046,7 +1103,15 @@ void WiiUMenuApp::pollSpotifyPins() {
     if (!play.active) return;
 
     play.waited += kMusicLinkPeriod;
-    const auto info = m_switify.pinInfo();
+    auto info = m_switify.pinInfo();
+    if (isYouTubeList(play.uri)) { // its status says it
+        info = {};
+        info.uri = play.uri;
+        if (playlistCurrent(play.uri)) info.state = sw::kPinStarted;
+        // (2 s: the status may still be the one from before asking)
+        else if (play.waited > 2.f && m_youtube.status().playlistFailed) info.state = sw::kPinFailed;
+        if (info.state != sw::kPinIdle) m_ytReadIn = 0.f; // it noted its cover; or its file is gone
+    }
     const bool answered = info.uri == play.uri &&
         (info.state == sw::kPinStarted || info.state == sw::kPinUnavailable ||
          info.state == sw::kPinFailed);
@@ -1054,16 +1119,16 @@ void WiiUMenuApp::pollSpotifyPins() {
         if (play.waited > 30.f) {
             DebugLog::log("[pin] no answer");
             play = {};
-            refreshSpotifyPinWidgets();
+            refreshPlaylistPinWidgets();
         }
         return;
     }
     const std::uint32_t widgetId = play.widgetId;
     play = {};
-    refreshSpotifyPinWidgets(); // its name back in place of "Starting..." 
+    refreshPlaylistPinWidgets(); // its name back in place of "Starting..." 
     const auto* widget = m_widgetStore.find(widgetId);
-    SpotifyPin pin;
-    if (!widget || !loadSpotifyPin(widget->assetRef, pin)) return;
+    PlaylistPin pin;
+    if (!widget || !loadPlaylistPin(widget->assetRef, pin)) return;
     const std::string assetRef = widget->assetRef;
     DebugLog::log("[pin] answer state=%u", static_cast<unsigned>(info.state));
 
@@ -1094,15 +1159,15 @@ void WiiUMenuApp::pollSpotifyPins() {
             changed = true;
         }
         if (changed) {
-            saveSpotifyPin(assetRef, pin);
-            refreshSpotifyPinWidgets();
+            savePlaylistPin(assetRef, pin);
+            refreshPlaylistPinWidgets();
         }
-        if (newPicture) requestSpotifyPinPicture(assetRef, pin, true);
+        if (newPicture) requestPlaylistPinPicture(assetRef, pin, true);
     } else if (info.state == sw::kPinUnavailable) {
         if (!pin.gone) {
             pin.gone = true;
-            saveSpotifyPin(assetRef, pin);
-            refreshSpotifyPinWidgets();
+            savePlaylistPin(assetRef, pin);
+            refreshPlaylistPinWidgets();
         }
         tell(i18n.tr("widget.pin_gone_title", "Playlist unavailable"),
              i18n.tr("widget.pin_gone_desc",
@@ -1113,6 +1178,139 @@ void WiiUMenuApp::pollSpotifyPins() {
              i18n.tr("widget.pin_failed_desc",
                      "Check the internet connection and try again."), {});
     }
+}
+
+// ── Playlists deleted where they live ──
+
+// YouTube's are files of ours: gone, renamed, or with another first song.
+void WiiUMenuApp::pollYouTubePins() {
+    const auto& widgets = m_widgetStore.all();
+    const auto pinned = [this](const switchu::widgets::Widget& widget) {
+        return WidgetEditScreen::isPinned(widget) && isYouTubeList(playlistUri(widget));
+    };
+    if (std::none_of(widgets.begin(), widgets.end(), pinned)) return;
+    if (!m_ytReading) {
+        m_ytReadIn -= kMusicLinkPeriod;
+        if (m_quickSettings && m_quickSettings->isActive() && musicView() == 2) m_ytReadIn = std::min(m_ytReadIn, 2.f);
+        if (m_ytReadIn > 0.f) return;
+        m_ytReading = std::make_shared<YtRead>();
+        m_threadPool.submit([state = m_ytReading]() {
+            state->items = switchu::ytlists::read(kYouTubePlaylists, state->whole);
+            state->done.store(true, std::memory_order_release);
+        });
+        return;
+    }
+    if (!m_ytReading->done.load(std::memory_order_acquire)) return;
+    const auto read = std::move(m_ytReading);
+    m_ytReadIn = 1e9f; // until something asks
+
+    const auto find = [&read](const std::string& key) {
+        return std::find_if(read->items.begin(), read->items.end(), [&key](const auto& list) { return list.key == key; });
+    };
+    std::vector<std::string> missing;
+    bool coverAwaited = false;
+    const auto all = widgets; // (a rename changes them)
+    for (const auto& widget : all) {
+        PlaylistPin pin;
+        if (!pinned(widget) || !loadPlaylistPin(widget.assetRef, pin)) continue;
+        const std::string key = youtubeKey(pin.uri);
+        auto list = find(key);
+        const bool renamed = list == read->items.end() && m_ytRenames.contains(key);
+        if (renamed) list = find(m_ytRenames[key]);
+        if (list == read->items.end()) {
+            missing.push_back(pin.uri);
+            continue;
+        }
+        const PlaylistPin before = pin;
+        pin.name = list->title;
+        if (std::string url = switchu::ytlists::coverUrl(list->firstSong); !url.empty()) pin.imageUrl = std::move(url);
+        if (renamed) {
+            pin.uri = "youtube:" + list->key;
+            std::error_code error; // the same picture, under its new name
+            std::filesystem::copy_file(resolveWidgetAssetRef(widget.assetRef), resolveWidgetAssetRef(playlistPinRef(pin.uri)),
+                                       std::filesystem::copy_options::overwrite_existing, error);
+            auto changed = widget;
+            changed.assetRef = preparePlaylistPin(pin);
+            changeWidget(changed, true);
+        } else if (pin.name != before.name || pin.imageUrl != before.imageUrl) {
+            savePlaylistPin(widget.assetRef, pin);
+            requestPlaylistPinPicture(widget.assetRef, pin, pin.imageUrl != before.imageUrl);
+            refreshPlaylistPinWidgets();
+        }
+        if (pin.imageUrl.empty() && key.rfind(switube::kQueueKey, 0) != 0) {
+            coverAwaited = true;
+            if (m_youtube.status().controllable() && m_ytCoversAsked.insert(key).second) m_youtube.readPlaylist(key);
+        }
+    }
+    if (coverAwaited && m_ytCoverTries-- > 0) m_ytReadIn = 3.f;
+    if (read->whole) playlistsMissing(missing, true);
+    else m_ytReadIn = 3.f; // one of them was being written
+    if (!missing.empty()) m_ytReadIn = std::min(m_ytReadIn, 1.f);
+}
+
+// The library was just read: is any pin of it no longer there?
+void WiiUMenuApp::checkSpotifyPins() {
+    const auto& shelf = m_playlistShelf;
+    // Only when it is the whole library, and it is not an empty one.
+    if (!shelf.whole || std::none_of(shelf.uris.begin(), shelf.uris.end(),
+            [](const std::string& uri) { return uri.rfind("spotify:playlist:", 0) == 0; }))
+        return;
+    std::vector<std::string> missing;
+    std::size_t pins = 0;
+    for (const auto& widget : m_widgetStore.all()) {
+        PlaylistPin pin;
+        if (!WidgetEditScreen::isPinned(widget) || !loadPlaylistPin(widget.assetRef, pin)
+            || pin.uri.rfind("spotify:playlist:", 0) != 0)
+            continue;
+        ++pins;
+        if (std::find(shelf.uris.begin(), shelf.uris.end(), pin.uri) == shelf.uris.end()) missing.push_back(pin.uri);
+    }
+    if (missing.size() == pins && pins > 1) { // none of them: this is another account
+        DebugLog::log("[pin] none of the %zu pins is in this library", pins);
+        return;
+    }
+    playlistsMissing(missing, false);
+    if (!missing.empty()) m_playlistShelf.again = 20.f;
+}
+
+// Twice in a row, some time apart, before anything is taken off HOME.
+void WiiUMenuApp::playlistsMissing(const std::vector<std::string>& uris, bool youtube) {
+    for (const auto& uri : uris)
+        if (m_playlistsMissing.contains(uri)) m_playlistsGone.insert(uri);
+    std::erase_if(m_playlistsMissing, [youtube](const std::string& uri) { return isYouTubeList(uri) == youtube; });
+    std::erase_if(m_playlistsGone, [&uris, youtube](const std::string& uri) { // back again
+        return isYouTubeList(uri) == youtube && std::find(uris.begin(), uris.end(), uri) == uris.end();
+    });
+    m_playlistsMissing.insert(uris.begin(), uris.end());
+}
+
+// Once nobody is in the middle of something.
+void WiiUMenuApp::removeGonePlaylists() {
+    if (m_playlistsGone.empty() || m_navigator.route() != switchu::navigation::Route::Home || m_lockScreenActive
+        || m_editMode || m_openFolderId != 0 || (m_dialog && m_dialog->isActive())
+        || (m_contextMenu && m_contextMenu->isActive()) || (m_quickSettings && m_quickSettings->isActive())
+        || (m_widgetEdit && m_widgetEdit->isActive()))
+        return;
+    auto& i18n = nxui::I18n::instance();
+    std::string names;
+    const auto all = m_widgetStore.all();
+    for (const auto& widget : all) {
+        PlaylistPin pin;
+        if (!WidgetEditScreen::isPinned(widget) || !loadPlaylistPin(widget.assetRef, pin) || !m_playlistsGone.contains(pin.uri))
+            continue;
+        DebugLog::log("[pin] '%s' was deleted: its widget goes", pin.name.c_str());
+        // YouTube's was deleted right here a moment ago: nothing to explain.
+        if (!isYouTubeList(pin.uri) && names.find("«" + pin.name + "»") == names.npos)
+            names += (names.empty() ? "«" : ", «") + pin.name + "»";
+        removeWidget(widget.id, true);
+    }
+    m_playlistsGone.clear();
+    if (names.empty()) return;
+    m_dialogReturnFocus = focusManager().current();
+    m_dialog->show(i18n.tr("widget.pin_removed_title", "Playlist removed from HOME"),
+                   names + "\n" + i18n.tr("widget.pin_removed_desc", "It is no longer in your Spotify library."),
+                   {{i18n.tr("button.ok", "OK"), []() {}, true}});
+    focusManager().setFocus(m_dialog.get());
 }
 
 void WiiUMenuApp::syncPlaylistLive() {
@@ -1134,7 +1332,7 @@ void WiiUMenuApp::syncPlaylistLive() {
         const auto index = static_cast<std::size_t>(shelf.index);
         live.listName = shelf.names[index];
         live.listDetail = std::to_string(shelf.index + 1) + " / " + std::to_string(shelf.names.size())
-            + " · " + (shelf.step == PlaylistShelf::Step::Idle
+            + " · " + (!shelf.walking()
                 ? i18n.tr("widget.playlists_a", "A to play")
                 : i18n.tr("widget.playlists_starting", "Starting..."));
         if (!shelf.details[index].empty()) live.listDetail = shelf.details[index] + " · " + live.listDetail;
@@ -1147,14 +1345,14 @@ void WiiUMenuApp::pollPlaylistCover() {
     const auto at = static_cast<std::size_t>(shelf.index);
     std::string path;
     if (at < shelf.uris.size() && !shelf.uris[at].empty()) {
-        const std::string ref = spotifyPinRef(shelf.uris[at]);
+        const std::string ref = playlistPinRef(shelf.uris[at]);
         path = resolveWidgetAssetRef(ref);
         if (path != m_playlistCoverPath && at < shelf.images.size() && !shelf.images[at].empty()) {
-            SpotifyPin pin;
+            PlaylistPin pin;
             pin.uri = shelf.uris[at];
             pin.name = shelf.names[at];
             pin.imageUrl = shelf.images[at];
-            requestSpotifyPinPicture(ref, pin, false);
+            requestPlaylistPinPicture(ref, pin, false);
         }
     }
     auto& cover = m_playlistCover;
@@ -1166,6 +1364,8 @@ void WiiUMenuApp::pollPlaylistCover() {
         cover.decode = std::make_shared<FolderCoverPrefetch>();
         m_threadPool.submit([state = cover.decode, path]() {
             state->pixels = nxui::image::decodeFile(path.c_str(), 384, state->w, state->h);
+            if (state->pixels) // its record's
+                switchu::coverColours(state->pixels, static_cast<std::size_t>(state->w) * state->h, state->one, state->two);
             state->done.store(true, std::memory_order_release);
         });
     } else if (cover.decode && cover.decode->done.load(std::memory_order_acquire)) {
@@ -1174,6 +1374,8 @@ void WiiUMenuApp::pollPlaylistCover() {
             if (texture->loadFromPixels(app().gpu(), app().renderer(), cover.decode->pixels,
                                         cover.decode->w, cover.decode->h) && texture->valid())
                 cover.texture = std::move(texture);
+            m_faceLive.listOne = cover.decode->one;
+            m_faceLive.listTwo = cover.decode->two;
         }
         cover.decode.reset();
         m_faceLive.listCover = cover.texture.get();
@@ -1196,7 +1398,7 @@ void WiiUMenuApp::stepPlaylistShelf(int delta) {
 void WiiUMenuApp::playPlaylistShelf() {
     auto& shelf = m_playlistShelf;
     if (!m_switify.status().controllable()) {
-        requestSwitifyPlayback(); // starting the service asks first
+        withMusicSource(1, [this]() { requestSwitifyPlayback(); }); // starting the service asks first
         return;
     }
     if (shelf.names.empty()) {
@@ -1205,14 +1407,13 @@ void WiiUMenuApp::playPlaylistShelf() {
         return;
     }
     if (shelf.step != PlaylistShelf::Step::Idle) return;
-    if (!spotifySource()) setMusicSource(1);
     const auto at = static_cast<std::size_t>(shelf.index);
     if (at < shelf.uris.size() && !shelf.uris[at].empty()) {
-        pauseLocalForSpotify();
-        m_switify.playUri(shelf.uris[at], shelf.names[at]);
-        DebugLog::log("[playlists] play '%s' by its link", shelf.names[at].c_str());
+        if (playlistCurrent(shelf.uris[at])) toggleActiveMusic(); // A is play/pause, like the pinned ones
+        else playPlaylist(shelf.uris[at], shelf.names[at]);
         return;
     }
+    setMusicSource(1);
     shelf.target = shelf.names[static_cast<std::size_t>(shelf.index)];
     shelf.step = PlaylistShelf::Step::OpeningLibrary;
     shelf.waited = 0.f;
@@ -1223,7 +1424,10 @@ void WiiUMenuApp::playPlaylistShelf() {
 
 void WiiUMenuApp::pollPlaylistShelf() {
     auto& shelf = m_playlistShelf;
-    if (!widgetWanted(switchu::widgets::WidgetType::SpotifyPlaylists)) return;
+    const auto& widgets = m_widgetStore.all();
+    if (!widgetWanted(switchu::widgets::WidgetType::SpotifyPlaylists) &&
+        std::none_of(widgets.begin(), widgets.end(), [](const auto& widget) { return WidgetEditScreen::isPinned(widget); }))
+        return;
     const bool browsingByHand = m_quickSettings && m_quickSettings->isActive();
     const auto now = m_switify.status();
     if (!now.controllable()) {
@@ -1233,7 +1437,8 @@ void WiiUMenuApp::pollPlaylistShelf() {
     if (shelf.step == PlaylistShelf::Step::Idle) {
         // The list, once per session (Plus asks again), never under the user's
         // own browsing in Quick Settings.
-        if (!shelf.listed && !browsingByHand) {
+        if (shelf.again > 0.f && (shelf.again -= kMusicLinkPeriod) <= 0.f) shelf.listed = false;
+        if (!shelf.listed && !browsingByHand && !m_pinPicker.waiting) {
             shelf.listed = true;
             shelf.step = PlaylistShelf::Step::Listing;
             shelf.waited = 0.f;
@@ -1243,6 +1448,11 @@ void WiiUMenuApp::pollPlaylistShelf() {
         return;
     }
 
+    if (browsingByHand && shelf.step == PlaylistShelf::Step::Listing) { // after them
+        shelf.step = PlaylistShelf::Step::Idle;
+        shelf.listed = false;
+        return;
+    }
     shelf.waited += kMusicLinkPeriod;
     const auto page = m_switify.browsePage();
     const auto finish = [this, &shelf](const char* why) {
@@ -1264,7 +1474,18 @@ void WiiUMenuApp::pollPlaylistShelf() {
         case PlaylistShelf::Step::Listing:
         case PlaylistShelf::Step::OpeningLibrary: {
             if (!spotifyLibraryList(page)) return;
-            std::vector<std::string> names, details, uris, images;
+            // Page after page (25 each); the first starts them afresh.
+            auto& [names, details, uris, images] = shelf.pages;
+            const auto link = [&page](const char* word) {
+                return std::find_if(page.items.begin(), page.items.end(), [word](const sw::BrowseItem& item) {
+                    return item.kind == sw::kBrowseKindSection && item.name.rfind(word, 0) == 0;
+                });
+            };
+            if (link("Previous ") == page.items.end()) {
+                shelf.pages = {};
+                shelf.whole = true;
+            }
+            shelf.whole = shelf.whole && page.allPlaylists;
             int found = -1;
             for (std::size_t i = 0; i < page.items.size(); ++i) {
                 const auto& item = page.items[i];
@@ -1275,19 +1496,26 @@ void WiiUMenuApp::pollPlaylistShelf() {
                 uris.push_back(item.uri);
                 images.push_back(item.imageUrl);
             }
-            // Keep the one on show where it was, if the library moved.
-            const std::string shown = shelf.names.empty()
-                ? std::string() : shelf.names[static_cast<std::size_t>(shelf.index)];
-            shelf.names = std::move(names);
-            shelf.details = std::move(details);
-            shelf.uris = std::move(uris);
-            shelf.images = std::move(images);
-            shelf.index = 0;
-            for (std::size_t i = 0; i < shelf.names.size(); ++i)
-                if (shelf.names[i] == shown) shelf.index = static_cast<int>(i);
+            if (const auto next = link("Next "); next != page.items.end() && found < 0) {
+                shelf.waited = 0.f;
+                m_switify.browse(sw::IpcCommand::BrowseOpen, page.generation,
+                                 static_cast<std::uint32_t>(next - page.items.begin()));
+                return;
+            }
             if (shelf.step == PlaylistShelf::Step::Listing) {
-                DebugLog::log("[playlists] library has %zu", shelf.names.size());
+                // Keep the one on show where it was, if the library moved.
+                const std::string shown = shelf.names.empty()
+                    ? std::string() : shelf.names[static_cast<std::size_t>(shelf.index)];
+                shelf.names = std::move(names);
+                shelf.details = std::move(details);
+                shelf.uris = std::move(uris);
+                shelf.images = std::move(images);
+                shelf.index = 0;
+                for (std::size_t i = 0; i < shelf.names.size(); ++i)
+                    if (shelf.names[i] == shown) shelf.index = static_cast<int>(i);
+                DebugLog::log("[playlists] library has %zu%s", shelf.names.size(), shelf.whole ? ", all of them" : "");
                 finish(nullptr);
+                checkSpotifyPins();
                 return;
             }
             if (found < 0) {
@@ -1393,7 +1621,7 @@ void WiiUMenuApp::computeDiscColours() {
     m_lockDiscColor2 = hueColour(static_cast<float>(m_lockDiscSeed % 360u) + 150.f);
     m_discColoursKnown = true;
     if (const auto decoded = remote().cover(); decoded && decoded->key == key && !decoded->rgba.empty()) {
-        coverColours(decoded->rgba.data(), decoded->rgba.size() / 4, m_lockDiscColor, m_lockDiscColor2);
+        switchu::coverColours(decoded->rgba.data(), decoded->rgba.size() / 4, m_lockDiscColor, m_lockDiscColor2);
     } else if (key.rfind("local:", 0) == 0) {
         m_discColoursKnown = (m_config.lockAlbumSources & kMusicSourceSongs)
             || widgetWanted(switchu::widgets::WidgetType::NowPlaying);
@@ -1405,7 +1633,7 @@ void WiiUMenuApp::computeDiscColours() {
         if (m_discColoursKnown && bytes && !bytes->empty()) {
             if (stbi_uc* pixels = stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()),
                                                         &width, &height, &channels, 4)) {
-                coverColours(pixels, static_cast<std::size_t>(width) * height, m_lockDiscColor, m_lockDiscColor2);
+                switchu::coverColours(pixels, static_cast<std::size_t>(width) * height, m_lockDiscColor, m_lockDiscColor2);
                 stbi_image_free(pixels);
             }
         }
@@ -1598,13 +1826,9 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
     const nxui::Color soft(1.f, 1.f, 1.f, 0.72f * a);
 
     if (album && m_config.turntable3d) {
-        switchu::widgets::FaceLive live;
-        live.songCover = m_nowPlayingCover.get();
-        live.discAngle = m_lockDiscAngle;
-        live.discOne = m_lockDiscColor;
-        live.discTwo = m_lockDiscColor2;
-        switchu::widgets::drawSleeve3d(ren, {}, live, {kW * 0.5f, 300.f + y}, 290.f, m_lockSleeveLean,
-                                       m_musicLoad, m_musicLoadSpin, a);
+        switchu::widgets::drawSleeve3d(ren, {}, {},
+            {m_nowPlayingCover.get(), m_lockDiscColor, m_lockDiscColor2, m_lockDiscAngle},
+            {kW * 0.5f, 300.f + y}, 290.f, m_lockSleeveLean, m_musicLoad, m_musicLoadSpin, a);
     } else if (album) {
         // The sleeve in the middle, a record half out of it. The record is
         // the album's two main colours, split, so its turning shows.
@@ -1849,8 +2073,8 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     m_youtubeWasPlaying = youtubePlaying;
     const auto now = m_switify.status(); // the autoplay is Spotify's
     pollPlaylistShelf();
-    pollSpotifyPinPicker();
-    pollSpotifyPins();
+    pollPlaylistPinPicker();
+    pollPlaylistPins();
 
     if (m_switifyAutoPlay) {
         constexpr float kGiveUpSeconds = 30.f;

@@ -1,6 +1,7 @@
 #include "SwitifyClient.hpp"
 
 #include "DebugLog.hpp"
+#include "YtPlaylists.hpp"
 #include "themeshop/ThemeHttp.hpp"
 
 #include <nxui/third_party/stb/stb_image.h>
@@ -80,6 +81,27 @@ std::vector<std::uint8_t> readFile(const std::string& path) {
 
 bool isJpeg(const std::vector<std::uint8_t>& bytes) {
     return bytes.size() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+}
+
+// YouTube's 4:3 picture holds a 16:9 one between black bands, a song's square
+// art in its middle: that middle square is the cover.
+std::vector<std::uint8_t> centreSquare(const std::vector<std::uint8_t>& bytes) {
+    int width = 0, height = 0, channels = 0;
+    stbi_uc* pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
+                                            &width, &height, &channels, 3);
+    if (!pixels) return bytes;
+    const int side = std::min(width, height * 3 / 4);
+    const stbi_uc* first = pixels + ((height - side) / 2 * width + (width - side) / 2) * 3;
+    for (int y = 1; y < side; ++y) // the square's rows, one after the other
+        std::copy_n(first + y * width * 3, side * 3, const_cast<stbi_uc*>(first) + y * side * 3);
+    std::vector<std::uint8_t> square;
+    stbi_write_jpg_to_func([](void* out, void* data, int size) {
+        auto* bytesOut = static_cast<std::vector<std::uint8_t>*>(out);
+        const auto* from = static_cast<const std::uint8_t*>(data);
+        bytesOut->insert(bytesOut->end(), from, from + size);
+    }, &square, side, side, 3, first, 92);
+    stbi_image_free(pixels);
+    return square.empty() ? bytes : square;
 }
 
 void writeFileAtomically(const std::string& path, const std::vector<std::uint8_t>& bytes) {
@@ -228,10 +250,19 @@ void Client::browse(IpcCommand command, std::uint64_t generation,
 
 void Client::playUri(const std::string& uri, const std::string& name) {
     Request request;
-    request.command = IpcCommand::PlayUri;
+    request.command = m_target.youtube ? IpcCommand::YtPlayPlaylist : IpcCommand::PlayUri;
     // "uri\nname": the name is Switify's label for what plays.
-    request.query = uri + "\n" + name;
+    request.query = m_target.youtube ? uri : uri + "\n" + name;
     request.isBrowse = true; // same wire shape; the browse page stays as it is
+    queue(std::move(request));
+}
+
+void Client::readPlaylist(const std::string& key) {
+    Request request;
+    request.command = IpcCommand::YtPlayPlaylist;
+    request.query = key;
+    request.index = 1;
+    request.isBrowse = true;
     queue(std::move(request));
 }
 
@@ -333,10 +364,11 @@ void Client::execute(const Request& request) {
     if (request.isFetch) {
         // Plain HTTPS: Switify does not have to be running.
         try {
-            const auto bytes = themeshop::http::getBytes(request.query, {}, {}, [this]() {
+            auto bytes = themeshop::http::getBytes(request.query, {}, {}, [this]() {
                 return m_stop.load();
             });
             if (isJpeg(bytes) && bytes.size() <= kMaxCoverBytes) {
+                if (m_target.youtube) bytes = centreSquare(bytes);
                 std::error_code error;
                 std::filesystem::create_directories(
                     std::filesystem::path(request.path).parent_path(), error);
@@ -369,12 +401,14 @@ void Client::execute(const Request& request) {
                 return;
             }
             if (playFromQueue) id = static_cast<std::uint32_t>(IpcCommand::YtPlayQueueItem);
-            else if (request.command != IpcCommand::BrowsePlay) m_queuePage = false;
+            else if (request.command != IpcCommand::BrowsePlay &&
+                     request.command != IpcCommand::YtPlayPlaylist) m_queuePage = false;
         }
     }
     if (request.isBrowse) {
         if (request.command != IpcCommand::BrowsePlay &&
-            request.command != IpcCommand::PlayUri && !m_queuePage) {
+            request.command != IpcCommand::PlayUri &&
+            request.command != IpcCommand::YtPlayPlaylist && !m_queuePage) {
             // The page the service shows now is not the answer, whatever this
             // client last read (nothing, in a menu that has just started).
             IpcBrowseHeader header{};
@@ -464,6 +498,7 @@ void Client::pollStatus() {
             // It never leaves Booting, and bit 8 is its auto-next there.
             now.state = ServiceState::Ready;
             now.reloading = false;
+            now.playlistFailed = status.lastResult == kResultPlaylistFailed;
             m_queueIndex = status.queueIndex;
             m_queueCount = status.queueCount;
             m_queueRevision = status.reserved0;
@@ -517,6 +552,7 @@ void Client::pollBrowse() {
     page.generation = header.generation;
     page.state = header.state;
     page.depth = header.depth;
+    page.allPlaylists = !m_target.youtube && (header.flags & kBrowseFlagAllPlaylists) != 0;
     page.title = boundedString(header.title);
     page.subtitle = boundedString(header.subtitle);
     page.message = boundedString(header.message);
@@ -615,8 +651,7 @@ std::string Client::youtubeCoverUrl() {
         return m_youtubeCoverUrl; // a new queue (a playlist started): read once the status has it
     m_coverQueueKey = key;
     const std::string id = boundedString(item.detail);
-    m_youtubeCoverUrl = id.empty() || id.find(':') != std::string::npos
-        ? std::string() : "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+    m_youtubeCoverUrl = ytlists::coverUrl(id);
     return m_youtubeCoverUrl;
 }
 
@@ -689,44 +724,27 @@ void Client::pollCover(bool hasTrack) {
         return;
     }
 
+    if (m_target.youtube) bytes = centreSquare(bytes);
     auto cover = std::make_shared<Cover>();
     cover->key = url;
     int width = 0, height = 0, channels = 0;
     if (stbi_uc* pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
                                                 &width, &height, &channels, 4)) {
-        // YouTube's 4:3 picture holds a 16:9 one between black bands, a song's
-        // square art in its middle: that middle square is the cover.
-        int cropX = 0, cropY = 0, cropW = width, cropH = height;
-        if (m_target.youtube) {
-            cropW = cropH = std::min(width, height * 3 / 4);
-            cropX = (width - cropW) / 2;
-            cropY = (height - cropH) / 2;
-        }
         const float scale = std::min(1.f, static_cast<float>(kCoverDecodeSide) /
-                                              static_cast<float>(std::max(cropW, cropH)));
-        cover->width = std::max(1, static_cast<int>(cropW * scale));
-        cover->height = std::max(1, static_cast<int>(cropH * scale));
+                                              static_cast<float>(std::max(width, height)));
+        cover->width = std::max(1, static_cast<int>(width * scale));
+        cover->height = std::max(1, static_cast<int>(height * scale));
         cover->rgba.resize(static_cast<std::size_t>(cover->width) * cover->height * 4);
         for (int y = 0; y < cover->height; ++y) {
-            const int sy = cropY + y * cropH / cover->height;
+            const int sy = y * height / cover->height;
             for (int x = 0; x < cover->width; ++x) {
-                const int sx = cropX + x * cropW / cover->width;
+                const int sx = x * width / cover->width;
                 std::copy_n(pixels + (static_cast<std::size_t>(sy) * width + sx) * 4, 4,
                             cover->rgba.data() +
                                 (static_cast<std::size_t>(y) * cover->width + x) * 4);
             }
         }
         stbi_image_free(pixels);
-    }
-    // The player's record decodes the bytes itself: give it the square too.
-    if (m_target.youtube && !cover->rgba.empty()) {
-        std::vector<std::uint8_t> square;
-        stbi_write_jpg_to_func([](void* out, void* data, int size) {
-            auto* bytesOut = static_cast<std::vector<std::uint8_t>*>(out);
-            const auto* from = static_cast<const std::uint8_t*>(data);
-            bytesOut->insert(bytesOut->end(), from, from + size);
-        }, &square, cover->width, cover->height, 4, cover->rgba.data(), 90);
-        if (!square.empty()) bytes = std::move(square);
     }
     cover->bytes = std::move(bytes);
     m_coverUrl = url;

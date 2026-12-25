@@ -513,14 +513,13 @@
     }
   },
   "hint": {
-    "hold_shell": "Tieni premuto: forma e colore",
-    "shell_change": "Forma e colore",
     "repeat": "Ripeti",
     "voice": "Voce",
     "sort_custom": "Il mio ordine",
     "sort_alpha": "A-Z",
     "sort_recent": "Recenti",
-    "shell_shape": "Forma"
+    "shell_shape": "Forma",
+    "hold_look": "Tieni premuto: aspetto"
   },
   "accessibility": {
     "speech": {
@@ -765,7 +764,7 @@
     "about_batteries": "La console e i suoi controller",
     "about_now_playing": "Cosa suona, con i comandi",
     "about_calendar": "Il giorno, la settimana o il mese",
-    "about_spotify_playlists": "Le tue playlist di Spotify",
+    "about_spotify_playlists": "Le tue playlist di Spotify e YouTube",
     "about_frog": "Balla, dorme e ti fa compagnia",
     "about_profile": "Il tuo livello e la prossima medaglia",
     "about_random_game": "Un dado che sceglie per te",
@@ -826,7 +825,7 @@
     "photo_logo_on": "Il logo del gioco sopra",
     "pin_change": "Cambia playlist",
     "pin_one": "Sempre la stessa playlist",
-    "pin_one_desc": "Scegline una dalla tua libreria",
+    "pin_one_desc": "Scegline una da Spotify o YouTube",
     "pin_all": "Scorrile tutte",
     "pin_all_desc": "X sul widget passa alla successiva",
     "note_text": "Testo",
@@ -863,7 +862,14 @@
     "switch_to_spotify": "Passa a Spotify",
     "switch_to_songs": "Passa ai brani",
     "play_pause": "Riproduci/Pausa",
-    "calendar": "Calendario"
+    "calendar": "Calendario",
+    "pin_removed_title": "Playlist rimossa dalla HOME",
+    "pin_removed_desc": "Non è più nella tua libreria di Spotify.",
+    "playlists_header": "Spotify · Le tue playlist",
+    "playlists_empty": "Nessuna playlist",
+    "playlists_loading": "Caricamento della libreria...",
+    "playlists_retry": "X per riprovare",
+    "playlists_a": "A per riprodurre"
   },
   "switify": {
     "refused": "Spotify non invia l'audio. Nuovo tentativo...",
@@ -943,7 +949,12 @@
     "mine_one": "Uno dei tuoi",
     "add": "Salva questo colore",
     "remove": "Rimuovi",
-    "more": "Altri colori",
-    "by_theme": "Ora li dà il tema: \"Colori del tema\", in Personalizza > HOME menu."
+    "by_theme": "Ora li dà il tema: \"Colori del tema\", in Personalizza > HOME menu.",
+    "game_look": "Aspetto del gioco",
+    "widget_look": "Aspetto del widget",
+    "style": "Stile",
+    "color": "Colore",
+    "create": "Crea un colore",
+    "apply": "Applica"
   }
 }

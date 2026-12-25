@@ -198,8 +198,6 @@
     "music": "音乐"
   },
   "hint": {
-    "hold_shell": "长按：外形和颜色",
-    "shell_change": "形状和颜色",
     "repeat": "重复",
     "voice": "语音",
     "options": "选项",
@@ -215,7 +213,8 @@
     "place": "放置",
     "modes": "模式",
     "skip": "跳过",
-    "shell_shape": "形状"
+    "shell_shape": "形状",
+    "hold_look": "长按：外观"
   },
   "settings": {
     "tabs": {
@@ -750,7 +749,7 @@
     "about_batteries": "主机与手柄",
     "about_now_playing": "正在播放与控制",
     "about_calendar": "日、周或月",
-    "about_spotify_playlists": "你的 Spotify 播放列表",
+    "about_spotify_playlists": "你的 Spotify 和 YouTube 播放列表",
     "about_frog": "会跳舞、会睡觉，陪着你",
     "about_profile": "你的等级和下一枚奖牌",
     "about_random_game": "让骰子替你选",
@@ -810,7 +809,7 @@
     "photo_logo_on": "叠加游戏徽标",
     "pin_change": "更换播放列表",
     "pin_one": "始终同一个播放列表",
-    "pin_one_desc": "从你的音乐库中选择",
+    "pin_one_desc": "从 Spotify 或 YouTube 中选择",
     "pin_all": "浏览全部",
     "pin_all_desc": "在小组件上按 X 切换下一个",
     "note_text": "文字",
@@ -852,7 +851,14 @@
     "error_title": "小组件错误",
     "save_error": "无法保存小组件的更改。",
     "no_assets_title": "没有小组件图片",
-    "no_assets_desc": "请将 PNG、JPG、WebP 或 GIF 文件添加到 sdmc:/config/SwitchU/widgets/assets/ 或当前主题的 widgets 文件夹。"
+    "no_assets_desc": "请将 PNG、JPG、WebP 或 GIF 文件添加到 sdmc:/config/SwitchU/widgets/assets/ 或当前主题的 widgets 文件夹。",
+    "pin_removed_title": "已从 HOME 移除播放列表",
+    "pin_removed_desc": "它已不在你的 Spotify 音乐库中。",
+    "playlists_header": "Spotify · 你的播放列表",
+    "playlists_empty": "没有播放列表",
+    "playlists_loading": "正在加载音乐库...",
+    "playlists_retry": "按 X 重试",
+    "playlists_a": "按 A 播放"
   },
   "controller_test": {
     "title": "手柄测试",
@@ -1222,7 +1228,12 @@
     "mine_one": "你的颜色之一",
     "add": "保存此颜色",
     "remove": "移除",
-    "more": "更多颜色",
-    "by_theme": "现在由主题决定：个性化 > HOME menu中的“主题颜色”"
+    "by_theme": "现在由主题决定：个性化 > HOME menu中的“主题颜色”",
+    "game_look": "游戏外观",
+    "widget_look": "小组件外观",
+    "style": "样式",
+    "color": "颜色",
+    "create": "创建颜色",
+    "apply": "应用"
   }
 }

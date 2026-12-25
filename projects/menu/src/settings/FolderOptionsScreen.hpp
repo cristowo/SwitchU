@@ -42,6 +42,8 @@ public:
     void onColorChange(IntCb cb) { m_colorCb = std::move(cb); }
     void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
     void setGridLabel(const std::string& label);
+    // The folder set, in the middle of there.
+    void drawFolderIn(nxui::Renderer& ren, const nxui::Rect& area, int color, float opacity) const;
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
     void onCustomIconSelect(VoidCb cb) { m_customIconSelectCb = std::move(cb); }
     void onCustomIconClear(VoidCb cb) { m_customIconClearCb = std::move(cb); }
@@ -70,7 +72,6 @@ protected:
     // content starts at kInnerPad + headerH. 110 leaves ~24px under the preview.
     float overlayHeaderHeight() const override { return 110.f; }
     float overlayTabWidth() const override { return 250.f; }
-    void drawFolder(nxui::Renderer& ren, const nxui::Rect& shell, float opacity) const;
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel,
                            float opacity) override;
 

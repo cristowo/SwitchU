@@ -146,8 +146,9 @@ public:
     }
     // Chosen, the light goes around its shape: no frame.
     bool hasOwnRing() const { return isPin() && m_widgetLogoTexture && m_widgetLogoTexture->valid(); }
-    // A photo in its frame: that alone too.
+    // A photo in its frame, or a machine of the music's: that alone too.
     bool isFramed() const { return isWidget() && m_face.framed(); }
+    bool isBare() const { return isWidget() && m_faceLive && switchu::widgets::isBare(m_face, *m_faceLive); }
     // A folder drawn as a case for cards: it turns with the shells of the row.
     bool isCardCase() const {
         return m_entryKind == GridEntryKind::Folder
@@ -209,8 +210,8 @@ public:
     // `forShell`: the cells are its cartridge's (the grid of them), not a wide
     // or tall face's.
     void setGridSpan(int columns, int rows, bool forShell = false) {
-        m_widgetColumns = std::max(1, columns);
-        m_widgetRows = std::max(1, rows);
+        m_face.columns = m_widgetColumns = std::max(1, columns);
+        m_face.rows = m_widgetRows = std::max(1, rows);
         m_spanForShell = forShell;
     }
     bool hasWideFace() const {
@@ -273,7 +274,7 @@ protected:
 
 private:
     nxui::Vec2 turnedBy() const {
-        return isWidget() && !isPin() && !isFramed() ? nxui::Vec2{} : nxui::Vec2{m_turn, 0.f} + lean();
+        return isWidget() && !isPin() && !isBare() ? nxui::Vec2{} : nxui::Vec2{m_turn, 0.f} + lean();
     }
     float thickness(const nxui::Rect& body) const { // of its edge
         if (isPin()) return 0.f;
@@ -369,6 +370,7 @@ private:
     nxui::Font*   m_font = nullptr;
     switchu::widgets::WidgetFace m_face;
     const switchu::widgets::FaceLive* m_faceLive = nullptr; // the menu's
+    float m_discAngle = 0.f; // of its song's record, a frame ago
     int m_widgetColumns = 1;
     bool m_spanForShell = false;
     int m_widgetRows = 1;

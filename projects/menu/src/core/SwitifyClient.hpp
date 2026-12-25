@@ -38,6 +38,7 @@ struct PlayStatus {
     bool reloading = false; // waiting for the connection to load the song again
     bool refused = false;   // Spotify does not hand over the song's sound
     bool loading = false;   // a song picked, its audio not there yet
+    bool playlistFailed = false; // YouTube: the last one asked for could not be read
     int repeat = 0; // SwitchU MusicRepeatMode numbering
 
     bool controllable() const { return state == ServiceState::Ready; }
@@ -49,7 +50,7 @@ struct NowPlaying : PlayStatus {
     std::uint32_t volumePermille = 0;
     std::string title;
     std::string artist;
-    std::string album;
+    std::string album; // YouTube's: which playlist it is from (playlistMark)
 };
 
 struct BrowseItem {
@@ -78,6 +79,7 @@ struct BrowsePage {
     std::uint64_t generation = 0;
     std::uint32_t state = kBrowseIdle;
     std::uint32_t depth = 0;
+    bool allPlaylists = false; // kBrowseFlagAllPlaylists
     std::string title;
     std::string subtitle;
     std::string message;
@@ -146,8 +148,11 @@ public:
     // From the UI thread, often: restarts a service that stopped answering.
     void watchdog();
 
-    // A pinned playlist (album, artist). Needs our Switify build.
+    // A pinned playlist (album, artist). Needs our Switify build. YouTube's
+    // goes by its key; readPlaylist only looks at it, so its file on the SD
+    // says which song's picture is its cover.
     void playUri(const std::string& uri, const std::string& name);
+    void readPlaylist(const std::string& key);
     void setPinWatch(bool wanted) { m_pinWatch.store(wanted); }
     PinInfo pinInfo() const;
     // A picture to a file (JPEG, at most 512 KiB). Asked once; see it arrive.

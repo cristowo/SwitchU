@@ -198,8 +198,6 @@
     "music": "ミュージック"
   },
   "hint": {
-    "hold_shell": "長押し：形と色",
-    "shell_change": "形と色",
     "repeat": "繰り返し",
     "voice": "音声",
     "options": "オプション",
@@ -215,7 +213,8 @@
     "place": "配置",
     "modes": "モード",
     "skip": "スキップ",
-    "shell_shape": "形"
+    "shell_shape": "形",
+    "hold_look": "長押し：見た目"
   },
   "settings": {
     "tabs": {
@@ -750,7 +749,7 @@
     "about_batteries": "本体とコントローラー",
     "about_now_playing": "再生中の曲と操作ボタン",
     "about_calendar": "日・週・月を表示",
-    "about_spotify_playlists": "Spotifyのプレイリスト",
+    "about_spotify_playlists": "SpotifyとYouTubeのプレイリスト",
     "about_frog": "踊ったり眠ったり、いつも一緒",
     "about_profile": "レベルと次のメダル",
     "about_random_game": "サイコロがゲームを選びます",
@@ -810,7 +809,7 @@
     "photo_logo_on": "ゲームのロゴを重ねる",
     "pin_change": "プレイリストを変更",
     "pin_one": "いつも同じプレイリスト",
-    "pin_one_desc": "ライブラリから選ぶ",
+    "pin_one_desc": "SpotifyかYouTubeから選ぶ",
     "pin_all": "すべてを順に表示",
     "pin_all_desc": "ウィジェットでXを押すと次へ",
     "note_text": "テキスト",
@@ -852,7 +851,14 @@
     "error_title": "ウィジェットエラー",
     "save_error": "ウィジェットの変更を保存できませんでした。",
     "no_assets_title": "ウィジェット画像がありません",
-    "no_assets_desc": "PNG、JPG、WebP、GIFファイルを sdmc:/config/SwitchU/widgets/assets/ または使用中のテーマのwidgetsフォルダーに追加してください。"
+    "no_assets_desc": "PNG、JPG、WebP、GIFファイルを sdmc:/config/SwitchU/widgets/assets/ または使用中のテーマのwidgetsフォルダーに追加してください。",
+    "pin_removed_title": "HOMEからプレイリストを削除しました",
+    "pin_removed_desc": "Spotifyのライブラリにもうありません。",
+    "playlists_header": "Spotify · プレイリスト",
+    "playlists_empty": "プレイリストがありません",
+    "playlists_loading": "ライブラリを読み込み中...",
+    "playlists_retry": "Xでもう一度",
+    "playlists_a": "Aで再生"
   },
   "controller_test": {
     "title": "コントローラーテスト",
@@ -1222,7 +1228,12 @@
     "mine_one": "あなたの色",
     "add": "この色を保存",
     "remove": "削除",
-    "more": "その他の色",
-    "by_theme": "今はテーマの色です：カスタマイズ > HOME menuの「テーマカラー」"
+    "by_theme": "今はテーマの色です：カスタマイズ > HOME menuの「テーマカラー」",
+    "game_look": "ゲームの見た目",
+    "widget_look": "ウィジェットの見た目",
+    "style": "スタイル",
+    "color": "色",
+    "create": "色を作る",
+    "apply": "適用"
   }
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "track.hpp"
+#include <switube/playlist_key.hpp>
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -19,48 +20,30 @@ inline bool validName(std::string_view name) {
         std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; });
 }
 
-// A title as shown: one line, at most 60 bytes, whole UTF-8 characters.
-inline std::string cleanTitle(std::string name) {
-    for (char& c : name)
-        if (static_cast<unsigned char>(c) < 32) c = ' ';
-    if (name.size() > 60) {
-        size_t cut = 60;
-        while (cut && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
-        name.resize(cut);
-    }
-    while (!name.empty() && name.back() == ' ') name.pop_back();
-    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-    return name.empty() ? "Playlist" : name;
-}
-
-// The file a title goes in. The console refuses names with symbols such as a
-// star on the SD, so plain ASCII only; the title itself is kept in the file.
-inline std::string fileName(const std::string& title) {
-    std::string name;
-    for (char c : cleanTitle(title)) {
-        const auto byte = static_cast<unsigned char>(c);
-        const bool ok = byte < 127 && std::string_view("/\\:*?\"<>|").find(c) == std::string_view::npos;
-        if (ok) name += c;
-        else if ((byte & 0xC0) != 0x80) name += ' '; // once per character
-    }
-    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
-    while (!name.empty() && (name.front() == ' ' || name.front() == '.')) name.erase(name.begin());
-    return name.empty() ? "Playlist" : name;
-}
-
 // Saved queues are "<name>.json" (their songs); favourite online playlists
 // "<name>.link": its browse ID, so it opens up to date, then its title (older
-// files lack it: the name is the title). id empty: a queue.
+// files lack it: the name is the title), then its first song, whose picture
+// is its cover on HOME (imageUrl here; once known). id empty: a queue.
 // `album`, unused by playlists, holds the file's name without extension.
 inline fs::path fileOf(const fs::path& directory, const YtTrack& item) {
     return directory / (item.album + (item.id.empty() ? ".json" : ".link"));
 }
 
-inline void writeLink(const fs::path& path, const std::string& id, const std::string& title) {
-    std::ofstream out(path, std::ios::trunc);
-    out << id << '\n' << title << '\n';
+inline std::string keyOf(const YtTrack& item) {
+    return item.id.empty() ? std::string(kQueueKey) + item.album : item.id;
+}
+
+inline void writeLink(const fs::path& path, const std::string& id, const std::string& title,
+                      const std::string& firstSong = {}) {
+    // Beside it first: with the SD full, the one there stays.
+    auto temp = path;
+    temp.replace_extension(".tmp");
+    std::ofstream out(temp, std::ios::trunc);
+    out << id << '\n' << title << '\n' << firstSong << '\n';
     out.close();
     if (!out) throw std::runtime_error("Could not save playlist");
+    fs::remove(path); // the console does not rename over a file
+    fs::rename(temp, path);
 }
 
 inline std::vector<YtTrack> list(const fs::path& directory) {
@@ -79,6 +62,7 @@ inline std::vector<YtTrack> list(const fs::path& directory) {
             if (item.id.empty()) continue;
             std::string title;
             if (std::getline(in, title) && !title.empty()) item.title = std::move(title);
+            std::getline(in, item.imageUrl);
         }
         result.push_back(std::move(item));
     }
@@ -143,7 +127,7 @@ inline void saveLink(const fs::path& directory, const std::string& title, const 
 
 inline void rename(const fs::path& directory, const YtTrack& item, const std::string& wanted) {
     if (!item.id.empty()) { // its title is in the file, which stays where it is
-        writeLink(fileOf(directory, item), item.id, cleanTitle(wanted));
+        writeLink(fileOf(directory, item), item.id, cleanTitle(wanted), item.imageUrl);
         return;
     }
     const std::string name = fileName(wanted);
@@ -152,6 +136,13 @@ inline void rename(const fs::path& directory, const YtTrack& item, const std::st
     YtTrack to = item;
     to.album = name;
     fs::rename(fileOf(directory, item), fileOf(directory, to));
+}
+
+// One of yours was read: its cover, if it is another one now.
+inline void noteFirstSong(const fs::path& directory, const std::string& id, const std::string& song) {
+    for (const auto& item : list(directory))
+        if (item.id == id && item.imageUrl != song)
+            writeLink(fileOf(directory, item), item.id, item.title, song);
 }
 
 inline void remove(const fs::path& directory, const YtTrack& item) {

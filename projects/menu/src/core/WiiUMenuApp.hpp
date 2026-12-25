@@ -55,6 +55,7 @@
 #include "core/HomeLayoutMetrics.hpp"
 #include "core/FolderStore.hpp"
 #include "core/SwitifyClient.hpp"
+#include "core/YtPlaylists.hpp"
 #include "core/LockPressCounter.hpp"
 #include "core/LockPasswordEntry.hpp"
 #include "core/ThumbnailAtlas.hpp"
@@ -273,7 +274,7 @@ private:
     void activateWidget(std::uint32_t id);
     void showWidgetOptionsMenu(std::uint32_t widgetId, const nxui::Rect& anchor);
     std::uint32_t createWidget(int slot, switchu::widgets::Widget widget);
-    void removeWidget(std::uint32_t widgetId);
+    void removeWidget(std::uint32_t widgetId, bool byItself = false);
     void applyWidgetLook(const switchu::widgets::Widget& chosen);
     void changeWidget(const switchu::widgets::Widget& changed, bool save);
     // The screen that adds and changes them. Id 0: a new one, at m_widgetSlot.
@@ -347,15 +348,19 @@ private:
 
     struct PlaylistShelf {
         enum class Step { Idle, Listing, OpeningLibrary, OpeningList };
+        bool walking() const { return step == Step::OpeningLibrary || step == Step::OpeningList; }
         std::vector<std::string> names;
         std::vector<std::string> details;
         std::vector<std::string> uris; // per name; empty with the official Switify
         std::vector<std::string> images; // their pictures' addresses
+        std::array<std::vector<std::string>, 4> pages; // the four of them while they arrive
         int index = 0;
         Step step = Step::Idle;
         std::string target;
         float waited = 0.f;
         bool listed = false; // asked once; Plus can ask again
+        bool whole = false;  // every playlist of the account is in it
+        float again = 0.f;   // seconds to read it once more: one of the pins was not there
         std::uint64_t openedFrom = 0; // the page the playlist was opened from
     };
     // Switify's library opens on its sections; the playlists are inside the
@@ -385,30 +390,45 @@ private:
     void pauseSpotifyForLocal();
     void pauseLocalForSpotify();
     void requestSwitifyPlayback();
-    // A Spotify playlist (album, artist) pinned on HOME. It is an image widget:
-    // its picture is the playlist's (widgets/assets/pins/<key>.jpg) and a text
-    // file beside it holds what plays it.
-    struct SpotifyPin {
-        std::string uri;
+    // A Spotify or YouTube playlist pinned on HOME. It is an image widget: its
+    // picture is the playlist's (widgets/assets/pins/<key>.jpg) and a text file
+    // beside it holds what plays it.
+    struct PlaylistPin {
+        std::string uri; // Spotify's, or "youtube:" and its key (playlist_key.hpp)
         std::string name;
         std::string imageUrl;
         bool gone = false; // Spotify no longer has it for this account
     };
-    static bool isSpotifyPinRef(const std::string& assetRef);
-    bool loadSpotifyPin(const std::string& assetRef, SpotifyPin& pin) const;
-    void saveSpotifyPin(const std::string& assetRef, const SpotifyPin& pin) const;
-    void refreshSpotifyPinWidgets();
+    static bool isYouTubeList(const std::string& uri) { return uri.rfind("youtube:", 0) == 0; }
+    switchu::switify::Client& clientOf(const std::string& uri) { return isYouTubeList(uri) ? m_youtube : m_switify; }
+    // It is what its source has on (playing or paused).
+    bool playlistCurrent(const std::string& uri) const;
+    void playPlaylist(const std::string& uri, const std::string& name);
+    std::string playlistUri(const switchu::widgets::Widget& widget) const; // the one it shows
+    void setPlaylistState(const switchu::widgets::Widget& widget, switchu::widgets::WidgetFace& face) const;
+    void refreshPlayingPlaylists(); // their records come out, or go back in
+    static bool isPlaylistPinRef(const std::string& assetRef);
+    bool loadPlaylistPin(const std::string& assetRef, PlaylistPin& pin) const;
+    void savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin) const;
+    void refreshPlaylistPinWidgets();
     // The playlist this widget keeps from now on.
+    void startPlaylistPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor);
     void startSpotifyPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor);
-    void showSpotifyPinPickerLoading();
-    void pollSpotifyPinPicker();
-    static std::string spotifyPinRef(const std::string& uri);
-    std::string prepareSpotifyPin(const SpotifyPin& pin); // its files; the assetRef
-    void changeSpotifyPin(std::uint32_t widgetId, const SpotifyPin& pin);
-    void requestSpotifyPinPicture(const std::string& assetRef, const SpotifyPin& pin, bool again);
-    void playSpotifyPin(std::uint32_t widgetId);
-    void startSpotifyPin(std::uint32_t widgetId);
-    void pollSpotifyPins();
+    void showPlaylistPinPickerLoading();
+    void pollPlaylistPinPicker();
+    static std::string playlistPinRef(const std::string& uri);
+    std::string preparePlaylistPin(const PlaylistPin& pin); // its files; the assetRef
+    void showYouTubePinPicker(std::uint32_t widgetId, const nxui::Rect& anchor);
+    void changePlaylistPin(std::uint32_t widgetId, const PlaylistPin& pin);
+    void requestPlaylistPinPicture(const std::string& assetRef, const PlaylistPin& pin, bool again);
+    void playPlaylistPin(std::uint32_t widgetId);
+    void startPlaylistPin(std::uint32_t widgetId);
+    void pollPlaylistPins();
+    // Playlists deleted where they live: their widgets go too.
+    void pollYouTubePins();
+    void checkSpotifyPins();
+    void playlistsMissing(const std::vector<std::string>& uris, bool youtube);
+    void removeGonePlaylists();
     void pollMusicLink(float dt);
     // HOME's songs stay off over a suspended title; Spotify is not HOME's.
     int activeMusicSource() const {
@@ -769,7 +789,7 @@ private:
     // launches while R is held. D-pad settles after a short grace while held.
     enum class HomeChordShortcut : std::uint8_t {
         QuickSettings = 0, // L
-        QuickShell,        // R
+        QuickLook,         // R
         EditMove,          // Y
         Activate,          // A
         PagePrev,          // ZL
@@ -788,10 +808,15 @@ private:
     void tickHomeChordShortcutGuards(float dt);
     void tryActivateFocusedHomeIcon();
     void openFocusedSelectionProperties(); // X
-    // R, where each game shows its own shell: another shell or colour, at a glance.
+    // R held: how the focused one looks, at a glance: the shell of a game, where
+    // each shows its own; the colour of a folder; the style and colour of a widget.
     bool ownShellsShown() const;
-    std::uint64_t quickShellTitle(); // of the focused game; 0, it cannot
-    void openQuickShell();
+    int quickLookIndex(); // of the focused one, in the model; -1, it has nothing to choose
+    void openQuickLook();
+    ColorPalette::Request gameLook(std::uint64_t titleId, int cover);
+    ColorPalette::Request folderLook(std::uint32_t folderId);
+    ColorPalette::Request widgetLook(std::uint32_t widgetId);
+    void setFolderColor(std::uint32_t folderId, int color);
     void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus,
                               std::function<void()> onSettings = {}); // adds a Settings button
     void toggleAccessibilitySpeech();
@@ -1349,13 +1374,27 @@ private:
         bool active = false;            // PlayUri sent, its answer awaited
     };
     PinPlay m_pinPlay;
+    // The YouTube playlists on the SD, read on a worker: now and then while they
+    // may be changing (its pages are open), and once when HOME starts.
+    struct YtRead {
+        std::vector<switchu::ytlists::Playlist> items;
+        bool whole = false;
+        std::atomic<bool> done{false};
+    };
+    std::shared_ptr<YtRead> m_ytReading;
+    float m_ytReadIn = 0.f;
+    int m_ytCoverTries = 10; // readings that wait for a cover our module was asked for
+    std::unordered_set<std::string> m_ytCoversAsked;            // keys, once a session
+    std::unordered_map<std::string, std::string> m_ytRenames;   // a queue's key, before and after
+    std::unordered_set<std::string> m_playlistsMissing;         // URIs not there the last time
+    std::unordered_set<std::string> m_playlistsGone;            // nor the time before: to be taken off
     struct PinPicture {
         std::int64_t before = 0; // the file's time when asked (0: no file)
         float waited = 0.f;
     };
     std::unordered_map<std::string, PinPicture> m_pinPictures; // by file, on their way
     // What each pin's text file says, read once (none: it could not be).
-    mutable std::unordered_map<std::string, std::optional<SpotifyPin>> m_pinFiles;
+    mutable std::unordered_map<std::string, std::optional<PlaylistPin>> m_pinFiles;
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
     bool m_pinPicturesChecked = false;
     nxui::Vec2 m_lockSleeveLean; // how the right stick holds them
@@ -1488,6 +1527,7 @@ private:
         std::uint8_t* pixels = nullptr;
         int w = 0;
         int h = 0;
+        nxui::Color one = switchu::widgets::FaceLive{}.listOne, two = switchu::widgets::FaceLive{}.listTwo; // a playlist's
         ~FolderCoverPrefetch() { if (pixels) std::free(pixels); }
     };
     std::unordered_map<std::uint64_t, std::shared_ptr<FolderCoverPrefetch>>
@@ -1612,7 +1652,7 @@ private:
     void prepareSizePreview();
     nxui::Texture* sizePreviewArt(std::uint64_t titleId, GameOptionsScreen::ArtworkKind kind);
     std::uint64_t m_sizePreviewTitleId = 0;
-    std::uint64_t m_quickShellTitleId = 0; // while its picker is up
+    std::uint64_t m_quickLookTitleId = 0; // of the game whose look is up
     struct SizePreviewArt {
         std::shared_ptr<FolderCoverPrefetch> decode;
         std::unique_ptr<nxui::Texture> texture;
@@ -1957,7 +1997,7 @@ private:
     static constexpr float kHomeChordGraceSec = 0.f;
     // L/R/Y/A/ZL/ZR/Plus/Minus: release under this = tap; hold longer = modifier.
     static constexpr float kHomeChordTapMaxSec = 0.35f;
-    static constexpr float kQuickShellHoldSec = 0.45f;
+    static constexpr float kQuickLookHoldSec = 0.45f;
     static constexpr float kMinusViewHoldSec = 0.5f; // Minus held: switch view
     nxui::AnimatedFloat m_hintPanelW{0.f};
     nxui::AnimatedFloat m_hintPanelH{0.f};

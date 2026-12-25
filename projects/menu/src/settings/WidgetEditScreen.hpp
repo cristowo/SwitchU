@@ -77,15 +77,21 @@ public:
     static std::uint32_t typeGlyph(switchu::widgets::WidgetType type);
     /// A playlist is either kind: one of yours pinned, or going through them.
     static bool isPinned(const Widget& widget);
+    /// The names of its styles (none: it has one), a photo's frame among them if
+    /// `framed`; and what its border or frame can be besides a colour (none: it has no colour).
+    static std::vector<std::string> stylesOf(const Widget& widget, bool framed);
+    static ColorPalette::Choices borderChoices(const Widget& widget);
+    /// One as large as it fits there; where it was drawn.
+    static nxui::Rect drawWidget(nxui::Renderer& ren, const Widget& widget, const switchu::widgets::WidgetFace& face,
+                                 const switchu::widgets::FaceLive& live, const nxui::Rect& area, bool centred,
+                                 const nxui::Theme& theme, float opacity);
 
 protected:
     void buildTabs() override;
     float overlayHeaderHeight() const override { return 124.f; }
     float overlayTabWidth() const override { return 282.f; }
     void drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) override;
-    nxui::Rect drawWidget(nxui::Renderer& ren, const nxui::Rect& area, bool centred, const nxui::Theme& theme,
-                          float opacity) const;
-    ColorPalette::Request askBorder(std::string title, ColorPalette::Choices first);
+    ColorPalette::Request askBorder(std::string title);
     bool usesCustomContentLayout() const override { return m_photo || m_adding || m_tabIndex == m_lookTab; }
     void drawCustomContent(nxui::Renderer& ren, const nxui::Rect& panel, const nxui::Rect& content,
                            float opacity) override;
@@ -107,7 +113,7 @@ private:
     void pickSize(int index);
     void pickStyle(int index);
     void announceChoice();
-    std::vector<std::string> styleNames() const;
+    std::vector<std::string> styleNames() const { return stylesOf(m_widget, m_adding); } // (then it has a page of its own)
     int shape() const;  // of the tile: 0 square, 1 wide, 2 tall
     bool isPlainPhoto() const { return m_widget.type == switchu::widgets::WidgetType::ImagePin && !isPinned(m_widget); }
     Tab mainTab();

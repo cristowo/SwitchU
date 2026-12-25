@@ -98,7 +98,7 @@ Result handle(void*, const SwitubeIpcServerRequest* request, uint8_t* output,
        command <= SwitubeIpcCommand_PlayQueueItem) || command == SwitubeIpcCommand_ListPlaylists ||
       command == SwitubeIpcCommand_SavePlaylist ||
       command == SwitubeIpcCommand_RenamePlaylist || command == SwitubeIpcCommand_DeletePlaylist ||
-      command == SwitubeIpcCommand_SearchPlaylists) {
+      command == SwitubeIpcCommand_SearchPlaylists || command == SwitubeIpcCommand_PlayPlaylist) {
     SwitubeIpcBrowseRequest browseRequest{};
     if (!readBrowseRequest(request, browseRequest))
       return controlResult(SwitubeControlResult_InvalidArgument);

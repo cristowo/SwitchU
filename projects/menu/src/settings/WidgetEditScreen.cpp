@@ -31,7 +31,7 @@ TypeText textOf(WidgetType type) {
         case WidgetType::Batteries: return {"widget.batteries", "Batteries", "The console and its controllers", 0xE1A4};
         case WidgetType::NowPlaying: return {"widget.now_playing", "Music", "What is playing, with its controls", 0xE405};
         case WidgetType::Calendar: return {"widget.calendar", "Calendar", "The day, the week or the month", 0xE935};
-        case WidgetType::SpotifyPlaylists: return {"widget.spotify_playlists", "Playlist", "Your Spotify playlists", 0xE03D};
+        case WidgetType::SpotifyPlaylists: return {"widget.spotify_playlists", "Playlist", "Your Spotify and YouTube playlists", 0xE03D};
         case WidgetType::Frog: return {"widget.frog", "Froggy", "It dances, sleeps and keeps you company", 0xE91D};
         case WidgetType::Profile: return {"widget.profile", "My profile", "Your level and your next medal", 0xE7FD};
         case WidgetType::RandomGame: return {"widget.random", "Which game?", "A die that chooses for you", 0xEB40};
@@ -177,8 +177,8 @@ void WidgetEditScreen::loadChoices() {
     m_sizeIndex = std::max(0, own >= 0 ? own : indexOf(usual));
 }
 
-std::vector<std::string> WidgetEditScreen::styleNames() const {
-    switch (m_widget.type) {
+std::vector<std::string> WidgetEditScreen::stylesOf(const Widget& widget, bool framed) {
+    switch (widget.type) {
         case WidgetType::Clock:
             return {tr("widget.style_digital", "Digital"), tr("widget.style_analog", "Hands"),
                     tr("widget.style_flip", "Flip clock")};
@@ -190,13 +190,19 @@ std::vector<std::string> WidgetEditScreen::styleNames() const {
         case WidgetType::SpotifyPlaylists:
             return {tr("widget.style_record", "Record"), tr("widget.style_cover", "Cover")};
         case WidgetType::ImagePin:
-            if (isPinned(m_widget))
+            if (isPinned(widget))
                 return {tr("widget.style_cover", "Cover"), tr("widget.style_record", "Record")};
-            if (m_adding) // then it has a page of its own
+            if (framed)
                 return {tr("widget.no_frame", "Without frame"), tr("widget.with_frame", "With frame")};
             break;
         default: break;
     }
+    return {};
+}
+
+ColorPalette::Choices WidgetEditScreen::borderChoices(const Widget& widget) {
+    if (widget.type == WidgetType::Pin) return {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}};
+    if (widget.type == WidgetType::ImagePin && !isPinned(widget)) return {{kFrameWood, tr("widget.frame_wood", "Wood")}};
     return {};
 }
 
@@ -319,31 +325,31 @@ bool WidgetEditScreen::handleCustomTouch(nxui::Input& input, const nxui::Rect&, 
 
 // ── Drawing ──
 
-// The widget as it is now, as large as it fits there; where it was drawn.
-nxui::Rect WidgetEditScreen::drawWidget(nxui::Renderer& ren, const nxui::Rect& area, bool centred,
-                                        const nxui::Theme& theme, float opacity) const {
-    const float aspect = static_cast<float>(m_widget.size.columns) / std::max(1, m_widget.size.rows);
+nxui::Rect WidgetEditScreen::drawWidget(nxui::Renderer& ren, const Widget& widget, const WidgetFace& face,
+                                        const FaceLive& live, const nxui::Rect& area, bool centred,
+                                        const nxui::Theme& theme, float opacity) {
+    const float aspect = static_cast<float>(widget.size.columns) / std::max(1, widget.size.rows);
     const float height = std::min(area.height, area.width / aspect);
     const nxui::Rect box{centred ? area.center().x - height * aspect * 0.5f : area.x, area.center().y - height * 0.5f,
                          height * aspect, height};
     const float radius = std::min(16.f, height * 0.16f);
-    const auto face = m_host.face(m_widget);
-    if (m_widget.type != WidgetType::Pin && !face.framed()) // (those have no card)
+    if (widget.type != WidgetType::Pin && !isBare(face, live)) // (those have no card)
         ren.drawRoundedRect(box, theme.panelBorder.withAlpha(0.3f * opacity), radius);
-    drawWidgetFace(ren, face, *m_host.live, box, radius, opacity);
+    drawWidgetFace(ren, face, live, box, radius, opacity);
     return box;
 }
 
-ColorPalette::Request WidgetEditScreen::askBorder(std::string title, ColorPalette::Choices first) {
+ColorPalette::Request WidgetEditScreen::askBorder(std::string title) {
     ColorPalette::Request ask;
     ask.title = std::move(title);
-    ask.first = std::move(first);
+    ask.first = borderChoices(m_widget);
     ask.set = [this](int color) {
         m_widget.border = color;
         if (m_host.change) m_host.change(m_widget);
     };
     ask.preview = [this](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity) {
-        if (m_host.face && m_host.live) drawWidget(ren, area, true, theme, opacity);
+        if (m_host.face && m_host.live)
+            drawWidget(ren, m_widget, m_host.face(m_widget), *m_host.live, area, true, theme, opacity);
     };
     return ask;
 }
@@ -361,7 +367,7 @@ void WidgetEditScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& 
                      m_theme->cursorNormal.withAlpha(opacity), 1.7f, m_iconFont);
     } else {
         // The widget itself, always in sight while its content changes.
-        box = drawWidget(ren, {box.x, box.y, 210.f, kBox}, false, *m_theme, opacity);
+        box = drawWidget(ren, m_widget, m_host.face(m_widget), *m_host.live, {box.x, box.y, 210.f, kBox}, false, *m_theme, opacity);
     }
     const float textX = box.right() + 24.f;
     const float textW = std::max(0.f, panel.right() - kPad - textX);
@@ -422,7 +428,7 @@ void WidgetEditScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
     const nxui::Rect area{cr.x + 24.f, top, cr.width - 48.f, cr.bottom() - top - 62.f};
     std::string where;
     const auto drawCard = [&](float outerRadius, float innerRadius) {
-        if (shown.type == WidgetType::Pin || face.framed()) { // no card: only where it goes
+        if (shown.type == WidgetType::Pin || isBare(face, *m_host.live)) { // no card: only where it goes
             ren.drawRoundedRectOutline(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), outerRadius, 2.5f);
             return;
         }
@@ -543,7 +549,7 @@ void WidgetEditScreen::addContent(Tab& tab) {
         const bool pinned = isPinned(m_widget);
         tab.items.push_back(askRow(pinned ? tr("widget.pin_change", "Change playlist")
                                           : tr("widget.pin_one", "Always the same playlist"),
-                                   tr("widget.pin_one_desc", "Choose one from your library"), choose, Ask::FixPlaylist));
+                                   tr("widget.pin_one_desc", "Choose one from Spotify or YouTube"), choose, Ask::FixPlaylist));
         if (pinned)
             tab.items.push_back(askRow(tr("widget.pin_all", "Go through all of them"),
                                        tr("widget.pin_all_desc", "X on the widget goes to the next one"),
@@ -569,7 +575,7 @@ void WidgetEditScreen::addContent(Tab& tab) {
                                        choose, Ask::SdPicture));
             const auto sync = settings::shells::addColorRow(tab, *this,
                 tr("widget.pin_border_desc", "It goes around the shape of the picture"),
-                askBorder(tr("widget.pin_border", "Border"), {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}}),
+                askBorder(tr("widget.pin_border", "Border")),
                 [this]() { return m_widget.border; });
             tab.onUpdate = [sync](Tab& t, TabbedOverlayScreen&) { sync(t, false); };
             break;
@@ -645,7 +651,7 @@ TabbedOverlayScreen::Tab WidgetEditScreen::frameTab() {
     };
     tab.items.push_back(std::move(on));
     const auto sync = settings::shells::addColorRow(tab, *this, {},
-        askBorder(tr("widget.frame_color", "Its color"), {{kFrameWood, tr("widget.frame_wood", "Wood")}}),
+        askBorder(tr("widget.frame_color", "Its color")),
         [this]() { return m_widget.border; });
     tab.onUpdate = [this, sync](Tab& t, TabbedOverlayScreen&) { sync(t, m_widget.style != 1); };
     addSection(tab, tr("widget.photo_frame", "Framing"));

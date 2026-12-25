@@ -226,8 +226,6 @@
     "music": "Music"
   },
   "hint": {
-    "hold_shell": "Hold: shape and color",
-    "shell_change": "Shape and color",
     "section": "Section",
     "scroll": "Scroll",
     "repeat": "Repeat",
@@ -267,7 +265,8 @@
     "show_hide": "Show/Hide",
     "close": "Close",
     "hold_close": "Hold close",
-    "shell_shape": "Shape"
+    "shell_shape": "Shape",
+    "hold_look": "Hold: look"
   },
   "settings": {
     "moved": "Now in Customize.",
@@ -951,7 +950,7 @@
     "about_batteries": "The console and its controllers",
     "about_now_playing": "What is playing, with its controls",
     "about_calendar": "The day, the week or the month",
-    "about_spotify_playlists": "Your Spotify playlists",
+    "about_spotify_playlists": "Your Spotify and YouTube playlists",
     "about_frog": "It dances, sleeps and keeps you company",
     "about_profile": "Your level and your next medal",
     "about_random_game": "A die that chooses for you",
@@ -1010,7 +1009,7 @@
     "photo_logo": "Logo",
     "photo_logo_on": "The game's logo over it",
     "pin_one": "Always the same playlist",
-    "pin_one_desc": "Choose one from your library",
+    "pin_one_desc": "Choose one from Spotify or YouTube",
     "pin_all": "Go through all of them",
     "pin_all_desc": "X on the widget goes to the next one",
     "note_text": "Text",
@@ -1083,7 +1082,9 @@
     "switch_to_spotify": "Switch to Spotify",
     "switch_to_songs": "Switch to songs",
     "play_pause": "Play/Pause",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "pin_removed_title": "Playlist removed from HOME",
+    "pin_removed_desc": "It is no longer in your Spotify library."
   },
   "controller_test": {
     "title": "Controller Test",
@@ -1748,7 +1749,12 @@
     "mine_one": "One of yours",
     "add": "Save this color",
     "remove": "Remove",
-    "more": "More colors",
-    "by_theme": "The theme gives them now: \"Theme colors\", in Customize > HOME menu."
+    "by_theme": "The theme gives them now: \"Theme colors\", in Customize > HOME menu.",
+    "game_look": "Look of the game",
+    "widget_look": "Look of the widget",
+    "style": "Style",
+    "color": "Color",
+    "create": "Create a color",
+    "apply": "Apply"
   }
 }

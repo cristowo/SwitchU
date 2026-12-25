@@ -6,28 +6,36 @@
 
 namespace nxui {
 
-// What a plate of that shape and thickness covers on the screen once turned:
-// around its front, its back and the edge between them. Followed from the top
-// down at both sides, so that the steps of a shape (a tab, a foot) stay in it.
-inline Silhouette solidContour(const Tilt& tilt, const Silhouette& shape, float depth) {
-    const std::size_t count = shape.size();
-    if (count < 3) return {};
+// A flat shape with a thickness, its front at that height over the table.
+struct Plate {
+    Silhouette shape;
+    float top = 0.f, depth = 0.f;
+};
+
+// What some plates that touch cover on the screen once turned: around their
+// fronts, their backs and the edges between them. Followed from the top down at
+// both sides, so that the steps of a shape (a tab, a foot) stay in it.
+inline Silhouette solidContour(const Tilt& tilt, const Plate* plates, std::size_t plateCount) {
     std::vector<std::pair<Vec2, Vec2>> sides;
     std::vector<float> levels;
-    sides.reserve(count * 3);
-    levels.reserve(count * 2);
-    const auto at = [&](std::size_t i, float z) {
-        const auto p = tilt.project(shape[i].at.x, shape[i].at.y, z);
-        return Vec2{p.x, p.y};
-    };
-    for (std::size_t i = 0; i < count; ++i) {
-        const Vec2 front = at(i, 0.f), back = at(i, -depth);
-        sides.push_back({front, at(i + 1, 0.f)});
-        sides.push_back({back, at(i + 1, -depth)});
-        sides.push_back({front, back});
-        levels.push_back(front.y);
-        levels.push_back(back.y);
+    for (const Plate* plate = plates; plate != plates + plateCount; ++plate) {
+        const auto at = [&](std::size_t i, float z) {
+            const auto p = tilt.project(plate->shape[i].at.x, plate->shape[i].at.y, z);
+            return Vec2{p.x, p.y};
+        };
+        const std::size_t count = plate->shape.size();
+        sides.reserve(sides.size() + count * 3);
+        levels.reserve(levels.size() + count * 2);
+        for (std::size_t i = 0; i < count; ++i) {
+            const Vec2 front = at(i, plate->top), back = at(i, plate->top - plate->depth);
+            sides.push_back({front, at(i + 1, plate->top)});
+            sides.push_back({back, at(i + 1, plate->top - plate->depth)});
+            sides.push_back({front, back});
+            levels.push_back(front.y);
+            levels.push_back(back.y);
+        }
     }
+    if (levels.empty()) return {};
     std::sort(levels.begin(), levels.end());
     std::vector<Vec2> left, right;
     const auto cut = [&](float y) { // how far it goes to both sides there
@@ -72,6 +80,11 @@ inline Silhouette solidContour(const Tilt& tilt, const Silhouette& shape, float 
         if (corners.size() <= Silhouette::kMost) break;
     }
     return {corners.data(), corners.size()};
+}
+
+inline Silhouette solidContour(const Tilt& tilt, const Silhouette& shape, float depth) {
+    const Plate plate{shape, 0.f, depth};
+    return solidContour(tilt, &plate, 1);
 }
 
 } // namespace nxui

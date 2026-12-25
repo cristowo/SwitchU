@@ -8,6 +8,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,11 +19,21 @@ namespace nxui { class Renderer; }
 // at its side, the choices that are no colour, the colours with a name in two
 // lines, the player's own and, for any other, three bars. Not a widget: the
 // screen it is over gives it the buttons and draws it.
+//
+// With a Look it is R's window on HOME: its shapes go first, what the D-pad is on
+// is what it has, A keeps it all and closes, and the bars come up with +.
 class ColorPalette {
 public:
     // A colour is a folder's (FolderPalette.hpp) or, below 0, one of the caller's.
     using Choices = std::vector<std::pair<int, std::string>>;
 
+    struct Look {
+        std::string name; // of the shapes: "Shape", "Style"
+        Choices shapes;   // none, only the colour
+        int shape = 0;    // now
+        std::function<void(nxui::Renderer&, const nxui::Rect&, int shape, int color, float opacity)> draw;
+        std::function<bool(int shape)> colored; // whether that one has a colour to choose; none, they all do
+    };
     struct Request {
         std::string title;
         Choices first;     // what it can be besides a colour
@@ -30,6 +41,7 @@ public:
         std::function<void(int)> set; // at each change: it is seen as it is chosen
         std::function<void(nxui::Renderer&, const nxui::Rect&, const nxui::Theme&, float opacity)> preview;
         std::function<nxui::Color(int)> colorOf; // what one of `first` looks like now; none, only its name
+        std::optional<Look> look;
     };
     struct Style {
         nxui::Font* font = nullptr;
@@ -50,11 +62,20 @@ public:
     Did press();   // A: chooses it; on the chosen one, closes
     Did remove();  // X: takes a colour of the player's out
     Did touch(nxui::Input& input);
+    // Those two, of a Look: + shows the bars; B, false when it is to close.
+    bool openBars();
+    bool back();
+    int shape() const { return m_request.look ? m_request.look->shape : 0; }
+    int value() const { return m_request.value; }
     bool onSlider() const;
     bool onMine() const;
+    bool canOpenBars() const { return m_open && m_request.look && !m_bars && colored(); }
     std::string describe() const; // where the D-pad is
 
-    void update(float dt) { m_reveal.update(dt); }
+    void update(float dt) {
+        m_reveal.update(dt);
+        m_rest += dt;
+    }
     void render(nxui::Renderer& ren, const nxui::Rect& room, const Style& style, float opacity);
     nxui::Rect focusRect() const;
 
@@ -72,17 +93,22 @@ public:
     static inline std::function<void()> s_mineChanged; // to save them
 
 private:
-    enum class Kind { First, Named, Mine, Add, Bar };
+    enum class Kind { Shape, First, Named, Mine, Add, Bar };
     struct Cell {
         Kind kind;
         int line;
-        int value;       // the colour; of a bar, which one
+        int value;       // the colour; of a bar or a shape, which one
         nxui::Rect rect; // of what is drawn
     };
     void layout(const nxui::Rect& room);
     void choose(int value);
     void slideTo(int bar, float value);
     void focusOn(int value);
+    void focusShape();
+    void land(); // of a Look: it has what the D-pad came to
+    void closeBars();
+    bool colored() const;
+    std::string lookName() const;
     void readBars();
     bool canAdd() const;
     const Cell* focused() const;
@@ -97,4 +123,11 @@ private:
     float m_column = 0.f; // the x the D-pad goes up and down by
     int m_dragging = -1;  // the bar under the finger
     bool m_touchSeen = false;
+    // Of a Look.
+    bool m_bars = false;
+    int m_before = 0;            // the colour, as the bars came up
+    int m_loose = -1;            // the one it came with, when it is on no list
+    std::optional<int> m_upFrom; // the colour the D-pad began to go up from
+    float m_rest = 0.f;          // since its last step: one it stops at is chosen
+    nxui::Rect m_topLabel{}, m_colorLabel{};
 };

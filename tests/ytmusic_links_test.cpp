@@ -1,5 +1,6 @@
 // The YouTube module's playlist links (links.txt) and the names it files them under.
 #include "playlists.hpp"
+#include "core/YtPlaylists.hpp"
 
 #include <cassert>
 
@@ -44,6 +45,33 @@ int main() {
     assert(find("VLPLold4567890").title == "Old one");
     pl::rename(dir, find("VLPLold4567890"), "\xE2\x98\x85 / ni\xC3\xB1o");
     assert(find("VLPLold4567890").title == "\xE2\x98\x85 / ni\xC3\xB1o");
+    // Its first song: kept through a rename, written only when it changes.
+    pl::noteFirstSong(dir, "VLPLold4567890", "dQw4w9WgXcQ");
+    pl::rename(dir, find("VLPLold4567890"), "Other");
+    assert(find("VLPLold4567890").imageUrl == "dQw4w9WgXcQ" && find("VLPLold4567890").title == "Other");
+
+    // What HOME reads of them, for its pins.
+    pl::save(dir, "Rock 80", {{.id = "abcdefghijk", .title = "One [\"x\"]"}, {.id = "lmnopqrstuv", .title = "Two"}});
+    bool whole = false;
+    auto pins = switchu::ytlists::read(dir, whole);
+    const auto pin = [&](const std::string& key) {
+        for (const auto& p : pins) if (p.key == key) return p;
+        assert(false); return switchu::ytlists::Playlist{};
+    };
+    assert(whole && pins.size() == 4);
+    assert(pin("VLPLold4567890").firstSong == "dQw4w9WgXcQ" && pin("VLPLold4567890").title == "Other");
+    assert(pin("file:Rock 80").firstSong == "abcdefghijk" && pin("file:Rock 80").title == "Rock 80");
+    assert(pin("VLPLtwo4567890").firstSong.empty());
+    { std::ofstream(dir / "Half.link"); } // being written: this reading says nothing of what is gone
+    switchu::ytlists::read(dir, whole);
+    assert(!whole);
+    std::filesystem::remove(dir / "Half.link");
+    switchu::ytlists::read(dir / "none", whole);
+    assert(!whole);
+    std::filesystem::remove(dir / "Rock 80.json");
+    assert(switube::playlistMark("file:Rock 80").size() < 40);
+    assert(switube::playlistMark("a") != switube::playlistMark("b"));
+
     pl::remove(dir, find("VLPLone4567890"));
     assert(pl::list(dir).size() == 2 && find("VLPLtwo4567890").title == heart);
     std::filesystem::remove_all(dir);

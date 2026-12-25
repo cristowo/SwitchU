@@ -117,6 +117,7 @@ class Music {
     YtMusicClient client;
     YtAudioPlayer& player = YtAudioPlayer::getInstance();
     std::vector<YtTrack> results, queue;
+    std::string queueKey; // the playlist the queue came from (none: a search, downloads)
     uint64_t generation = 0;
     unsigned index = 0;
     bool shuffle = false;
@@ -168,7 +169,7 @@ class Music {
     // What the page is, sent as its subtitle so the menu knows what Y does:
     // "playlists" (yours), "found" (a playlist search), "online" (one open).
     std::string context;
-    std::string openId; // the online playlist that is open
+    std::string openId; // the playlist that is open, by its key (playlist_key.hpp)
     std::string moreToken; // where its next songs start (empty: all of them are here)
     size_t offset = 0;
     // The pages a playlist was opened from (a search's, or yours): back shows
@@ -227,6 +228,28 @@ class Music {
         publishPage();
     }
 
+    // A playlist's songs, by its key: an online one's first (about 100), and
+    // where the next ones start.
+    std::vector<YtTrack> songsOf(const std::string& key, std::string& next) {
+        ensureStorage();
+        std::vector<YtTrack> tracks;
+        if (key.starts_with(kQueueKey)) {
+            tracks = playlists::load(playlistDir, key.substr(kQueueKey.size()));
+        } else {
+            ensureNetwork();
+            if (!client.getPlaylistTracks(key, tracks, next, ""))
+                throw std::runtime_error("Could not open this playlist");
+            std::erase_if(tracks, [](const auto& t) { return !validTrackId(t.id); });
+            try {
+                if (!tracks.empty()) playlists::noteFirstSong(playlistDir, key, tracks.front().id);
+            } catch (const std::exception& e) { // only its cover on HOME
+                nxlog::pushf("[error] cover of %s: %s", key.c_str(), e.what());
+            }
+        }
+        if (tracks.empty()) throw std::runtime_error("This playlist has no songs");
+        return tracks;
+    }
+
     // Yours (saved songs, or a favourite online one, read afresh) or one found.
     void openPlaylist(YtTrack item) { // a copy: results gets replaced
         pageTitle = item.title;
@@ -235,28 +258,18 @@ class Music {
         context.clear();
         openId.clear();
         moreToken.clear();
-        if (item.id.empty()) {
-            ensureStorage();
-            results = playlists::load(playlistDir, item.title);
-        } else {
-            ensureNetwork();
-            // Its first songs (about 100) show at once; the rest come as the
-            // pages get near them (fetchMore).
-            std::vector<YtTrack> tracks;
-            std::string next;
-            if (!client.getPlaylistTracks(item.id, tracks, next, ""))
-                throw std::runtime_error("Could not open this playlist");
-            std::erase_if(tracks, [](const auto& t) { return !validTrackId(t.id); });
-            results = std::move(tracks);
-            moreToken = std::move(next);
+        // Its first songs show at once; the rest come as the pages get near
+        // them (fetchMore).
+        std::string next;
+        results = songsOf(playlists::keyOf(item), next);
+        openId = playlists::keyOf(item);
+        moreToken = std::move(next);
+        if (!item.id.empty()) {
             // Already one of yours: nothing to save (Y offers it only when not).
-            ensureStorage();
             const auto saved = playlists::list(playlistDir);
             context = std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == item.id; })
                 ? "saved" : "online";
-            openId = item.id;
         }
-        if (results.empty()) throw std::runtime_error("This playlist has no songs");
         publishPage();
     }
 
@@ -322,7 +335,7 @@ class Music {
         core.replaceQueue(std::move(items), selected, milliseconds());
     }
 
-    void play(const std::vector<YtTrack>& tracks, unsigned selected) {
+    void play(const std::vector<YtTrack>& tracks, unsigned selected, std::string key = {}) {
         if (selected >= tracks.size()) return;
         const auto track = tracks[selected];
         // The new song shows (and the old one stops) at the press, not seconds
@@ -337,10 +350,11 @@ class Music {
                 : std::min<size_t>(selected > 128 ? selected - 128 : 0, tracks.size() - 256);
             queue.assign(tracks.begin() + start, tracks.begin() + std::min<size_t>(start + 256, tracks.size()));
             selected -= start;
+            queueKey = std::move(key);
             publishQueue(selected);
         }
         index = selected;
-        core.publishTrack(track.title, track.artist, "", milliseconds());
+        core.publishTrack(track.title, track.artist, queueKey.empty() ? "" : playlistMark(queueKey), milliseconds());
         core.publishQueue(index, queue.size(), milliseconds());
         core.publishPlaybackState(SwitubePlaybackState_Buffering, 0, track.durationMs, milliseconds());
         AudioStreamUrl stream;
@@ -428,7 +442,7 @@ class Music {
                 auto tracks = queue;
                 unsigned position = tracks.empty() ? 0 : index + 1;
                 tracks.insert(tracks.begin() + position, std::move(track));
-                play(tracks, position);
+                play(tracks, position, queueKey);
             }
             break;
         }
@@ -509,8 +523,25 @@ class Music {
         case SwitubeIpcCommand_BrowseHome: browse(""); break;
         case SwitubeIpcCommand_BrowseSearch: browse(msg.query.data()); break;
         case SwitubeIpcCommand_BrowsePlay:
-            if (const YtTrack* item = row(msg); item && !item->isPlaylist) play(results, offset + msg.value);
+            if (const YtTrack* item = row(msg); item && !item->isPlaylist) play(results, offset + msg.value, openId);
             break;
+        case SwitubeIpcCommand_PlayPlaylist: {
+            // One pinned on HOME: the page someone has open stays as it is.
+            const std::string key = msg.query.data();
+            std::vector<YtTrack> tracks;
+            try {
+                std::string next; // ponytail: its first songs (about 100), as opening it and pressing one plays
+                tracks = songsOf(key, next);
+            } catch (const std::bad_alloc&) {
+                throw;
+            } catch (const std::exception& e) {
+                nxlog::pushf("[error] pinned playlist: %s", e.what());
+                core.publishResult(SwitubeControlResult_PlaylistFailed, milliseconds());
+                break;
+            }
+            if (msg.value == 0) play(tracks, shuffle ? armGetSystemTick() % tracks.size() : 0, key);
+            break;
+        }
         case SwitubeIpcCommand_Pause:
             if (player.isPlaying()) player.pause();
             break;

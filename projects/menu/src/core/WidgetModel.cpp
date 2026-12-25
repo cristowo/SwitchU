@@ -60,6 +60,8 @@ std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout) {
         // One row: only the ones whose square says it all.
         switch (type) {
             case WidgetType::Clock:
+            case WidgetType::NowPlaying:
+            case WidgetType::SpotifyPlaylists:
             case WidgetType::ImagePin:
             case WidgetType::Pin:
             case WidgetType::Frog:

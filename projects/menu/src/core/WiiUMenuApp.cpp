@@ -13573,14 +13573,12 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                                                              : i18n.tr("hint.select", "Select"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("hint.back", "Back"));
     };
-    if (m_contextMenu && m_contextMenu->isActive() && m_contextMenu->palette().isOpen()) {
-        paletteHints(m_contextMenu->palette());
-        return hints;
-    }
-    if (m_contextMenu && m_contextMenu->isShellPicker()) {
-        add(dpadGlyph(), m_contextMenu->picksColors() ? i18n.tr("hint.shell_change", "Shape and color")
-                                                      : i18n.tr("hint.shell_shape", "Shape"));
-        add(buttonGlyph(nxui::Button::A), i18n.tr("page_tools.done", "Done"));
+    if (m_contextMenu && m_contextMenu->isLook()) {
+        const auto& palette = m_contextMenu->palette();
+        if (palette.onMine()) add(buttonGlyph(nxui::Button::X), i18n.tr("palette.remove", "Remove"));
+        if (palette.canOpenBars()) add(buttonGlyph(nxui::Button::Plus), i18n.tr("palette.create", "Create a color"));
+        add(buttonGlyph(nxui::Button::A), palette.onSlider() ? i18n.tr("page_tools.done", "Done")
+                                                             : i18n.tr("palette.apply", "Apply"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
         return hints;
     }
@@ -13784,6 +13782,9 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
     }
     if (cur && cur->tag() == "glossy_icon") {
+        const auto holdForLook = [&] {
+            if (quickLookIndex() >= 0) add(buttonGlyph(nxui::Button::R), i18n.tr("hint.hold_look", "Hold: look"));
+        };
         auto* icon = static_cast<GlossyIcon*>(cur);
         if (icon->titleId() != 0) {
             const int index = findTitleIndex(icon->titleId());
@@ -13791,6 +13792,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
             if (entry && entry->isFolder()) {
                 add(buttonGlyph(nxui::Button::A), i18n.tr("folder.open", "Open"));
                 add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
+                holdForLook();
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
             } else if (entry && entry->isWidget()) {
@@ -13798,6 +13800,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                     if (const auto action = widgetActionLabel(*widget); !action.empty())
                         add(buttonGlyph(nxui::Button::A), action);
                 add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
+                holdForLook();
                 if (m_openFolderId == 0)
                     add(buttonGlyph(nxui::Button::Y), i18n.tr("hint.move", "Move"));
             } else if (m_giftStore.isGifted(icon->titleId())) {
@@ -13812,8 +13815,7 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
                         ? i18n.tr("hint.resume", "Resume")
                         : i18n.tr("hint.launch", "Launch"));
                 add(buttonGlyph(nxui::Button::X), i18n.tr("hint.options", "Options"));
-                if (quickShellTitle() != 0)
-                    add(buttonGlyph(nxui::Button::R), i18n.tr("hint.hold_shell", "Hold: shape and color"));
+                holdForLook();
 #else
                 add(buttonGlyph(nxui::Button::A), i18n.tr("hint.open", "Open"));
 #endif
@@ -14501,7 +14503,7 @@ void WiiUMenuApp::prepareSizePreview() {
     const std::uint64_t titleId = m_gameOptions && m_gameOptions->isActive() ? m_gameOptionsTitleId
         : m_folderOptions && m_folderOptions->isActive() && m_folderOptionsId != 0
             ? folderTitleId(m_folderOptionsId)
-        : m_contextMenu && m_contextMenu->isShellPicker() ? m_quickShellTitleId : 0;
+        : m_contextMenu && m_contextMenu->isLook() ? m_quickLookTitleId : 0;
     if (titleId == 0)
         return;
     if (m_sizePreviewTitleId != titleId) {

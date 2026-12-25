@@ -513,14 +513,13 @@
     }
   },
   "hint": {
-    "hold_shell": "Halten: Form und Farbe",
-    "shell_change": "Form und Farbe",
     "repeat": "Wiederholen",
     "voice": "Stimme",
     "sort_custom": "Meine Reihenfolge",
     "sort_alpha": "A-Z",
     "sort_recent": "Zuletzt",
-    "shell_shape": "Form"
+    "shell_shape": "Form",
+    "hold_look": "Halten: Aussehen"
   },
   "accessibility": {
     "speech": {
@@ -765,7 +764,7 @@
     "about_batteries": "Die Konsole und ihre Controller",
     "about_now_playing": "Was gerade läuft, mit Steuerung",
     "about_calendar": "Der Tag, die Woche oder der Monat",
-    "about_spotify_playlists": "Deine Spotify-Playlists",
+    "about_spotify_playlists": "Deine Spotify- und YouTube-Playlists",
     "about_frog": "Tanzt, schläft und leistet dir Gesellschaft",
     "about_profile": "Dein Level und deine nächste Medaille",
     "about_random_game": "Ein Würfel, der für dich wählt",
@@ -826,7 +825,7 @@
     "photo_logo_on": "Spiellogo darüber",
     "pin_change": "Playlist ändern",
     "pin_one": "Immer dieselbe Playlist",
-    "pin_one_desc": "Eine aus deiner Bibliothek wählen",
+    "pin_one_desc": "Eine aus Spotify oder YouTube wählen",
     "pin_all": "Alle durchgehen",
     "pin_all_desc": "X auf dem Widget geht zur nächsten",
     "note_text": "Text",
@@ -863,7 +862,14 @@
     "switch_to_spotify": "Zu Spotify wechseln",
     "switch_to_songs": "Zu Songs wechseln",
     "play_pause": "Wiedergabe/Pause",
-    "calendar": "Kalender"
+    "calendar": "Kalender",
+    "pin_removed_title": "Playlist von HOME entfernt",
+    "pin_removed_desc": "Nicht mehr in deiner Spotify-Bibliothek.",
+    "playlists_header": "Spotify · Deine Playlists",
+    "playlists_empty": "Keine Playlists gefunden",
+    "playlists_loading": "Bibliothek wird geladen...",
+    "playlists_retry": "X: erneut versuchen",
+    "playlists_a": "A zum Abspielen"
   },
   "switify": {
     "refused": "Spotify liefert keinen Ton. Neuer Versuch...",
@@ -943,7 +949,12 @@
     "mine_one": "Eine deiner Farben",
     "add": "Diese Farbe speichern",
     "remove": "Entfernen",
-    "more": "Mehr Farben",
-    "by_theme": "Jetzt gibt sie das Design vor: „Designfarben“ unter Anpassen > HOME menu."
+    "by_theme": "Jetzt gibt sie das Design vor: „Designfarben“ unter Anpassen > HOME menu.",
+    "game_look": "Aussehen des Spiels",
+    "widget_look": "Aussehen des Widgets",
+    "style": "Stil",
+    "color": "Farbe",
+    "create": "Farbe erstellen",
+    "apply": "Anwenden"
   }
 }

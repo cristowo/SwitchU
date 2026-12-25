@@ -177,8 +177,6 @@
     "music": "Musique"
   },
   "hint": {
-    "hold_shell": "Maintenir : forme et couleur",
-    "shell_change": "Forme et couleur",
     "repeat": "Répéter",
     "voice": "Voix",
     "options": "Options",
@@ -189,7 +187,8 @@
     "sort_recent": "Récents",
     "modes": "Modes",
     "skip": "Passer",
-    "shell_shape": "Forme"
+    "shell_shape": "Forme",
+    "hold_look": "Maintenir : apparence"
   },
   "settings": {
     "tabs": {
@@ -706,7 +705,7 @@
     "about_batteries": "La console et ses manettes",
     "about_now_playing": "Ce qui passe, avec ses commandes",
     "about_calendar": "Le jour, la semaine ou le mois",
-    "about_spotify_playlists": "Vos playlists Spotify",
+    "about_spotify_playlists": "Vos playlists Spotify et YouTube",
     "about_frog": "Elle danse, dort et vous tient compagnie",
     "about_profile": "Votre niveau et votre prochaine médaille",
     "about_random_game": "Un dé qui choisit pour vous",
@@ -766,7 +765,7 @@
     "photo_logo_on": "Le logo du jeu par-dessus",
     "pin_change": "Changer de playlist",
     "pin_one": "Toujours la même playlist",
-    "pin_one_desc": "Choisissez-en une dans votre bibliothèque",
+    "pin_one_desc": "Choisissez-en une de Spotify ou YouTube",
     "pin_all": "Les parcourir toutes",
     "pin_all_desc": "X sur le widget passe à la suivante",
     "note_text": "Texte",
@@ -816,7 +815,14 @@
     "switch_to_spotify": "Passer à Spotify",
     "switch_to_songs": "Passer aux morceaux",
     "play_pause": "Lecture/Pause",
-    "calendar": "Calendrier"
+    "calendar": "Calendrier",
+    "pin_removed_title": "Playlist retirée de HOME",
+    "pin_removed_desc": "Elle n'est plus dans votre bibliothèque Spotify.",
+    "playlists_header": "Spotify · Vos playlists",
+    "playlists_empty": "Aucune playlist",
+    "playlists_loading": "Chargement de votre bibliothèque...",
+    "playlists_retry": "X pour réessayer",
+    "playlists_a": "A pour écouter"
   },
   "controller_test": {
     "title": "Test des manettes",
@@ -1196,7 +1202,12 @@
     "mine_one": "Une des tiennes",
     "add": "Enregistrer cette couleur",
     "remove": "Retirer",
-    "more": "Plus de couleurs",
-    "by_theme": "C'est le thème qui les donne : « Couleurs du thème », dans Personnaliser > HOME menu."
+    "by_theme": "C'est le thème qui les donne : « Couleurs du thème », dans Personnaliser > HOME menu.",
+    "game_look": "Apparence du jeu",
+    "widget_look": "Apparence du widget",
+    "style": "Style",
+    "color": "Couleur",
+    "create": "Créer une couleur",
+    "apply": "Appliquer"
   }
 }

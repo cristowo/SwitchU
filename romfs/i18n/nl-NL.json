@@ -513,14 +513,13 @@
     }
   },
   "hint": {
-    "hold_shell": "Vasthouden: vorm en kleur",
-    "shell_change": "Vorm en kleur",
     "repeat": "Herhaal",
     "voice": "Stem",
     "sort_custom": "Mijn volgorde",
     "sort_alpha": "A-Z",
     "sort_recent": "Recent",
-    "shell_shape": "Vorm"
+    "shell_shape": "Vorm",
+    "hold_look": "Vasthouden: uiterlijk"
   },
   "accessibility": {
     "speech": {
@@ -765,7 +764,7 @@
     "about_batteries": "De console en de controllers",
     "about_now_playing": "Wat er speelt, met bediening",
     "about_calendar": "De dag, de week of de maand",
-    "about_spotify_playlists": "Je Spotify-afspeellijsten",
+    "about_spotify_playlists": "Je Spotify- en YouTube-afspeellijsten",
     "about_frog": "Danst, slaapt en houdt je gezelschap",
     "about_profile": "Je niveau en je volgende medaille",
     "about_random_game": "Een dobbelsteen die voor je kiest",
@@ -826,7 +825,7 @@
     "photo_logo_on": "Het spellogo eroverheen",
     "pin_change": "Andere afspeellijst",
     "pin_one": "Altijd dezelfde afspeellijst",
-    "pin_one_desc": "Kies er een uit je bibliotheek",
+    "pin_one_desc": "Kies er een uit Spotify of YouTube",
     "pin_all": "Ze allemaal doorlopen",
     "pin_all_desc": "X op de widget gaat naar de volgende",
     "note_text": "Tekst",
@@ -863,7 +862,14 @@
     "switch_to_spotify": "Overschakelen naar Spotify",
     "switch_to_songs": "Overschakelen naar nummers",
     "play_pause": "Afspelen/Pauze",
-    "calendar": "Kalender"
+    "calendar": "Kalender",
+    "pin_removed_title": "Afspeellijst van HOME verwijderd",
+    "pin_removed_desc": "Niet meer in je Spotify-bibliotheek.",
+    "playlists_header": "Spotify · Je afspeellijsten",
+    "playlists_empty": "Geen afspeellijsten",
+    "playlists_loading": "Bibliotheek laden...",
+    "playlists_retry": "X om opnieuw te proberen",
+    "playlists_a": "A om af te spelen"
   },
   "switify": {
     "refused": "Spotify stuurt geen geluid. Opnieuw proberen...",
@@ -943,7 +949,12 @@
     "mine_one": "Een van jou",
     "add": "Deze kleur opslaan",
     "remove": "Verwijderen",
-    "more": "Meer kleuren",
-    "by_theme": "Het thema bepaalt ze nu: \"Themakleuren\", bij Aanpassen > HOME menu."
+    "by_theme": "Het thema bepaalt ze nu: \"Themakleuren\", bij Aanpassen > HOME menu.",
+    "game_look": "Uiterlijk van het spel",
+    "widget_look": "Uiterlijk van de widget",
+    "style": "Stijl",
+    "color": "Kleur",
+    "create": "Kleur maken",
+    "apply": "Toepassen"
   }
 }
