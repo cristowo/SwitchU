@@ -540,7 +540,7 @@ bool IconGrid::isCartridge(const GlossyIcon& icon) const {
 }
 
 bool IconGrid::isSolid(const GlossyIcon& icon) const {
-    return isCartridge(icon) || (icon.isWidget() && (isShell(m_rowShape) || icon.standsAlone()));
+    return isCartridge(icon) || icon.isFolder3d() || (icon.isWidget() && (isShell(m_rowShape) || icon.standsAlone()));
 }
 
 float IconGrid::rowAmount() const {
@@ -597,7 +597,7 @@ void IconGrid::leanFocused(const nxui::Vec2& angles, bool swings) {
     const nxui::Widget* focused = m_focus.current();
     for (auto& icon : m_allIcons) {
         const bool leans = icon.get() == focused && !icon->isGifted()
-            && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isWidget());
+            && (icon->entryKind() == GridEntryKind::Application || icon->isSolidFolder() || icon->isWidget());
         icon->leanTo(leans ? angles : nxui::Vec2{}, leans && swings);
     }
 }
@@ -676,7 +676,7 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     // among them. Portrait: keep the same baseline as neighbours so the carousel stays level.
     const bool portraitLine = m_rect.height > m_rect.width + 0.5f;
     const bool rises = poster || cartridge || m_lineAllRise
-        || (icon && icon->isWidget() && (isShell(m_rowShape) || isPosterRow(m_rowShape)));
+        || (icon && (icon->isWidget() || icon->isFolder3d()) && (isShell(m_rowShape) || isPosterRow(m_rowShape)));
     if (rises && focusBlend > 0.f && !portraitLine) {
         // Clear the clock capsule (~y 70) and leave room for the title pill.
         constexpr float kTopPad = 100.f;

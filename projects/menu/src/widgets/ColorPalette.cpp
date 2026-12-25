@@ -36,10 +36,6 @@ const std::vector<int>& namedColors() {
 }
 static_assert(colors::kFolderColorCount + 2 == ColorPalette::kBaseColors);
 
-std::string buttonName(bool art) {
-    return art ? tr("palette.change_art", "Change the cover") : tr("palette.apply_all", "Apply to all");
-}
-
 template <class List>
 bool has(const List& list, int value) { return std::find(list.begin(), list.end(), value) != list.end(); }
 
@@ -493,7 +489,7 @@ std::string ColorPalette::describe() const {
     const Cell* cell = focused();
     if (!cell) return m_request.title;
     if (cell->kind == Kind::Shape || cell->kind == Kind::Version) return lookName();
-    if (cell->line == kButtonLine) return buttonName(cell->kind == Kind::Art);
+    if (cell->line == kButtonLine) return cell->kind == Kind::Art ? artName() : tr(m_request.look->applyAllKey, "Apply to all");
     if (cell->kind == Kind::Add)
         return m_request.look ? tr("palette.create", "Create a color") : tr("palette.add", "Save this color");
     if (cell->kind == Kind::Bar) {
@@ -503,6 +499,11 @@ std::string ColorPalette::describe() const {
     }
     return nameOf(m_request.first, cell->value)
         + (cell->value == m_request.value ? ", " + tr("common.active", "Active") : std::string());
+}
+
+std::string ColorPalette::artName() const {
+    return shape() == m_request.look->logoShape ? tr("palette.change_logo", "Change the logo")
+                                                : tr("palette.change_art", "Change the cover");
 }
 
 // What it has: its shape and its colour.
@@ -571,7 +572,7 @@ void ColorPalette::render(nxui::Renderer& ren, const nxui::Rect& room, const Sty
                 const bool art = cell.kind == Kind::Art;
                 ren.drawRoundedRect(r, theme.panelBorder.withAlpha(0.22f * a), r.height * 0.5f);
                 switchu::material::drawCentered(ren, style.icons, art ? 0xE3F4 : 0xE877, {r.x + 24.f, r.center().y}, primary, 22.f); // image, done_all
-                drawFitted(ren, style.small, buttonName(art), {r.x + 42.f, r.y, r.width - 56.f, r.height}, 0.80f, primary, true);
+                drawFitted(ren, style.small, art ? artName() : tr(m_request.look->applyAllKey, "Apply to all"), {r.x + 42.f, r.y, r.width - 56.f, r.height}, 0.80f, primary, true);
                 break;
             }
             case Kind::Shape: {

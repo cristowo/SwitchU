@@ -684,7 +684,6 @@
     "appearance": "외관",
     "management": "관리",
     "color": "폴더 색상",
-    "color_desc": "이 폴더에 사용할 색상을 선택합니다.",
     "color_blue": "파랑",
     "color_green": "초록",
     "color_yellow": "노랑",
@@ -699,7 +698,7 @@
     "size_medium": "보통",
     "size_large": "크게",
     "style": "폴더 스타일",
-    "style_desc": "모든 폴더의 모양과 느낌을 변경합니다.",
+    "style_desc": "자체 스타일이 없는 폴더 (폴더에서 R 길게 누르기).",
     "style_classic": "클래식",
     "style_simple": "심플",
     "style_minimal": "미니멀",
@@ -720,7 +719,8 @@
     "override_title_heroes": "안의 게임에도",
     "override_title_heroes_desc": "각자의 배경 대신.",
     "logo_face": "폴더에 표시",
-    "logo_face_desc": "커버 대신."
+    "logo_face_desc": "커버 대신.",
+    "style_3d": "3D 폴더"
   },
   "widget": {
     "pin_yours": "내 이미지",
@@ -1259,7 +1259,14 @@
     "all_desc": "게임마다 선택한 내용을 바꿉니다. 나중에 하나씩 다시 변경할 수 있습니다.",
     "all_both": "모양과 색",
     "all_shape": "모양만",
-    "all_color": "색만"
+    "all_color": "색만",
+    "folder_look": "폴더 모양",
+    "folders_all": "모두에 적용",
+    "folders_title": "모든 폴더에 적용할까요?",
+    "folders_desc": "폴더마다 선택한 내용을 바꿉니다. 나중에 하나씩 다시 변경할 수 있습니다.",
+    "folders_both": "스타일과 색",
+    "folders_style": "스타일만",
+    "change_logo": "로고 변경"
   },
   "artwork": {
     "preview": "미리 보기",

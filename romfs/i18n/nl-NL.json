@@ -21,7 +21,9 @@
     "override_title_heroes": "Ook bij de games",
     "override_title_heroes_desc": "In plaats van hun eigen.",
     "logo_face": "Op de map tonen",
-    "logo_face_desc": "In plaats van de covers."
+    "logo_face_desc": "In plaats van de covers.",
+    "style_desc": "Mappen zonder eigen stijl (houd R op een map ingedrukt).",
+    "style_3d": "3D-map"
   },
   "gamecard": {
     "read_failed_title": "Gamecard",
@@ -990,7 +992,14 @@
     "all_desc": "Dit vervangt wat je per game hebt gekozen. Je kunt ze daarna nog steeds één voor één wijzigen.",
     "all_both": "Vorm en kleur",
     "all_shape": "Alleen de vorm",
-    "all_color": "Alleen de kleur"
+    "all_color": "Alleen de kleur",
+    "folder_look": "Uiterlijk van de map",
+    "folders_all": "Op alle toepassen",
+    "folders_title": "Op alle mappen toepassen?",
+    "folders_desc": "Dit vervangt wat je per map hebt gekozen. Je kunt ze daarna nog steeds één voor één wijzigen.",
+    "folders_both": "Stijl en kleur",
+    "folders_style": "Alleen de stijl",
+    "change_logo": "Logo wijzigen"
   },
   "artwork": {
     "preview": "Zo ziet het eruit",

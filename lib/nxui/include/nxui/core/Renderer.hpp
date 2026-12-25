@@ -134,6 +134,7 @@ public:
     // Until endTilt() what is drawn is turned in space. Clip rects are not.
     void beginTilt(const Tilt& tilt) { m_tilt = tilt; m_tilted = true; m_tiltZ = 0.f; }
     void endTilt() { m_tilted = false; }
+    void foldTilt(float y, float angle) { m_tilt.fold(y, angle); } // (Tilt::fold)
     // What follows is drawn that far in front of the tilted plane.
     void setTiltHeight(float z) { m_tiltZ = z; }
     // The thickness of a plate of that shape, behind it: draw it before its front.

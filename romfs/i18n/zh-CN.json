@@ -684,7 +684,6 @@
     "appearance": "外观",
     "management": "管理",
     "color": "文件夹颜色",
-    "color_desc": "选择此文件夹使用的颜色。",
     "color_blue": "蓝色",
     "color_green": "绿色",
     "color_yellow": "黄色",
@@ -699,7 +698,7 @@
     "size_medium": "中",
     "size_large": "大",
     "style": "文件夹样式",
-    "style_desc": "更改外观和风格（应用于所有文件夹）",
+    "style_desc": "没有单独样式的文件夹（在文件夹上按住 R）。",
     "style_classic": "经典",
     "style_simple": "简约",
     "style_minimal": "极简",
@@ -720,7 +719,8 @@
     "override_title_heroes": "也用于其中的游戏",
     "override_title_heroes_desc": "代替各自的背景。",
     "logo_face": "显示在文件夹上",
-    "logo_face_desc": "代替封面。"
+    "logo_face_desc": "代替封面。",
+    "style_3d": "3D 文件夹"
   },
   "widget": {
     "pin_yours": "你的图片",
@@ -1259,7 +1259,14 @@
     "all_desc": "将替换你为每个游戏选择的外观。之后仍可逐个更改。",
     "all_both": "形状和颜色",
     "all_shape": "仅形状",
-    "all_color": "仅颜色"
+    "all_color": "仅颜色",
+    "folder_look": "文件夹外观",
+    "folders_all": "应用到全部",
+    "folders_title": "应用到所有文件夹？",
+    "folders_desc": "将替换你为每个文件夹选择的外观。之后仍可逐个更改。",
+    "folders_both": "样式和颜色",
+    "folders_style": "仅样式",
+    "change_logo": "更换徽标"
   },
   "artwork": {
     "preview": "预览效果",

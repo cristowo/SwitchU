@@ -1,6 +1,7 @@
 #include <switchu/control_cache.hpp>
 #include "WiiUMenuApp.hpp"
 #include "settings/ShellRows.hpp"
+#include "CoverColor.hpp"
 #include <nxui/third_party/stb/stb_image.h>
 #include <switchu/operation_mode.hpp>
 #include "UiMetrics.hpp"
@@ -3281,7 +3282,7 @@ void WiiUMenuApp::reflowHomeGrid() {
                 oldIcons[i]->setFolderColorIndex(entry.folderColorIndex);
                 oldIcons[i]->setFolderLogo(folderLogoTexture(entry.folderId));
                 oldIcons[i]->setFolderCoverTitleId(entry.folderCoverTitleId);
-                oldIcons[i]->setFolderStyleIndex(m_config.folderStyle);
+                oldIcons[i]->setFolderStyleIndex(folderStyle(entry.folderId));
                 oldIcons[i]->setFolderShowCover(m_config.folderShowCover);
                 oldIcons[i]->setGridSpan(entry.widgetColumns, entry.widgetRows);
                 const bool tallPosterTile = switchu::widgets::isTallPosterGameTile(
@@ -6806,9 +6807,14 @@ void WiiUMenuApp::refreshOpenFolderChrome() {
                   m_openFolderId, folder->name.c_str(), m_folderHeaderRest.y);
 }
 
+int WiiUMenuApp::folderStyle(std::uint32_t folderId) const {
+    const auto* folder = m_folderStore.find(folderId);
+    return folder && folder->style >= 0 ? folder->style : m_config.folderStyle;
+}
+
 bool WiiUMenuApp::folderCaseShown() const {
     return m_openFolderId != 0 && m_config.folderCaseOpen
-        && m_config.folderStyle == switchu::folders::kFolderStyleCase;
+        && folderStyle(m_openFolderId) == switchu::folders::kFolderStyleCase;
 }
 
 // A game in hand takes one slot of a card case, and its own size outside it.
@@ -6861,7 +6867,7 @@ void WiiUMenuApp::changeFolderCase(bool open, int shell) {
     m_config.folderCaseShell = shell;
     queueConfigSave();
     if (m_openFolderId == 0 || m_folderClosing || !m_grid
-        || m_config.folderStyle != switchu::folders::kFolderStyleCase)
+        || folderStyle(m_openFolderId) != switchu::folders::kFolderStyleCase)
         return;
     std::uint64_t focused = 0;
     if (auto* cur = m_grid->focusManager().current(); cur && cur->tag() == "glossy_icon")
@@ -7157,6 +7163,9 @@ void WiiUMenuApp::finishCloseFolder(std::uint32_t oldId, bool preserveEditMode) 
         m_pageIndicator->clearActiveColor();
     m_grid->setRect(homeGridRect());
     applyDisplayModel(buildRootFolderModel(), folderTitleId(oldId), false, {}, true);
+    if (auto* tile = m_grid->focusManager().current(); tile && tile->tag() == "glossy_icon"
+        && static_cast<GlossyIcon*>(tile)->isSolidFolder())
+        static_cast<GlossyIcon*>(tile)->settleFocus(); // it was open: not shut for a moment
     // Real HOME is back: fade the blurred snapshot out on top of it so the
     // icons and the wallpaper sharpen together.
     if (m_folderBackdrop) m_folderBackdrop->hideOnTop(0.22f);
@@ -7612,8 +7621,6 @@ void WiiUMenuApp::prefetchFolderCoverDecodes(int focus, int maxInFlight) {
     struct Candidate { int dist; std::uint64_t titleId; bool poster; };
     std::vector<Candidate> candidates;
     const bool singleRowPosters = preferSingleRowPosters();
-    const bool styleAllowsCover = switchu::folders::folderShouldShowCover(
-        m_config.folderStyle, m_config.folderShowCover);
     const auto& icons = m_grid->allIcons();
     for (int i = 0; i < total && i < static_cast<int>(icons.size()); ++i) {
         if (!folderTileNeedsArt(i))
@@ -7621,6 +7628,8 @@ void WiiUMenuApp::prefetchFolderCoverDecodes(int focus, int maxInFlight) {
         const std::uint64_t pseudo = m_model.at(i).titleId;
         if (pseudo == 0)
             continue;
+        const int style = folderStyle(m_model.at(i).folderId);
+        if (style == switchu::folders::kFolderStyleCase) continue; // its games one by one
         // Mirror the branch applyFolderCoversToIcons will take for this tile,
         // so only art that will really be asked for is decoded ahead.
         bool poster = false;
@@ -7648,10 +7657,10 @@ void WiiUMenuApp::prefetchFolderCoverDecodes(int focus, int maxInFlight) {
                 && (SteamGridDbManager::hasGridSquare(pseudo)
                     || SteamGridDbManager::hasIcon(pseudo))) {
                 key = pseudo;  // custom square cover / replacement icon
-            } else if (m_config.folderStyle == switchu::folders::kFolderStyleCase
-                       || (m_appLayoutMode == AppLayoutMode::Grid && cols * rows > 1)) {
+            } else if (m_appLayoutMode == AppLayoutMode::Grid && cols * rows > 1) {
                 continue;  // multi-cell peeks, not a single cover texture
-            } else if (styleAllowsCover && m_model.at(i).folderCoverTitleId != 0) {
+            } else if (switchu::folders::folderShouldShowCover(style, m_config.folderShowCover)
+                       && m_model.at(i).folderCoverTitleId != 0) {
                 key = m_model.at(i).folderCoverTitleId;  // the cover game's icon
             } else {
                 continue;
@@ -7776,7 +7785,13 @@ nxui::Texture* WiiUMenuApp::folderPeekTexture(std::uint64_t titleId,
         }
     }
 
-    constexpr int kPeekMaxSide = 128;
+    const auto decode = [](FolderCoverPrefetch& into, std::uint64_t game) {
+        constexpr int kPeekMaxSide = 128;
+        const auto data = AppListLoader::loadIconData(game, false);
+        if (data.empty()) return;
+        into.pixels = nxui::image::decodeMemory(data.data(), data.size(), kPeekMaxSide, into.w, into.h);
+        into.color = switchu::coverColor(into.pixels, into.w, into.h);
+    };
     // A multi-cell folder asks for up to six of these at once; reading and
     // decoding them here cost 100-500 ms frames. Decode on a worker and only
     // upload (cheap at 128 px) once the pixels are ready.
@@ -7795,6 +7810,7 @@ nxui::Texture* WiiUMenuApp::folderPeekTexture(std::uint64_t titleId,
             if (upTex->loadFromPixels(app().gpu(), app().renderer(),
                                       state->pixels, state->w, state->h)
                 && upTex->valid()) {
+                m_folderPeekColor[titleId] = state->color;
                 m_folderPeekPrefetch.erase(pf);
                 nxui::Texture* uploaded = upTex.get();
                 m_folderPeekCache[titleId] = std::move(upTex);
@@ -7807,17 +7823,8 @@ nxui::Texture* WiiUMenuApp::folderPeekTexture(std::uint64_t titleId,
     } else if (!sync) {
         auto state = std::make_shared<FolderCoverPrefetch>();
         m_folderPeekPrefetch[titleId] = state;
-        m_threadPool.submit([state, titleId]() {
-            const auto data = AppListLoader::loadIconData(titleId, false);
-            if (!data.empty()) {
-                int w = 0, h = 0;
-                if (std::uint8_t* pixels = nxui::image::decodeMemory(
-                        data.data(), data.size(), kPeekMaxSide, w, h)) {
-                    state->pixels = pixels;
-                    state->w = w;
-                    state->h = h;
-                }
-            }
+        m_threadPool.submit([state, titleId, decode]() {
+            decode(*state, titleId);
             state->done.store(true, std::memory_order_release);
         });
         if (pending) *pending = true;
@@ -7826,17 +7833,23 @@ nxui::Texture* WiiUMenuApp::folderPeekTexture(std::uint64_t titleId,
 
     auto tex = std::make_unique<nxui::Texture>();
     // Icons only — keep peeks cheap so multi-title stacks stay snappy.
-    const auto data = AppListLoader::loadIconData(titleId, false);
-    if (data.empty() ||
-        !tex->loadFromMemory(app().gpu(), app().renderer(), data.data(), data.size(),
-                             kPeekMaxSide) ||
-        !tex->valid()) {
+    FolderCoverPrefetch now;
+    decode(now, titleId);
+    if (!now.pixels || !tex->loadFromPixels(app().gpu(), app().renderer(), now.pixels, now.w, now.h)
+        || !tex->valid())
         return nullptr;
-    }
+    m_folderPeekColor[titleId] = now.color;
     nxui::Texture* raw = tex.get();
     m_folderPeekCache[titleId] = std::move(tex);
     m_folderPeekBorrowed.erase(titleId);
     return raw;
+}
+
+// That game as it is in a card case: in the shell and the colour it has.
+switchu::folders::FolderStyleDrawArgs::Shell WiiUMenuApp::shellInCase(std::uint64_t titleId) const {
+    const auto own = gameShell(titleId);
+    const auto color = m_folderPeekColor.find(titleId);
+    return {own.shell, gameShellColor(titleId, own.shell, own.color, color != m_folderPeekColor.end() ? color->second : -1)};
 }
 
 int WiiUMenuApp::promoteBorrowedFolderPeeks(int maxPromotions) {
@@ -8278,8 +8291,6 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
     if (centerIndex < 0 || radius < 0)
         std::fill(m_folderCoverFillDone.begin(), m_folderCoverFillDone.end(), 0);
     const bool preferPoster = preferSingleRowPosters();
-    const bool styleAllowsCover = switchu::folders::folderShouldShowCover(
-        m_config.folderStyle, m_config.folderShowCover);
     const auto& icons = m_grid->allIcons();
     const int total = std::min(m_model.count(), static_cast<int>(icons.size()));
     const int begin = (centerIndex >= 0 && radius >= 0)
@@ -8297,6 +8308,8 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
         const std::uint64_t coverId = m_model.at(i).folderCoverTitleId;
         const std::uint64_t pseudo = m_model.at(i).titleId;
         const std::uint32_t folderId = m_model.at(i).folderId;
+        const int style = folderStyle(folderId);
+        const bool styleAllowsCover = switchu::folders::folderShouldShowCover(style, m_config.folderShowCover);
         const int spanCols = std::max(1, icon->gridSpanColumns());
         const int spanRows = std::max(1, icon->gridSpanRows());
         const int spanCells = spanCols * spanRows;
@@ -8304,15 +8317,16 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
             switchu::widgets::isLandscapeWideGameTile(spanCols, spanRows);
         const bool tallTile =
             switchu::widgets::isTallPosterGameTile(spanCols, spanRows);
-        const bool customFolderFace =
-            (tallTile && SteamGridDbManager::hasPoster(pseudo))
-            || (landscapeTile && (SteamGridDbManager::hasGridWide(pseudo)
-                                  || SteamGridDbManager::hasHeroPresentation(pseudo)));
+        // The card case holds its games one by one in both views, under a lid
+        // that has the logo: no cover of its own.
+        const bool cardCase = style == switchu::folders::kFolderStyleCase;
+        const bool customFolderFace = !cardCase
+            && ((tallTile && SteamGridDbManager::hasPoster(pseudo))
+                || (landscapeTile && (SteamGridDbManager::hasGridWide(pseudo)
+                                      || SteamGridDbManager::hasHeroPresentation(pseudo))));
 
-        // The card case holds its games one by one in both views.
-        const bool cardCase = m_config.folderStyle == switchu::folders::kFolderStyleCase;
         // Single-row: custom folder poster, else baked 2×3 composite (async).
-        if (preferPoster && (!cardCase || SteamGridDbManager::hasPoster(pseudo))) {
+        if (preferPoster && !cardCase) {
             if (SteamGridDbManager::hasPoster(pseudo)) {
                 icon->setFolderPeekComposite(false);
                 icon->clearFolderPeeks();
@@ -8344,7 +8358,7 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
         // folder chrome. Tall poster / landscape poster-wide still win.
         const bool squareTile = (spanCols == 1 && spanRows == 1)
             || (spanCols == 2 && spanRows == 2);
-        if (!customFolderFace && squareTile && !preferPoster
+        if (!customFolderFace && !cardCase && squareTile && !preferPoster
             && (SteamGridDbManager::hasGridSquare(pseudo)
                 || SteamGridDbManager::hasIcon(pseudo) || hasWideRowFace(pseudo))) {
             icon->setFolderPeekComposite(false);
@@ -8364,10 +8378,10 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
         // Grid multi-cell folders: live peeks matching the tile span, unless a
         // custom SGDB folder hero/poster owns the face.
         // Classic shows its member covers as a mosaic, 1×1 included.
-        const bool classicFolder = m_config.folderStyle == switchu::folders::kFolderStyleClassic;
-        if (cardCase ? preferPoster || !customFolderFace
-                     : m_appLayoutMode == AppLayoutMode::Grid && (spanCells > 1 || classicFolder)
-                           && !customFolderFace) {
+        const bool classicFolder = switchu::folders::folderStyleHasPanel(style);
+        if (!customFolderFace && (cardCase || classicFolder
+                || (m_appLayoutMode == AppLayoutMode::Grid && spanCells > 1))) {
+            if (cardCase && m_appLayoutMode == AppLayoutMode::Grid) icon->setPosterFrame(false);
             icon->setFolderPeekComposite(false);
             icon->setFolderCoverIsPoster(false);
             icon->setFolderCoverTexture(nullptr);
@@ -8393,7 +8407,8 @@ void WiiUMenuApp::applyFolderCoversToIcons(int centerIndex, int radius,
                     // Misses decode on workers. Keep asking for the whole set so
                     // they decode in parallel; failed reads are just skipped.
                     // (the row hands its tiles' textures around: no borrowing)
-                    if (auto* tex = folderPeekTexture(titleId, !cardCase, false, &peeksPending))
+                    if (auto* tex = folderPeekTexture(titleId, !cardCase && m_appLayoutMode == AppLayoutMode::Grid,
+                                                      false, &peeksPending))
                         peeks[static_cast<std::size_t>(peekCount++)] = tex;
                 }
             }
@@ -8456,7 +8471,6 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
     icon->setFolderColorIndex(entry.folderColorIndex);
     if (entry.isFolder())
         icon->setFolderLogo(folderLogoTexture(entry.folderId));
-    icon->setFolderStyleIndex(m_config.folderStyle);
     icon->setThemeMode(m_theme.mode);
     if (entry.kind == GridEntryKind::WidgetContinuation) {
         icon->setTag("widget_continuation");
@@ -8516,7 +8530,7 @@ std::shared_ptr<GlossyIcon> WiiUMenuApp::makeIcon(const AppEntry& entry) {
         });
         icon->setFolderCoverTitleId(entry.folderCoverTitleId);
         icon->setFolderShowCover(m_config.folderShowCover);
-        icon->setFolderStyleIndex(m_config.folderStyle);
+        icon->setFolderStyleIndex(folderStyle(folderId));
         icon->setFolderColorIndex(entry.folderColorIndex);
         icon->setFolderLogo(folderLogoTexture(entry.folderId));
         icon->setFolderPreviewCount(entry.folderPreviewCount);
@@ -12367,7 +12381,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                 for (int i = std::max(0, focus - skipRadius);
                      i < std::min(total, focus + skipRadius + 1); ++i) {
                     if (m_model.at(i).isFolder()
-                        && !(m_config.folderStyle == switchu::folders::kFolderStyleCase
+                        && !(!switchu::folders::folderStyleSupportsCover(folderStyle(m_model.at(i).folderId))
                              && folderTileNeedsArt(i))) // its games may still be decoding
                         markFolderCoverFilled(i);
                 }
@@ -13445,6 +13459,16 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
                         axis(input.rightStickY()) * (row ? 0.65f : 0.38f)};
             }
             m_grid->leanFocused(lean, !m_editMode && !m_config.batterySaver);
+            // An open case has its games as they are now, whatever changed them.
+            auto* tile = focused && focused->tag() == "glossy_icon" ? static_cast<GlossyIcon*>(focused) : nullptr;
+            const auto* folder = tile && tile->isCardCase() ? m_folderStore.find(folderIdFromTitleId(tile->titleId())) : nullptr;
+            if (folder) {
+                decltype(switchu::folders::FolderStyleDrawArgs::shells) shells{};
+                std::size_t count = 0;
+                for (const std::uint64_t game : folder->titleIds)
+                    if (count < shells.size() && m_folderPeekCache.count(game)) shells[count++] = shellInCase(game);
+                tile->setFolderShells(shells);
+            }
         }
         if (focused && focused->tag() == "glossy_icon") {
             bool resample = m_grid->isDynamicLine() || m_grid->isLayoutMorphing();
@@ -13598,8 +13622,8 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         const auto& palette = m_contextMenu->palette();
         if (palette.onMine()) add(buttonGlyph(nxui::Button::X), i18n.tr("palette.remove", "Remove"));
         if (palette.canOpenBars()) add(buttonGlyph(nxui::Button::Plus), i18n.tr("palette.create", "Create a color"));
-        if (palette.canApplyAll()) add(buttonGlyph(nxui::Button::Minus), i18n.tr("palette.apply_all", "Apply to all"));
-        if (palette.canChangeArt()) add(buttonGlyph(nxui::Button::Y), i18n.tr("palette.change_art", "Change the cover"));
+        if (palette.canApplyAll()) add(buttonGlyph(nxui::Button::Minus), i18n.tr(palette.request().look->applyAllKey, "Apply to all"));
+        if (palette.canChangeArt()) add(buttonGlyph(nxui::Button::Y), palette.artName());
         add(buttonGlyph(nxui::Button::A), palette.onSlider() ? i18n.tr("page_tools.done", "Done")
                                                              : i18n.tr("palette.apply", "Apply"));
         add(buttonGlyph(nxui::Button::B), i18n.tr("button.cancel", "Cancel"));
@@ -14504,6 +14528,11 @@ void WiiUMenuApp::prepareSizePreview() {
         : m_contextMenu && m_contextMenu->isLook() ? m_quickLookTitleId : 0;
     if (titleId == 0)
         return;
+    if (const auto* folder = m_folderStore.find(folderIdFromTitleId(titleId))) { // its games, for drawFolderFace
+        int left = switchu::folders::kFolderPeekMax;
+        for (const std::uint64_t game : folder->titleIds)
+            if (game != 0 && left-- > 0) folderPeekTexture(game, false, false);
+    }
     if (m_sizePreviewTitleId != titleId) {
         m_sizePreviewTitleId = titleId;
         m_sizePreviewArt.clear();
@@ -14596,7 +14625,7 @@ void WiiUMenuApp::showPageMenu(int selected) {
             items.push_back({i18n.tr("folder.size", "Folder grid"),
                 [this, folderId]() { openFolderGridPicker(folderId); },
                 true, folderGridLabel(*folder), 0xE3EC}); // grid_on
-        if (m_config.folderStyle == switchu::folders::kFolderStyleCase) {
+        if (folderStyle(folderId) == switchu::folders::kFolderStyleCase) {
             const bool open = m_config.folderCaseOpen;
             const int shell = m_config.folderCaseShell;
             items.push_back({i18n.tr("folder.case_view", "Seen as the open case"),

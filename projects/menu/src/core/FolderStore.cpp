@@ -121,12 +121,14 @@ bool FolderStore::load() {
             folder.pageCount = std::clamp(item.value("pages", 1), 1, kMaxFolderPages);
             folder.overrideTitleHeroes = item.value("overrideTitleHeroes", false);
             folder.logoFace = item.value("logoFace", false);
+            folder.style = std::clamp(item.value("style", -1), -1, kFolderStyleCount - 1);
         } catch (...) {
             folder.colorIndex = static_cast<int>(folder.id % 8u);
             folder.columns = folder.rows = 0;
             folder.pageCount = 1;
             folder.overrideTitleHeroes = false;
             folder.logoFace = false;
+            folder.style = -1;
         }
         usedIds.insert(folder.id);
         m_nextId = std::max(m_nextId, folder.id + 1);
@@ -161,6 +163,8 @@ bool FolderStore::save() const {
         item["id"] = folder.id;
         item["name"] = folder.name;
         item["color"] = folder.colorIndex;
+        if (folder.style >= 0)
+            item["style"] = folder.style;
         if (folder.columns > 0) {
             item["columns"] = folder.columns;
             item["rows"] = folder.rows;

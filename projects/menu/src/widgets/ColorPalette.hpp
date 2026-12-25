@@ -37,6 +37,8 @@ public:
         // Its buttons, beside the title: another picture for it (Y), and that look for
         // every other one (-). None, there is no such button.
         std::function<void(int shape, int color)> changeArt, applyAll;
+        const char* applyAllKey = "palette.apply_all"; // its text
+        int logoShape = -1; // the one whose picture is its logo
     };
     struct Request {
         std::string title;
@@ -73,6 +75,7 @@ public:
     int value() const { return m_request.value; }
     bool onSlider() const;
     bool onMine() const;
+    std::string artName() const; // of that button
     bool canChangeArt() const { return m_open && m_request.look && m_request.look->changeArt && !m_bars; }
     bool canApplyAll() const { return m_open && m_request.look && m_request.look->applyAll && !m_bars; }
     const Request& request() const { return m_request; }

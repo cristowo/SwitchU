@@ -21,7 +21,9 @@
     "override_title_heroes": "Também nos seus jogos",
     "override_title_heroes_desc": "Em vez do de cada um.",
     "logo_face": "Mostrar na pasta",
-    "logo_face_desc": "Em vez das capas."
+    "logo_face_desc": "Em vez das capas.",
+    "style_desc": "As que não têm um próprio (segure R sobre uma pasta).",
+    "style_3d": "Pasta 3D"
   },
   "gamecard": {
     "read_failed_title": "Cartão de jogo",
@@ -990,7 +992,14 @@
     "all_desc": "Substitui o que você escolheu em cada jogo. Depois você ainda pode mudar um por um.",
     "all_both": "Forma e cor",
     "all_shape": "Só a forma",
-    "all_color": "Só a cor"
+    "all_color": "Só a cor",
+    "folder_look": "Aparência da pasta",
+    "folders_all": "Aplicar a todas",
+    "folders_title": "Aplicar a todas as pastas?",
+    "folders_desc": "Substitui o que você escolheu em cada pasta. Depois você ainda pode mudar uma por uma.",
+    "folders_both": "Estilo e cor",
+    "folders_style": "Só o estilo",
+    "change_logo": "Trocar o logo"
   },
   "artwork": {
     "preview": "Como vai ficar",

@@ -33,6 +33,12 @@ void drawTilesPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::T
         a.schematicPlaceholder = true;
         a.tileColumns = columns;
         a.tileRows = rows;
+        a.open = columns > 1 ? 1.f : 0.f; // a solid one, shut and open
+        a.games = 6 * columns * rows;
+        for (std::size_t i = 0; i < a.shells.size(); ++i) {
+            constexpr RowShape kSome[] = {RowShape::CardSwitch, RowShape::Card3ds, RowShape::Gb, RowShape::Cartridge};
+            a.shells[i] = {kSome[i % 4], GlossyIcon::shellColor(kSome[i % 4])};
+        }
         switchu::folders::folderPeekGridForSpan(columns, rows, a.peekColumns, a.peekRows);
         switchu::folders::drawFolderStyle(a);
         x += a.bounds.width + gap;
@@ -89,21 +95,13 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
     {
         SettingItem it;
         it.label = i18n.tr("folder.style", "Folder style");
-        it.description = i18n.tr("folder.style_desc", "Change look and feel (of all folders)");
+        it.description = i18n.tr("folder.style_desc", "Those without one of their own (hold R on a folder).");
         it.type = ItemType::Selector;
-        it.options = {
-            i18n.tr("folder.style_classic", "Classic"),
-            i18n.tr("folder.style_simple", "Simple"),
-            i18n.tr("folder.style_minimal", "Minimal"),
-            i18n.tr("folder.style_tab", "Tab"),
-            i18n.tr("folder.style_ring", "Ring"),
-            i18n.tr("folder.style_manila", "Manila"),
-            i18n.tr("folder.style_label", "Label"),
-            i18n.tr("folder.style_case", "Card case"),
-        };
-        it.intVal = std::clamp(screen.m_folderStyle, 0, switchu::folders::kFolderStyleCount - 1);
+        for (const auto& each : switchu::folders::kFolderStylesShown) it.options.push_back(i18n.tr(each.key, each.name));
+        it.intVal = switchu::folders::folderStylePlace(screen.m_folderStyle);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_folderStyle = std::clamp(self.intVal, 0, switchu::folders::kFolderStyleCount - 1);
+            screen.m_folderStyle = switchu::folders::kFolderStylesShown[
+                std::clamp(self.intVal, 0, switchu::folders::kFolderStyleCount - 1)].style;
             if (screen.m_folderStyleCb) screen.m_folderStyleCb(screen.m_folderStyle);
         };
         it.extraHeight = 168.f;

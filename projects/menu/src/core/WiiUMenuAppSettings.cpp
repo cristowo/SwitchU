@@ -1439,13 +1439,13 @@ void WiiUMenuApp::openSteamGridDbPickerForTitle(std::uint64_t titleId,
     look.removable = !switchu::widgets::isWidgetTitleId(titleId); // (its own menu does it)
     if (titleId < kFolderTitleIdPrefix) {
         look.shells = true;
-        look.shell = m_lookBack ? m_lookBack->shown.shell : gameShell(titleId).shell;
+        look.shell = m_lookBack ? static_cast<RowShape>(m_lookBack->shape) : gameShell(titleId).shell;
         look.draw = [this, titleId](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell,
                                     const nxui::Texture* cover, int coverColor, float time) {
             const float turn = m_config.batterySaver ? -0.30f : switchu::widgets::pinSwing(time);
             settings::shells::drawShell(ren, settings::shells::shellIn(area, shell),
                                         std::abs(turn) < 0.001f ? 0.001f : turn, shell,
-                                        gameShellColor(titleId, shell, m_lookBack ? m_lookBack->shown.color
+                                        gameShellColor(titleId, shell, m_lookBack ? m_lookBack->color
                                                                                   : gameShell(titleId).color, coverColor),
                                         m_theme.textSecondary.withAlpha(0.4f), cover, 1.f, 1.f);
         };
@@ -1598,7 +1598,7 @@ void WiiUMenuApp::clearSteamGridDbArtwork(std::uint64_t titleId,
 void WiiUMenuApp::removeChosenArtwork(SteamGridDbManager::ArtworkKind kind) {
     if (m_steamGridDbApplyFuture.valid() || m_steamGridDb.running()) return;
     const std::uint64_t titleId = m_steamGridDbPicker->titleId();
-    if (titleId >= kFolderTitleIdPrefix) m_folderOptions->clearArtwork(optionsKindOf(kind));
+    if (isFolderTitleId(titleId)) clearFolderArt(folderIdFromTitleId(titleId), optionsKindOf(kind));
     else clearSteamGridDbArtwork(titleId, optionsKindOf(kind));
     m_steamGridDbPicker->artChanged();
 }
@@ -1817,8 +1817,15 @@ void WiiUMenuApp::syncSteamGridDb() {
             if (m_grid && result.titleId >= kFolderTitleIdPrefix)
                 applyFolderCoversToIcons();
             if (result.kind == SteamGridDbManager::ArtworkKind::Logo
-                && isFolderTitleId(result.titleId))
+                && isFolderTitleId(result.titleId)) {
+                auto* folder = m_folderStore.find(folderIdFromTitleId(result.titleId));
+                if (folder && !folder->logoFace && m_lookBack
+                    && m_lookBack->shape == switchu::folders::kFolderStyleCase) { // chosen for its lid
+                    folder->logoFace = true;
+                    saveFoldersOrReport("folder_logo_face");
+                }
                 refreshFolderLogo(folderIdFromTitleId(result.titleId));
+            }
             if (m_gameOptions && m_gameOptions->isActive()
                 && m_gameOptionsTitleId == result.titleId) {
                 refreshGameOptionsArt(result.titleId);
@@ -2633,16 +2640,7 @@ void WiiUMenuApp::createThemeShop() {
             return;
         m_config.folderStyle = clamped;
         queueConfigSave();
-        if (!m_grid)
-            return;
-        const auto& icons = m_grid->allIcons();
-        for (int i = 0; i < m_model.count() && i < static_cast<int>(icons.size()); ++i) {
-            if (!m_model.at(i).isFolder() || !icons[static_cast<std::size_t>(i)])
-                continue;
-            icons[static_cast<std::size_t>(i)]->setFolderStyleIndex(clamped);
-        }
-        applyFolderCoversToIcons();
-        m_grid->invalidateLineLayout(); // a card case takes the shape of the shells
+        dressFolders();
     });
     m_themeShop->onFolderViewChange([this](int viewIndex) {
         const int clamped = std::clamp(viewIndex, 0, 3);

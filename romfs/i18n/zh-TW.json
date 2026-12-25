@@ -684,7 +684,6 @@
     "appearance": "外觀",
     "management": "管理",
     "color": "資料夾顏色",
-    "color_desc": "選擇此資料夾使用的顏色。",
     "color_blue": "藍色",
     "color_green": "綠色",
     "color_yellow": "黃色",
@@ -699,7 +698,7 @@
     "size_medium": "中",
     "size_large": "大",
     "style": "資料夾樣式",
-    "style_desc": "變更外觀與風格（套用至所有資料夾）",
+    "style_desc": "沒有單獨樣式的資料夾（在資料夾上按住 R）。",
     "style_classic": "經典",
     "style_simple": "簡約",
     "style_minimal": "極簡",
@@ -720,7 +719,8 @@
     "override_title_heroes": "也用於其中的遊戲",
     "override_title_heroes_desc": "取代各自的背景。",
     "logo_face": "顯示在資料夾上",
-    "logo_face_desc": "取代封面。"
+    "logo_face_desc": "取代封面。",
+    "style_3d": "3D 資料夾"
   },
   "widget": {
     "pin_yours": "你的圖片",
@@ -1259,7 +1259,14 @@
     "all_desc": "會取代你為每個遊戲選擇的外觀。之後仍可逐一變更。",
     "all_both": "形狀和顏色",
     "all_shape": "僅形狀",
-    "all_color": "僅顏色"
+    "all_color": "僅顏色",
+    "folder_look": "資料夾外觀",
+    "folders_all": "套用到全部",
+    "folders_title": "要套用到所有資料夾嗎？",
+    "folders_desc": "會取代你為每個資料夾選擇的外觀。之後仍可逐一變更。",
+    "folders_both": "樣式和顏色",
+    "folders_style": "僅樣式",
+    "change_logo": "更換標誌"
   },
   "artwork": {
     "preview": "預覽效果",

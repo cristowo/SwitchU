@@ -684,7 +684,6 @@
     "appearance": "外観",
     "management": "管理",
     "color": "フォルダーの色",
-    "color_desc": "このフォルダーに使う色を選択します。",
     "color_blue": "青",
     "color_green": "緑",
     "color_yellow": "黄",
@@ -699,7 +698,7 @@
     "size_medium": "中",
     "size_large": "大",
     "style": "フォルダーのスタイル",
-    "style_desc": "見た目と操作感を変更します（すべてのフォルダー）",
+    "style_desc": "個別のスタイルがないもの（フォルダー上でRを長押し）。",
     "style_classic": "クラシック",
     "style_simple": "シンプル",
     "style_minimal": "ミニマル",
@@ -720,7 +719,8 @@
     "override_title_heroes": "中のゲームにも",
     "override_title_heroes_desc": "それぞれの背景の代わり。",
     "logo_face": "フォルダーに表示",
-    "logo_face_desc": "カバーの代わり。"
+    "logo_face_desc": "カバーの代わり。",
+    "style_3d": "3Dフォルダー"
   },
   "widget": {
     "pin_yours": "自分の画像",
@@ -1259,7 +1259,14 @@
     "all_desc": "ゲームごとに選んだ内容は置き換えられます。あとから1つずつ変更できます。",
     "all_both": "形と色",
     "all_shape": "形だけ",
-    "all_color": "色だけ"
+    "all_color": "色だけ",
+    "folder_look": "フォルダーの見た目",
+    "folders_all": "すべてに適用",
+    "folders_title": "すべてのフォルダーに適用しますか？",
+    "folders_desc": "フォルダーごとに選んだ内容は置き換えられます。あとから1つずつ変更できます。",
+    "folders_both": "スタイルと色",
+    "folders_style": "スタイルだけ",
+    "change_logo": "ロゴを変更"
   },
   "artwork": {
     "preview": "表示イメージ",

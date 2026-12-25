@@ -21,7 +21,9 @@
     "override_title_heroes": "Auch bei ihren Spielen",
     "override_title_heroes_desc": "Statt ihrer eigenen.",
     "logo_face": "Auf dem Ordner zeigen",
-    "logo_face_desc": "Statt der Cover."
+    "logo_face_desc": "Statt der Cover.",
+    "style_desc": "Ordner ohne eigenen Stil (R auf einem Ordner halten).",
+    "style_3d": "3D-Ordner"
   },
   "gamecard": {
     "read_failed_title": "Spielkarte",
@@ -990,7 +992,14 @@
     "all_desc": "Ersetzt, was du für jedes Spiel gewählt hast. Du kannst sie danach weiter einzeln ändern.",
     "all_both": "Form und Farbe",
     "all_shape": "Nur die Form",
-    "all_color": "Nur die Farbe"
+    "all_color": "Nur die Farbe",
+    "folder_look": "Aussehen des Ordners",
+    "folders_all": "Auf alle anwenden",
+    "folders_title": "Auf alle Ordner anwenden?",
+    "folders_desc": "Ersetzt, was du für jeden Ordner gewählt hast. Du kannst sie danach weiter einzeln ändern.",
+    "folders_both": "Stil und Farbe",
+    "folders_style": "Nur der Stil",
+    "change_logo": "Logo ändern"
   },
   "artwork": {
     "preview": "So sieht es aus",

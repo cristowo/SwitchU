@@ -12,14 +12,15 @@ public:
         std::string name;
         int itemCount = 0;
         bool canMove = true; // on HOME
-        int colorIndex = 0;
+        // Its style and colour: a small picture of them, their names, whether
+        // the style is its own.
+        std::function<void(nxui::Renderer&, const nxui::Rect&, float opacity)> drawLook;
+        std::function<std::string()> lookName;
+        std::function<bool()> hasOwnLook;
         // Grid inside the folder, as shown on its button ("6 × 4").
         std::string gridLabel;
         // HOME grid span: 0=1x1, 1=2x1, 2=4x2, 3=2x2, 4=2x3 (same as games).
         int tileSizeIndex = 0;
-        // Of every folder (Customize), for the picture in the header.
-        int styleIndex = 0;
-        bool showCover = false;
         bool hasCustomIcon = false;
         bool hasCustomSquareCover = false;
         bool hasCustomPoster = false;
@@ -29,7 +30,6 @@ public:
         bool hasHeroPresentation = false;
         bool overrideTitleHeroes = false;
         bool logoFace = false;
-        nxui::Texture* cover = nullptr;
     };
 
     FolderOptionsScreen();
@@ -39,16 +39,14 @@ public:
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
     void onDelete(VoidCb cb) { m_deleteCb = std::move(cb); }
-    void onColorChange(IntCb cb) { m_colorCb = std::move(cb); }
+    void onOpenLook(VoidCb cb) { m_openLookCb = std::move(cb); }
+    void onResetLook(VoidCb cb) { m_resetLookCb = std::move(cb); }
     void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
     void setGridLabel(const std::string& label);
-    // The folder set, in the middle of there.
-    void drawFolderIn(nxui::Renderer& ren, const nxui::Rect& area, int color, float opacity) const;
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
     using ArtCb = std::function<void(GameOptionsScreen::ArtworkKind)>;
     void onSelectArtwork(ArtCb cb) { m_selectArtworkCb = std::move(cb); }
     void onClearArtwork(ArtCb cb) { m_clearArtworkCb = std::move(cb); }
-    void clearArtwork(GameOptionsScreen::ArtworkKind kind) { if (m_clearArtworkCb) m_clearArtworkCb(kind); }
     void onCustomizeHero(VoidCb cb) { m_customizeHeroCb = std::move(cb); }
     void onClearHeroPresentation(VoidCb cb) { m_clearHeroPresentationCb = std::move(cb); }
     void onOverrideTitleHeroesChange(BoolCb cb) { m_overrideTitleHeroesCb = std::move(cb); }
@@ -73,7 +71,8 @@ private:
     VoidCb m_renameCb;
     VoidCb m_moveCb;
     VoidCb m_deleteCb;
-    IntCb m_colorCb;
+    VoidCb m_openLookCb;
+    VoidCb m_resetLookCb;
     VoidCb m_gridPickCb;
     IntCb m_tileSizeCb;
     ArtCb m_selectArtworkCb;

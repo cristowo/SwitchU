@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/AppLayoutMode.hpp"
+#include <nxui/core/Silhouette.hpp>
 #include <nxui/core/Types.hpp>
 #include <nxui/Theme.hpp>
 #include <algorithm>
@@ -15,8 +17,8 @@ class Texture;
 
 namespace switchu::folders {
 
-/// Live peek icons: up to 5×2 (10) for large grid folder tiles, up to 6×3 (18)
-/// in the card case. Single-row baked composites still use the first 6 in a
+/// Live peek icons: up to 5×2 (10) for large grid folder tiles, up to 18 in
+/// the card case. Single-row baked composites still use the first 6 in a
 /// fixed 2×3 mosaic.
 inline constexpr int kFolderPeekMax = 18;
 inline constexpr int kFolderPeekCompositeSlots = 6;
@@ -42,16 +44,25 @@ inline constexpr void folderPeekGridForSpan(int spanColumns, int spanRows,
     outRows = std::clamp(spanRows, 1, kFolderPeekMaxRows);
 }
 
-/// The card case: two halves of 3×2 cards with a hinge between them, side by
-/// side when it lies down (3×3 when tall enough), one above the other when it
-/// stands. On a square tile it is closed: one half. Large ones open to 4×4.
-/// Sizes in canvas pixels.
-struct CaseSlots { int columns, rows; bool standing, closed; };
-inline constexpr CaseSlots caseSlots(float width, float height, bool large) {
-    if (width > height * 1.4f) return {6, height >= 260.f ? 3 : 2, false, false};
-    if (width < height * 0.75f) return {3, 4, true, false};
-    if (large) return {4, 4, false, false};
-    return {3, 2, false, true};
+/// The slots of the card case: as many as its games need, so that each is as
+/// large as it can be; of those that would be too small to tell, only the first
+/// ones. For a tile of 170 canvas pixels.
+struct CaseGrid { int columns, rows; float card; };
+inline constexpr float kCardAspect = 1.1f, kCardGap = 2.8f, kLeastCard = 42.f;
+inline CaseGrid caseGrid(int games, float width, float height) {
+    CaseGrid best{1, 1, 0.f};
+    for (int count = games > 0 ? std::min(games, kFolderPeekMax) : 6; count > 0; --count) {
+        best.card = 0.f;
+        for (int columns = 1; columns <= count; ++columns) {
+            const int rows = (count + columns - 1) / columns;
+            const float card = std::min((width - kCardGap * (columns + 1)) / columns,
+                                        (height - kCardGap * (rows + 1)) / rows / kCardAspect);
+            if (card > best.card + 0.5f || (card > best.card - 0.5f && columns * rows < best.columns * best.rows))
+                best = {columns, rows, card};
+        }
+        if (best.card >= kLeastCard) break;
+    }
+    return best;
 }
 
 struct FolderStyleDrawArgs {
@@ -87,11 +98,21 @@ struct FolderStyleDrawArgs {
     /// HOME tile span (1×1, 2×1, 2×2, 4×2, 2×3, …) for layout/title scale.
     int tileColumns = 1;
     int tileRows = 1;
-    /// Card case only: darker as it turns away.
-    float light = 1.f;
+    /// The solid ones (folderStyleIsSolid): how far they are turned (nxui::Tilt)
+    /// and open, 0 closed, 1 all of it. The card case: its games, as many as the
+    /// folder has while their icons load, each in its shell (Square, a plain card).
+    nxui::Vec2 turn{};
+    float open = 1.f;
+    int games = 0;
+    struct Shell { RowShape shape = RowShape::Square; nxui::Color color{}; };
+    std::array<Shell, kFolderPeekMax> shells{};
 };
 
 void drawFolderStyle(const FolderStyleDrawArgs& args);
+
+/// What a solid one drawn in `bounds` covers on the screen; empty, a rounded rect.
+nxui::Silhouette solidFolderOutline(int style, const nxui::Rect& bounds, float radius, const nxui::Vec2& turn,
+                                    float open);
 
 /// The card case around the games of an open folder: what goes behind them.
 /// `cells` are the games' own places inside `full`; without columns (the

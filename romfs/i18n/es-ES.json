@@ -1385,7 +1385,6 @@
     "appearance": "Apariencia",
     "management": "Gestión",
     "color": "Color de la carpeta",
-    "color_desc": "Elija el color que usará esta carpeta.",
     "color_blue": "Azul",
     "color_green": "Verde",
     "color_yellow": "Amarillo",
@@ -1404,7 +1403,7 @@
     "size_desc": "Columnas y filas dentro de esta carpeta. Con − vuelve a la de HOME.",
     "grid_home": "Igual que HOME",
     "style": "Estilo de carpeta",
-    "style_desc": "Se aplica a todas las carpetas, incluidas las nuevas.",
+    "style_desc": "Las que no tienen uno propio (mantén R sobre una carpeta).",
     "style_classic": "Clásico",
     "style_simple": "Simple",
     "style_minimal": "Minimalista",
@@ -1420,7 +1419,8 @@
     "custom_icon_clear_desc": "Quita la portada personalizada de SteamGridDB y vuelve a usar el primer juego.",
     "items": "elementos",
     "move": "Mover",
-    "page_added": "Página añadida"
+    "page_added": "Página añadida",
+    "style_3d": "Carpeta 3D"
   },
   "musicchip": {
     "open": "Controles de música",
@@ -1885,7 +1885,14 @@
     "all_desc": "Reemplaza lo que elegiste en cada juego. Después puedes seguir cambiándolos uno por uno.",
     "all_both": "Forma y color",
     "all_shape": "Solo la forma",
-    "all_color": "Solo el color"
+    "all_color": "Solo el color",
+    "folder_look": "Aspecto de la carpeta",
+    "folders_all": "Aplicar a todas",
+    "folders_title": "¿Aplicar a todas las carpetas?",
+    "folders_desc": "Reemplaza lo que elegiste en cada carpeta. Después puedes seguir cambiándolas una por una.",
+    "folders_both": "Estilo y color",
+    "folders_style": "Solo el estilo",
+    "change_logo": "Cambiar el logo"
   },
   "artwork": {
     "preview": "Así se verá",

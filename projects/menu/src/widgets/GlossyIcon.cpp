@@ -340,6 +340,7 @@ GlossyIcon::GlossyIcon() {
     m_appearOpacity.setImmediate(0.f);
     m_focusScale.setImmediate(1.f);
     m_focusGlow.setImmediate(0.f);
+    m_folderOpen.setImmediate(0.f);
     m_jiggleAmount.setImmediate(0.f);
     setCornerRadius(16.f);
     setPadding(8.f);
@@ -530,6 +531,7 @@ void GlossyIcon::copyWidgetPresentationFrom(GlossyIcon& source) {
     m_folderPeekComposite = source.m_folderPeekComposite;
     m_folderPeeks = source.m_folderPeeks;
     m_folderPeekCount = source.m_folderPeekCount;
+    m_folderShells = source.m_folderShells;
     m_folderPeekColumns = source.m_folderPeekColumns;
     m_folderPeekRows = source.m_folderPeekRows;
     m_folderCoverTitleId = source.m_folderCoverTitleId;
@@ -559,12 +561,16 @@ void GlossyIcon::onFocusGained() {
     m_focused = true;
     m_focusScale.set(kFocusScale, 0.18f, nxui::Easing::outBack);
     m_focusGlow.set(1.f, 0.16f, nxui::Easing::outCubic);
+    if (s_reflections) m_folderOpen.set(1.f, 0.45f, nxui::Easing::outCubic);
+    else m_folderOpen.setImmediate(1.f);
 }
 
 void GlossyIcon::onFocusLost() {
     m_focused = false;
     m_focusScale.set(1.f, 0.20f, nxui::Easing::outCubic);
     m_focusGlow.set(0.f, 0.16f, nxui::Easing::outCubic);
+    if (s_reflections) m_folderOpen.set(0.f, 0.30f, nxui::Easing::outCubic);
+    else m_folderOpen.setImmediate(0.f);
 }
 
 void GlossyIcon::startAppear(float delay, float fadeSeconds) {
@@ -775,8 +781,10 @@ nxui::Silhouette GlossyIcon::shellOutline(RowShape shell, const nxui::Rect& b, f
 }
 
 nxui::Silhouette GlossyIcon::contour(const nxui::Rect& body, float radius) const {
-    const bool shell = !isCardCase() && m_cartridge > 0.5f;
+    const bool shell = m_cartridge > 0.5f;
     const nxui::Vec2 angles = turnedBy();
+    if (isSolidFolder())
+        return switchu::folders::solidFolderOutline(m_folderStyleIndex, folderBody(body), radius, angles, m_folderOpen.value());
     if (isBare() && !isFramed()) return switchu::widgets::solidOutline(m_face, *m_faceLive, angles, body);
     if (isFramed()) radius = 0.f; // its corners are square, turned or not
     else if (std::abs(angles.x) + std::abs(angles.y) <= 0.001f)
@@ -1318,7 +1326,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
 
     // Turned: everything from here to endTilt(), its edge first.
     const nxui::Vec2 angles = turnedBy();
-    const bool turned = !standsAlone()
+    const bool turned = !standsAlone() && !isSolidFolder()
         && std::abs(angles.x) + std::abs(angles.y) > 0.001f;
     const float inShell = std::clamp(m_cartridge, 0.f, 1.f);
     const float cart = isCardCase() ? 0.f : inShell; // the folder's case is its own
@@ -1328,8 +1336,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         ren.beginTilt({drawRect.center(), angles});
         const nxui::Color glass = nxui::Color::lerp(baseColor().withAlpha(1.f),
                                                     shellColor(RowShape::Cartridge), 0.45f);
-        const nxui::Color side = isCardCase() ? switchu::folders::colorForIndex(switchu::tones::apply(m_folderColorIndex, m_titleId))
-                                              : nxui::Color::lerp(glass, m_shellColor, cart);
+        const nxui::Color side = nxui::Color::lerp(glass, m_shellColor, cart);
         drawShellSides(ren, cart > 0.f ? m_shell : RowShape::Square, drawRect, plateRadius,
                        thickness(drawRect),
                        side.withAlpha(m_opacity));
@@ -1341,7 +1348,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
     const nxui::Rect under{drawRect.x + 1.f, drawRect.y + 6.f, drawRect.width, drawRect.height};
     const nxui::Color shadow(0.02f, 0.04f, 0.06f,
                              (m_entryKind == GridEntryKind::Empty ? 0.12f : 0.20f) * m_opacity);
-    if (standsAlone()) {
+    if (standsAlone() || isSolidFolder()) {
         // its own, along its shape
     } else if (outline.plain() || outline.size() == 0)
         ren.drawRoundedRect(under, shadow, plateRadius + 1.f);
@@ -1392,8 +1399,8 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
         drawOverArt(ren, m_shell, drawRect, m_shellColor, m_light, m_opacity * cart);
         m_rect = drawRect;
         setCornerRadius(radius);
-    } else if (isCardCase() || standsAlone()) {
-        onContentRender(ren); // see-through: no glass tile behind it
+    } else if (isSolidFolder() || standsAlone()) {
+        onContentRender(ren); // no glass tile behind it
     } else {
         nxui::GlassWidget::onRender(ren);
     }
@@ -1613,17 +1620,20 @@ void GlossyIcon::onContentRender(nxui::Renderer& ren) {
     if (m_entryKind == GridEntryKind::Folder) {
         (void)landscapeWideTile;
         const int style = m_folderStyleIndex;
-        const bool mosaic = style == switchu::folders::kFolderStyleClassic;
+        const bool mosaic = switchu::folders::folderStyleHasPanel(style);
         const bool tallFolderPoster = tallPosterTile && m_folderCoverIsPoster
             && m_folderCover && m_folderCover->valid();
         const bool posterChrome = m_posterFrame || tallFolderPoster;
         // The classic folder draws its own silhouette and shadow: near full size.
-        const float inset = isCardCase() ? 0.f : (posterChrome ? 6.f : (mosaic ? 4.f : 8.f)) * s;
+        const float inset = isSolidFolder() ? 0.f : (posterChrome ? 6.f : (mosaic ? 4.f : 8.f)) * s;
         switchu::folders::FolderStyleDrawArgs args;
         args.renderer = &ren;
-        args.bounds = r.shrunk(inset);
-        args.radius = isCardCase() ? rad : std::max(12.f, rad - 2.f);
-        args.light = m_light;
+        args.bounds = folderBody(r.shrunk(inset));
+        args.radius = isSolidFolder() ? rad : std::max(12.f, rad - 2.f);
+        args.turn = turnedBy();
+        args.open = m_folderOpen.value();
+        args.games = m_folderPreviewCount;
+        args.shells = m_folderShells;
         args.scale = s;
         args.opacity = m_opacity;
         args.styleIndex = style;

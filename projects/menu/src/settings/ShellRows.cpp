@@ -65,7 +65,7 @@ void drawShell(nxui::Renderer& ren, const nxui::Rect& body, float turn, RowShape
     }
     GlossyIcon::drawShine(ren, shell, body, {turn, 0.f}, shine * opacity);
     GlossyIcon::drawOverArt(ren, shell, body, base, 1.f, opacity);
-    ren.endTilt();
+    if (turn != 0.f) ren.endTilt(); // (it may be on something that is turned)
 }
 
 nxui::Rect shellIn(const nxui::Rect& area, RowShape shell) {

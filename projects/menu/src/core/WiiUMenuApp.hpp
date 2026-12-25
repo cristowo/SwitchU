@@ -236,6 +236,7 @@ private:
     void paceShelfAfterOverlayClose();
     nxui::Rect folderPanelRect() const;
     // The open folder is an open card case, and the shell of its games on the grid.
+    int folderStyle(std::uint32_t folderId) const; // its own or, without it, that of Customize
     bool folderCaseShown() const;
     RowShape gridShell() const; // of the games on the grid
     nxui::Color shelfColor() const;
@@ -833,7 +834,8 @@ private:
     void openGameLook(std::uint64_t titleId, AppConfig::GameShell shown);
     void showLook(ColorPalette::Request ask, std::function<void(int shape, int color)> keep);
     // Its Y: Artwork, and back to the window with what was chosen so far.
-    struct LookBack { std::uint64_t titleId; AppConfig::GameShell shown; RowShape own; };
+    // Of a game or a folder: a shell or a style, and which it had.
+    struct LookBack { std::uint64_t titleId; int shape, color, own; };
     std::optional<LookBack> m_lookBack;
     void returnToLook();
     bool focusUnderLook(std::uint64_t titleId); // the game, on HOME or in its options
@@ -844,8 +846,15 @@ private:
                        float turn, float opacity);
     ColorPalette::Request gameLook(std::uint64_t titleId);
     ColorPalette::Request folderLook(std::uint32_t folderId);
+    void openFolderLook(std::uint32_t folderId, int style, int color);
+    // As HOME shows it, or a small square one for a row; `turn` is only for the card case.
+    void drawFolderFace(nxui::Renderer& ren, const nxui::Rect& area, std::uint32_t folderId, int style, int color,
+                        bool whole, float turn, float opacity, float open = 1.f);
     ColorPalette::Request widgetLook(std::uint32_t widgetId);
-    void setFolderColor(std::uint32_t folderId, int color);
+    void setFolderLook(std::uint32_t folderId, int style, int color);
+    void dressFolders(); // those on HOME, as they are now
+    void folderArtChanged(std::uint32_t folderId);
+    void clearFolderArt(std::uint32_t folderId, GameOptionsScreen::ArtworkKind kind);
     void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus,
                               std::function<void()> onSettings = {}); // adds a Settings button
     void toggleAccessibilitySpeech();
@@ -1556,12 +1565,15 @@ private:
         std::uint8_t* pixels = nullptr;
         int w = 0;
         int h = 0;
+        int color = -1; // of a game's icon (switchu::coverColor)
         nxui::Color one = switchu::widgets::FaceLive{}.listOne, two = switchu::widgets::FaceLive{}.listTwo; // a playlist's
         ~FolderCoverPrefetch() { if (pixels) std::free(pixels); }
     };
     std::unordered_map<std::uint64_t, std::shared_ptr<FolderCoverPrefetch>>
         m_folderCoverPrefetch;
     std::unordered_map<std::uint64_t, std::unique_ptr<nxui::Texture>> m_folderPeekCache;
+    std::unordered_map<std::uint64_t, int> m_folderPeekColor;
+    switchu::folders::FolderStyleDrawArgs::Shell shellInCase(std::uint64_t titleId) const;
     // Worker decodes for folder peek icons (128 px), keyed by game titleId. A
     // finished entry without pixels is a failed read and is not retried until
     // the peek caches are cleared.

@@ -21,7 +21,9 @@
     "override_title_heroes": "Anche sui suoi giochi",
     "override_title_heroes_desc": "Al posto del loro.",
     "logo_face": "Mostra sulla cartella",
-    "logo_face_desc": "Al posto delle copertine."
+    "logo_face_desc": "Al posto delle copertine.",
+    "style_desc": "Quelle senza uno proprio (tieni premuto R su una cartella).",
+    "style_3d": "Cartella 3D"
   },
   "gamecard": {
     "read_failed_title": "Scheda di gioco",
@@ -990,7 +992,14 @@
     "all_desc": "Sostituisce ciò che hai scelto per ogni gioco. Potrai comunque cambiarli uno per uno.",
     "all_both": "Forma e colore",
     "all_shape": "Solo la forma",
-    "all_color": "Solo il colore"
+    "all_color": "Solo il colore",
+    "folder_look": "Aspetto della cartella",
+    "folders_all": "Applica a tutte",
+    "folders_title": "Applicare a tutte le cartelle?",
+    "folders_desc": "Sostituisce ciò che hai scelto per ogni cartella. Potrai comunque cambiarle una per una.",
+    "folders_both": "Stile e colore",
+    "folders_style": "Solo lo stile",
+    "change_logo": "Cambia il logo"
   },
   "artwork": {
     "preview": "Come apparirà",

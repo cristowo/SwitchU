@@ -666,7 +666,6 @@
     "appearance": "Apparence",
     "management": "Gestion",
     "color": "Couleur du dossier",
-    "color_desc": "Choisissez la couleur utilisée par ce dossier.",
     "color_blue": "Bleu",
     "color_green": "Vert",
     "color_yellow": "Jaune",
@@ -685,7 +684,9 @@
     "override_title_heroes": "Aussi sur ses jeux",
     "override_title_heroes_desc": "Au lieu du leur.",
     "logo_face": "Afficher sur le dossier",
-    "logo_face_desc": "Au lieu des jaquettes."
+    "logo_face_desc": "Au lieu des jaquettes.",
+    "style_desc": "Ceux sans style propre (maintenez R sur un dossier).",
+    "style_3d": "Dossier 3D"
   },
   "widget": {
     "pin_yours": "Les vôtres",
@@ -1234,7 +1235,14 @@
     "all_desc": "Cela remplace ce que vous avez choisi pour chaque jeu. Vous pourrez toujours les changer un par un.",
     "all_both": "Forme et couleur",
     "all_shape": "Forme seule",
-    "all_color": "Couleur seule"
+    "all_color": "Couleur seule",
+    "folder_look": "Apparence du dossier",
+    "folders_all": "Appliquer à tous",
+    "folders_title": "Appliquer à tous les dossiers ?",
+    "folders_desc": "Cela remplace ce que vous avez choisi pour chaque dossier. Vous pourrez toujours les changer un par un.",
+    "folders_both": "Style et couleur",
+    "folders_style": "Style seul",
+    "change_logo": "Changer le logo"
   },
   "artwork": {
     "preview": "Aperçu",

@@ -16,12 +16,35 @@ inline constexpr int kFolderStyleRing = 4;
 inline constexpr int kFolderStyleManila = 5;
 inline constexpr int kFolderStyleLabel = 6;
 inline constexpr int kFolderStyleCase = 7;
-inline constexpr int kFolderStyleCount = 8;
+inline constexpr int kFolderStyle3d = 8;
+inline constexpr int kFolderStyleCount = 9;
+// In the order they are gone through, each with its text.
+struct FolderStyleName { int style; const char *key, *name; };
+inline constexpr FolderStyleName kFolderStylesShown[kFolderStyleCount] = {
+    {kFolderStyleClassic, "folder.style_classic", "Classic"}, {kFolderStyleCase, "folder.style_case", "Card case"},
+    {kFolderStyle3d, "folder.style_3d", "3D folder"}, {kFolderStyleSimple, "folder.style_simple", "Simple"},
+    {kFolderStyleMinimal, "folder.style_minimal", "Minimal"}, {kFolderStyleTab, "folder.style_tab", "Tab"},
+    {kFolderStyleRing, "folder.style_ring", "Ring"}, {kFolderStyleManila, "folder.style_manila", "Manila"},
+    {kFolderStyleLabel, "folder.style_label", "Label"}};
+constexpr int folderStylePlace(int style) {
+    for (int i = 0; i < kFolderStyleCount; ++i)
+        if (kFolderStylesShown[i].style == style) return i;
+    return 0;
+}
 inline constexpr int kDefaultFolderStyle = kFolderStyleClassic;
 inline constexpr int kMaxFolderPages = 8;
 
+// A folder with a front panel: its games go on it. Flat, or in 3D.
+inline bool folderStyleHasPanel(int styleIndex) {
+    return styleIndex == kFolderStyleClassic || styleIndex == kFolderStyle3d;
+}
+// It turns in space, with no tile behind it, and opens when it is the focused one.
+inline bool folderStyleIsSolid(int styleIndex) {
+    return styleIndex == kFolderStyleCase || styleIndex == kFolderStyle3d;
+}
+
 inline bool folderStyleSupportsCover(int styleIndex) {
-    return styleIndex != kFolderStyleClassic && styleIndex != kFolderStyleCase;
+    return !folderStyleHasPanel(styleIndex) && styleIndex != kFolderStyleCase;
 }
 
 inline bool folderShouldShowCover(int styleIndex, bool showCover) {
@@ -33,6 +56,7 @@ struct Folder {
     std::string name;
     std::vector<std::uint64_t> titleIds;
     int colorIndex = 0;
+    int style = -1; // -1: the one of Customize
     // Grid inside the folder; 0×0 follows HOME's grid.
     int columns = 0;
     int rows = 0;

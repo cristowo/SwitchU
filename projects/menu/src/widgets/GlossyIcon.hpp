@@ -82,7 +82,8 @@ public:
     // The light that goes across the art as it turns.
     static void drawShine(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Vec2& angles,
                           float alpha);
-    // Off, no light on the shells nor on what is in them (battery saver).
+    // Off, no light on the shells nor on what is in them, and the solid folders
+    // open at once (battery saver).
     static void setReflections(bool on) { s_reflections = on; }
     // What the player chose (kShellOwnColor...), for a cover of that main colour.
     static nxui::Color shellColor(RowShape shell, int choice = kShellOwnColor, int coverColor = -1);
@@ -90,7 +91,7 @@ public:
     // own; then where it is now.
     void leanTo(const nxui::Vec2& angles, bool swings) { m_leanTarget = angles; m_swings = swings; }
     nxui::Vec2 lean() const {
-        const float shown = isWidget() ? 1.f : isCardCase() ? 0.f : std::clamp(m_cartridge, 0.f, 1.f);
+        const float shown = isWidget() || isFolder3d() ? 1.f : isCardCase() ? 0.f : std::clamp(m_cartridge, 0.f, 1.f);
         return {m_lean.x + switchu::widgets::pinSwing(m_swingTime) * m_swing * shown, m_lean.y};
     }
 
@@ -109,6 +110,7 @@ public:
     void settleFocus() {
         m_focusScale.setImmediate(m_focused ? kFocusScale : 1.f);
         m_focusGlow.setImmediate(m_focused ? 1.f : 0.f);
+        m_folderOpen.setImmediate(m_focused ? 1.f : 0.f);
     }
     static constexpr float kFocusScale = 1.075f;
 
@@ -138,6 +140,7 @@ public:
     // Not owned (WiiUMenuApp::folderLogoTexture keeps it alive).
     void setFolderLogo(nxui::Texture* logo) { m_folderLogo = logo; }
     void setFolderStyleIndex(int index) { m_folderStyleIndex = index; }
+    int folderStyleIndex() const { return m_folderStyleIndex; }
     // Its tile does not turn: what it shows does (WidgetFace::lean).
     bool isWidget() const { return m_entryKind == GridEntryKind::Widget; }
     // A pin with its picture: only that, no tile behind it.
@@ -157,6 +160,11 @@ public:
         return m_entryKind == GridEntryKind::Folder
             && m_folderStyleIndex == switchu::folders::kFolderStyleCase;
     }
+    bool isFolder3d() const {
+        return m_entryKind == GridEntryKind::Folder && m_folderStyleIndex == switchu::folders::kFolderStyle3d;
+    }
+    bool isSolidFolder() const { return isCardCase() || isFolder3d(); }
+    void setFolderShells(const decltype(switchu::folders::FolderStyleDrawArgs::shells)& shells) { m_folderShells = shells; }
     bool showsFolderPeek(const nxui::Texture* tex) const {
         return std::find(m_folderPeeks.begin(), m_folderPeeks.begin() + m_folderPeekCount, tex)
             != m_folderPeeks.begin() + m_folderPeekCount;
@@ -280,6 +288,10 @@ private:
         if (isWidget() && !standsAlone()) return {m_turn, 0.f}; // its card, only on the row
         return nxui::Vec2{isBare() ? switchu::widgets::leanAside(m_face, *m_faceLive, m_turn) : m_turn, 0.f} + lean();
     }
+    nxui::Rect folderBody(const nxui::Rect& r) const { // a 3D one is a little smaller than its tile
+        const float in = isFolder3d() ? std::min(r.width / m_widgetColumns, r.height / m_widgetRows) * 0.035f : 0.f;
+        return r.shrunk(in);
+    }
     float thickness(const nxui::Rect& body) const { // of its edge
         if (isPin()) return 0.f;
         if (isFramed()) return std::min(body.width, body.height) * switchu::widgets::kFrameDepth;
@@ -342,6 +354,7 @@ private:
     nxui::AnimatedFloat m_appearOpacity;
     nxui::AnimatedFloat m_focusScale;
     nxui::AnimatedFloat m_focusGlow;
+    nxui::AnimatedFloat m_folderOpen; // a solid one's, while it is the focused one
     nxui::AnimatedFloat m_jiggleAmount;
     bool          m_jiggle      = false;
     float         m_jigglePhase = 0.f;
@@ -367,6 +380,7 @@ private:
     bool          m_folderPeekComposite = false;
     std::array<nxui::Texture*, switchu::folders::kFolderPeekMax> m_folderPeeks{};
     int           m_folderPeekCount = 0;
+    decltype(switchu::folders::FolderStyleDrawArgs::shells) m_folderShells{};
     int           m_folderPeekColumns = 2;
     int           m_folderPeekRows = 3;
     std::uint64_t m_folderCoverTitleId = 0;

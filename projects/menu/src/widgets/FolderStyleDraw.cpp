@@ -1,8 +1,11 @@
 #include "FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
+#include "settings/ShellRows.hpp"
 #include "widgets/FolderPalette.hpp"
+#include "widgets/GlossyIcon.hpp"
 #include <nxui/core/Font.hpp>
 #include <nxui/core/Renderer.hpp>
+#include <nxui/core/SolidContour.hpp>
 #include <nxui/core/Texture.hpp>
 #include <algorithm>
 #include <array>
@@ -279,64 +282,128 @@ struct Plastic {
     }
 };
 
-// Open flat, or closed: its halves and the cards in their slots. Nothing here
-// clips: a turned tile cannot.
+float smooth(float from, float to, float t) {
+    t = std::clamp((t - from) / (to - from), 0.f, 1.f);
+    return t * t * (3.f - 2.f * t);
+}
+
+// How thick a solid one is, and the lid of the case.
+float caseDepth(const nxui::Rect& r) { return std::min(r.width, r.height) * shellDepth(RowShape::Cartridge); }
+constexpr float kLidDepth = 0.25f; // of that
+
+// The hinge along its back and the games in their slots. Nothing here clips: a
+// turned tile cannot.
 void drawCardCase(const Plastic& p, const FolderStyleDrawArgs& a, const nxui::Rect& inside, int peekCount) {
     nxui::Renderer& ren = p.ren;
     const float s = p.scale;
-    const CaseSlots slots = caseSlots(a.bounds.width / s, a.bounds.height / s,
-                                      a.tileColumns >= 2 && a.tileRows >= 2);
+    const float unit = std::min(a.bounds.width / std::max(1, a.tileColumns),
+                                a.bounds.height / std::max(1, a.tileRows)) / 170.f;
     const float hinge = std::max(5.f * s, std::min(inside.width, inside.height) * 0.055f);
-    const bool across = !slots.standing && !slots.closed; // one half beside the other
-    const int cols = across ? slots.columns / 2 : slots.columns;
-    const int rows = slots.standing ? slots.rows / 2 : slots.rows;
-    const float halfW = across ? (inside.width - hinge) * 0.5f : inside.width;
-    const float halfH = slots.standing ? (inside.height - hinge) * 0.5f
-                      : slots.closed ? inside.height - hinge : inside.height;
-    // A card is a little taller than wide; what is left over goes between them.
-    constexpr float kCardAspect = 1.1f;
-    const float least = std::max(2.f * s, std::min(inside.width, inside.height) * 0.022f);
-    const float card = std::max(4.f, std::min((halfW - least * (cols + 1)) / cols,
-                                              (halfH - least * (rows + 1)) / rows / kCardAspect));
-    const float cardH = card * kCardAspect;
-    const float gapX = (halfW - card * cols) / (cols + 1), gapY = (halfH - cardH * rows) / (rows + 1);
-    const float slotR = std::max(2.f, card * 0.10f), trayR = std::max(4.f * s, a.radius * 0.45f);
+    const nxui::Rect tray{inside.x, inside.y + hinge, inside.width, inside.height - hinge};
+    const CaseGrid grid = caseGrid(peekCount > 0 ? peekCount : a.games, tray.width / unit, tray.height / unit);
+    const float card = std::max(4.f, grid.card * unit), cardH = card * kCardAspect;
+    const float gapX = (tray.width - card * grid.columns) / (grid.columns + 1);
+    const float gapY = (tray.height - cardH * grid.rows) / (grid.rows + 1);
+    const float slotR = std::max(2.f, std::min(card * 0.10f, 9.f * unit));
 
-    // Between its halves; closed, it is the back of the case, along the top.
-    p.hinge(across ? nxui::Rect{inside.x + halfW, inside.y, hinge, inside.height}
-                   : nxui::Rect{inside.x, slots.closed ? inside.y : inside.y + halfH, inside.width, hinge},
-            std::max(inside.width, inside.height) * 0.11f);
-
-    for (int half = 0; half < (slots.closed ? 1 : 2); ++half) {
-        const nxui::Rect tray{inside.x + (across ? half * (halfW + hinge) : 0.f),
-                              inside.y + (slots.closed ? hinge : slots.standing ? half * (halfH + hinge) : 0.f),
-                              halfW, halfH};
-        p.tray(tray, trayR);
-        for (int i = 0; i < cols * rows; ++i) {
-            const int col = i % cols, row = i / cols;
-            const nxui::Rect slot{tray.x + gapX + col * (card + gapX), tray.y + gapY + row * (cardH + gapY),
-                                  card, cardH};
-            // The games go across the whole case, as in reading.
-            const int game = across ? row * slots.columns + half * cols + col : half * cols * rows + i;
-            const nxui::Texture* art = game < peekCount ? a.peekCovers[static_cast<std::size_t>(game)] : nullptr;
-            if (!art && !a.schematicPlaceholder) {
-                p.slot(slot, slotR);
-                continue;
-            }
-            ren.drawRoundedRect({slot.x, slot.y + 1.5f * s, card, cardH}, p.grey(0.f, 0.35f), slotR);
-            ren.drawRoundedRect(slot, p.grey(0.19f, 1.f), slotR);
-            const float edge = card * 0.07f;
-            const nxui::Rect label{slot.x + edge, slot.y + edge, card - edge * 2.f, card - edge * 2.f};
-            if (art) ren.drawTextureRounded(art, label, slotR * 0.6f, p.grey(1.f, 1.f));
-            else ren.drawRoundedRect(label, schematicGame(game, a.opacity), slotR * 0.6f);
+    p.hinge({inside.x, inside.y, inside.width, hinge}, std::max(inside.width, inside.height) * 0.11f);
+    p.tray(tray, std::max(4.f * s, a.radius * 0.45f));
+    for (int i = 0; i < grid.columns * grid.rows; ++i) {
+        const nxui::Rect slot{tray.x + gapX + (i % grid.columns) * (card + gapX),
+                              tray.y + gapY + (i / grid.columns) * (cardH + gapY), card, cardH};
+        const nxui::Texture* art = i < peekCount ? a.peekCovers[static_cast<std::size_t>(i)] : nullptr;
+        const bool stands = !art && a.schematicPlaceholder && i < a.games; // for any game
+        const auto shell = i < kFolderPeekMax ? a.shells[static_cast<std::size_t>(i)] : FolderStyleDrawArgs::Shell{};
+        const bool inShell = isShell(shell.shape);
+        if (inShell || !(art || stands)) p.slot(slot, slotR);
+        if (!art && !stands) continue;
+        const nxui::Color any = schematicGame(i, a.opacity);
+        if (inShell) {
+            const nxui::Rect body = settings::shells::shellIn(slot.shrunk(card * 0.05f), shell.shape);
+            const float round = GlossyIcon::shellRadius(shell.shape, 20.f, body.width);
+            ren.drawRoundedRect({body.x + s, body.y + 2.f * s, body.width, body.height}, p.grey(0.f, 0.35f), round);
+            settings::shells::drawShell(ren, body, 0.f, shell.shape, shell.color, any, art, a.opacity);
+            continue;
         }
-        if (slots.closed) { // seen through the lid, with its raised panel
-            ren.drawRoundedRect(tray, p.shade(0.10f, 0.13f), trayR);
-            ren.drawRoundedGradient({tray.x, tray.y, tray.width, tray.height * 0.5f},
-                                    p.grey(1.f, 0.06f), p.grey(1.f, 0.f), trayR);
-        }
+        ren.drawRoundedRect({slot.x, slot.y + 1.5f * s, card, cardH}, p.grey(0.f, 0.35f), slotR);
+        ren.drawRoundedRect(slot, p.grey(0.19f, 1.f), slotR);
+        const float edge = card * 0.07f;
+        const nxui::Rect label{slot.x + edge, slot.y + edge, card - edge * 2.f, card - edge * 2.f};
+        if (art) ren.drawTextureRounded(art, label, slotR * 0.6f, p.grey(1.f, 1.f));
+        else ren.drawRoundedRect(label, any, slotR * 0.6f);
     }
 }
+
+// A logo whole in the middle of `box`, over its own shadow: a white one has to
+// be seen on a light colour.
+void drawLogo(const Plastic& p, const nxui::Texture* logo, const nxui::Rect& box) {
+    const float k = std::min(box.width / std::max(1, logo->width()), box.height / std::max(1, logo->height()));
+    const nxui::Vec2 half{logo->width() * k * 0.5f, logo->height() * k * 0.5f};
+    const nxui::Rect at{box.center().x - half.x, box.center().y - half.y, half.x * 2.f, half.y * 2.f};
+    p.ren.drawTexture(logo, {at.x, at.y + 1.5f * p.scale, at.width, at.height}, p.grey(0.f, 0.40f));
+    p.ren.drawTexture(logo, at, p.grey(1.f, 1.f));
+}
+
+// The lid over all of it, with the logo of the folder or its name. It opens
+// around its top edge, toward the player, and it is gone once it is behind.
+void drawLid(Plastic p, const FolderStyleDrawArgs& a, const nxui::Texture* logo) {
+    const nxui::Rect& b = a.bounds;
+    const float s = p.scale, angle = a.open * 2.f, depth = caseDepth(b) * kLidDepth;
+    p.opacity *= 1.f - smooth(0.55f, 1.f, a.open);
+    if (p.opacity <= 0.004f) return;
+    p.light *= 0.72f + 0.28f * std::cos(angle);
+    p.ren.foldTilt(b.y, angle);
+    p.ren.setTiltHeight(depth);
+    p.ren.drawTiltSides({b, a.radius}, depth, p.shade(-0.25f, 1.f));
+    p.ren.drawRoundedGradient(b, p.shade(0.10f, 1.f), p.shade(-0.22f, 1.f), a.radius);
+    const float edge = std::min(b.width, b.height) * 0.055f;
+    const nxui::Rect panel = b.shrunk(edge);
+    const float round = std::max(3.f * s, a.radius - edge * 0.7f);
+    p.ren.drawRoundedGradient(panel, p.shade(-0.10f, 1.f), p.shade(-0.30f, 1.f), round);
+    p.ren.drawRoundedRectOutline(panel, p.shade(0.35f, 0.5f), round, std::max(1.f, 1.4f * s));
+    const float unit = std::min(b.width, b.height) / 170.f;
+    const auto part = [&](float x, float y, float width, float height, float shade) {
+        p.ren.drawRoundedRect({x - width * unit * 0.5f, y - height * unit * 0.5f, width * unit, height * unit},
+                              p.shade(shade, 1.f), 3.f * unit);
+    };
+    for (const float side : {0.22f, 0.78f}) part(b.x + b.width * side, b.y + 2.5f * unit, 26.f, 7.f, -0.45f); // hinges
+    part(b.center().x, b.bottom() - 2.5f * unit, 30.f, 9.f, 0.25f); // clasp
+    if (std::cos(angle) > 0.f) { // (inside there is nothing on it)
+        const nxui::Rect room = panel.shrunk(std::min(panel.width, panel.height) * 0.10f);
+        if (logo) {
+            drawLogo(p, logo, room);
+        } else if (a.font && a.title && !a.title->empty()) {
+            const FittedTitle fit = measureTitle(a.font, *a.title, room.width, 1.1f * s, 0.30f * s);
+            drawHaloTitle(p.ren, a.font, *a.title, {room.center().x - fit.width * 0.5f, room.center().y - fit.height * 0.5f},
+                          fit.scale, s, p.opacity);
+        }
+    }
+    p.gloss(b, a.radius);
+    p.ren.foldTilt(0.f, 0.f);
+    p.ren.setTiltHeight(0.f);
+}
+
+// The 3D folder: it leans back a little, to be seen from above, and its front
+// panel is never quite shut. Its parts, in their tile.
+constexpr float kFolderLean = 0.30f;
+struct SolidFolder {
+    nxui::Tilt tilt;
+    nxui::Rect back, front; // the back, without its tab
+    float tabHeight, tabWidth, radius, depth, angle;
+
+    SolidFolder(const nxui::Rect& r, float round, const nxui::Vec2& turn, float open)
+        : tilt(r.center(), {turn.x, turn.y + kFolderLean}),
+          tabHeight(r.height * 0.08f), tabWidth(r.width * 0.40f), radius(round),
+          depth(std::min(r.width, r.height) * 0.045f), angle(-(0.26f + 0.44f * open)) {
+        back = {r.x, r.y + tabHeight, r.width, r.height - tabHeight};
+        front = {r.x, back.y + r.height * 0.075f, r.width, r.bottom() - back.y - r.height * 0.075f};
+    }
+    nxui::Silhouette backShape() const {
+        const float l = back.x, t = back.y, h = tabHeight;
+        return {{{l, t - h}, h * 0.85f}, {{l + tabWidth, t - h}, h * 0.6f}, {{l + tabWidth + h * 1.2f, t}},
+                {{back.right(), t}, radius}, {{back.right(), back.bottom()}, radius}, {{l, back.bottom()}, radius}};
+    }
+};
 
 } // namespace
 
@@ -394,6 +461,18 @@ void drawOpenCase(nxui::Renderer& ren, const OpenCase& plan, const nxui::Rect& b
     plastic.gloss(bounds, radius);
 }
 
+nxui::Silhouette solidFolderOutline(int style, const nxui::Rect& bounds, float radius, const nxui::Vec2& turn,
+                                    float open) {
+    if (style == kFolderStyleCase) {
+        if (std::abs(turn.x) + std::abs(turn.y) <= 0.001f) return {};
+        return nxui::solidContour({bounds.center(), turn}, {bounds, radius}, caseDepth(bounds));
+    }
+    const SolidFolder parts(bounds, radius, turn, open);
+    const nxui::Plate plates[] = {{parts.backShape(), 0.f, parts.depth},
+                                  {{parts.front, radius}, parts.depth, parts.depth, bounds.bottom(), parts.angle}};
+    return nxui::solidContour(parts.tilt, plates, 2);
+}
+
 void drawFolderStyle(const FolderStyleDrawArgs& args) {
     if (!args.renderer)
         return;
@@ -424,6 +503,7 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
     const int peekCols = std::clamp(args.peekColumns, 1, kFolderPeekMaxColumns);
     const int peekRows = std::clamp(args.peekRows, 1, kFolderPeekMaxRows);
     const bool livePeekGrid = peekCount > 0;
+    const bool solid = style == kFolderStyle3d;
     const bool hasArt = logo || cover || args.schematicPlaceholder || livePeekGrid || peekComposite;
     // Caller sets drawName. Grid always names; single-row with art stays
     // title-pill-only (drawName false). Empty single-row still names.
@@ -432,7 +512,7 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         && !args.title->empty() && !logo;
     const bool customFolderFace = args.coverIsFolderPoster && cover;
     const bool useCover = hasArt && (
-        (style != kFolderStyleClassic && folderShouldShowCover(style, args.showCover))
+        folderShouldShowCover(style, args.showCover)
         || (poster && (cover || livePeekGrid || peekComposite))
         || livePeekGrid
         || customFolderFace
@@ -588,13 +668,14 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         return bandBottom;
     };
 
-    if (style == kFolderStyleClassic) {
+    if (folderStyleHasPanel(style)) {
         // A real folder: the back panel with its tab, a couple of sheets of
         // paper peeking out, and the front panel holding the covers and name.
         // Shades come from the folder colour, so every colour stays coherent.
+        // In 3D they are plates: the front one folds out around its foot.
         const float W = shell.width;
         const float H = shell.height;
-        const float R = std::max(8.f * s, shellRadius);
+        const float R = std::max(solid ? 0.f : 8.f * s, shellRadius);
         auto shade = [&](float k, float alpha) {
             // k > 0 lightens towards white, k < 0 darkens.
             auto ch = [k](float c) { return k >= 0.f ? c + (1.f - c) * k : c * (1.f + k); };
@@ -607,9 +688,21 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         const float frontY = backY + H * 0.075f;
         const nxui::Rect back{shell.x, backY, W, shell.bottom() - backY};
         const nxui::Rect front{shell.x, frontY, W, shell.bottom() - frontY};
-        const nxui::Color backTop = shade(-0.20f, 1.f);
-        const nxui::Color backBottom = shade(-0.34f, 1.f);
+        const nxui::Color backTop = shade(solid ? -0.32f : -0.20f, 1.f);
+        const nxui::Color backBottom = shade(solid ? -0.48f : -0.34f, 1.f);
 
+        const SolidFolder parts(shell, R, args.turn, args.open);
+        if (solid) {
+            const nxui::Silhouette shape = parts.backShape();
+            const nxui::Color shadow(0.f, 0.f, 0.f, 0.10f * opacity);
+            ren.beginTilt(parts.tilt);
+            ren.setTiltHeight(-parts.depth * 2.f);
+            ren.drawRoundedRect(back.expanded(2.f * s), shadow, R + 2.f * s);
+            ren.drawRoundedRect({back.x, back.y + 5.f * s, back.width, back.height}, shadow, R);
+            ren.setTiltHeight(0.f);
+            ren.drawTiltSides(shape, parts.depth, backBottom);
+            ren.drawSilhouette(shape, backTop, backBottom);
+        } else {
         // Soft contact shadow, so the folder sits on the wallpaper.
         ren.drawRoundedRect({back.x - 1.f * s, back.y + 2.f * s, back.width + 2.f * s,
                              back.height + 2.f * s},
@@ -627,23 +720,32 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         ren.drawRoundedRect({shell.x + tabR, shell.y + 1.2f * s, tabW - tabR * 2.f,
                              std::max(1.2f, 1.3f * s)},
                             nxui::Color::white().withAlpha(0.22f * opacity), 1.f * s);
+        }
 
         // Paper: two sheets, the back one a little greyer and higher.
-        const float paperBottom = frontY + R;
+        const float paperBottom = solid ? shell.bottom() - R : frontY + R;
+        const auto unfold = [&](float part, float z) { // how far it follows the front panel
+            if (!solid) return;
+            ren.foldTilt(shell.bottom(), parts.angle * part);
+            ren.setTiltHeight(z);
+        };
         const nxui::Rect sheetBack{shell.x + W * 0.10f, backY + H * 0.022f,
                                    W * 0.74f, paperBottom - (backY + H * 0.022f)};
         const nxui::Rect sheetFront{shell.x + W * 0.16f, backY + H * 0.045f,
                                     W * 0.76f, paperBottom - (backY + H * 0.045f)};
         const float paperR = std::max(2.f, 3.f * s);
+        unfold(0.12f, 1.f);
         ren.drawRoundedGradient(sheetBack, nxui::Color(0.88f, 0.90f, 0.91f, 0.96f * opacity),
                                 nxui::Color(0.78f, 0.80f, 0.82f, 0.96f * opacity), paperR);
+        unfold(0.30f, 2.f);
         ren.drawRoundedGradient(sheetFront, nxui::Color(0.99f, 0.99f, 0.98f, 0.98f * opacity),
                                 nxui::Color(0.90f, 0.91f, 0.92f, 0.98f * opacity), paperR);
 
         // Front panel, lit from above, with a shadow cast on the paper.
-        ren.drawRoundedRect({front.x + R * 0.5f, front.y - 2.5f * s, front.width - R,
-                             6.f * s},
-                            nxui::Color(0.f, 0.f, 0.f, 0.18f * opacity), 3.f * s);
+        unfold(1.f, parts.depth);
+        if (solid) ren.drawTiltSides({front, R}, parts.depth, shade(-0.12f, 1.f));
+        else ren.drawRoundedRect({front.x + R * 0.5f, front.y - 2.5f * s, front.width - R, 6.f * s},
+                                 nxui::Color(0.f, 0.f, 0.f, 0.18f * opacity), 3.f * s);
         ren.drawRoundedGradient(front, shade(0.12f, 1.f), shade(-0.08f, 1.f), R);
         ren.drawRoundedRect({front.x + R * 0.6f, front.y + 1.2f * s, front.width - R * 1.2f,
                              std::max(1.5f, 1.6f * s)},
@@ -694,39 +796,35 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         }
         if (named)
             drawCoverName(visualBottom, host.bottom(), shell.x, W, true);
-        if (args.focused)
+        if (solid) ren.endTilt();
+        else if (args.focused)
             drawFocus(ren, shell, shellRadius, accent, s, opacity);
         return;
     }
 
     if (style == kFolderStyleCase) {
-        const Plastic plastic{ren, accent, opacity, args.light, s};
-        plastic.plate(shell, shellRadius);
-        const float margin = std::max(5.f * s, std::min(shell.width, shell.height) * 0.045f);
-        const nxui::Rect host = shell.shrunk(margin);
-        // Its name goes under the cards; so does its logo, when it has one.
-        const float foot = logo ? std::max(24.f * s, host.height * 0.15f) : namedGutter;
-        const nxui::Rect inside{host.x, host.y, host.width, std::max(8.f, host.height - foot)};
-        if (customFolderFace)
-            drawArtInHost(host, 0.f, logo ? 0.f : foot);
-        else
+        const float open = std::clamp(args.open, 0.f, 1.f);
+        const Plastic plastic{ren, accent, opacity, 1.f - 0.3f * std::abs(std::sin(args.turn.x)), s};
+        ren.beginTilt({shell.center(), args.turn});
+        ren.drawTiltSides({shell, shellRadius}, caseDepth(shell), plastic.shade(0.f, 1.f));
+        ren.drawRoundedRect({shell.x + 1.f, shell.y + 6.f, shell.width, shell.height},
+                            nxui::Color(0.02f, 0.04f, 0.06f, 0.20f * opacity), shellRadius + 1.f);
+        if (open > 0.f) { // (shut, its lid covers all of it)
+            plastic.plate(shell, shellRadius);
+            const float margin = std::max(5.f * s, std::min(shell.width, shell.height) * 0.045f);
+            const nxui::Rect host = shell.shrunk(margin);
+            // Its name goes under the cards; so does its logo, when it has one.
+            const float foot = logo ? std::max(24.f * s, host.height * 0.15f) : namedGutter;
+            const nxui::Rect inside{host.x, host.y, host.width, std::max(8.f, host.height - foot)};
             drawCardCase(plastic, args, inside, peekCount);
-        if (logo && !customFolderFace) {
-            const float h = foot - margin * 0.6f;
-            const float k = std::min(host.width / std::max(1, logo->width()),
-                                     h / std::max(1, logo->height()));
-            const nxui::Rect at{host.center().x - logo->width() * k * 0.5f,
-                                host.bottom() - (h + logo->height() * k) * 0.5f + margin * 0.2f,
-                                logo->width() * k, logo->height() * k};
-            ren.drawTexture(logo, {at.x, at.y + 1.5f * s, at.width, at.height},
-                            nxui::Color(0.f, 0.f, 0.f, 0.40f * opacity));
-            ren.drawTexture(logo, at, nxui::Color(args.light, args.light, args.light, opacity));
-        } else if (named) {
-            drawCoverName(inside.bottom(), host.bottom() + margin * 0.3f, shell.x, shell.width, true);
+            if (logo)
+                drawLogo(plastic, logo, {host.x, inside.bottom() + margin * 0.8f, host.width, foot - margin * 0.6f});
+            else if (named)
+                drawCoverName(inside.bottom(), host.bottom() + margin * 0.3f, shell.x, shell.width, true);
+            plastic.gloss(shell, shellRadius);
         }
-        plastic.gloss(shell, shellRadius);
-        if (args.focused)
-            drawFocus(ren, shell, shellRadius, accent, s, opacity);
+        drawLid(plastic, args, logo);
+        ren.endTilt();
         return;
     }
 

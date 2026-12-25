@@ -702,7 +702,6 @@
     "appearance": "Megjelenés",
     "management": "Kezelés",
     "color": "Mappa színe",
-    "color_desc": "Válaszd ki a mappa színét.",
     "color_blue": "Kék",
     "color_green": "Zöld",
     "color_yellow": "Sárga",
@@ -717,7 +716,7 @@
     "size_medium": "Közepes",
     "size_large": "Nagy",
     "style": "Mappa stílusa",
-    "style_desc": "Az összes mappa megjelenésének módosítása",
+    "style_desc": "Amelyiknek nincs sajátja (tartsd az R-t egy mappán).",
     "style_classic": "Klasszikus",
     "style_simple": "Egyszerű",
     "style_minimal": "Minimál",
@@ -738,7 +737,8 @@
     "override_title_heroes": "A játékain is",
     "override_title_heroes_desc": "A sajátjuk helyett.",
     "logo_face": "Megjelenítés a mappán",
-    "logo_face_desc": "A borítók helyett."
+    "logo_face_desc": "A borítók helyett.",
+    "style_3d": "3D mappa"
   },
   "widget": {
     "pin_yours": "Sajátok",
@@ -1315,7 +1315,14 @@
     "all_desc": "Felülírja, amit az egyes játékokhoz választottál. Utána is módosíthatod őket egyenként.",
     "all_both": "Forma és szín",
     "all_shape": "Csak a forma",
-    "all_color": "Csak a szín"
+    "all_color": "Csak a szín",
+    "folder_look": "A mappa megjelenése",
+    "folders_all": "Alkalmazás mindre",
+    "folders_title": "Alkalmazod minden mappára?",
+    "folders_desc": "Felülírja, amit az egyes mappákhoz választottál. Utána is módosíthatod őket egyenként.",
+    "folders_both": "Stílus és szín",
+    "folders_style": "Csak a stílus",
+    "change_logo": "Logó cseréje"
   },
   "artwork": {
     "preview": "Így fog kinézni",

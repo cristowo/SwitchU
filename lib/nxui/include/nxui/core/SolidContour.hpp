@@ -10,6 +10,7 @@ namespace nxui {
 struct Plate {
     Silhouette shape;
     float top = 0.f, depth = 0.f;
+    float foldY = 0.f, fold = 0.f; // Tilt::fold
 };
 
 // What some plates that touch cover on the screen once turned: around their
@@ -19,8 +20,10 @@ inline Silhouette solidContour(const Tilt& tilt, const Plate* plates, std::size_
     std::vector<std::pair<Vec2, Vec2>> sides;
     std::vector<float> levels;
     for (const Plate* plate = plates; plate != plates + plateCount; ++plate) {
+        Tilt folded = tilt;
+        folded.fold(plate->foldY, plate->fold);
         const auto at = [&](std::size_t i, float z) {
-            const auto p = tilt.project(plate->shape[i].at.x, plate->shape[i].at.y, z);
+            const auto p = folded.project(plate->shape[i].at.x, plate->shape[i].at.y, z);
             return Vec2{p.x, p.y};
         };
         const std::size_t count = plate->shape.size();

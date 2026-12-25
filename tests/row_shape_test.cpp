@@ -1,4 +1,5 @@
 #include "core/AppLayoutMode.hpp"
+#include "core/FolderStore.hpp"
 #include "core/WidgetStore.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include <nxui/core/SolidContour.hpp>
@@ -65,17 +66,33 @@ int main() {
         assert((cells.columns == 2) == (shell == RowShape::Gba || shell == RowShape::N64));
         assert((cells.rows == 2) == (shell == RowShape::Case || shell == RowShape::CaseBand));
     }
-    // The card case of a folder takes the shape of its tile, in two equal halves
-    // that never hold more than what is loaded; closed, it is one of them.
-    for (const auto [w, h, columns, rows, large] : {
-             std::array{196.f, 196.f, 3.f, 2.f, 0.f}, {390.f, 185.f, 6.f, 2.f, 0.f},
-             {800.f, 390.f, 6.f, 3.f, 1.f}, {390.f, 595.f, 3.f, 4.f, 1.f}, {262.f, 384.f, 3.f, 4.f, 0.f},
-             {244.f, 268.f, 3.f, 2.f, 0.f}, {390.f, 390.f, 4.f, 4.f, 1.f}}) {
-        const auto slots = switchu::folders::caseSlots(w, h, large != 0.f);
-        assert(slots.columns == columns && slots.rows == rows);
-        assert(slots.closed == (columns * rows == 6.f));
-        assert(slots.closed || (slots.standing ? slots.rows : slots.columns) % 2 == 0);
-        assert(slots.columns * slots.rows <= switchu::folders::kFolderPeekMax);
+    // The card case: a slot for each game and as few more as can be, all of them
+    // inside; as large as they fit, and never too small to tell.
+    for (const auto [w, h] : {std::array{155.f, 121.f}, {334.f, 121.f}, {690.f, 290.f}, {155.f, 250.f}, {334.f, 480.f}}) {
+        for (int games = 0; games <= 40; ++games) {
+            const auto grid = switchu::folders::caseGrid(games, w, h);
+            const int slots = grid.columns * grid.rows;
+            assert(slots >= 1 && slots <= 40 && grid.card >= switchu::folders::kLeastCard);
+            assert(grid.card * grid.columns <= w && grid.card * switchu::folders::kCardAspect * grid.rows <= h);
+            if (games > 0 && games <= 6) assert(slots >= games && slots - games < std::max(grid.columns, grid.rows));
+            if (games > 0) assert(grid.card <= switchu::folders::caseGrid(1, w, h).card);
+        }
+    }
+    assert(switchu::folders::caseGrid(6, 155.f, 121.f).columns == 3 && switchu::folders::caseGrid(6, 155.f, 121.f).rows == 2);
+    assert(switchu::folders::caseGrid(2, 155.f, 121.f).rows == 1 && switchu::folders::caseGrid(3, 334.f, 121.f).rows == 1);
+    // Each style of a folder is shown once.
+    for (int i = 0; i < switchu::folders::kFolderStyleCount; ++i)
+        assert(switchu::folders::kFolderStylesShown[switchu::folders::folderStylePlace(i)].style == i);
+    assert(switchu::folders::kFolderStylesShown[1].style == switchu::folders::kFolderStyleCase);
+    { // A fold: the line stays, what is under it comes to the eye, and it unfolds.
+        nxui::Tilt tilt({0.f, 0.f}, {0.f, 0.f});
+        const auto flat = tilt.project(10.f, 60.f, 0.f);
+        tilt.fold(-60.f, 1.57079633f);
+        const auto line = tilt.project(10.f, -60.f, 0.f), foot = tilt.project(10.f, 60.f, 0.f);
+        assert(std::abs(line.y + 60.f) < 0.01f && std::abs(line.w - 1.f) < 0.001f);
+        assert(std::abs(foot.w - (1.f - 120.f / nxui::kTiltEye)) < 0.001f && foot.y < -60.f);
+        tilt.fold(0.f, 0.f);
+        assert(std::abs(tilt.project(10.f, 60.f, 0.f).y - flat.y) < 0.001f);
     }
     // The borders of the games in an open folder: none, or a shell for an icon.
     assert(folderShell(0) == RowShape::Square && folderShell(1) == RowShape::Cartridge

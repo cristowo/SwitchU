@@ -873,7 +873,6 @@
     "appearance": "Appearance",
     "management": "Management",
     "color": "Folder color",
-    "color_desc": "Choose the color used by this folder.",
     "color_blue": "Blue",
     "color_green": "Green",
     "color_yellow": "Yellow",
@@ -892,7 +891,7 @@
     "size_desc": "Columns and rows inside this folder. − goes back to HOME's.",
     "grid_home": "Same as HOME",
     "style": "Folder style",
-    "style_desc": "Change look and feel (of all folders)",
+    "style_desc": "Those without one of their own (hold R on a folder).",
     "style_classic": "Classic",
     "style_simple": "Simple",
     "style_minimal": "Minimal",
@@ -917,7 +916,8 @@
     "override_title_heroes": "On its games too",
     "override_title_heroes_desc": "Instead of each one's.",
     "tile_size": "Tile size",
-    "tile_size_desc": "Change folder tile size on HOME."
+    "tile_size_desc": "Change folder tile size on HOME.",
+    "style_3d": "3D folder"
   },
   "musicchip": {
     "open": "Music controls",
@@ -1763,7 +1763,14 @@
     "all_desc": "It replaces what you chose for each game. You can still change them one by one.",
     "all_both": "Shape and color",
     "all_shape": "Only the shape",
-    "all_color": "Only the color"
+    "all_color": "Only the color",
+    "folder_look": "Look of the folder",
+    "folders_all": "Apply to all",
+    "folders_title": "Apply to every folder?",
+    "folders_desc": "It replaces what you chose for each folder. You can still change them one by one.",
+    "folders_both": "Style and color",
+    "folders_style": "Only the style",
+    "change_logo": "Change the logo"
   },
   "artwork": {
     "preview": "How it will look",
