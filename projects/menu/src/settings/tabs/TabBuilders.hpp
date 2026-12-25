@@ -23,9 +23,6 @@ inline void addSection(SettingsScreen::Tab& tab, std::string title) {
 void addSourceSelector(SettingsScreen::Tab& tab, const std::string& label,
                        const std::string& desc, int& sources, SettingsScreen::IntCb& callback);
 
-// The same switch with the music's rows and with the lock screen's.
-void addTurntableRow(SettingsScreen::Tab& tab, bool& on, SettingsScreen::BoolCb& callback);
-
 class SystemTab {
 public:
     static SettingsScreen::Tab build(SettingsScreen& screen);

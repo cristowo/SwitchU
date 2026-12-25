@@ -175,7 +175,7 @@
     },
     "sleep": {
       "turntable_3d": "Muziek in 3D",
-      "turntable_3d_desc": "Een draaitafel in het muziekmenu; de plaat met haar hoes op het vergrendelscherm met de hoes aan. De rechterstick beweegt ze; het volume is ZL + rechterstick.",
+      "turntable_3d_desc": "Een draaitafel in het muziekmenu; de plaat met haar hoes op het vergrendelscherm met de hoes aan; en allebei in de muziekwidget. De rechterstick beweegt ze; het volume is ZL + rechterstick.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -334,7 +334,7 @@
     "tile_box_square": "Vierkant doosje",
     "tile_box": "Doosje",
     "row_3d": "3D-covers",
-    "row_3d_desc": "Beweeg ze met de rechterstick. Per game: kies die van elk in de opties (X).",
+    "row_3d_desc": "Beweeg ze met de rechterstick. Per game: kies die van elk door R vast te houden, of in de opties (X).",
     "tile_cartridge": "Cartridge",
     "tab_game": "Spel",
     "size": "Grootte",

@@ -128,7 +128,7 @@ ThemeShopScreen::Tab themeshop::tabs::CoversTab::build(ThemeShopScreen& screen) 
                       "A game without a cover of that shape shows its icon."));
     addShapes(1, 4, i18n.tr("game.row_3d", "3D covers"),
               i18n.tr("game.row_3d_desc",
-                      "Move them with the right stick. Per game: choose each one's in its options (X)."));
+                      "Move them with the right stick. Per game: choose each one's by holding R, or in its options (X)."));
     // Each shape keeps its own.
     const auto syncColor = shells::addColorRows(t, i18n.tr("game.shell_color", "Color of these covers"),
         i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), shells::shellColorChoices(false),

@@ -14568,8 +14568,14 @@ void WiiUMenuApp::showPageMenu(int selected) {
             if (open && m_appLayoutMode == AppLayoutMode::Grid)
                 items.push_back({i18n.tr("folder.case_games", "Borders of the games"),
                     [this, shell, row = static_cast<int>(items.size())]() {
-                        changeFolderCase(true, (shell + 1) % kFolderShells);
-                        showPageMenu(row);
+                        m_pageMenuRow = row;
+                        std::vector<std::string> names;
+                        for (int i = 0; i < kFolderShells; ++i) {
+                            const auto name = folderShellName(i);
+                            names.push_back(nxui::I18n::instance().tr(name.key, name.name));
+                        }
+                        showPageMenuChoice(nxui::I18n::instance().tr("folder.case_games", "Borders of the games"),
+                                           names, shell, [this](int choice) { changeFolderCase(true, choice); });
                     },
                     true, i18n.tr(folderShellName(shell).key, folderShellName(shell).name), 0xE3C5}); // crop_portrait
         }
@@ -14630,8 +14636,12 @@ void WiiUMenuApp::showPageMenu(int selected) {
         add(0xE3C5, i18n.tr("page_tools.covers", "Covers"), // crop_portrait
             i18n.tr(rowShapeName(shape).key, rowShapeName(shape).name),
             [this, place, row = static_cast<int>(items.size())]() {
-                changeRowShape(kRowShapeOrder[(place + 1) % kRowShapes]);
-                showPageMenu(row);
+                m_pageMenuRow = row;
+                std::vector<std::string> names;
+                for (const RowShape each : kRowShapeOrder)
+                    names.push_back(nxui::I18n::instance().tr(rowShapeName(each).key, rowShapeName(each).name));
+                showPageMenuChoice(nxui::I18n::instance().tr("page_tools.covers", "Covers"), names, place,
+                                   [this](int choice) { changeRowShape(kRowShapeOrder[choice]); });
             });
     }
     add(0xE2CC, i18n.tr("folder.create", "Create folder"), {}, [this, slot]() { // create_new_folder
@@ -14677,6 +14687,22 @@ void WiiUMenuApp::showPageMenu(int selected) {
     m_contextMenu->show(anchor, i18n.tr("page_tools.home", "HOME menu"), std::move(items), selected);
     if (!refresh) m_audio.playSfx(Sfx::ModalShow);
     focusManager().setFocus(m_contextMenu.get());
+}
+
+// A value of the + menu with many choices: all of them, the one it has ticked.
+// Then the menu again, where it was (m_pageMenuRow).
+void WiiUMenuApp::showPageMenuChoice(std::string title, const std::vector<std::string>& names, int now,
+                                     std::function<void(int)> choose) {
+    std::vector<ContextMenu::Item> items;
+    for (int i = 0; i < static_cast<int>(names.size()); ++i)
+        items.push_back({names[static_cast<std::size_t>(i)], [this, i, now, choose]() {
+            if (i != now) choose(i);
+            showPageMenu(m_pageMenuRow);
+        }, true, {}, i == now ? 0xE5CAu : 0u}); // check
+    const nxui::Rect content = m_grid->contentRect(); // where the menu is
+    m_contextMenu->show({content.x, content.y + content.height * 0.5f, 1.f, 1.f},
+                        std::move(title), std::move(items), now,
+                        [this]() { showPageMenu(m_pageMenuRow); });
 }
 
 // + > Hidden from this view: each one, A brings it back; or all at once.

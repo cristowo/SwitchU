@@ -175,7 +175,7 @@
     },
     "sleep": {
       "turntable_3d": "Musica in 3D",
-      "turntable_3d_desc": "Un giradischi nel menu della musica; il disco e la sua custodia nella schermata di blocco con la copertina. La levetta destra li muove; il volume è ZL + levetta destra.",
+      "turntable_3d_desc": "Un giradischi nel menu della musica; il disco e la sua custodia nella schermata di blocco con la copertina; ed entrambi nel widget della musica. La levetta destra li muove; il volume è ZL + levetta destra.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -334,7 +334,7 @@
     "tile_box_square": "Custodia quadrata",
     "tile_box": "Custodia",
     "row_3d": "Copertine 3D",
-    "row_3d_desc": "Muovile con la levetta destra. Per gioco: scegli quella di ognuno nelle sue opzioni (X).",
+    "row_3d_desc": "Muovile con la levetta destra. Per gioco: scegli quella di ognuno tenendo premuto R, o nelle sue opzioni (X).",
     "tile_cartridge": "Cartuccia",
     "tab_game": "Gioco",
     "size": "Dimensione",

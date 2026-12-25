@@ -316,7 +316,7 @@
     },
     "sleep": {
       "turntable_3d": "Música en 3D",
-      "turntable_3d_desc": "Un tocadiscos en el menú de música; el vinilo con su funda en la pantalla de bloqueo con carátula. El stick derecho los mueve; el volumen es ZL + stick derecho.",
+      "turntable_3d_desc": "Un tocadiscos en el menú de música; el vinilo con su funda en la pantalla de bloqueo con carátula; y los dos en el widget de música. El stick derecho los mueve; el volumen es ZL + stick derecho.",
       "lock_hidden_desc": "Suena sin mostrar nada de la canción; L, R y ZR la siguen controlando. Desactiva las dos opciones de arriba para esa música, y ellas desactivan esta.",
       "lock_hidden": "Bloqueo sin datos de la canción",
       "1min": "1 min",
@@ -582,7 +582,7 @@
     "tile_box_square": "Caja cuadrada",
     "tile_box": "Caja",
     "row_3d": "Carátulas en 3D",
-    "row_3d_desc": "Muévelas con el stick derecho. Por juego: elige el de cada uno en sus opciones (X).",
+    "row_3d_desc": "Muévelas con el stick derecho. Por juego: elige el de cada uno manteniendo R, o en sus opciones (X).",
     "tile_cartridge": "Cartucho",
     "cover_in_use": "En uso en esta forma",
     "cover_label": "Carátula",

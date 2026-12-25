@@ -634,6 +634,8 @@ private:
     bool pageMenuAvailable() const;
     std::vector<switchu::widgets::WidgetSize> gameTileSizesForGrid() const;
     void showPageMenu(int selected = 0);
+    void showPageMenuChoice(std::string title, const std::vector<std::string>& names, int now,
+                            std::function<void(int)> choose);
     int m_pageMenuRow = 0; // where B goes back to from one of its lists
     enum class ThemeShopBack { Panel, Tile, Settings }; // where B leaves you
     void openThemeShop(ThemeShopBack back = ThemeShopBack::Panel, int tab = -1); // -1: the last one

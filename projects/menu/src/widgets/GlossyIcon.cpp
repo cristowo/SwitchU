@@ -380,10 +380,8 @@ const switchu::widgets::WidgetFace& GlossyIcon::widgetFaceNow() {
     m_face.accent = m_loadingColor;
     m_face.light = m_themeMode == nxui::ThemeMode::Light;
     m_face.poster = m_posterFrame;
-    if (isPin()) {
-        m_face.halo = m_focusGlow.value();
-        m_face.lean = lean();
-    }
+    m_face.lean = lean();
+    if (isPin()) m_face.halo = m_focusGlow.value();
     return m_face;
 }
 
@@ -1171,7 +1169,7 @@ void GlossyIcon::onRender(nxui::Renderer& ren) {
 
     // Turned: everything from here to endTilt(), its edge first.
     const nxui::Vec2 angles = nxui::Vec2{m_turn, 0.f} + lean();
-    const bool turned = !isPin() // (it turns on its own: drawPin)
+    const bool turned = !isWidget()
         && std::abs(angles.x) + std::abs(angles.y) > 0.001f;
     const float inShell = std::clamp(m_cartridge, 0.f, 1.f);
     const float cart = isCardCase() ? 0.f : inShell; // the folder's case is its own

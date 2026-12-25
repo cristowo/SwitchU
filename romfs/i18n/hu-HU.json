@@ -451,7 +451,7 @@
     },
     "sleep": {
       "turntable_3d": "Zene 3D-ben",
-      "turntable_3d_desc": "Lemezjátszó a zene menüben; a lemez és a borítója a zárolási képernyőn, ha a borító látszik. A jobb kar mozgatja őket; a hangerő: ZL + jobb kar.",
+      "turntable_3d_desc": "Lemezjátszó a zene menüben; a lemez és a borítója a zárolási képernyőn, ha a borító látszik; a zene widgetben mindkettő. A jobb kar mozgatja őket; a hangerő: ZL + jobb kar.",
       "1min": "1 perc",
       "3min": "3 perc",
       "5min": "5 perc",
@@ -596,7 +596,7 @@
     "tile_box_square": "Négyzetes doboz",
     "tile_box": "Doboz",
     "row_3d": "3D borítók",
-    "row_3d_desc": "Mozgasd őket a jobb karral. Játékonként: válaszd ki mindegyikét a beállításaiban (X).",
+    "row_3d_desc": "Mozgasd őket a jobb karral. Játékonként: válaszd ki mindegyikét az R nyomva tartásával vagy a beállításaiban (X).",
     "tile_cartridge": "Kazetta",
     "tab_game": "Játék",
     "tile_size": "Csempe mérete",

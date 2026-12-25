@@ -536,7 +536,7 @@
     },
     "sleep": {
       "turntable_3d": "Music in 3D",
-      "turntable_3d_desc": "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on. The right stick moves them; the volume is ZL + right stick.",
+      "turntable_3d_desc": "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on; both in the music widget too. The right stick moves them; the volume is ZL + right stick.",
       "lock_hidden_desc": "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off.",
       "lock_hidden": "Lock Screen Without the Song",
       "1min": "1 min",
@@ -702,7 +702,7 @@
     "tile_box_square": "Square box",
     "tile_box": "Box",
     "row_3d": "3D covers",
-    "row_3d_desc": "Move them with the right stick. Per game: choose each one's in its options (X).",
+    "row_3d_desc": "Move them with the right stick. Per game: choose each one's by holding R, or in its options (X).",
     "tile_cartridge": "Cartridge",
     "cover_in_use": "In use on this shape",
     "cover_label": "Cover",

@@ -175,7 +175,7 @@
     },
     "sleep": {
       "turntable_3d": "Musik in 3D",
-      "turntable_3d_desc": "Ein Plattenspieler im Musikmenü; die Platte und ihre Hülle auf dem Sperrbildschirm mit Cover. Der rechte Stick bewegt sie; die Lautstärke ist ZL + rechter Stick.",
+      "turntable_3d_desc": "Ein Plattenspieler im Musikmenü; die Platte und ihre Hülle auf dem Sperrbildschirm mit Cover; beide auch im Musik-Widget. Der rechte Stick bewegt sie; die Lautstärke ist ZL + rechter Stick.",
       "1min": "1 Min.",
       "3min": "3 Min.",
       "5min": "5 Min.",
@@ -334,7 +334,7 @@
     "tile_box_square": "Quadratische Hülle",
     "tile_box": "Hülle",
     "row_3d": "3D-Cover",
-    "row_3d_desc": "Bewege sie mit dem rechten Stick. Je Spiel: in den Optionen des Spiels (X) wählen.",
+    "row_3d_desc": "Bewege sie mit dem rechten Stick. Je Spiel: in den Optionen des Spiels (X) wählen, oder R halten.",
     "tile_cartridge": "Modul",
     "tab_game": "Spiel",
     "size": "Größe",

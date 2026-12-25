@@ -1079,6 +1079,7 @@ void WiiUMenuApp::updateWidgetLive(float dt) {
     live.hopAge += dt;
     live.rollAge += dt;
     live.minuteAge += dt;
+    live.music3d = m_config.turntable3d;
     if (!m_config.batterySaver && !m_lockScreenActive) live.time = std::fmod(live.time + dt, 3600.f);
     if (m_diceWait > 0.f && (m_diceWait -= dt) <= 0.f
         && m_navigator.route() == switchu::navigation::Route::Home && !m_lockScreenActive

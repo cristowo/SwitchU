@@ -813,6 +813,14 @@ void drawPauseBadge(const Pen& p, const Rect& area) {
 
 // The art of the style. `alone`: it is the whole tile.
 void drawMusicArt(const Pen& p, const Rect& area, bool alone) {
+    const auto style = static_cast<MusicStyle>(p.face.style);
+    if (p.live.music3d && (style == MusicStyle::Turntable || style == MusicStyle::Sleeve)) {
+        const bool deck = style == MusicStyle::Turntable;
+        const float side = std::min(area.height / (deck ? 0.88f : 1.10f), area.width / (deck ? 1.08f : 1.48f));
+        const Vec2 lean{std::clamp(p.face.lean.x / 0.90f, -1.f, 1.f), std::clamp(p.face.lean.y / 0.65f, -1.f, 1.f)};
+        (deck ? drawTurntable3d : drawSleeve3d)(p.ren, p.face, p.live, area.center(), side, lean, 0.f, 0.f, p.a);
+        return;
+    }
     switch (static_cast<MusicStyle>(p.face.style)) {
         case MusicStyle::Turntable: drawTurntable(p, area); return;
         case MusicStyle::Sleeve: drawSleeve(p, area); return;
@@ -1351,22 +1359,80 @@ void drawProfile(const Pen& p) {
     }
 }
 
+// A cube in space, its corners round. Thrown, it hops and turns, slower and
+// slower, until it is back as it was.
 void drawDie(const Pen& p, const Vec2& c, float side) {
-    const float age = p.live.rollAge;
-    // While it rolls it hops and shows another face every moment.
-    const bool rolling = age < 0.9f;
-    const float up = rolling ? std::fabs(std::sin(age * 9.f)) * side * 0.22f * (1.f - age / 0.9f) : 0.f;
-    const int value = rolling ? 1 + static_cast<int>(age * 16.f) * 5 % 6 : 5;
-    const Rect r{c.x - side * 0.5f, c.y - side * 0.5f - up, side, side};
-    p.ren.drawRoundedRect({r.x + side * 0.05f, c.y - side * 0.5f + side * 0.08f, side * 0.96f, side * 0.96f}, p.black(0.20f), side * 0.22f);
-    p.ren.drawRoundedGradient(r, Color(1.f, 1.f, 1.f, p.a), Color(0.88f, 0.89f, 0.93f, p.a), side * 0.22f);
-    const auto pip = [&](float x, float y) {
-        p.ren.drawCircle({r.x + side * x, r.y + side * y}, side * 0.085f, p.accent(), 24);
+    using nxui::Silhouette;
+    const float age = p.live.rollAge, left = std::max(0.f, 1.f - age / 0.9f);
+    const float up = std::fabs(std::sin(age * 9.f)) * side * 0.22f * left;
+    const nxui::Tilt tilt({c.x, c.y - up}, {-0.60f - 11.f * left * left + p.face.lean.x,
+                                            -0.50f + 7.f * left * left + p.face.lean.y});
+    const float half = side * 0.37f;
+    const auto at = [&](float x, float y, float z) {
+        const auto q = tilt.project(c.x + x * half, c.y - up + y * half, z * half);
+        return Vec2{q.x, q.y};
     };
-    if (value % 2 == 1) pip(0.5f, 0.5f);
-    if (value >= 2) { pip(0.27f, 0.27f); pip(0.73f, 0.73f); }
-    if (value >= 4) { pip(0.73f, 0.27f); pip(0.27f, 0.73f); }
-    if (value == 6) { pip(0.27f, 0.5f); pip(0.73f, 0.5f); }
+    const auto cross = [](const Vec2& a, const Vec2& b, const Vec2& d) {
+        return (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x);
+    };
+    for (const float r : {0.62f, 0.52f, 0.42f}) // on the table, lighter as it hops
+        p.ellipse({c.x, c.y + side * 0.50f}, side * r, side * r * 0.24f, p.black(0.10f - 0.05f * left));
+
+    // The whole of it: around its eight corners.
+    std::array<Vec2, 8> corners;
+    for (int i = 0; i < 8; ++i) corners[static_cast<std::size_t>(i)] = at(i & 1 ? 1.f : -1.f, i & 2 ? 1.f : -1.f, i & 4 ? 1.f : -1.f);
+    std::array<Silhouette::Corner, 8> hull;
+    std::size_t count = 0;
+    Vec2 now = *std::min_element(corners.begin(), corners.end(), [](const Vec2& a, const Vec2& b) { return a.x < b.x; });
+    const Vec2 first = now;
+    do {
+        hull[count++] = {now, side * 0.09f};
+        Vec2 next = corners[0];
+        for (const Vec2& other : corners) {
+            const bool same = std::hypot(next.x - now.x, next.y - now.y) < 0.01f;
+            if (same || cross(now, next, other) < -0.001f) next = other;
+        }
+        now = next;
+    } while (count < hull.size() && std::hypot(now.x - first.x, now.y - first.y) > 0.01f);
+    p.ren.drawSilhouette(Silhouette(hull.data(), count), Color(0.93f, 0.94f, 0.97f, p.a), Color(0.68f, 0.70f, 0.76f, p.a));
+
+    // Its faces, those that look here: `a` goes right and `b` down on each.
+    const auto on = [&](int face, float a, float b) {
+        switch (face) {
+            case 0: return at(a, b, 1.f);   // 5, the front
+            case 1: return at(-a, b, -1.f); // 2
+            case 2: return at(1.f, b, -a);  // 3
+            case 3: return at(-1.f, b, a);  // 4
+            case 4: return at(a, -1.f, b);  // 1, on top
+            default: return at(a, 1.f, -b); // 6
+        }
+    };
+    constexpr int kValues[6] = {5, 2, 3, 4, 1, 6};
+    for (int face = 0; face < 6; ++face) {
+        constexpr float kIn = 0.94f;
+        const std::array<Silhouette::Corner, 4> edge{{{on(face, -kIn, -kIn), side * 0.12f}, {on(face, kIn, -kIn), side * 0.12f},
+                                                      {on(face, kIn, kIn), side * 0.12f}, {on(face, -kIn, kIn), side * 0.12f}}};
+        if (cross(edge[0].at, edge[1].at, edge[2].at) <= side * side * 0.01f) continue; // it looks away
+        const Vec2 looks = (on(face, 0.f, 0.f) - Vec2{c.x, c.y - up}) * (1.f / half);
+        const float light = std::clamp(0.91f - 0.13f * looks.y - 0.08f * looks.x, 0.70f, 1.f);
+        const auto lit = [&](float v) { return Color(v * light, v * light, std::min(1.f, v * light * 1.02f), p.a); };
+        p.ren.drawSilhouette(Silhouette(edge.data(), edge.size()), lit(1.f), lit(0.95f));
+        const auto pip = [&](float x, float y) {
+            std::array<Silhouette::Corner, 12> round;
+            for (std::size_t i = 0; i < round.size(); ++i) {
+                const float t = kTau * static_cast<float>(i) / static_cast<float>(round.size());
+                round[i] = {on(face, x + std::cos(t) * 0.17f, y + std::sin(t) * 0.17f), side};
+            }
+            const Color ink = p.accent();
+            const Color dark(ink.r * light, ink.g * light, ink.b * light, ink.a);
+            p.ren.drawSilhouette(Silhouette(round.data(), round.size()), dark, dark);
+        };
+        const int value = kValues[face];
+        if (value % 2 == 1) pip(0.f, 0.f);
+        if (value >= 2) { pip(-0.48f, -0.48f); pip(0.48f, 0.48f); }
+        if (value >= 4) { pip(0.48f, -0.48f); pip(-0.48f, 0.48f); }
+        if (value == 6) { pip(-0.48f, 0.f); pip(0.48f, 0.f); }
+    }
 }
 
 void drawRandomGame(const Pen& p) {

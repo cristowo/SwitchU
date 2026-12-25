@@ -82,7 +82,7 @@ public:
     // own; then where it is now.
     void leanTo(const nxui::Vec2& angles, bool swings) { m_leanTarget = angles; m_swings = swings; }
     nxui::Vec2 lean() const {
-        const float shown = isPin() ? 1.f : isCardCase() ? 0.f : std::clamp(m_cartridge, 0.f, 1.f);
+        const float shown = isWidget() ? 1.f : isCardCase() ? 0.f : std::clamp(m_cartridge, 0.f, 1.f);
         return {m_lean.x + switchu::widgets::pinSwing(m_swingTime) * m_swing * shown, m_lean.y};
     }
 
@@ -130,6 +130,8 @@ public:
     // Not owned (WiiUMenuApp::folderLogoTexture keeps it alive).
     void setFolderLogo(nxui::Texture* logo) { m_folderLogo = logo; }
     void setFolderStyleIndex(int index) { m_folderStyleIndex = index; }
+    // Its tile does not turn: what it shows does (WidgetFace::lean).
+    bool isWidget() const { return m_entryKind == GridEntryKind::Widget; }
     // A pin with its picture: only that, no tile behind it.
     bool isPin() const {
         return m_entryKind == GridEntryKind::Widget && m_face.type == switchu::widgets::WidgetType::Pin

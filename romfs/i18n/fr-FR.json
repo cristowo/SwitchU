@@ -402,7 +402,7 @@
     },
     "sleep": {
       "turntable_3d": "Musique en 3D",
-      "turntable_3d_desc": "Une platine dans le menu de musique ; le disque et sa pochette sur l'écran verrouillé avec la pochette. Le stick droit les bouge ; le volume est ZL + stick droit.",
+      "turntable_3d_desc": "Une platine dans le menu de musique ; le disque et sa pochette sur l'écran verrouillé avec la pochette ; et les deux dans le widget de musique. Le stick droit les bouge ; le volume est ZL + stick droit.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -562,7 +562,7 @@
     "tile_box_square": "Boîte carrée",
     "tile_box": "Boîte",
     "row_3d": "Jaquettes en 3D",
-    "row_3d_desc": "Déplace-les avec le stick droit. Par jeu : choisis celle de chacun dans ses options (X).",
+    "row_3d_desc": "Déplace-les avec le stick droit. Par jeu : choisis celle de chacun en maintenant R, ou dans ses options (X).",
     "tile_cartridge": "Cartouche",
     "tab_game": "Jeu",
     "tile_size": "Taille de la tuile",

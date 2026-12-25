@@ -175,7 +175,7 @@
     },
     "sleep": {
       "turntable_3d": "Música em 3D",
-      "turntable_3d_desc": "Um toca-discos no menu de música; o disco com a sua capa na tela de bloqueio com capa. O analógico direito os move; o volume é ZL + analógico direito.",
+      "turntable_3d_desc": "Um toca-discos no menu de música; o disco com a sua capa na tela de bloqueio com capa; e os dois no widget de música. O analógico direito os move; o volume é ZL + analógico direito.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -334,7 +334,7 @@
     "tile_box_square": "Caixa quadrada",
     "tile_box": "Caixa",
     "row_3d": "Capas em 3D",
-    "row_3d_desc": "Mova-as com o analógico direito. Por jogo: escolha o de cada um nas opções dele (X).",
+    "row_3d_desc": "Mova-as com o analógico direito. Por jogo: escolha o de cada um segurando R, ou nas opções dele (X).",
     "tile_cartridge": "Cartucho",
     "tab_game": "Jogo",
     "size": "Tamanho",

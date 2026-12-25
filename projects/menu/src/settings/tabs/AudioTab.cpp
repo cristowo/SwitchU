@@ -31,12 +31,13 @@ void settings::tabs::addSourceSelector(SettingsScreen::Tab& tab, const std::stri
     tab.items.push_back(std::move(it));
 }
 
-void settings::tabs::addTurntableRow(SettingsScreen::Tab& tab, bool& on, SettingsScreen::BoolCb& callback) {
+namespace {
+void addTurntableRow(SettingsScreen::Tab& tab, bool& on, SettingsScreen::BoolCb& callback) {
     auto& i18n = nxui::I18n::instance();
     SettingsScreen::SettingItem it;
     it.label = i18n.tr("settings.sleep.turntable_3d", "Music in 3D");
     it.description = i18n.tr("settings.sleep.turntable_3d_desc",
-        "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on. The right stick moves them; the volume is ZL + right stick.");
+        "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on; both in the music widget too. The right stick moves them; the volume is ZL + right stick.");
     it.type = SettingsScreen::ItemType::Toggle;
     it.boolVal = on;
     it.anim01 = on ? 1.f : 0.f;
@@ -47,7 +48,6 @@ void settings::tabs::addTurntableRow(SettingsScreen::Tab& tab, bool& on, Setting
     tab.items.push_back(std::move(it));
 }
 
-namespace {
 void addVolume(SettingsScreen::Tab& tab, const std::string& label, float& volume,
                SettingsScreen::FloatCb& callback) {
     SettingsScreen::SettingItem it;

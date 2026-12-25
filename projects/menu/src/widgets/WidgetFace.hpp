@@ -84,6 +84,7 @@ struct FaceLive {
 
     float hopAge = 10.f;          // seconds since the frog was asked to hop
     float rollAge = 10.f;         // seconds since the die was thrown
+    bool music3d = false;         // the turntable and the sleeve, in space
 };
 
 /// One widget: what it was set to, and its own picture.
@@ -103,7 +104,7 @@ struct WidgetFace {
     float zoom = 1.f, focusX = 0.5f, focusY = 0.5f;
     nxui::Texture* logo = nullptr; // a pin's outline (PinArt)
     nxui::Color border{0.f, 0.f, 0.f, 0.f}; // a pin's
-    nxui::Vec2 lean{};            // how a pin is turned (nxui::Tilt)
+    nxui::Vec2 lean{};            // how what it shows in space is turned (nxui::Tilt)
     float halo = 0.f;             // 0-1: the light around a pin that is chosen
     nxui::Color accent = nxui::Color::white();
     bool light = false;           // the theme's mode

@@ -565,15 +565,16 @@ void IconGrid::leanFocused(const nxui::Vec2& angles, bool swings) {
     const nxui::Widget* focused = m_focus.current();
     for (auto& icon : m_allIcons) {
         const bool leans = icon.get() == focused && !icon->isGifted()
-            && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isPin());
+            && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isWidget());
         icon->leanTo(leans ? angles : nxui::Vec2{}, leans && swings);
     }
 }
 
 nxui::Vec2 IconGrid::anglesOf(const nxui::Widget* tile) const {
     for (int i = 0; i < (int)m_allIcons.size(); ++i)
-        if (m_allIcons[(std::size_t)i].get() == tile)
-            return nxui::Vec2{cartridgeTurn(i), 0.f} + m_allIcons[(std::size_t)i]->lean();
+        if (const auto& icon = m_allIcons[(std::size_t)i]; icon.get() == tile)
+            return icon->isWidget() && !icon->isPin() ? nxui::Vec2{}
+                : nxui::Vec2{cartridgeTurn(i), 0.f} + icon->lean();
     return {};
 }
 

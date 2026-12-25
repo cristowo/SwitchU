@@ -180,7 +180,6 @@ SettingsScreen::Tab settings::tabs::LockTab::build(SettingsScreen& screen) {
             screen.*mask &= ~to;
             if (screen.*changed) (screen.*changed)(screen.*mask);
         };
-        addTurntableRow(t, screen.m_turntable3d, screen.m_turntable3dCb);
         for (std::size_t row = hidden - 2; row <= hidden; ++row)
             t.items[row].onChange = [yields, hides = row == hidden,
                                      set = std::move(t.items[row].onChange)](SettingItem& self) {
@@ -196,7 +195,6 @@ SettingsScreen::Tab settings::tabs::LockTab::build(SettingsScreen& screen) {
             tab.items[hidden - 2].intVal = screen.m_lockMusic;
             tab.items[hidden - 1].intVal = screen.m_lockStyle;
             tab.items[hidden].intVal = screen.m_lockHidden;
-            tab.items[hidden + 1].boolVal = screen.m_turntable3d;
             // The Album's pictures, once read (startLockPictures).
             if (screen.m_lockPicturesTask.valid() && !base.dropdownOpen() &&
                 screen.m_lockPicturesTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
