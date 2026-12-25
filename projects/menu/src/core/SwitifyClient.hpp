@@ -50,13 +50,6 @@ struct NowPlaying : PlayStatus {
     std::string title;
     std::string artist;
     std::string album;
-
-    // Everything a static display depends on (no progress/volume).
-    bool sameDisplay(const NowPlaying& other) const {
-        return state == other.state && hasTrack == other.hasTrack &&
-               playing == other.playing && refused == other.refused && title == other.title &&
-               artist == other.artist;
-    }
 };
 
 struct BrowseItem {

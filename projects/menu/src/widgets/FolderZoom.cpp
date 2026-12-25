@@ -109,6 +109,10 @@ void FolderZoom::onRender(nxui::Renderer& ren) {
     const nxui::Rect r = m_panel.value();
     const float cr = m_radius.value();
 
+    if (m_case) {
+        switchu::folders::drawOpenCase(ren, *m_case, r, cr, m_tint.withAlpha(1.f), fade);
+        return;
+    }
     // Near folder-title glass weight so heroes read clearly through the plate.
     if (ren.gpu().offscreenReady())
         ren.drawLiquidGlass(2, r, cr, m_tint.withAlpha(0.06f), fade * 0.70f, 0.04f);

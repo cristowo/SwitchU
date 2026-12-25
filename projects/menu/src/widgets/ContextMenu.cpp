@@ -18,19 +18,18 @@ ContextMenu::ContextMenu() {
     setBlurEnabled(false);
     setPanelOpacity(0.96f);
 
-    addDirectionAction(nxui::FocusDirection::UP, [this]() {
-        if (m_gridPicker) stepGrid(0, -1); else moveSelection(-1);
-    });
-    addDirectionAction(nxui::FocusDirection::DOWN, [this]() {
-        if (m_gridPicker) stepGrid(0, 1); else moveSelection(1);
-    });
-    // A list has nothing sideways; the picker steps columns.
-    addDirectionAction(nxui::FocusDirection::LEFT, [this]() {
-        if (m_gridPicker) stepGrid(-1, 0);
-    });
-    addDirectionAction(nxui::FocusDirection::RIGHT, [this]() {
-        if (m_gridPicker) stepGrid(1, 0);
-    });
+    // A list has nothing sideways; the pickers step columns.
+    const auto onDirection = [this](nxui::FocusDirection direction, int columns, int rows) {
+        addDirectionAction(direction, [this, columns, rows]() {
+            if (m_shells) stepShell(columns, rows);
+            else if (m_gridPicker) stepGrid(columns, rows);
+            else if (rows != 0) moveSelection(rows);
+        });
+    };
+    onDirection(nxui::FocusDirection::UP, 0, -1);
+    onDirection(nxui::FocusDirection::DOWN, 0, 1);
+    onDirection(nxui::FocusDirection::LEFT, -1, 0);
+    onDirection(nxui::FocusDirection::RIGHT, 1, 0);
     addAction(static_cast<std::uint64_t>(nxui::Button::A),
               [this]() { activateSelected(); });
     addAction(static_cast<std::uint64_t>(nxui::Button::B),
@@ -58,7 +57,7 @@ int ContextMenu::firstEnabled(int preferred) const {
 void ContextMenu::show(const nxui::Rect& anchor, std::string title,
                        std::vector<Item> items, int selected,
                        VoidCallback onCancel) {
-    const bool refresh = m_active && !m_gridPicker && title == m_title;
+    const bool refresh = m_active && !m_gridPicker && !m_shells && title == m_title;
     m_title = std::move(title);
     m_items = std::move(items);
     m_touchSeen = false;
@@ -71,6 +70,7 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     m_touchWasSelected = false;
     m_gridPicker = false;
     m_onGridChange = {};
+    m_shells.reset();
 
     const float titleBand = m_title.empty() ? 0.f : kTitleHeight + kItemGap;
     place(anchor, kPanelPadding * 2.f + titleBand
@@ -93,6 +93,7 @@ void ContextMenu::showGridPicker(const nxui::Rect& anchor, std::string title,
     m_touchItem = -1;
     m_touchWasSelected = false;
     m_gridPicker = true;
+    m_shells.reset();
     m_pickColumns = m_pickStartColumns = std::clamp(columns, 1, kPickMaxColumns);
     m_pickRows = m_pickStartRows = std::clamp(rows, 1, kPickMaxRows);
     m_onGridChange = std::move(onChange);
@@ -138,8 +139,16 @@ void ContextMenu::place(const nxui::Rect& anchor, float panelHeight, bool animat
     setVisible(true);
 }
 
+void ContextMenu::applyPick() {
+    if (m_pickWait <= 0.f) return;
+    m_pickWait = 0.f;
+    // Copy: the callback may hide this menu, which clears the member.
+    if (auto onChange = m_onGridChange) onChange(m_pickColumns, m_pickRows);
+}
+
 void ContextMenu::hide(bool notify) {
     if (!m_active && !isVisible()) return;
+    applyPick();
     m_active = false;
     setVisible(false);
     m_items.clear();
@@ -148,6 +157,7 @@ void ContextMenu::hide(bool notify) {
     m_onGridChange = {};
     m_pickAllowed = {};
     m_pickFollowColumns = 0;
+    m_shells.reset();
     if (notify && m_onClose) m_onClose();
 }
 
@@ -180,6 +190,7 @@ void ContextMenu::followGrid() {
     m_pickFollowing = true;
     m_pickColumns = m_pickFollowColumns;
     m_pickRows = m_pickFollowRows;
+    m_pickWait = 0.f;
     if (m_onNavigate) m_onNavigate();
     // Copy: the callback may hide this menu, which clears the member.
     if (auto onChange = m_onGridChange) onChange(0, 0);
@@ -195,11 +206,14 @@ void ContextMenu::stepGrid(int columns, int rows) {
     m_pickColumns = nextColumns;
     m_pickRows = nextRows;
     if (m_onNavigate) m_onNavigate();
-    // Copy: the callback may hide this menu, which clears the member.
-    if (auto onChange = m_onGridChange) onChange(m_pickColumns, m_pickRows);
+    m_pickWait = 0.2f;
 }
 
 void ContextMenu::activateSelected() {
+    if (m_active && m_shells) {
+        keepShell();
+        return;
+    }
     if (m_active && m_gridPicker) {
         if (m_onActivate) m_onActivate();
         hide();
@@ -219,6 +233,7 @@ void ContextMenu::cancel() {
                          m_pickRows != m_pickStartRows ||
                          m_pickFollowing != m_pickStartFollowing)) {
         auto onChange = m_onGridChange;
+        m_pickWait = 0.f;
         m_pickColumns = m_pickStartColumns;
         m_pickRows = m_pickStartRows;
         m_pickFollowing = m_pickStartFollowing;
@@ -257,6 +272,11 @@ void ContextMenu::handleTouch(nxui::Input& input) {
     if (input.touchDown()) m_touchSeen = true;
     if (input.touchUp() && !m_touchSeen) return;
     if (input.touchUp()) m_touchSeen = false;
+    if (m_shells) {
+        const float dx = input.touchDeltaX(), dy = input.touchDeltaY();
+        if (input.touchUp() && dx * dx + dy * dy <= 400.f) tapShell(input.touchX(), input.touchY());
+        return;
+    }
     if (m_gridPicker) {
         // Tap an arrow to step, the mini screen or outside the panel to keep.
         if (!input.touchUp()) return;
@@ -310,6 +330,8 @@ void ContextMenu::handleTouch(nxui::Input& input) {
 void ContextMenu::update(float dt) {
     if (!m_active) return;
     m_reveal.update(dt);
+    if (m_pickWait > dt) m_pickWait -= dt;
+    else applyPick();
     nxui::GlassWidget::update(dt);
 }
 
@@ -317,6 +339,8 @@ void ContextMenu::render(nxui::Renderer& renderer) {
     if (!m_active || !isVisible()) return;
     const float reveal = std::clamp(m_reveal.value(), 0.f, 1.f);
     const nxui::Rect saved = rect();
+    if (m_shells)
+        renderer.drawRect({0.f, 0.f, m_canvasW, m_canvasH}, nxui::Color(0.02f, 0.04f, 0.06f, 0.62f * reveal));
     const float width = saved.width * reveal;
     const float height = saved.height * reveal;
     setRect({saved.x + (saved.width - width) * 0.5f,
@@ -337,6 +361,10 @@ void ContextMenu::render(nxui::Renderer& renderer) {
     }
     if (m_gridPicker) {
         renderGridPicker(renderer, reveal);
+        return;
+    }
+    if (m_shells) {
+        renderShellPicker(renderer, reveal);
         return;
     }
 

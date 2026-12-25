@@ -1,4 +1,5 @@
 #pragma once
+#include "core/AppLayoutMode.hpp"
 #include "core/WidgetStore.hpp"
 #include <functional>
 
@@ -21,7 +22,8 @@ public:
         nxui::Texture* icon = nullptr;
         bool gameCard = false;
         bool suspended = false;
-        bool canMove = true;
+        bool canMove = true;                // on HOME, not in a folder
+        unsigned hiddenViews = 0;           // of HOME's views (homeViewBit), those it is hidden from
         bool canResize = true;
         bool onSidebar = false;             // one of the side panel's buttons
         bool sidebarFull = false;           // the panel has no room for another
@@ -38,8 +40,18 @@ public:
         bool hasPosterArt = false;
         bool hasPosterWideArt = false;
         bool hasSquareCoverArt = false;
+        // Its cartridge on the row where each game has its own (RowShape::Mixed),
+        // the colour of those that chose none, and its cover's.
+        RowShape shell = RowShape::Cartridge;
+        int shellColor = kShellSameColor;
+        int othersColor = kShellOwnColor;
+        int coverColor = -1;
+        bool ownShellsShown = false; // the row is that one
     };
 
+    /// The one of its covers that its square tiles, or (Wide) the wide ones, show;
+    /// None among the wide ones: there is not any.
+    static ArtworkKind faceOf(std::uint64_t titleId, RowShape art);
     // What the size preview draws with; looked up each frame (null: not
     // loaded yet, or there is none).
     void setPreviewArt(std::function<nxui::Texture*(ArtworkKind)> provider) {
@@ -68,9 +80,11 @@ public:
                                 bool hasHeroPresentation = false,
                                 bool hasSquareCover = false);
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
+    void onShellChange(std::function<void(RowShape, int color)> cb) { m_shellCb = std::move(cb); }
+    void onShowOwnShells(VoidCb cb) { m_showOwnShellsCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onToggleSidebar(VoidCb cb) { m_toggleSidebarCb = std::move(cb); }
-    void onHide(VoidCb cb) { m_hideCb = std::move(cb); }
+    void onHiddenViewsChange(IntCb cb) { m_hiddenViewsCb = std::move(cb); }
     void onResize(IntCb cb) { m_resizeCb = std::move(cb); }
     void onCloseSoftware(VoidCb cb) { m_closeSoftwareCb = std::move(cb); }
     void onDeleteSoftware(VoidCb cb) { m_deleteSoftwareCb = std::move(cb); }
@@ -106,6 +120,9 @@ protected:
     bool handleCustomNavDown() override { return usesCustomContentLayout() && jumpSizeGroup(+1); }
 
 private:
+    Tab shellTab();
+    std::function<void(RowShape, int)> m_shellCb;
+    VoidCb m_showOwnShellsCb;
     bool stepSize(int delta);
     bool jumpSizeGroup(int delta);
     int m_sizeTab = -1;
@@ -114,7 +131,7 @@ private:
     // game does not have yet, for X to look for it.
     std::array<ArtworkKind, 3> m_previewKind{};
     void resetPreviewKinds();
-    ArtworkKind squareKind() const; // the one square tiles (and the header) show
+    ArtworkKind squareKind() const { return faceOf(m_game.titleId, RowShape::Square); } // (and the header)
     nxui::Texture* artOf(ArtworkKind kind) const;
     bool hasArt(ArtworkKind kind) const;
     // The cover the tiles of a shape really show; None: the game's own icon.
@@ -132,7 +149,7 @@ private:
     VoidCb m_moveCb;
     VoidCb m_renameCb;
     VoidCb m_toggleSidebarCb;
-    VoidCb m_hideCb;
+    IntCb m_hiddenViewsCb;
     IntCb m_resizeCb;
     VoidCb m_closeSoftwareCb;
     VoidCb m_deleteSoftwareCb;

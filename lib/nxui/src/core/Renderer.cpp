@@ -816,10 +816,7 @@ void Renderer::applyWave(float time, float amplitude, float frequency) {
 // Geometry emission
 
 void Renderer::addVertex(float x, float y, float u, float v, const Color& c) {
-    if (m_vtxCount >= GpuDevice::MAX_VERTICES) {
-        std::printf("[Renderer] WARN: vertex buffer full (%u)\n", m_vtxCount);
-        return;
-    }
+    if (m_vtxCount >= GpuDevice::MAX_VERTICES) return; // (the menu logs how full it got)
     auto& vtx  = m_vtxBase[m_vtxCount++];
     vtx.x = x; vtx.y = y; vtx.w = 1.f;
     if (m_tilted) {

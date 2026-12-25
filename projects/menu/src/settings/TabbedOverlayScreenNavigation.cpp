@@ -390,6 +390,17 @@ bool TabbedOverlayScreen::wantsFastNavRepeat() const {
     return items[raw].type == ItemType::Slider;
 }
 
+bool TabbedOverlayScreen::moveBetweenCheckLines(int dir) {
+    const int raw = rawIndexFromFocusable(m_contentIdx);
+    auto& items = m_tabs[m_tabIndex].items;
+    if (raw < 0 || raw >= (int)items.size() || items[raw].checkBeside(dir) < 0) return false;
+    items[raw].actionButtonFocus = items[raw].checkBeside(dir);
+    scrollToFocused();
+    if (m_navSfxCb) m_navSfxCb();
+    announceCurrentFocus();
+    return true;
+}
+
 void TabbedOverlayScreen::onNavUp() {
     if (!m_active || m_animating) return;
     // Always offer custom nav first (Theme Shop Icon Shop sits between Icons and
@@ -435,12 +446,15 @@ void TabbedOverlayScreen::onNavUp() {
         return;
     }
 
+    if (moveBetweenCheckLines(-1)) return;
     if (m_contentIdx > 0) {
         int prevFocus = 0;
         {
             int raw = rawIndexFromFocusable(m_contentIdx);
             if (raw >= 0 && raw < (int)m_tabs[m_tabIndex].items.size()) {
-                prevFocus = m_tabs[m_tabIndex].items[raw].actionButtonFocus;
+                const auto& before = m_tabs[m_tabIndex].items[raw];
+                prevFocus = before.isChecks() ? before.actionButtonFocus % before.columnsOfChecks()
+                                              : before.actionButtonFocus;
                 m_tabs[m_tabIndex].items[raw].actionButtonFocus = 0;
             }
         }
@@ -451,7 +465,7 @@ void TabbedOverlayScreen::onNavUp() {
                 auto& next = m_tabs[m_tabIndex].items[raw];
                 // A box column stays put from one checkbox row to the next.
                 next.actionButtonFocus = next.isChecks()
-                    ? std::min(prevFocus, (int)next.checkGlyphs.size() - 1)
+                    ? next.checkEntered(prevFocus, true)
                     : (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
             }
         }
@@ -521,12 +535,15 @@ void TabbedOverlayScreen::onNavDown() {
         return;
     }
 
+    if (moveBetweenCheckLines(1)) return;
     if (m_contentIdx < focusableCount() - 1) {
         int prevFocus = 0;
         {
             int raw = rawIndexFromFocusable(m_contentIdx);
             if (raw >= 0 && raw < (int)m_tabs[m_tabIndex].items.size()) {
-                prevFocus = m_tabs[m_tabIndex].items[raw].actionButtonFocus;
+                const auto& before = m_tabs[m_tabIndex].items[raw];
+                prevFocus = before.isChecks() ? before.actionButtonFocus % before.columnsOfChecks()
+                                              : before.actionButtonFocus;
                 m_tabs[m_tabIndex].items[raw].actionButtonFocus = 0;
             }
         }
@@ -537,7 +554,7 @@ void TabbedOverlayScreen::onNavDown() {
                 auto& next = m_tabs[m_tabIndex].items[raw];
                 // A box column stays put from one checkbox row to the next.
                 next.actionButtonFocus = next.isChecks()
-                    ? std::min(prevFocus, (int)next.checkGlyphs.size() - 1)
+                    ? next.checkEntered(prevFocus, false)
                     : (prevFocus == 1 && next.hasSecondaryAction()) ? 1 : 0;
             }
         }
@@ -703,6 +720,14 @@ void TabbedOverlayScreen::scrollToFocused() {
         if (itemFocusable(item)) {
             if (focusIndex == m_contentIdx) {
                 focusedHeight = height;
+                if (item.isChecks() && item.linesOfChecks() > 1) { // only the line of the focused box
+                    const float line = item.extraHeight / static_cast<float>(item.linesOfChecks());
+                    const float before = height - item.extraHeight
+                        + line * static_cast<float>(item.actionButtonFocus / item.columnsOfChecks());
+                    focusedHeight = line;
+                    if (item.actionButtonFocus < item.columnsOfChecks()) focusedHeight += before; // and its title
+                    else itemY += before;
+                }
                 break;
             }
             ++focusIndex;

@@ -1,4 +1,7 @@
 {
+  "packedit": {
+    "view_cartridges": "表示切替：棚"
+  },
   "gamecard": {
     "read_failed_title": "ゲームカード",
     "read_failed": "ゲームカードを読み込めませんでした。一度抜いて、もう一度差し込んでください。"
@@ -7,6 +10,7 @@
     "refused": "Spotifyから音声が届きません。再試行中…"
   },
   "lockscreen": {
+    "music_volume": "ZL＋右スティック：音量",
     "sunday": "日曜日",
     "monday": "月曜日",
     "tuesday": "火曜日",
@@ -194,6 +198,7 @@
     "music": "ミュージック"
   },
   "hint": {
+    "shell_change": "形と色",
     "repeat": "繰り返し",
     "voice": "音声",
     "options": "オプション",
@@ -438,6 +443,8 @@
       "device_actions": "デバイス操作"
     },
     "sleep": {
+      "turntable_3d": "音楽を3D表示",
+      "turntable_3d_desc": "音楽メニューではターンテーブル、ジャケットを表示したロック画面ではレコードとジャケット。右スティックで動かせます。音量はZL＋右スティック。",
       "1min": "1分",
       "3min": "3分",
       "5min": "5分",
@@ -549,6 +556,28 @@
     "set_default": "デフォルトに設定"
   },
   "game": {
+    "on_home": "HOMEメニュー",
+    "show_in": "表示するビュー",
+    "show_in_desc": "チェックを外すとそのビューから隠れます（削除はされません）。戻すには、ここか、そのビューで＋を押します。",
+    "view_cartridges": "棚",
+    "row_icons_section": "ロゴと横のアイコン",
+    "tile_mixed": "ゲームごと",
+    "color_original": "オリジナル",
+    "color_cover": "カバーに合わせる",
+    "color_same": "ほかと同じ",
+    "shell_color": "このカバーの色",
+    "shell_color_desc": "「カバーに合わせる」では、それぞれの画像の主な色になります。",
+    "own_shell": "このゲームのカートリッジ",
+    "own_shell_desc": "棚の表示と、カバーが「ゲームごと」の1列表示で使われます。",
+    "own_shell_color": "色",
+    "own_shells": "ゲームごとのカートリッジを表示",
+    "own_shells_button": "オンにする",
+    "own_shells_desc": "今は1列表示ですべて同じです。「ゲームごと」に切り替えます。",
+    "tile_box_band": "帯付きパッケージ",
+    "tile_box_square": "正方形パッケージ",
+    "tile_box": "パッケージ",
+    "row_3d": "3Dカバー",
+    "row_3d_desc": "右スティックで動かせます。ゲームごと：各ゲームのオプション（X）で選びます。",
     "tile_cartridge": "カートリッジ",
     "tab_game": "ゲーム",
     "tile_size": "タイルサイズ",
@@ -596,6 +625,19 @@
     }
   },
   "folder": {
+    "inside": "中身",
+    "move_title": "フォルダーを移動",
+    "tab": "フォルダー",
+    "case_view": "開いたケースで表示",
+    "case_view_desc": "フォルダーの中で、ゲームがケースに並びます。フォルダー内の+でも変更できます。",
+    "case_view_on": "オン",
+    "case_view_off": "オフ",
+    "case_games": "ゲームのふち",
+    "case_games_desc": "開いたケースのグリッド表示で使います。",
+    "case_no_border": "なし",
+    "style_case": "カードケース",
+    "color_white": "ホワイト",
+    "color_black": "ブラック",
     "create": "フォルダーを作成",
     "create_hint": "Aでフォルダーを作成。",
     "open": "開く",
@@ -660,6 +702,14 @@
     "custom_poster_desc": "SteamGridDBで縦長アートを検索します。"
   },
   "widget": {
+    "pin_yours": "自分の画像",
+    "pin": "ピンバッジ",
+    "about_pin": "形に沿って切り抜いたふち付きPNG",
+    "pin_add": "ピンバッジを付ける",
+    "pin_border": "ふち",
+    "pin_border_desc": "画像の形に沿って付きます",
+    "pin_no_border": "ふちなし",
+    "pin_picture_desc": "自分の画像：背景が透明なPNG（2048pxまで）を config/SwitchU/widgets/assets に入れます",
     "photo_formats": "SteamGridDBの画像",
     "format_icon": "アイコン",
     "format_hero": "背景",

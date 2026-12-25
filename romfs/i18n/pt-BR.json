@@ -1,4 +1,22 @@
 {
+  "packedit": {
+    "view_cartridges": "Mudar visualização: estante"
+  },
+  "folder": {
+    "inside": "Por dentro",
+    "move_title": "Mover pasta",
+    "tab": "Pasta",
+    "case_view": "Ver como o estojo aberto",
+    "case_view_desc": "Dentro da pasta, os jogos ficam no estojo. Também com + na pasta.",
+    "case_view_on": "Sim",
+    "case_view_off": "Não",
+    "case_games": "Borda dos jogos",
+    "case_games_desc": "No estojo aberto, na vista em grade.",
+    "case_no_border": "Sem borda",
+    "style_case": "Estojo",
+    "color_white": "Branco",
+    "color_black": "Preto"
+  },
   "gamecard": {
     "read_failed_title": "Cartão de jogo",
     "read_failed": "Não foi possível ler o cartão de jogo. Retire-o e insira-o novamente."
@@ -155,6 +173,8 @@
       "not_connected": "Not connected"
     },
     "sleep": {
+      "turntable_3d": "Música em 3D",
+      "turntable_3d_desc": "Um toca-discos no menu de música; o disco com a sua capa na tela de bloqueio com capa. O analógico direito os move; o volume é ZL + analógico direito.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -292,6 +312,28 @@
     "title": "Quem vai jogar?"
   },
   "game": {
+    "on_home": "No menu HOME",
+    "show_in": "Visões em que aparece",
+    "show_in_desc": "Desmarque uma e ele sai dela, sem ser desinstalado. Para trazê-lo de volta: aqui, ou com + nessa visão.",
+    "view_cartridges": "Estante",
+    "row_icons_section": "Logótipo e ícones laterais",
+    "tile_mixed": "Por jogo",
+    "color_original": "Original",
+    "color_cover": "Conforme a capa",
+    "color_same": "Como os outros",
+    "shell_color": "Cor destas capas",
+    "shell_color_desc": "Conforme a capa: cada um usa a cor principal da sua imagem.",
+    "own_shell": "Cartucho deste jogo",
+    "own_shell_desc": "Na estante, e na de uma fila com as capas em \"Por jogo\".",
+    "own_shell_color": "A sua cor",
+    "own_shells": "Mostrar o cartucho de cada jogo",
+    "own_shells_button": "Ativar",
+    "own_shells_desc": "A vista de uma fila usa agora o mesmo para todos. Isto muda-a para \"Por jogo\".",
+    "tile_box_band": "Caixa com faixa",
+    "tile_box_square": "Caixa quadrada",
+    "tile_box": "Caixa",
+    "row_3d": "Capas em 3D",
+    "row_3d_desc": "Mova-as com o analógico direito. Por jogo: escolha o de cada um nas opções dele (X).",
     "tile_cartridge": "Cartucho",
     "tab_game": "Jogo",
     "size": "Tamanho",
@@ -459,6 +501,7 @@
     }
   },
   "hint": {
+    "shell_change": "Forma e cor",
     "repeat": "Repetir",
     "voice": "Voz",
     "sort_custom": "Minha ordem",
@@ -638,6 +681,7 @@
     "playlist": "Playlist"
   },
   "lockscreen": {
+    "music_volume": "ZL + analógico direito: volume",
     "hint": "Pressione o mesmo botão três vezes.",
     "sunday": "Domingo",
     "monday": "Segunda-feira",
@@ -662,6 +706,14 @@
     "music_reconnecting": "Reconectando..."
   },
   "widget": {
+    "pin_yours": "Suas",
+    "pin": "Pin",
+    "about_pin": "Um PNG recortado pela silhueta, com borda",
+    "pin_add": "Colocar um pin",
+    "pin_border": "Borda",
+    "pin_border_desc": "Segue a silhueta da imagem",
+    "pin_no_border": "Sem borda",
+    "pin_picture_desc": "As suas: PNG com fundo transparente, até 2048 px, em config/SwitchU/widgets/assets",
     "photo_formats": "A arte no SteamGridDB",
     "format_icon": "Ícone",
     "format_hero": "Fundo",

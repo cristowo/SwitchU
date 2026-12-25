@@ -3,6 +3,8 @@
 #include <nxui/core/Texture.hpp>
 #include <nxui/core/Animation.hpp>
 #include <nxui/Theme.hpp>
+#include "core/AppLayoutMode.hpp"
+#include "core/FolderStore.hpp"
 #include "core/GridModel.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include "widgets/WidgetFace.hpp"
@@ -15,6 +17,7 @@
 #include <future>
 #include <functional>
 #include <nxui/core/Types.hpp>
+#include <nxui/core/Silhouette.hpp>
 
 namespace nxui { class Font; class ThreadPool; }
 struct WidgetGifDecodeState;
@@ -37,11 +40,41 @@ public:
     void setPosterFrame(bool enabled) { m_posterFrame = enabled; }
     bool usesPosterFrame() const { return m_posterFrame; }
 
-    // How much of a cartridge it is (0 a tile, 1 a cartridge) and how far it is
-    // turned (nxui::Tilt), both set by the row as it draws it.
-    void setCartridge(float amount, float turn = 0.f) { m_cartridge = amount; m_turn = turn; }
-    // The square its icon fills on a cartridge of that size.
-    static nxui::Rect cartridgeLabel(const nxui::Rect& body);
+    // How much of a cartridge (or card, or box: `shell`) it is, 0 a tile, 1 the
+    // whole of it, and how far it is turned (nxui::Tilt). The row sets them as
+    // it draws it.
+    void setCartridge(float amount, float turn = 0.f, RowShape shell = RowShape::Square,
+                      int colorChoice = kShellOwnColor) {
+        m_cartridge = amount; m_turn = turn; m_shell = shell;
+        m_shellColor = shellColor(shell, colorChoice, m_coverColor);
+    }
+    // The shell of its own, on the row where each game has one, and its colour.
+    void setOwnShell(RowShape shell, int color) { m_ownShell = shell; m_ownShellColor = color; }
+    RowShape ownShell() const { return m_ownShell; }
+    int ownShellColor() const { return m_ownShellColor; }
+    // The main colour of its art (switchu::coverColor), once it is loaded.
+    void setCoverColor(int color) { m_coverColor = color; }
+    int coverColor() const { return m_coverColor; }
+    // Where its art goes on a shell of that size.
+    static nxui::Rect cartridgeLabel(RowShape shell, const nxui::Rect& body);
+    // The shell without its art, and before it the edge it shows when turned.
+    static void drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
+                          const nxui::Color& base, float radius, float light, float alpha);
+    static void drawShellSides(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
+                               float radius, float depth, const nxui::Color& color);
+    static nxui::Silhouette shellOutline(RowShape shell, const nxui::Rect& body, float radius);
+    // The corners of a small shell are not as round as a tile's.
+    static float labelRadius(RowShape shell, const nxui::Rect& label) {
+        return label.width * (isGameBox(shell) ? 0.012f : shell == RowShape::Gba ? 0.03f : 0.07f);
+    }
+    static float shellRadius(RowShape shell, float tileRadius, float width) {
+        return std::min(tileRadius, width * (isGameBox(shell) ? 0.04f : 0.105f));
+    }
+    // Over the art, once drawn: the cut of a card, the plastic of a box.
+    static void drawOverArt(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
+                             const nxui::Color& base, float light, float alpha);
+    // What the player chose (kShellOwnColor...), for a cover of that main colour.
+    static nxui::Color shellColor(RowShape shell, int choice = kShellOwnColor, int coverColor = -1);
     // Where the player leans it, and where it is on its way there.
     void leanTo(const nxui::Vec2& angles) { m_leanTarget = angles; }
     const nxui::Vec2& lean() const { return m_lean; }
@@ -90,6 +123,22 @@ public:
     // Not owned (WiiUMenuApp::folderLogoTexture keeps it alive).
     void setFolderLogo(nxui::Texture* logo) { m_folderLogo = logo; }
     void setFolderStyleIndex(int index) { m_folderStyleIndex = index; }
+    // A pin with its picture: only that, no tile behind it.
+    bool isPin() const {
+        return m_entryKind == GridEntryKind::Widget && m_face.type == switchu::widgets::WidgetType::Pin
+            && (m_widgetExternalTexture || !m_widgetAssetPath.empty());
+    }
+    // Chosen, the light goes around its shape: no frame.
+    bool hasOwnRing() const { return isPin() && m_widgetLogoTexture && m_widgetLogoTexture->valid(); }
+    // A folder drawn as a case for cards: it turns with the shells of the row.
+    bool isCardCase() const {
+        return m_entryKind == GridEntryKind::Folder
+            && m_folderStyleIndex == switchu::folders::kFolderStyleCase;
+    }
+    bool showsFolderPeek(const nxui::Texture* tex) const {
+        return std::find(m_folderPeeks.begin(), m_folderPeeks.begin() + m_folderPeekCount, tex)
+            != m_folderPeeks.begin() + m_folderPeekCount;
+    }
     void setFolderShowCover(bool show) { m_folderShowCover = show; }
     void setFolderCoverTexture(nxui::Texture* tex) { m_folderCover = tex; }
     nxui::Texture* folderCoverTexture() const { return m_folderCover; }
@@ -139,9 +188,18 @@ public:
     void allowWidgetImageAssetRetry();
     switchu::widgets::WidgetType widgetType() const { return m_face.type; }
     void copyWidgetPresentationFrom(GlossyIcon& source);
-    void setGridSpan(int columns, int rows) {
+    // `forShell`: the cells are its cartridge's (the grid of them), not a wide
+    // or tall face's.
+    void setGridSpan(int columns, int rows, bool forShell = false) {
         m_widgetColumns = std::max(1, columns);
         m_widgetRows = std::max(1, rows);
+        m_spanForShell = forShell;
+    }
+    bool hasWideFace() const {
+        return !m_spanForShell && switchu::widgets::isLandscapeWideGameTile(m_widgetColumns, m_widgetRows);
+    }
+    bool hasTallFace() const {
+        return !m_spanForShell && switchu::widgets::isTallPosterGameTile(m_widgetColumns, m_widgetRows);
     }
     // Non-owning. Shown until the full-size art arrives; null when unavailable.
     void setThumbnails(const nxui::Texture* iconAtlas, const nxui::Rect& iconSource,
@@ -196,11 +254,16 @@ protected:
     void onContentRender(nxui::Renderer& ren) override;
 
 private:
-    void drawCartridgeBody(nxui::Renderer& ren, const nxui::Rect& body, float light) const;
+    void drawCaseBackdrop(nxui::Renderer& ren, const nxui::Rect& cover, float radius, float alpha) const;
 
     std::string m_title;
     float m_cartridge = 0.f;
     float m_turn = 0.f;
+    RowShape m_shell = RowShape::Square;
+    nxui::Color m_shellColor{};
+    RowShape m_ownShell = RowShape::Cartridge;
+    int m_ownShellColor = kShellSameColor;
+    int m_coverColor = -1;
     float m_light = 1.f; // of the art, as it turns away
     nxui::Vec2 m_lean{};
     nxui::Vec2 m_leanTarget{};
@@ -278,6 +341,7 @@ private:
     switchu::widgets::WidgetFace m_face;
     const switchu::widgets::FaceLive* m_faceLive = nullptr; // the menu's
     int m_widgetColumns = 1;
+    bool m_spanForShell = false;
     int m_widgetRows = 1;
     std::string m_widgetAssetPath;
     std::string m_widgetLogoPath;

@@ -25,13 +25,14 @@ enum class WidgetType : std::uint8_t {
     Storage,
     Note,
     Countdown,
+    Pin, // a PNG cut out along its shape (core/PinArt.hpp)
 };
 
 /// Every type, in the order they are offered.
 inline constexpr WidgetType kWidgetTypes[] = {
     WidgetType::RecentlyPlayed, WidgetType::RandomGame,
     WidgetType::NowPlaying, WidgetType::SpotifyPlaylists,
-    WidgetType::ImagePin,
+    WidgetType::ImagePin, WidgetType::Pin,
     WidgetType::Clock, WidgetType::Calendar, WidgetType::Batteries,
     WidgetType::Storage, WidgetType::Profile,
     WidgetType::Frog, WidgetType::Note, WidgetType::Countdown,
@@ -94,6 +95,9 @@ inline constexpr bool isTallPosterGameTile(WidgetSize size) {
     return isTallPosterGameTile(size.columns, size.rows);
 }
 
+inline constexpr int kPinNoBorder = -1;
+inline constexpr int kPinWhite = 0x1ECECEF; // the white of addColorRows()
+
 struct Widget {
     std::uint32_t id = 0;
     WidgetType type = WidgetType::Clock;
@@ -110,9 +114,10 @@ struct Widget {
     float focusX = 0.5f, focusY = 0.5f;
     bool logo = false;          // its game's logo over it
     std::array<PhotoArt, 3> art{}; // by shape: square, wide, tall
-    // A photo and the last game: A starts the game.
+    int border = kPinWhite;     // a pin's: a folder's colour (FolderPalette), or none
+    // A photo, a pin and the last game: A starts the game.
     bool launch = true;
-    std::uint64_t launchId = 0; // a photo: that game rather than the one it shows
+    std::uint64_t launchId = 0; // a photo or a pin: that game rather than the one it shows
 };
 
 inline constexpr std::size_t kMaxWidgetText = 200;

@@ -5,10 +5,13 @@
 #include <nxui/core/Font.hpp>
 #include <nxui/core/Input.hpp>
 #include <nxui/Theme.hpp>
+#include "core/AppLayoutMode.hpp"
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ContextMenu final : public nxui::GlassWidget {
@@ -58,6 +61,19 @@ public:
     }
     bool isGridPicker() const { return m_active && m_gridPicker; }
     bool gridPickerCanFollow() const { return isGridPicker() && m_pickFollowColumns > 0; }
+    // One game's shell and its colour (ContextMenuShells.cpp).
+    struct ShellPicker {
+        std::vector<std::pair<RowShape, std::string>> shells;
+        std::vector<std::pair<int, std::string>> colors; // as a folder's, or kShell...Color
+        RowShape shell = RowShape::Cartridge;            // now
+        int color = kShellSameColor;
+        // The game in that shell, as large as it fits there.
+        std::function<void(nxui::Renderer&, const nxui::Rect&, RowShape, int, float opacity)> draw;
+        std::function<nxui::Color(RowShape, int)> colorOf;
+        std::function<void(RowShape, int)> onChoose; // A, with this closed already
+    };
+    void showShellPicker(ShellPicker picker);
+    bool isShellPicker() const { return m_active && m_shells.has_value(); }
     void hide(bool notify = true);
     bool isActive() const { return m_active; }
     int selectedIndex() const { return m_selected; }
@@ -102,6 +118,9 @@ private:
     int m_pickStartColumns = 1;
     int m_pickStartRows = 1;
     std::function<void(int, int)> m_onGridChange;
+    // Each size rebuilds HOME: the one the player stops at, not those on the way.
+    float m_pickWait = 0.f; // until it is applied; 0, it is
+    void applyPick();
     std::function<bool(int, int)> m_pickAllowed;
     int m_pickFollowColumns = 0;  // 0: no follow mode
     int m_pickFollowRows = 0;
@@ -109,6 +128,18 @@ private:
     bool m_pickStartFollowing = false;
     std::string m_pickFollowLabel;
     void followGrid();
+    std::optional<ShellPicker> m_shells;
+    int m_shellAt = 0, m_colorAt = 0; // chosen, of each list
+    bool m_onColors = false;          // where the D-pad is
+    int m_shellColumns = 10;
+    int shellLines() const;
+    std::string shellPickName() const;
+    nxui::Rect shellCardRect(int index) const;
+    nxui::Rect colorDotRect(int index) const;
+    void stepShell(int columns, int rows);
+    void keepShell();
+    void tapShell(float x, float y);
+    void renderShellPicker(nxui::Renderer& renderer, float reveal);
     float m_canvasW = 1280.f;
     float m_canvasH = 720.f;
 

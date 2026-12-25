@@ -19,7 +19,7 @@ namespace {
 constexpr int kCount = static_cast<int>(PackSlot::Count);
 constexpr const char* kFiles[kCount] = {
     "music.png", "spotify.png", "youtube.png", "wifi.png", "battery.png", "charging.png",
-    "change_view_grid.png", "change_view_cover.png",
+    "change_view_grid.png", "change_view_cover.png", "change_view_cartridges.png",
     "settings_system.png", "settings_accessibility.png", "settings_storage.png",
     "settings_audio.png", "settings_display.png", "settings_internet.png",
     "settings_steamgriddb.png", "settings_controllers.png", "settings_bluetooth.png",
@@ -73,7 +73,8 @@ std::vector<Decoded> decodeGlyphs(const std::string& assetsBase, const std::stri
         const auto slot = static_cast<PackSlot>(i);
         const bool chrome = slot == PackSlot::Music || slot == PackSlot::Spotify
             || slot == PackSlot::YouTube || slot == PackSlot::Wifi
-            || slot == PackSlot::ViewGrid || slot == PackSlot::ViewCover;
+            || slot == PackSlot::ViewGrid || slot == PackSlot::ViewCover
+            || slot == PackSlot::ViewCartridges;
         const bool settings = slot >= PackSlot::SettingsSystem && slot <= PackSlot::SettingsAbout;
         const bool tinted = chrome && tint.enabled; // HOME's copy; menus draw the plain one
         if (home ? settings : !(settings || tinted)) continue;

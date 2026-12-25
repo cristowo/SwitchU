@@ -131,6 +131,7 @@ public:
         // Something on top (the keyboard): its taps are not "outside the panel".
         std::function<bool()> isCovered;
         std::function<const float*()> onMusicBars;
+        std::function<bool()> isTurntable3d; // the player's record on its turntable
         std::function<const std::vector<uint8_t>*(int)> onMusicQueryTrackCover;
         std::function<const std::vector<uint8_t>*(const std::string&)> onMusicQueryFolderCover;
         /// Draw the live HOME theme background (WaraWara / image) into the
@@ -209,7 +210,6 @@ private:
     void playerBack();
     bool playerRightStick() const; // the right stick is the volume, not a direction
     bool playerCanGoBack() const { return !m_playerFilter.empty() || m_music.canGoBack; }
-    void playerLegendAction(int action);
     // A controller button's glyph, centred at c (beside the control it works).
     void drawButtonGlyph(nxui::Renderer& ren, std::uint32_t glyph, nxui::Vec2 c, float scale,
                          const nxui::Color& color) const;
@@ -245,7 +245,6 @@ private:
     nxui::Rect playerSourceRect(int segment) const;
     bool m_player = false;
     int m_playerZone = PlayerButtons;
-    int m_playerCol = 2;
     int m_playerRow = 0;
     float m_playerScroll = 0.f;
     // The chosen row's title and how long the cursor has rested on it: a long
@@ -256,6 +255,9 @@ private:
     float m_playerSpin = 0.f;
     float m_playerLoad = 0.f; // 0..1: the record into its sleeve while a song loads
     float m_playerBass = 0.f;
+    float m_playerArm = 0.f;      // the turntable's: 0 lifted, 1 on the record
+    nxui::Vec2 m_playerDeckLean;  // how the right stick holds it
+    bool playerTurntable() const { return m_callbacks.isTurntable3d && m_callbacks.isTurntable3d(); }
     float m_playerPulse = 0.f;
     enum class PlayerDrag { None, List, Seek, Volume } m_playerDrag = PlayerDrag::None;
     float m_playerDragScroll = 0.f;

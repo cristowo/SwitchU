@@ -13,11 +13,12 @@ void ThemeShopScreen::buildTabs() {
     m_tabs.push_back(themeshop::tabs::IconsTab::build(*this));
     // From here on in CustomizeTab's order.
     m_tabs.push_back(themeshop::tabs::ThemeChangeTab::build(*this));
+    m_tabs.push_back(themeshop::tabs::EffectsTab::build(*this));
     m_tabs.push_back(themeshop::tabs::InterfaceTab::build(*this));
+    m_tabs.push_back(themeshop::tabs::CoversTab::build(*this));
     m_tabs.push_back(themeshop::tabs::FoldersTab::build(*this));
     m_tabs.push_back(themeshop::tabs::ArtworkTab::build(*this));
     // The fork's own lock screen, not PoloNX's LockScreenTab.
     m_tabs.push_back(settings::tabs::LockTab::build(*m_console));
-    m_tabs.push_back(themeshop::tabs::EffectsTab::build(*this));
     DebugLog::log("[themeshop] buildTabs() done (%d tabs)", (int)m_tabs.size());
 }

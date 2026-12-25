@@ -1,4 +1,7 @@
 {
+  "packedit": {
+    "view_cartridges": "Changer de vue : étagère"
+  },
   "gamecard": {
     "read_failed_title": "Carte de jeu",
     "read_failed": "Impossible de lire la carte de jeu. Retirez-la et insérez-la à nouveau."
@@ -174,6 +177,7 @@
     "music": "Musique"
   },
   "hint": {
+    "shell_change": "Forme et couleur",
     "repeat": "Répéter",
     "voice": "Voix",
     "options": "Options",
@@ -396,6 +400,8 @@
       "not_connected": "Not connected"
     },
     "sleep": {
+      "turntable_3d": "Musique en 3D",
+      "turntable_3d_desc": "Une platine dans le menu de musique ; le disque et sa pochette sur l'écran verrouillé avec la pochette. Le stick droit les bouge ; le volume est ZL + stick droit.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -534,6 +540,28 @@
     "set_default": "Définir par défaut"
   },
   "game": {
+    "on_home": "Dans le menu HOME",
+    "show_in": "Vues où il apparaît",
+    "show_in_desc": "Décochez-en une et il la quitte, sans être désinstallé. Pour le ramener : ici, ou avec + dans cette vue.",
+    "view_cartridges": "Étagère",
+    "row_icons_section": "Logo et icônes latérales",
+    "tile_mixed": "Par jeu",
+    "color_original": "Original",
+    "color_cover": "Selon la jaquette",
+    "color_same": "Comme les autres",
+    "shell_color": "Couleur de ces jaquettes",
+    "shell_color_desc": "Selon la jaquette : chacune prend la couleur principale de son image.",
+    "own_shell": "Cartouche de ce jeu",
+    "own_shell_desc": "Dans l’étagère, et dans celle sur une ligne avec les jaquettes sur « Par jeu ».",
+    "own_shell_color": "Sa couleur",
+    "own_shells": "Montrer la cartouche de chaque jeu",
+    "own_shells_button": "Activer",
+    "own_shells_desc": "La vue sur une ligne montre la même pour tous. Ceci la passe sur « Par jeu ».",
+    "tile_box_band": "Boîte à bandeau",
+    "tile_box_square": "Boîte carrée",
+    "tile_box": "Boîte",
+    "row_3d": "Jaquettes en 3D",
+    "row_3d_desc": "Déplace-les avec le stick droit. Par jeu : choisis celle de chacun dans ses options (X).",
     "tile_cartridge": "Cartouche",
     "tab_game": "Jeu",
     "tile_size": "Taille de la tuile",
@@ -578,6 +606,19 @@
     "rename_desc": "Donnez un autre nom à ce logiciel dans le menu HOME."
   },
   "folder": {
+    "inside": "À l'intérieur",
+    "move_title": "Déplacer le dossier",
+    "tab": "Dossier",
+    "case_view": "Voir comme l'étui ouvert",
+    "case_view_desc": "Dans le dossier, les jeux sont rangés dans l'étui. Aussi avec + dans le dossier.",
+    "case_view_on": "Oui",
+    "case_view_off": "Non",
+    "case_games": "Bords des jeux",
+    "case_games_desc": "Dans l'étui ouvert, en vue grille.",
+    "case_no_border": "Aucun",
+    "style_case": "Étui à cartes",
+    "color_white": "Blanc",
+    "color_black": "Noir",
     "create": "Créer un dossier",
     "create_hint": "A pour créer un dossier.",
     "open": "Ouvrir",
@@ -625,6 +666,14 @@
     "items": "éléments"
   },
   "widget": {
+    "pin_yours": "Les vôtres",
+    "pin": "Pin's",
+    "about_pin": "Un PNG découpé selon sa forme, avec un bord",
+    "pin_add": "Mettre un pin's",
+    "pin_border": "Bord",
+    "pin_border_desc": "Il suit la forme de l'image",
+    "pin_no_border": "Sans bord",
+    "pin_picture_desc": "Les vôtres : PNG à fond transparent, jusqu'à 2048 px, dans config/SwitchU/widgets/assets",
     "photo_formats": "Ses images sur SteamGridDB",
     "format_icon": "Icône",
     "format_hero": "Arrière-plan",
@@ -1030,6 +1079,7 @@
     "playlist": "Playlist"
   },
   "lockscreen": {
+    "music_volume": "ZL + stick droit : volume",
     "hint": "Appuyez trois fois sur le même bouton.",
     "sunday": "Dimanche",
     "monday": "Lundi",

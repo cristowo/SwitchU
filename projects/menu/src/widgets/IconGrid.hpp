@@ -58,10 +58,21 @@ public:
         m_lineLayoutCacheCount = -1;
     }
     RowShape rowShape() const { return m_rowShape; }
+    // The player's colour for each shell (kShellOwnColor...); Mixed: for the
+    // games that have none of their own there.
+    void setShellColors(const std::array<int, kRowShapes>& colors) { m_shellColors = colors; }
     // A game of the row of cartridges (folders, widgets and gifts stay tiles).
     bool isCartridge(const GlossyIcon& icon) const;
-    // How much of a cartridge it is drawn as now: 0 on the grid, 1 on the row.
-    float cartridgeAmount(const GlossyIcon& icon) const;
+    // The shell it is drawn in now, and how much of it: 0 a tile, 1 all of it.
+    // The row has its own; the grid, only inside a card case.
+    RowShape shellOf(const GlossyIcon& icon) const { return shellNow(icon).shape; }
+    float cartridgeAmount(const GlossyIcon& icon) const { return shellNow(icon).amount; }
+    void dress(GlossyIcon& icon, float turn = 0.f) const; // in its shell, to be drawn
+    // The games of the grid in that shell (Square: none; Mixed: each in its own,
+    // standing on shelves). In a card case the cells have the shape of the shell
+    // already; neither there nor on a shelf is an empty cell drawn.
+    void setCardCase(bool inCase, RowShape shell);
+    void setShelfColor(const nxui::Color& color) { m_shelfColor = color; }
     // Leans the focused game that way (nxui::Tilt angles); the others stand up.
     void leanFocused(const nxui::Vec2& angles);
     // How that tile is turned on the screen now, for the ring around it.
@@ -75,6 +86,11 @@ public:
     }
     bool lineVerticallyCentered() const { return m_lineVerticallyCentered; }
     void invalidateLineLayout() { m_lineLayoutCacheCount = -1; }
+    // After a game changed its shell: the page's tiles take the shape of theirs.
+    void refitTiles() {
+        invalidateLineLayout();
+        if (m_layoutMode == AppLayoutMode::Grid && !m_sliding && !m_bumping) positionPage(m_page, 0.f);
+    }
     // Y center of the idle single-row shelf (matches dynamicIconRect).
     float lineShelfCenterY() const;
     // Focused tile height at rest (base × focus scale) for folder glass hugging.
@@ -94,7 +110,9 @@ public:
 
     int hitTest(float screenX, float screenY) const;
     nxui::Rect focusedDisplayRect() const;
-    nxui::Rect gridSpanRect(int globalIndex, int columns, int rows) const;
+    // `icon`: the tile it is for, that may not fill its cells (cellsRect).
+    nxui::Rect gridSpanRect(int globalIndex, int columns, int rows, const GlossyIcon* icon = nullptr) const;
+    nxui::Rect gridSpanRect(int globalIndex, const GlossyIcon& icon) const;
     // Top-left cell, on this page, of a tile of this size centred on a point.
     int spanAnchorAt(nxui::Vec2 center, int columns, int rows) const;
     // Bounds of the laid-out cell block (not the whole widget rect).
@@ -151,9 +169,18 @@ private:
     void layoutPage();
     void layoutLine();
     void positionPage(int page, float dx);
+    nxui::Rect cellsRect(int globalIndex, int columns, int rows, const GlossyIcon* icon) const;
     void renderPageAt(nxui::Renderer& ren, int page, float dx);
     void renderDynamicLine(nxui::Renderer& ren);
     void renderLayoutMorph(nxui::Renderer& ren);
+    float rowAmount() const; // 0 the grid, 1 the row, between them on the way
+    struct ShellNow { RowShape shape; float amount; int color = kShellOwnColor; };
+    RowTile rowTileOf(const GlossyIcon& icon) const;
+    ShellNow shellNow(const GlossyIcon& icon) const;
+    void renderGridIcon(nxui::Renderer& ren, GlossyIcon& icon);
+    bool onShelves() const { return m_gridShell == RowShape::Mixed; }
+    bool emptyUnseen(const GlossyIcon& icon) const;
+    void renderShelves(nxui::Renderer& ren, int page, float dx, float opacity) const;
     float cartridgeTurn(int index) const;
     nxui::Rect gridSlotRect(int globalIndex) const;
     nxui::Rect morphBlend(int globalIndex, const nxui::Rect& gridRect) const;
@@ -202,6 +229,15 @@ private:
     nxui::Widget* m_lineUpTarget = nullptr;
     nxui::Widget* m_lineDownTarget = nullptr;
     RowShape m_rowShape = RowShape::Square;
+    std::array<int, kRowShapes> m_shellColors = [] {
+        std::array<int, kRowShapes> own;
+        own.fill(kShellOwnColor);
+        return own;
+    }();
+    RowShape m_gridShell = RowShape::Square;
+    bool m_inCase = false;
+    nxui::Color m_shelfColor{0.17f, 0.42f, 0.40f, 1.f};
+    nxui::AnimatedFloat m_shelvesIn{1.f};
     bool m_lineVerticallyCentered = false;
     std::vector<nxui::Widget*> m_gridLeftTargets;
     std::vector<nxui::Widget*> m_gridRightTargets;

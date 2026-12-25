@@ -1,6 +1,7 @@
 #include "WidgetStore.hpp"
 
 #include "DebugLog.hpp"
+#include "widgets/FolderPalette.hpp"
 #include <switchu/sd_commit.hpp>
 #include <switch.h>
 #include <nlohmann/json.hpp>
@@ -20,7 +21,7 @@ bool isSafeAssetReference(const std::string& value) {
     if (value.empty()) return true;
     if (value.find("..") != std::string::npos || value.find('\\') != std::string::npos)
         return false;
-    return value.rfind("theme:", 0) == 0 || value.rfind("widget:", 0) == 0;
+    return value.rfind("theme:", 0) == 0 || value.rfind("widget:", 0) == 0 || value.rfind("lilypad:", 0) == 0;
 }
 
 // Whatever a file or a screen gives, inside what the tiles can draw.
@@ -36,6 +37,7 @@ void sanitize(Widget& widget) {
     const auto within = [](float value, float low, float high, float otherwise) {
         return std::isfinite(value) ? std::clamp(value, low, high) : otherwise;
     };
+    if (widget.border != kPinNoBorder) widget.border = folders::sanitizeColorIndex(widget.border);
     widget.zoom = within(widget.zoom, 1.f, 3.f, 1.f);
     widget.focusX = within(widget.focusX, 0.f, 1.f, 0.5f);
     widget.focusY = within(widget.focusY, 0.f, 1.f, 0.5f);
@@ -93,6 +95,7 @@ bool WidgetStore::load() {
                 for (std::size_t i = 0; i < widget.art.size() && i < art.size(); ++i)
                     if (art[i] > 0 && art[i] <= static_cast<int>(PhotoArt::Poster))
                         widget.art[i] = static_cast<PhotoArt>(art[i]);
+                widget.border = item.value("border", kPinWhite);
                 widget.launch = item.value("launch", true);
                 widget.launchId = item.value("launchId", std::uint64_t{0});
             } catch (...) {
@@ -167,6 +170,10 @@ std::string WidgetStore::serialize() const {
             item["focusY"] = widget.focusY;
             item["logo"] = widget.logo;
             item["art"] = widget.art;
+            item["launchId"] = widget.launchId;
+        }
+        if (widget.type == WidgetType::Pin) {
+            item["border"] = widget.border;
             item["launchId"] = widget.launchId;
         }
         if (!widget.launch) item["launch"] = false;

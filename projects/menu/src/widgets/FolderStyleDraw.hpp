@@ -15,9 +15,10 @@ class Texture;
 
 namespace switchu::folders {
 
-/// Live peek icons: up to 5×2 (10) for large grid folder tiles. Single-row
-/// baked composites still use the first 6 in a fixed 2×3 mosaic.
-inline constexpr int kFolderPeekMax = 10;
+/// Live peek icons: up to 5×2 (10) for large grid folder tiles, up to 6×3 (18)
+/// in the card case. Single-row baked composites still use the first 6 in a
+/// fixed 2×3 mosaic.
+inline constexpr int kFolderPeekMax = 18;
 inline constexpr int kFolderPeekCompositeSlots = 6;
 inline constexpr int kFolderPeekMaxColumns = 5;
 inline constexpr int kFolderPeekMaxRows = 3;
@@ -39,6 +40,18 @@ inline constexpr void folderPeekGridForSpan(int spanColumns, int spanRows,
     }
     outColumns = std::clamp(spanColumns, 1, kFolderPeekMaxColumns);
     outRows = std::clamp(spanRows, 1, kFolderPeekMaxRows);
+}
+
+/// The card case: two halves of 3×2 cards with a hinge between them, side by
+/// side when it lies down (3×3 when tall enough), one above the other when it
+/// stands. On a square tile it is closed: one half. Large ones open to 4×4.
+/// Sizes in canvas pixels.
+struct CaseSlots { int columns, rows; bool standing, closed; };
+inline constexpr CaseSlots caseSlots(float width, float height, bool large) {
+    if (width > height * 1.4f) return {6, height >= 260.f ? 3 : 2, false, false};
+    if (width < height * 0.75f) return {3, 4, true, false};
+    if (large) return {4, 4, false, false};
+    return {3, 2, false, true};
 }
 
 struct FolderStyleDrawArgs {
@@ -74,8 +87,30 @@ struct FolderStyleDrawArgs {
     /// HOME tile span (1×1, 2×1, 2×2, 4×2, 2×3, …) for layout/title scale.
     int tileColumns = 1;
     int tileRows = 1;
+    /// Card case only: darker as it turns away.
+    float light = 1.f;
 };
 
 void drawFolderStyle(const FolderStyleDrawArgs& args);
+
+/// The card case around the games of an open folder: what goes behind them.
+/// `cells` are the games' own places inside `full`; without columns (the
+/// one-row view) it is a case with no slots.
+struct OpenCase {
+    nxui::Rect full{};  ///< The whole of it, at rest.
+    nxui::Rect cells{}; ///< From the first slot to the last.
+    int columns = 0;
+    int rows = 0;
+    float cellWidth = 0.f;
+    float cellHeight = 0.f;
+    float cellRadius = 0.f;
+};
+
+/// The art of a game that stands for any other, in a preview.
+nxui::Color schematicGame(int index, float opacity);
+
+/// Drawn in `bounds`, which is not `full` while the folder opens or closes.
+void drawOpenCase(nxui::Renderer& ren, const OpenCase& plan, const nxui::Rect& bounds, float radius,
+                  const nxui::Color& accent, float opacity);
 
 } // namespace switchu::folders

@@ -24,6 +24,7 @@ const char* typeKey(WidgetType type) {
         case WidgetType::Storage: return "storage";
         case WidgetType::Note: return "note";
         case WidgetType::Countdown: return "countdown";
+        case WidgetType::Pin: return "pin";
     }
     return "clock";
 }
@@ -60,6 +61,7 @@ std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout) {
         switch (type) {
             case WidgetType::Clock:
             case WidgetType::ImagePin:
+            case WidgetType::Pin:
             case WidgetType::Frog:
             case WidgetType::RandomGame:
             case WidgetType::Storage:
@@ -84,6 +86,8 @@ std::vector<WidgetSize> supportedSizes(WidgetType type, AppLayoutMode layout) {
             return {{2, 1}, {2, 2}, {4, 2}};
         case WidgetType::ImagePin:
             return {std::begin(kGameTileSizes), std::end(kGameTileSizes)};
+        case WidgetType::Pin:
+            return {{1, 1}, {2, 1}, {1, 2}, {2, 2}, {3, 3}};
         case WidgetType::Batteries:
         case WidgetType::SpotifyPlaylists:
             return {{2, 1}, {1, 1}, {2, 2}};

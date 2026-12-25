@@ -15,12 +15,13 @@ inline constexpr int kFolderStyleTab = 3;
 inline constexpr int kFolderStyleRing = 4;
 inline constexpr int kFolderStyleManila = 5;
 inline constexpr int kFolderStyleLabel = 6;
-inline constexpr int kFolderStyleCount = 7;
+inline constexpr int kFolderStyleCase = 7;
+inline constexpr int kFolderStyleCount = 8;
 inline constexpr int kDefaultFolderStyle = kFolderStyleClassic;
 inline constexpr int kMaxFolderPages = 8;
 
 inline bool folderStyleSupportsCover(int styleIndex) {
-    return styleIndex != kFolderStyleClassic;
+    return styleIndex != kFolderStyleClassic && styleIndex != kFolderStyleCase;
 }
 
 inline bool folderShouldShowCover(int styleIndex, bool showCover) {

@@ -29,6 +29,11 @@ public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
 };
 
+class CoversTab {
+public:
+    static ThemeShopScreen::Tab build(ThemeShopScreen& screen);
+};
+
 class FoldersTab {
 public:
     static ThemeShopScreen::Tab build(ThemeShopScreen& screen);

@@ -13,6 +13,7 @@
     "evening": "One more game?"
   },
   "packedit": {
+    "view_cartridges": "Change View: shelf",
     "panel": "Side panel",
     "bar": "Top bar",
     "settings": "Settings",
@@ -24,7 +25,7 @@
     "charging": "Charging",
     "none": "not set"
   },
-  "page_tools": {"hidden": "Hidden from HOME", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_menu": "Menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
+  "page_tools": {"hidden": "Hidden from this view", "show_all_hidden": "Show them all", "grid_change": "Columns and rows", "hint": "Page", "title": "Page", "move": "Move this page", "left": "Move left", "right": "Move right", "done": "Done", "fill": "Resize games to fill the page", "undo_fill": "Undo the resize", "fill_none": "There are no games on this page to resize.", "carry": "Move page", "moving": "Moving the page. Left and right carry it, A when done, B to cancel.", "grid": "Grid size", "more_columns": "More columns", "fewer_columns": "Fewer columns", "more_rows": "More rows", "fewer_rows": "Fewer rows", "hint_menu": "Menu", "home": "HOME menu", "view": "View", "view_grid": "Grid", "view_row": "One row", "order": "Order", "covers": "Covers", "only_personal": "Only in My order", "more": "More options"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -196,6 +197,7 @@
     "music": "Music"
   },
   "hint": {
+    "shell_change": "Shape and color",
     "section": "Section",
     "scroll": "Scroll",
     "repeat": "Repeat",
@@ -532,6 +534,8 @@
       "device_actions": "Device Actions"
     },
     "sleep": {
+      "turntable_3d": "Music in 3D",
+      "turntable_3d_desc": "A turntable in the music menu; the record and its sleeve on the lock screen, with its cover on. The right stick moves them; the volume is ZL + right stick.",
       "lock_hidden_desc": "It plays with nothing of the song on screen; L, R and ZR still control it. Turns off the two options above for that music, and they turn this off.",
       "lock_hidden": "Lock Screen Without the Song",
       "1min": "1 min",
@@ -676,6 +680,28 @@
     "set_default": "Set as default"
   },
   "game": {
+    "on_home": "On HOME",
+    "show_in": "Views it is in",
+    "show_in_desc": "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view.",
+    "view_cartridges": "Shelf",
+    "row_icons_section": "Logo and side icons",
+    "tile_mixed": "Per game",
+    "color_original": "Original",
+    "color_cover": "From the cover",
+    "color_same": "Like the others",
+    "shell_color": "Color of these covers",
+    "shell_color_desc": "From the cover: each one takes the main color of its picture.",
+    "own_shell": "Cartridge of this game",
+    "own_shell_desc": "On the shelf, and in the one-row view with the covers set to \"Per game\".",
+    "own_shell_color": "Its color",
+    "own_shells": "Show each game's cartridge",
+    "own_shells_button": "Turn on",
+    "own_shells_desc": "The one-row view shows the same one for every game now. This changes it to \"Per game\".",
+    "tile_box_band": "Box with band",
+    "tile_box_square": "Square box",
+    "tile_box": "Box",
+    "row_3d": "3D covers",
+    "row_3d_desc": "Move them with the right stick. Per game: choose each one's in its options (X).",
     "tile_cartridge": "Cartridge",
     "cover_in_use": "In use on this shape",
     "cover_label": "Cover",
@@ -698,8 +724,6 @@
     "sidebar_remove_title": "Remove from the panel",
     "sidebar_remove_desc": "Take its button off the side panel.",
     "sidebar_full_desc": "The panel holds four. Remove one first.",
-    "hide_title": "Hide from HOME",
-    "hide_desc": "It leaves HOME, still installed. Press + on HOME to bring it back.",
     "tile_grid": "Your grid",
     "tile_square": "Square",
     "tile_wide": "Wide",
@@ -770,6 +794,19 @@
     "rename_desc": "Give this software another name on the HOME menu."
   },
   "folder": {
+    "inside": "Inside",
+    "move_title": "Move folder",
+    "tab": "Folder",
+    "case_view": "Seen as the open case",
+    "case_view_desc": "Inside the folder, the games go in the case. Also with + in the folder.",
+    "case_view_on": "On",
+    "case_view_off": "Off",
+    "case_games": "Borders of the games",
+    "case_games_desc": "In the open case, in the grid view.",
+    "case_no_border": "None",
+    "style_case": "Card case",
+    "color_white": "White",
+    "color_black": "Black",
     "hint_menu": "Folder",
     "all_folders": "Style, view and cover of every folder",
     "create": "Create folder",
@@ -853,6 +890,14 @@
     "hint": "A for the music player."
   },
   "widget": {
+    "pin_yours": "Yours",
+    "pin": "Pin",
+    "about_pin": "A PNG cut out along its shape, with a border",
+    "pin_add": "Put a pin",
+    "pin_border": "Border",
+    "pin_border_desc": "It goes around the shape of the picture",
+    "pin_no_border": "Without border",
+    "pin_picture_desc": "Yours: PNG with a see-through background, up to 2048 px, in config/SwitchU/widgets/assets",
     "photo_formats": "Its art on SteamGridDB",
     "format_icon": "Icon",
     "format_hero": "Background",
@@ -1391,6 +1436,7 @@
     "source_spotify": "Spotify"
   },
   "lockscreen": {
+    "music_volume": "ZL + right stick: Volume",
     "hint": "Press the same button three times.",
     "sunday": "Sunday",
     "monday": "Monday",

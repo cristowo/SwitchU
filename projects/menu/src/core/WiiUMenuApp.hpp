@@ -145,8 +145,14 @@ private:
     void loadStaticTextures();
     GridLayoutMetrics computeGridLayoutMetrics() const;
     GridLayoutMetrics computeGridLayoutMetrics(int columns, int rows) const;
+    // How large the whole grid can be.
+    nxui::Vec2 gridRoom() const;
+    // Those of the view that is open: HOME, or a folder.
+    GridLayoutMetrics viewLayoutMetrics(int columns, int rows) const;
     std::pair<int, int> folderGridDimensions(std::uint32_t folderId) const;
     std::string folderGridLabel(const switchu::folders::Folder& folder) const;
+    void refreshFolderOptions(std::uint32_t folderId);
+    void refreshGameOptionsArt(std::uint64_t titleId);
     /// Portrait display dims for an open folder (storage dims stay landscape).
     std::pair<int, int> folderViewDimensions(std::uint32_t folderId) const;
     void reflowHomeGrid();
@@ -226,6 +232,13 @@ private:
     // poster shelf (folder / keyboard / SGDB / settings leave).
     void paceShelfAfterOverlayClose();
     nxui::Rect folderPanelRect() const;
+    // The open folder is an open card case, and the shell of its games on the grid.
+    bool folderCaseShown() const;
+    RowShape gridShell() const; // of the games on the grid
+    nxui::Color shelfColor() const;
+    void syncEditGhostSpan();
+    void syncFolderCase(const nxui::Rect& panel);
+    void changeFolderCase(bool open, int shell);
     // Re-anchor open-folder glass + title after leave-splash / layout settles.
     void refreshOpenFolderChrome();
     void placeFolderHeader(const nxui::Rect& panel);
@@ -263,6 +276,9 @@ private:
     void createWidgetEditScreen();
     void showWidgetScreen(std::uint32_t widgetId = 0, bool atContent = false, bool photo = false);
     void askWidget(WidgetEditScreen::Ask ask, const switchu::widgets::Widget& widget);
+    void openWidgetAssetPicker(bool forPins, const std::string& now,
+                               std::function<void(const std::string&)> chosen, std::function<void()> closed);
+    void addPin(switchu::widgets::Widget pin); // where m_widgetSlot says
     void openWidgetArtPicker(const switchu::widgets::Widget& widget, GameOptionsScreen::ArtworkKind kind);
     void widgetArtArrived(std::uint32_t id, SteamGridDbManager::ArtworkKind kind);
     void startWidgetPhoto(switchu::widgets::Widget widget, std::string text, std::uint64_t gameId,
@@ -287,7 +303,7 @@ private:
     void loadLargeFont();
     bool saveWidgetsOrReport(const char* operation);
     void normalizeWidgetPlacements();
-    std::vector<std::pair<std::string, std::string>> listWidgetAssets() const;
+    std::vector<std::pair<std::string, std::string>> listWidgetAssets(bool forPins) const; // (label, reference)
     std::string resolveWidgetAssetRef(const std::string& assetRef) const;
     void syncWidgetPageAssets();
     std::string widgetDurationLabel(std::uint64_t seconds) const;
@@ -410,6 +426,7 @@ private:
     // album: the cover in the middle with a record behind it (lockAlbumSources).
     void renderLockMusic(nxui::Renderer& ren, float y, float a, bool album, bool overGame = false);
     bool lockAlbumStyle() const;
+    bool lockSleeve3d() const; // the sleeve and record that the right stick moves
     void enterScreenOff();
     void leaveScreenOff();
     // Thumbnail atlases (WiiUMenuAppThumbs.cpp).
@@ -425,6 +442,8 @@ private:
     void activateSpotifyRow(int index);
     bool spotifyBrowseBack();
     void setSpotifyVolume(float volume);
+    void setMusicVolume(float volume);
+    float musicVolume();
     static std::string musicSourceName(int source);
     void openMusicSearch(bool playlists = false); // the streaming source's search (keyboard)
     // Y on a YouTube page: save a playlist found or open; edit one of yours.
@@ -459,6 +478,16 @@ private:
     void startGameArtworkDecodeJob();
     void pollGameArtworkAssets();
     void syncGameArtworkTextures(std::uint64_t titleId);
+    // The grid on screen (HOME's, or the open folder's) is the one of cartridges.
+    bool cartridgeGrid() const;
+    // HOME changes between that grid and the plain one: each has its own places.
+    void setHomeCartridges(bool on);
+    bool restoreGridView(); // the places and sizes saved for the grid as it is now, if any
+    void clearStaleSlots();
+    // A game changed its shell for one of other cells: once its options close.
+    void settleShellCells();
+    // The size its wide or tall art goes by; a cartridge has its own.
+    switchu::widgets::WidgetSize gameFaceSize(std::uint64_t titleId) const;
     switchu::widgets::WidgetSize gameGridSize(std::uint64_t titleId,
                                                AppLayoutMode mode) const;
     // Footprint a title occupies in the grid layout. Widgets carry their own
@@ -677,11 +706,21 @@ private:
     std::uint64_t resolveFolderCoverTitleId(const switchu::folders::Folder& folder,
                                             bool preferPoster) const;
     RowShape rowShape() const { return rowShapeForMode(m_appLayoutMode); }
-    bool preferSingleRowPosters() const { return rowShape() == RowShape::Tall; }
+    // What the art is loaded as: that of the row's covers or, on the grid, of
+    // the cartridges of an open card case. Mixed: each game its own (gameArt).
+    RowShape artShapeForMode(AppLayoutMode mode) const;
+    RowShape artShape() const { return artShapeForMode(m_appLayoutMode); }
+    RowShape gameArt(std::uint64_t titleId) const;
+    AppConfig::GameShell gameShell(std::uint64_t titleId) const;
+    void setGameShell(std::uint64_t titleId, AppConfig::GameShell shell);
+    // Folders and widgets are as tall as the covers of the row.
+    bool preferSingleRowPosters() const {
+        return m_appLayoutMode == AppLayoutMode::DynamicLine && isPosterRow(rowShape())
+            && artShape() == RowShape::Tall;
+    }
+    bool rowPosterFrame(const GlossyIcon& icon) const; // it is drawn as a tall cover
     // Its focused tile stands out of the row (and of a folder's plate).
-    bool rowTileRises() const { return preferSingleRowPosters() || rowShape() == RowShape::Cartridge; }
-    /// Single-row streamer posters. Grid 2x3 uses dedicated game-artwork instead.
-    bool preferPosterIconData(std::uint64_t titleId) const;
+    bool rowTileRises() const { return preferSingleRowPosters() || isShell(rowShape()); }
     // centerIndex < 0 or radius < 0 → all folders; otherwise only nearby slots
     // (used by slim layout morph so commit stays cheap).
     // allowColdLoad == false keeps SD-card reads and GPU uploads off the frame:
@@ -724,7 +763,7 @@ private:
     // launches while R is held. D-pad settles after a short grace while held.
     enum class HomeChordShortcut : std::uint8_t {
         QuickSettings = 0, // L
-        Sort,              // R
+        QuickShell,        // R
         EditMove,          // Y
         Activate,          // A
         PagePrev,          // ZL
@@ -743,6 +782,10 @@ private:
     void tickHomeChordShortcutGuards(float dt);
     void tryActivateFocusedHomeIcon();
     void openFocusedSelectionProperties(); // X
+    // R, where each game shows its own shell: another shell or colour, at a glance.
+    bool ownShellsShown() const;
+    std::uint64_t quickShellTitle(); // of the focused game; 0, it cannot
+    void openQuickShell();
     void confirmCloseSoftware(const std::string& title, nxui::Widget* returnFocus,
                               std::function<void()> onSettings = {}); // adds a Settings button
     void toggleAccessibilitySpeech();
@@ -898,7 +941,7 @@ private:
     std::string accessibilityActionsFor(nxui::Widget* w) const;
 
     void toggleAppLayoutMode();
-    void setAppLayoutMode(AppLayoutMode mode);
+    void setAppLayoutMode(AppLayoutMode mode, bool cartridges);
     // Keeps the Change View button's three-way hint in sync with the view.
     void syncLayoutFlipState();
     // Apply NWindow transform + Input remap + HOME shell reflow.
@@ -984,9 +1027,14 @@ private:
     void showPackIconSlots(const std::string& selectFile);
     std::string m_packEditId, m_packEditDir; // empty: not editing
     std::string m_packEditSlot;              // the glyph whose picture is being chosen
-    bool isHiddenApp(std::uint64_t titleId) const;
-    void hideApp(std::uint64_t titleId);
-    void unhideApps(std::vector<std::uint64_t> titleIds);
+    HomeView homeView() const;  // the one HOME is in, also behind an open folder
+    HomeView slotsView() const; // the grid m_layoutSlots are of, also under the one-row view
+    bool isHiddenApp(std::uint64_t titleId, HomeView view) const;
+    bool isHiddenApp(std::uint64_t titleId) const { return isHiddenApp(titleId, homeView()); }
+    std::vector<std::uint64_t> hiddenAppsHere() const;
+    void setHiddenViews(const std::map<std::uint64_t, unsigned>& hidden);
+    std::map<std::uint64_t, unsigned> m_pendingHiddenViews; // chosen in the options that are open
+    void settleHiddenViews() { setHiddenViews(std::exchange(m_pendingHiddenViews, {})); }
     // The software chosen for the side panel (Config::sidebarApps): their buttons.
     // relayout: HOME is up (re-add them to the columns and wire navigation).
     void refreshSidebarApps(bool relayout = true);
@@ -1302,6 +1350,7 @@ private:
     mutable std::unordered_map<std::string, std::optional<SpotifyPin>> m_pinFiles;
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
     bool m_pinPicturesChecked = false;
+    nxui::Vec2 m_lockSleeveLean; // how the right stick holds them
     float m_lockDiscAngle = 0.f; // the album lock screen's record, turning
     // A song change, any source: the record goes into its sleeve (lock) and the
     // loading dots turn (lock, player) until the new song plays with its cover.
@@ -1399,6 +1448,12 @@ private:
         std::unordered_map<std::uint64_t, switchu::widgets::WidgetSize> sizes;
     };
     std::unordered_map<std::string, GridView> m_gridViews;
+    // HOME's grid is the one of cartridges (saved with its layout). It may stay
+    // on under the one-row view.
+    bool m_homeCartridges = false;
+    bool m_folderCartridges = false; // the same of the open folder, while it is
+    std::vector<std::uint64_t> m_otherPortraitSlots; // the separate portrait order of the other of the two
+    std::uint64_t m_shellCellsTitleId = 0; // settleShellCells
     std::vector<uint64_t> m_rowOrder;             // the one-row view's own "My order"
     std::vector<uint64_t> m_portraitLayoutSlots;  // when separatePortraitLayout
     std::vector<uint64_t> m_derivedPortraitSlots; // ephemeral dense projection
@@ -1549,6 +1604,7 @@ private:
     void prepareSizePreview();
     nxui::Texture* sizePreviewArt(std::uint64_t titleId, GameOptionsScreen::ArtworkKind kind);
     std::uint64_t m_sizePreviewTitleId = 0;
+    std::uint64_t m_quickShellTitleId = 0; // while its picker is up
     struct SizePreviewArt {
         std::shared_ptr<FolderCoverPrefetch> decode;
         std::unique_ptr<nxui::Texture> texture;

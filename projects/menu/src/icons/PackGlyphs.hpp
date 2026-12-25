@@ -16,8 +16,9 @@ namespace switchu::icons {
 
 enum class PackSlot {
     Music, Spotify, YouTube, Wifi, Battery, Charging,
-    ViewGrid,  // Change View while single-row: back to the grid
+    ViewGrid,  // Change View while in the cartridges: back to the grid
     ViewCover, // Change View while in the grid: to single-row covers
+    ViewCartridges, // Change View while single-row: to the shelves of cartridges
     SettingsSystem, SettingsAccessibility, SettingsStorage, SettingsAudio,
     SettingsDisplay, SettingsInternet, SettingsSteamGridDb, SettingsControllers,
     SettingsBluetooth, SettingsSleep, SettingsAbout,

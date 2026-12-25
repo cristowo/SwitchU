@@ -1,8 +1,77 @@
 #include "ThemeShopTabBuilders.hpp"
 #include "core/FolderStore.hpp"
+#include "settings/ShellRows.hpp"
+#include "settings/tabs/TabBuilders.hpp"
+#include "widgets/FolderPalette.hpp"
+#include "widgets/FolderStyleDraw.hpp"
+#include "widgets/GlossyIcon.hpp"
 
 #include <nxui/core/I18n.hpp>
 #include <algorithm>
+
+namespace {
+
+// A folder of that style as a small, a wide and a large tile.
+void drawTilesPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity,
+                      int style, bool showCover, int color, nxui::Font* font, const std::string& name) {
+    const float gap = 26.f, h = std::min(area.height - 8.f, (area.width - gap * 2.f) / 4.f);
+    float x = area.center().x - (h * 4.f + gap * 2.f) * 0.5f;
+    for (const auto& [columns, rows] : {std::pair{1, 1}, {2, 1}, {2, 2}}) {
+        switchu::folders::FolderStyleDrawArgs a;
+        a.renderer = &ren;
+        a.bounds = {x, area.y, columns > rows ? h * 2.f : h, h};
+        a.scale = h / 170.f;
+        a.radius = 22.f * a.scale;
+        a.opacity = opacity;
+        a.styleIndex = style;
+        a.accent = switchu::folders::colorForIndex(color);
+        a.themeMode = theme.mode;
+        a.font = font;
+        a.title = &name;
+        a.showCover = showCover;
+        a.schematicPlaceholder = true;
+        a.tileColumns = columns;
+        a.tileRows = rows;
+        switchu::folders::folderPeekGridForSpan(columns, rows, a.peekColumns, a.peekRows);
+        switchu::folders::drawFolderStyle(a);
+        x += a.bounds.width + gap;
+    }
+}
+
+// That folder, open: the case with its games, or the usual glass.
+void drawOpenPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity,
+                     bool open, int choice, int color, int shellColor) {
+    constexpr int kColumns = 4, kRows = 2;
+    const RowShape shell = open ? folderShell(choice) : RowShape::Square;
+    const float aspect = folderShellAspect(shell);
+    const nxui::Vec2 pad{open ? 16.f : 11.f, 9.f}, margin{14.f, 13.f};
+    const float cellH = (area.height - 8.f - margin.y * 2.f - pad.y * (kRows - 1)) / kRows, cellW = cellH / aspect;
+    const float w = cellW * kColumns + pad.x * (kColumns - 1), h = cellH * kRows + pad.y * (kRows - 1);
+    const nxui::Rect cells{area.center().x - w * 0.5f, area.y + margin.y, w, h};
+    const nxui::Rect panel{cells.x - margin.x, area.y, w + margin.x * 2.f, h + margin.y * 2.f};
+    const nxui::Color accent = switchu::folders::colorForIndex(color);
+    const float radius = isShell(shell) ? GlossyIcon::shellRadius(shell, 20.f, cellW) : 11.f;
+    if (open) {
+        switchu::folders::drawOpenCase(ren, {panel, cells, kColumns, kRows, cellW, cellH, radius},
+                                       panel, 16.f, accent, opacity);
+    } else {
+        ren.drawRoundedRect(panel, accent.withAlpha(0.16f * opacity), 16.f);
+        ren.drawRoundedRectOutline(panel, theme.panelBorder.withAlpha(0.5f * opacity), 16.f, 1.f);
+    }
+    for (int i = 0; i < kColumns * kRows - 1; ++i) {
+        const nxui::Rect cell{cells.x + (i % kColumns) * (cellW + pad.x),
+                              cells.y + (i / kColumns) * (cellH + pad.y), cellW, cellH};
+        const nxui::Color art = switchu::folders::schematicGame(i, opacity);
+        if (!isShell(shell)) {
+            ren.drawRoundedRect(cell, art, radius);
+            continue;
+        }
+        settings::shells::drawShell(ren, cell, 0.f, shell,
+            GlossyIcon::shellColor(shell, shellColor, switchu::folders::packCustomColor(art)), art, nullptr, opacity);
+    }
+}
+
+} // namespace
 
 ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen) {
     using Tab = ThemeShopScreen::Tab;
@@ -14,6 +83,7 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
     t.name = i18n.tr("themeshop.tabs.folders", "Folders");
     t.glyph = ThemeShopScreen::TabGlyph::Folders;
 
+    settings::tabs::addSection(t, i18n.tr("game.on_home", "On HOME"));
     {
         SettingItem it;
         it.label = i18n.tr("folder.style", "Folder style");
@@ -27,11 +97,18 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
             i18n.tr("folder.style_ring", "Ring"),
             i18n.tr("folder.style_manila", "Manila"),
             i18n.tr("folder.style_label", "Label"),
+            i18n.tr("folder.style_case", "Card case"),
         };
         it.intVal = std::clamp(screen.m_folderStyle, 0, switchu::folders::kFolderStyleCount - 1);
         it.onChange = [&screen](SettingItem& self) {
             screen.m_folderStyle = std::clamp(self.intVal, 0, switchu::folders::kFolderStyleCount - 1);
             if (screen.m_folderStyleCb) screen.m_folderStyleCb(screen.m_folderStyle);
+        };
+        it.extraHeight = 168.f;
+        it.drawExtra = [&screen, name = t.name](nxui::Renderer& ren, const nxui::Rect& area,
+                                                const nxui::Theme& theme, float opacity) {
+            drawTilesPreview(ren, area, theme, opacity, screen.m_folderStyle, screen.m_folderShowCover,
+                             screen.m_folderColor, screen.m_font, name);
         };
         t.items.push_back(std::move(it));
     }
@@ -50,6 +127,7 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
         t.items.push_back(std::move(it));
     }
 
+    settings::tabs::addSection(t, i18n.tr("folder.inside", "Inside"));
     {
         SettingItem it;
         it.label = i18n.tr("folder.default_view", "Default folder view");
@@ -59,14 +137,59 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
             i18n.tr("folder.default_view_auto", "Auto"),
             i18n.tr("folder.default_view_grid", "Grid"),
             i18n.tr("folder.default_view_line", "Single-row"),
+            i18n.tr("game.view_cartridges", "Shelf"),
         };
-        it.intVal = std::clamp(screen.m_folderView, 0, 2);
+        it.intVal = std::clamp(screen.m_folderView, 0, 3);
         it.onChange = [&screen](SettingItem& self) {
-            screen.m_folderView = std::clamp(self.intVal, 0, 2);
+            screen.m_folderView = std::clamp(self.intVal, 0, 3);
             if (screen.m_folderViewCb) screen.m_folderViewCb(screen.m_folderView);
         };
         t.items.push_back(std::move(it));
     }
+
+    // Only for the card case: how it looks inside.
+    const std::size_t caseIndex = t.items.size();
+    {
+        SettingItem it;
+        it.label = i18n.tr("folder.case_view", "Seen as the open case");
+        it.description = i18n.tr("folder.case_view_desc",
+                                 "Inside the folder, the games go in the case. Also with + in the folder.");
+        it.type = ItemType::Toggle;
+        it.boolVal = screen.m_folderCaseOpen;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.extraHeight = 206.f;
+        it.drawExtra = [&screen](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme,
+                                 float opacity) {
+            drawOpenPreview(ren, area, theme, opacity, screen.m_folderCaseOpen, screen.m_folderCaseShell,
+                            screen.m_folderColor,
+                            screen.m_shellColors[static_cast<std::size_t>(folderShell(screen.m_folderCaseShell))]);
+        };
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_folderCaseOpen = self.boolVal;
+            if (screen.m_folderCaseCb) screen.m_folderCaseCb(screen.m_folderCaseOpen, screen.m_folderCaseShell);
+        };
+        t.items.push_back(std::move(it));
+    }
+    {
+        SettingItem it;
+        it.label = i18n.tr("folder.case_games", "Borders of the games");
+        it.description = i18n.tr("folder.case_games_desc", "In the open case, in the grid view.");
+        it.type = ItemType::Selector;
+        for (int i = 0; i < kFolderShells; ++i)
+            it.options.push_back(i18n.tr(folderShellName(i).key, folderShellName(i).name));
+        it.intVal = std::clamp(screen.m_folderCaseShell, 0, kFolderShells - 1);
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_folderCaseShell = std::clamp(self.intVal, 0, kFolderShells - 1);
+            if (screen.m_folderCaseCb) screen.m_folderCaseCb(screen.m_folderCaseOpen, screen.m_folderCaseShell);
+        };
+        t.items.push_back(std::move(it));
+    }
+    t.onUpdate = [&screen, caseIndex](Tab& tab, TabbedOverlayScreen&) {
+        const bool isCase = screen.m_folderStyle == switchu::folders::kFolderStyleCase;
+        tab.items[caseIndex].hidden = tab.items[caseIndex + 1].hidden = !isCase;
+        tab.items[caseIndex + 1].enabled = screen.m_folderCaseOpen;
+    };
+    t.onUpdate(t, screen);
 
     return t;
 }

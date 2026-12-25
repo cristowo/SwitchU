@@ -1,4 +1,7 @@
 {
+  "packedit": {
+    "view_cartridges": "보기 변경: 선반"
+  },
   "gamecard": {
     "read_failed_title": "게임 카드",
     "read_failed": "게임 카드를 읽을 수 없습니다. 뺐다가 다시 꽂아 주세요."
@@ -7,6 +10,7 @@
     "refused": "Spotify가 소리를 보내지 않아요. 다시 시도 중..."
   },
   "lockscreen": {
+    "music_volume": "ZL + 오른쪽 스틱: 음량",
     "sunday": "일요일",
     "monday": "월요일",
     "tuesday": "화요일",
@@ -194,6 +198,7 @@
     "music": "음악"
   },
   "hint": {
+    "shell_change": "모양과 색상",
     "repeat": "반복",
     "voice": "음성",
     "options": "옵션",
@@ -438,6 +443,8 @@
       "device_actions": "장치 동작"
     },
     "sleep": {
+      "turntable_3d": "음악 3D 표시",
+      "turntable_3d_desc": "음악 메뉴에서는 턴테이블, 커버를 표시한 잠금 화면에서는 레코드와 재킷. 오른쪽 스틱으로 움직이며 음량은 ZL + 오른쪽 스틱입니다.",
       "1min": "1분",
       "3min": "3분",
       "5min": "5분",
@@ -549,6 +556,28 @@
     "set_default": "기본으로 설정"
   },
   "game": {
+    "on_home": "HOME 메뉴",
+    "show_in": "표시할 보기",
+    "show_in_desc": "체크를 해제하면 그 보기에서 숨겨지며 삭제되지는 않습니다. 되돌리려면 여기서, 또는 그 보기에서 +를 누르세요.",
+    "view_cartridges": "선반",
+    "row_icons_section": "로고와 옆 아이콘",
+    "tile_mixed": "게임별",
+    "color_original": "원래 색",
+    "color_cover": "커버에 맞춤",
+    "color_same": "다른 게임과 같게",
+    "shell_color": "이 커버의 색",
+    "shell_color_desc": "커버에 맞춤: 각 이미지의 주된 색을 사용합니다.",
+    "own_shell": "이 게임의 카트리지",
+    "own_shell_desc": "선반 보기와, 커버를 \"게임별\"로 설정한 한 줄 보기에서 표시됩니다.",
+    "own_shell_color": "색",
+    "own_shells": "게임별 카트리지 표시",
+    "own_shells_button": "켜기",
+    "own_shells_desc": "지금은 한 줄 보기에서 모든 게임이 같습니다. \"게임별\"로 바꿉니다.",
+    "tile_box_band": "띠지 케이스",
+    "tile_box_square": "정사각형 케이스",
+    "tile_box": "케이스",
+    "row_3d": "3D 커버",
+    "row_3d_desc": "오른쪽 스틱으로 움직입니다. 게임별: 각 게임의 옵션(X)에서 고릅니다.",
     "tile_cartridge": "카트리지",
     "tab_game": "게임",
     "tile_size": "타일 크기",
@@ -596,6 +625,19 @@
     }
   },
   "folder": {
+    "inside": "안쪽",
+    "move_title": "폴더 이동",
+    "tab": "폴더",
+    "case_view": "열린 케이스로 보기",
+    "case_view_desc": "폴더 안에서 게임이 케이스에 들어갑니다. 폴더에서 +로도 바꿀 수 있습니다.",
+    "case_view_on": "켜기",
+    "case_view_off": "끄기",
+    "case_games": "게임 테두리",
+    "case_games_desc": "열린 케이스의 격자 보기에서 사용합니다.",
+    "case_no_border": "없음",
+    "style_case": "카드 케이스",
+    "color_white": "흰색",
+    "color_black": "검은색",
     "create": "폴더 만들기",
     "create_hint": "A: 폴더 만들기.",
     "open": "열기",
@@ -660,6 +702,14 @@
     "custom_poster_desc": "SteamGridDB에서 세로 아트를 검색합니다."
   },
   "widget": {
+    "pin_yours": "내 이미지",
+    "pin": "핀 배지",
+    "about_pin": "모양대로 오려 낸 테두리 있는 PNG",
+    "pin_add": "핀 배지 달기",
+    "pin_border": "테두리",
+    "pin_border_desc": "이미지의 모양을 따라 둘러집니다",
+    "pin_no_border": "테두리 없음",
+    "pin_picture_desc": "내 이미지: 배경이 투명한 PNG(최대 2048px)를 config/SwitchU/widgets/assets 에 넣으세요",
     "photo_formats": "SteamGridDB의 이미지",
     "format_icon": "아이콘",
     "format_hero": "배경",

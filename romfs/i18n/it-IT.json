@@ -1,4 +1,22 @@
 {
+  "packedit": {
+    "view_cartridges": "Cambia vista: scaffale"
+  },
+  "folder": {
+    "inside": "All'interno",
+    "move_title": "Sposta cartella",
+    "tab": "Cartella",
+    "case_view": "Vista come custodia aperta",
+    "case_view_desc": "Nella cartella, i giochi stanno nella custodia. Anche con + nella cartella.",
+    "case_view_on": "Sì",
+    "case_view_off": "No",
+    "case_games": "Bordi dei giochi",
+    "case_games_desc": "Nella custodia aperta, nella vista a griglia.",
+    "case_no_border": "Nessuno",
+    "style_case": "Custodia per schede",
+    "color_white": "Bianco",
+    "color_black": "Nero"
+  },
   "gamecard": {
     "read_failed_title": "Scheda di gioco",
     "read_failed": "Impossibile leggere la scheda di gioco. Estraila e inseriscila di nuovo."
@@ -155,6 +173,8 @@
       "not_connected": "Not connected"
     },
     "sleep": {
+      "turntable_3d": "Musica in 3D",
+      "turntable_3d_desc": "Un giradischi nel menu della musica; il disco e la sua custodia nella schermata di blocco con la copertina. La levetta destra li muove; il volume è ZL + levetta destra.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -292,6 +312,28 @@
     "title": "Chi sta giocando?"
   },
   "game": {
+    "on_home": "Nel menu HOME",
+    "show_in": "Viste in cui appare",
+    "show_in_desc": "Togli la spunta e sparisce da lì, ma resta installato. Per riportarlo: qui, o con + in quella vista.",
+    "view_cartridges": "Scaffale",
+    "row_icons_section": "Logo e icone laterali",
+    "tile_mixed": "Per gioco",
+    "color_original": "Originale",
+    "color_cover": "Dalla copertina",
+    "color_same": "Come gli altri",
+    "shell_color": "Colore di queste copertine",
+    "shell_color_desc": "Dalla copertina: ognuna prende il colore principale della sua immagine.",
+    "own_shell": "Cartuccia di questo gioco",
+    "own_shell_desc": "Nello scaffale, e in quella a una riga con le copertine su \"Per gioco\".",
+    "own_shell_color": "Il suo colore",
+    "own_shells": "Mostra la cartuccia di ogni gioco",
+    "own_shells_button": "Attiva",
+    "own_shells_desc": "Ora la vista a una riga usa la stessa per tutti. Questo la passa a \"Per gioco\".",
+    "tile_box_band": "Custodia con fascia",
+    "tile_box_square": "Custodia quadrata",
+    "tile_box": "Custodia",
+    "row_3d": "Copertine 3D",
+    "row_3d_desc": "Muovile con la levetta destra. Per gioco: scegli quella di ognuno nelle sue opzioni (X).",
     "tile_cartridge": "Cartuccia",
     "tab_game": "Gioco",
     "size": "Dimensione",
@@ -459,6 +501,7 @@
     }
   },
   "hint": {
+    "shell_change": "Forma e colore",
     "repeat": "Ripeti",
     "voice": "Voce",
     "sort_custom": "Il mio ordine",
@@ -638,6 +681,7 @@
     "playlist": "Playlist"
   },
   "lockscreen": {
+    "music_volume": "ZL + levetta destra: volume",
     "hint": "Premi tre volte lo stesso pulsante.",
     "sunday": "Domenica",
     "monday": "Lunedì",
@@ -662,6 +706,14 @@
     "music_reconnecting": "Riconnessione..."
   },
   "widget": {
+    "pin_yours": "Le tue",
+    "pin": "Spilla",
+    "about_pin": "Un PNG ritagliato lungo la sua forma, con bordo",
+    "pin_add": "Metti una spilla",
+    "pin_border": "Bordo",
+    "pin_border_desc": "Segue la forma dell'immagine",
+    "pin_no_border": "Senza bordo",
+    "pin_picture_desc": "Le tue: PNG con sfondo trasparente, fino a 2048 px, in config/SwitchU/widgets/assets",
     "photo_formats": "Le sue immagini su SteamGridDB",
     "format_icon": "Icona",
     "format_hero": "Sfondo",

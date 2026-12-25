@@ -1,4 +1,7 @@
 {
+  "packedit": {
+    "view_cartridges": "Nézetváltás: polc"
+  },
   "gamecard": {
     "read_failed_title": "Játékkártya",
     "read_failed": "A játékkártya nem olvasható. Vedd ki, és helyezd be újra."
@@ -7,6 +10,7 @@
     "refused": "A Spotify nem küldi a hangot. Újrapróbálom..."
   },
   "lockscreen": {
+    "music_volume": "ZL + jobb kar: hangerő",
     "sunday": "Vasárnap",
     "monday": "Hétfő",
     "tuesday": "Kedd",
@@ -194,6 +198,7 @@
     "music": "Zene"
   },
   "hint": {
+    "shell_change": "Forma és szín",
     "repeat": "Ismétlés",
     "voice": "Hang",
     "options": "Beállítások",
@@ -444,6 +449,8 @@
       "device_actions": "Eszközműveletek"
     },
     "sleep": {
+      "turntable_3d": "Zene 3D-ben",
+      "turntable_3d_desc": "Lemezjátszó a zene menüben; a lemez és a borítója a zárolási képernyőn, ha a borító látszik. A jobb kar mozgatja őket; a hangerő: ZL + jobb kar.",
       "1min": "1 perc",
       "3min": "3 perc",
       "5min": "5 perc",
@@ -567,6 +574,28 @@
     "set_default": "Beállítás alapértelmezettként"
   },
   "game": {
+    "on_home": "A HOME menüben",
+    "show_in": "Nézetek, amelyekben látszik",
+    "show_in_desc": "Vedd ki a pipát, és eltűnik onnan, de telepítve marad. Visszahozás: itt, vagy a + gombbal abban a nézetben.",
+    "view_cartridges": "Polc",
+    "row_icons_section": "Logó és oldalsó ikonok",
+    "tile_mixed": "Játékonként",
+    "color_original": "Eredeti",
+    "color_cover": "A borító szerint",
+    "color_same": "Mint a többi",
+    "shell_color": "Ezeknek a borítóknak a színe",
+    "shell_color_desc": "A borító szerint: mindegyik a képe fő színét veszi fel.",
+    "own_shell": "A játék kazettája",
+    "own_shell_desc": "A polcon, és az egysoros nézetben, ha a borítók beállítása „Játékonként”.",
+    "own_shell_color": "A színe",
+    "own_shells": "Minden játék saját kazettája",
+    "own_shells_button": "Bekapcsolás",
+    "own_shells_desc": "Az egysoros nézet most minden játéknál ugyanazt mutatja. Ez „Játékonként” módra váltja.",
+    "tile_box_band": "Csíkos doboz",
+    "tile_box_square": "Négyzetes doboz",
+    "tile_box": "Doboz",
+    "row_3d": "3D borítók",
+    "row_3d_desc": "Mozgasd őket a jobb karral. Játékonként: válaszd ki mindegyikét a beállításaiban (X).",
     "tile_cartridge": "Kazetta",
     "tab_game": "Játék",
     "tile_size": "Csempe mérete",
@@ -614,6 +643,19 @@
     }
   },
   "folder": {
+    "inside": "Belül",
+    "move_title": "Mappa áthelyezése",
+    "tab": "Mappa",
+    "case_view": "Nyitott tokként",
+    "case_view_desc": "A mappában a játékok a tokban vannak. A mappában a + gombbal is.",
+    "case_view_on": "Be",
+    "case_view_off": "Ki",
+    "case_games": "A játékok kerete",
+    "case_games_desc": "A nyitott tokban, rácsnézetben.",
+    "case_no_border": "Nincs",
+    "style_case": "Kártyatok",
+    "color_white": "Fehér",
+    "color_black": "Fekete",
     "create": "Mappa létrehozása",
     "create_hint": "A: mappa létrehozása.",
     "open": "Megnyitás",
@@ -678,6 +720,14 @@
     "custom_poster_desc": "Álló kép keresése a SteamGridDB-ben."
   },
   "widget": {
+    "pin_yours": "Sajátok",
+    "pin": "Kitűző",
+    "about_pin": "Egy PNG az alakja mentén kivágva, szegéllyel",
+    "pin_add": "Kitűző feltűzése",
+    "pin_border": "Szegély",
+    "pin_border_desc": "A kép alakját követi",
+    "pin_no_border": "Szegély nélkül",
+    "pin_picture_desc": "A tieid: átlátszó hátterű PNG, legfeljebb 2048 px, itt: config/SwitchU/widgets/assets",
     "photo_formats": "Képei a SteamGridDB-n",
     "format_icon": "Ikon",
     "format_hero": "Háttér",

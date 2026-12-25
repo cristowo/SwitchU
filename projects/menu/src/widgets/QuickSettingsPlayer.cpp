@@ -10,6 +10,7 @@
 // row, X search, B back or close. A tab only looks: the song keeps playing
 // until one from another tab starts.
 #include "QuickSettingsOverlay.hpp"
+#include "WidgetFace.hpp"
 #include "icons/PackGlyphs.hpp"
 #include "MaterialIcon.hpp"
 
@@ -39,7 +40,7 @@ enum LegendAction { kShuffle = 4, kRepeat = 5 }; // - and +
 // The controller's glyphs (the system font's, as in the hint bar).
 constexpr std::uint32_t kGlyphY = 0xE0E3;
 constexpr std::uint32_t kGlyphA = 0xE0E0, kGlyphB = 0xE0E1, kGlyphX = 0xE0E2, kGlyphL = 0xE0E4,
-                        kGlyphR = 0xE0E5, kGlyphZR = 0xE0E7, kGlyphPlus = 0xE0F1, kGlyphMinus = 0xE0F2,
+                        kGlyphR = 0xE0E5, kGlyphZL = 0xE0E6, kGlyphZR = 0xE0E7, kGlyphPlus = 0xE0F1, kGlyphMinus = 0xE0F2,
                         kGlyphRStick = 0xE0C5;
 constexpr std::uint32_t kButtonGlyphs[5] = {kGlyphMinus, kGlyphL, kGlyphZR, kGlyphR, kGlyphPlus};
 
@@ -288,7 +289,7 @@ nxui::Rect QuickSettingsOverlay::playerProgressRect() const {
 
 nxui::Rect QuickSettingsOverlay::playerVolumeRect() const {
     const nxui::Rect card = playerCard();
-    return {card.x + kInfoX + 44.f, card.y + 356.f, kInfoW - 110.f, 8.f};
+    return {card.x + kInfoX + 44.f, card.y + 356.f, kInfoW - (playerTurntable() ? 140.f : 110.f), 8.f};
 }
 
 nxui::Rect QuickSettingsOverlay::playerListRect() const {
@@ -403,12 +404,6 @@ void QuickSettingsOverlay::drawButtonGlyph(nxui::Renderer& ren, std::uint32_t gl
     ren.drawText(text, {c.x - size.x * scale * 0.5f, c.y - size.y * scale * 0.5f}, m_buttonFont, color, scale);
 }
 
-void QuickSettingsOverlay::playerLegendAction(int action) {
-    m_nowPlayingFocused = false;
-    m_selectedMusicControl = action == kShuffle ? MusicControl::Shuffle : MusicControl::Repeat;
-    activateMusicControl();
-}
-
 void QuickSettingsOverlay::playerUpdate(float dt) {
     m_playerTabWait = std::max(0.f, m_playerTabWait - dt);
     const float slideStep = dt / 0.22f;
@@ -423,8 +418,14 @@ void QuickSettingsOverlay::playerUpdate(float dt) {
         for (int i = 0; i < 8; ++i) bass += bars[i] / 8.f;
     m_playerBass += (bass - m_playerBass) * std::min(1.f, dt * 15.f);
 
-    // The right stick: the volume, smoothly.
-    if (m_input && m_active && std::fabs(m_input->rightStickY()) > 0.3f) {
+    // The right stick: the volume, smoothly. With the turntable it turns that,
+    // and the volume with ZL held.
+    const bool deck = playerTurntable(), volume = !deck || (m_input && m_input->isHeld(nxui::Button::ZL));
+    m_playerArm += ((m_music.playing && !m_music.loading ? 1.f : 0.f) - m_playerArm) * std::min(1.f, dt * 3.f);
+    const bool turning = m_input && m_active && !volume;
+    m_playerDeckLean = switchu::widgets::turntableLean(m_playerDeckLean, turning ? m_input->rightStickX() : 0.f,
+                                                       turning ? m_input->rightStickY() : 0.f, dt);
+    if (m_input && m_active && volume && std::fabs(m_input->rightStickY()) > 0.3f) {
         m_bgmVolume = std::clamp(m_bgmVolume + m_input->rightStickY() * dt * 0.6f, 0.f, 1.f);
         m_music.volume = m_bgmVolume;
         if (m_callbacks.onBgmVolumeChanged) m_callbacks.onBgmVolumeChanged(m_bgmVolume);
@@ -619,34 +620,48 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
     refreshCoverTexture(ren);
     const nxui::Vec2 c{card.x + 190.f, card.y + 216.f};
     ren.drawCircle(c, kRecordR + 10.f + 26.f * m_playerBass, hue((0.10f + 0.22f * m_playerBass) * a), 64);
-    ren.drawCircle(c, kRecordR + 4.f, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 64);
-    ren.drawCircle(c, kRecordR, nxui::Color(0.03f, 0.03f, 0.05f, 0.96f * a), 64);
-    for (float g = kRecordR - 8.f; g > kLabelR + 3.f; g -= 9.f) // its grooves
-        ren.drawRoundedRectOutline({c.x - g, c.y - g, g * 2.f, g * 2.f},
-                                   nxui::Color(1.f, 1.f, 1.f, 0.05f * a), g, 1.f);
-    for (int k = 0; k < 2; ++k) { // light on it, turning
-        const float th = m_playerSpin + 3.14159265f * static_cast<float>(k);
-        const float r = kRecordR - 6.f;
-        ren.drawTriangle(c, {c.x + std::cos(th - 0.28f) * r, c.y + std::sin(th - 0.28f) * r},
-                         {c.x + std::cos(th + 0.28f) * r, c.y + std::sin(th + 0.28f) * r},
-                         nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
-    }
-    ren.drawCircle(c, kLabelR, hue(a), 48);
-    // No picture (yet): a blank sleeve in the theme's own grey, not a tinted one.
-    const nxui::Color blank = light ? nxui::Color(0.86f, 0.87f, 0.89f, 1.f) : nxui::Color(0.17f, 0.18f, 0.20f, 1.f);
-    const nxui::Color blankInk = light ? nxui::Color(0.45f, 0.47f, 0.52f, 1.f) : nxui::Color(0.78f, 0.80f, 0.84f, 1.f);
-    if (m_coverTex.valid()) {
-        ren.drawTextureCircle(&m_coverTex, c, kLabelR - 1.f, m_playerSpin, nxui::Color(1.f, 1.f, 1.f, a));
+    if (playerTurntable()) {
+        switchu::widgets::WidgetFace face;
+        face.accent = accent;
+        face.light = light;
+        switchu::widgets::FaceLive live;
+        live.songCover = m_coverTex.valid() ? &m_coverTex : nullptr;
+        live.songProgress = m_music.durationSeconds > 0.05f ? m_music.positionSeconds / m_music.durationSeconds : 0.f;
+        live.songPlaying = m_music.playing;
+        live.discAngle = m_playerSpin;
+        live.arm = m_playerArm;
+        switchu::widgets::drawTurntable3d(ren, face, live, c, 280.f, m_playerDeckLean, m_playerLoad,
+                                          m_playerPulse * 6.f, a);
     } else {
-        ren.drawCircle(c, kLabelR - 6.f, blank.withAlpha(a), 48);
-        ren.drawCircle({c.x + std::cos(m_playerSpin) * 40.f, c.y + std::sin(m_playerSpin) * 40.f}, 5.f,
-                       blankInk.withAlpha(0.6f * a), 16);
-        switchu::material::drawCentered(ren, m_iconFont, 0xE405, c, blankInk.withAlpha(a), 46.f);
+        ren.drawCircle(c, kRecordR + 4.f, nxui::Color(1.f, 1.f, 1.f, 0.10f * a), 64);
+        ren.drawCircle(c, kRecordR, nxui::Color(0.03f, 0.03f, 0.05f, 0.96f * a), 64);
+        for (float g = kRecordR - 8.f; g > kLabelR + 3.f; g -= 9.f) // its grooves
+            ren.drawRoundedRectOutline({c.x - g, c.y - g, g * 2.f, g * 2.f},
+                                       nxui::Color(1.f, 1.f, 1.f, 0.05f * a), g, 1.f);
+        for (int k = 0; k < 2; ++k) { // light on it, turning
+            const float th = m_playerSpin + 3.14159265f * static_cast<float>(k);
+            const float r = kRecordR - 6.f;
+            ren.drawTriangle(c, {c.x + std::cos(th - 0.28f) * r, c.y + std::sin(th - 0.28f) * r},
+                             {c.x + std::cos(th + 0.28f) * r, c.y + std::sin(th + 0.28f) * r},
+                             nxui::Color(1.f, 1.f, 1.f, 0.07f * a));
+        }
+        ren.drawCircle(c, kLabelR, hue(a), 48);
+        // No picture (yet): a blank sleeve in the theme's own grey, not a tinted one.
+        const nxui::Color blank = light ? nxui::Color(0.86f, 0.87f, 0.89f, 1.f) : nxui::Color(0.17f, 0.18f, 0.20f, 1.f);
+        const nxui::Color blankInk = light ? nxui::Color(0.45f, 0.47f, 0.52f, 1.f) : nxui::Color(0.78f, 0.80f, 0.84f, 1.f);
+        if (m_coverTex.valid()) {
+            ren.drawTextureCircle(&m_coverTex, c, kLabelR - 1.f, m_playerSpin, nxui::Color(1.f, 1.f, 1.f, a));
+        } else {
+            ren.drawCircle(c, kLabelR - 6.f, blank.withAlpha(a), 48);
+            ren.drawCircle({c.x + std::cos(m_playerSpin) * 40.f, c.y + std::sin(m_playerSpin) * 40.f}, 5.f,
+                           blankInk.withAlpha(0.6f * a), 16);
+            switchu::material::drawCentered(ren, m_iconFont, 0xE405, c, blankInk.withAlpha(a), 46.f);
+        }
+        ren.drawCircle(c, 4.f, nxui::Color(0.03f, 0.03f, 0.05f, a), 16);
+        // A song change (any source): dots turn round the record until it plays.
+        if (m_playerLoad > 0.01f)
+            drawLoadingComet(ren, c, kRecordR + 24.f, m_playerPulse * 6.f, hue(a * m_playerLoad));
     }
-    ren.drawCircle(c, 4.f, nxui::Color(0.03f, 0.03f, 0.05f, a), 16);
-    // A song change (any source): dots turn round the record until it plays.
-    if (m_playerLoad > 0.01f)
-        drawLoadingComet(ren, c, kRecordR + 24.f, m_playerPulse * 6.f, hue(a * m_playerLoad));
 
     // The song.
     nxui::Font* big = m_font ? m_font : m_smallFont;
@@ -692,7 +707,13 @@ void QuickSettingsOverlay::renderPlayer(nxui::Renderer& ren) {
     ren.drawCircle({vol.x + vol.width * m_bgmVolume, vol.y + 4.f}, 9.f, ink, 24);
     textMid(ren, m_smallFont, std::to_string(static_cast<int>(m_bgmVolume * 100.f + 0.5f)) + "%",
             vol.x + vol.width + 18.f, vol.y + 4.f, quiet, 0.7f);
-    drawButtonGlyph(ren, kGlyphRStick, {vol.x + vol.width + 74.f, vol.y + 4.f}, 0.55f, quiet);
+    const float volumeKeys = vol.x + vol.width + 74.f;
+    if (playerTurntable()) {
+        drawButtonGlyph(ren, kGlyphZL, {volumeKeys, vol.y + 4.f}, 0.55f, quiet);
+        drawButtonGlyph(ren, kGlyphRStick, {volumeKeys + 28.f, vol.y + 4.f}, 0.55f, quiet);
+    } else {
+        drawButtonGlyph(ren, kGlyphRStick, {volumeKeys, vol.y + 4.f}, 0.55f, quiet);
+    }
 
     // The list beside it: the songs, or the streaming source's pages. A new
     // tab's fades in as it slides (playerListRect moves it).

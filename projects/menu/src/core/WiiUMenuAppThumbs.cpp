@@ -102,10 +102,10 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
     m_thumbWideCheckIn -= dt;
     if (!m_wideThumbs.loadStarted() && m_thumbWideCheckIn <= 0.f) {
         m_thumbWideCheckIn = kWideCheckSeconds;
-        const bool anyWide = m_config.rowShape == RowShape::Wide || std::any_of(m_allApps.begin(), m_allApps.end(),
+        const bool anyWide = artShapeOf(m_config.rowShape) == RowShape::Wide || std::any_of(m_allApps.begin(), m_allApps.end(),
             [this](const AppEntry& entry) {
                 return entry.isApplication() && switchu::widgets::isLandscapeWideGameTile(
-                    gameGridSize(entry.titleId, AppLayoutMode::Grid));
+                    gameFaceSize(entry.titleId));
             });
         if (anyWide) m_wideThumbs.startLoad(m_threadPool);
     }
@@ -183,8 +183,8 @@ void WiiUMenuApp::pollThumbnailAtlases(float dt) {
             continue;
         const bool wantIcon = m_iconThumbs.needsBake(entry.titleId);
         const bool wantWide = m_wideThumbs.needsBake(entry.titleId) &&
-            (m_config.rowShape == RowShape::Wide || switchu::widgets::isLandscapeWideGameTile(
-                gameGridSize(entry.titleId, AppLayoutMode::Grid)));
+            (artShapeOf(m_config.rowShape) == RowShape::Wide || switchu::widgets::isLandscapeWideGameTile(
+                gameFaceSize(entry.titleId)));
         if (!wantIcon && !wantWide)
             continue;
         auto job = std::make_shared<ThumbFillJob>();

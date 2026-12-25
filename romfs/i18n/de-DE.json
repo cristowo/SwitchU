@@ -1,4 +1,22 @@
 {
+  "packedit": {
+    "view_cartridges": "Ansicht wechseln: Regal"
+  },
+  "folder": {
+    "inside": "Innen",
+    "move_title": "Ordner verschieben",
+    "tab": "Ordner",
+    "case_view": "Als offenes Etui anzeigen",
+    "case_view_desc": "Im Ordner liegen die Spiele im Etui. Auch mit + im Ordner.",
+    "case_view_on": "An",
+    "case_view_off": "Aus",
+    "case_games": "Ränder der Spiele",
+    "case_games_desc": "Im offenen Etui, in der Rasteransicht.",
+    "case_no_border": "Keiner",
+    "style_case": "Kartenetui",
+    "color_white": "Weiß",
+    "color_black": "Schwarz"
+  },
   "gamecard": {
     "read_failed_title": "Spielkarte",
     "read_failed": "Die Spielkarte konnte nicht gelesen werden. Nimm sie heraus und stecke sie wieder ein."
@@ -155,6 +173,8 @@
       "not_connected": "Not connected"
     },
     "sleep": {
+      "turntable_3d": "Musik in 3D",
+      "turntable_3d_desc": "Ein Plattenspieler im Musikmenü; die Platte und ihre Hülle auf dem Sperrbildschirm mit Cover. Der rechte Stick bewegt sie; die Lautstärke ist ZL + rechter Stick.",
       "1min": "1 Min.",
       "3min": "3 Min.",
       "5min": "5 Min.",
@@ -292,6 +312,28 @@
     "title": "Wer spielt?"
   },
   "game": {
+    "on_home": "Im HOME-Menü",
+    "show_in": "Ansichten, in denen es ist",
+    "show_in_desc": "Ohne Häkchen verschwindet es dort, bleibt aber installiert. Zurückholen: hier oder mit + in jener Ansicht.",
+    "view_cartridges": "Regal",
+    "row_icons_section": "Logo und Seitensymbole",
+    "tile_mixed": "Je Spiel",
+    "color_original": "Original",
+    "color_cover": "Nach dem Cover",
+    "color_same": "Wie die anderen",
+    "shell_color": "Farbe dieser Cover",
+    "shell_color_desc": "Nach dem Cover: Jedes nimmt die Hauptfarbe seines Bildes an.",
+    "own_shell": "Modul dieses Spiels",
+    "own_shell_desc": "Im Regal, und in der Einzeilenansicht mit den Covern auf „Je Spiel“.",
+    "own_shell_color": "Seine Farbe",
+    "own_shells": "Modul jedes Spiels zeigen",
+    "own_shells_button": "Einschalten",
+    "own_shells_desc": "Die Einzeilenansicht zeigt jetzt für alle Spiele dasselbe. Das stellt sie auf „Je Spiel“.",
+    "tile_box_band": "Hülle mit Streifen",
+    "tile_box_square": "Quadratische Hülle",
+    "tile_box": "Hülle",
+    "row_3d": "3D-Cover",
+    "row_3d_desc": "Bewege sie mit dem rechten Stick. Je Spiel: in den Optionen des Spiels (X) wählen.",
     "tile_cartridge": "Modul",
     "tab_game": "Spiel",
     "size": "Größe",
@@ -459,6 +501,7 @@
     }
   },
   "hint": {
+    "shell_change": "Form und Farbe",
     "repeat": "Wiederholen",
     "voice": "Stimme",
     "sort_custom": "Meine Reihenfolge",
@@ -638,6 +681,7 @@
     "playlist": "Playlist"
   },
   "lockscreen": {
+    "music_volume": "ZL + rechter Stick: Lautstärke",
     "hint": "Drücke dreimal dieselbe Taste.",
     "sunday": "Sonntag",
     "monday": "Montag",
@@ -662,6 +706,14 @@
     "music_reconnecting": "Verbinde neu..."
   },
   "widget": {
+    "pin_yours": "Deine",
+    "pin": "Pin",
+    "about_pin": "Ein PNG, entlang seiner Form ausgeschnitten, mit Rand",
+    "pin_add": "Pin anbringen",
+    "pin_border": "Rand",
+    "pin_border_desc": "Er folgt der Form des Bildes",
+    "pin_no_border": "Ohne Rand",
+    "pin_picture_desc": "Deine: PNG mit durchsichtigem Hintergrund, bis 2048 px, in config/SwitchU/widgets/assets",
     "photo_formats": "Bilder auf SteamGridDB",
     "format_icon": "Symbol",
     "format_hero": "Hintergrund",

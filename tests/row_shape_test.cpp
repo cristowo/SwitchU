@@ -1,10 +1,15 @@
 #include "core/AppLayoutMode.hpp"
+#include "core/WidgetStore.hpp"
+#include "widgets/FolderStyleDraw.hpp"
+#include <nxui/core/Silhouette.hpp>
 #include <nxui/core/Tilt.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <initializer_list>
+#include <tuple>
 
 // What a tile of that width covers from its middle, to the left and right:
 // turned, with its thickness behind it.
@@ -22,9 +27,10 @@ static void reach(float width, float height, float turn, float depth, float& lef
 
 // The one-row view: no shape lets a tile touch the next one, at rest.
 int main() {
-    for (const RowShape shape : {RowShape::Square, RowShape::Tall, RowShape::Wide, RowShape::Cartridge}) {
+    for (int i = 0; i < kRowShapes; ++i) {
+        const auto shape = static_cast<RowShape>(i);
         const RowTile t = rowTile(shape);
-        const bool cart = shape == RowShape::Cartridge;
+        const bool cart = isShell(shape);
         const auto size = [&](float scale, float turn, float& left, float& right) {
             reach(t.width * scale, t.height * scale, turn,
                   cart ? t.width * scale * kCartridgeDepth : 0.f, left, right);
@@ -42,7 +48,72 @@ int main() {
         float ml, mr;
         size(t.scaleNear, turn, ml, mr);
         assert(std::fabs(ml - nr) < 0.01f && std::fabs(mr - nl) < 0.01f);
+        // The focused one fits between the clock and the title (100..592).
+        assert(t.height * t.scaleFocus <= 492.f);
     }
+    // On the shelves each takes the cells its shape fills best, out of
+    // sizes a tile can have (they are demoted and packed as those).
+    for (int i = kFlatShapes; i < kFlatShapes + kGameShells; ++i) {
+        const RowShape shell = kRowShapeOrder[i];
+        const ShellCells cells = shellCells(shell);
+        assert(switchu::widgets::isGameTileSize(cells.columns, cells.rows));
+        const auto width = [&](ShellCells c) { // of 150 px cells, 20 apart
+            return std::min(c.columns * 170.f - 20.f, (c.rows * 166.f - 16.f) / folderShellAspect(shell));
+        };
+        assert(width(cells) >= 120.f);
+        assert(cells.columns * cells.rows == 1 || width(cells) > width({1, 1}) * 1.4f);
+        assert((cells.columns == 2) == (shell == RowShape::Gba || shell == RowShape::N64));
+        assert((cells.rows == 2) == (shell == RowShape::Case || shell == RowShape::CaseBand));
+    }
+    // The card case of a folder takes the shape of its tile, in two equal halves
+    // that never hold more than what is loaded; closed, it is one of them.
+    for (const auto [w, h, columns, rows, large] : {
+             std::array{196.f, 196.f, 3.f, 2.f, 0.f}, {390.f, 185.f, 6.f, 2.f, 0.f},
+             {800.f, 390.f, 6.f, 3.f, 1.f}, {390.f, 595.f, 3.f, 4.f, 1.f}, {262.f, 384.f, 3.f, 4.f, 0.f},
+             {244.f, 268.f, 3.f, 2.f, 0.f}, {390.f, 390.f, 4.f, 4.f, 1.f}}) {
+        const auto slots = switchu::folders::caseSlots(w, h, large != 0.f);
+        assert(slots.columns == columns && slots.rows == rows);
+        assert(slots.closed == (columns * rows == 6.f));
+        assert(slots.closed || (slots.standing ? slots.rows : slots.columns) % 2 == 0);
+        assert(slots.columns * slots.rows <= switchu::folders::kFolderPeekMax);
+    }
+    // The borders of the games in an open folder: none, or a shell for an icon.
+    assert(folderShell(0) == RowShape::Square && folderShell(1) == RowShape::Cartridge
+           && folderShell(3) == RowShape::Card3ds && folderShell(7) == RowShape::N64 && folderShell(kFolderShells - 1) == RowShape::CaseSquare
+           && folderShell(kFolderShells) == RowShape::Square);
+    // Every shape is once in the order they are gone through.
+    for (int i = 0; i < kRowShapes; ++i)
+        assert(std::count(kRowShapeOrder, kRowShapeOrder + kRowShapes, static_cast<RowShape>(i)) == 1);
+    // On the row where each game has its own, none is larger than the steps allow.
+    for (int i = 0; i < kGameShells; ++i) {
+        const RowTile own = mixedTile(kRowShapeOrder[kFlatShapes + i]), row = rowTile(RowShape::Mixed);
+        assert(own.width <= row.width && own.height * own.scaleFocus <= 492.f && own.stepSide == row.stepSide);
+    }
+    // Contours: closed, clockwise, with the area they should have. A square, one
+    // with a tab, one with a corner cut in a step.
+    using nxui::Silhouette;
+    const std::initializer_list<Silhouette::Corner> tabbed{
+        {{0.f, 0.f}, 10.f}, {{107.f, 0.f}, 3.5f}, {{107.f, 18.f}, 3.5f}, {{100.f, 18.f}},
+        {{100.f, 110.f}, 10.f}, {{0.f, 110.f}, 10.f}};
+    const std::initializer_list<Silhouette::Corner> stepped{
+        {{0.f, 0.f}}, {{90.f, 0.f}}, {{90.f, 7.f}}, {{100.f, 7.f}}, {{100.f, 110.f}}, {{0.f, 110.f}}};
+    for (const auto& [shape, expected, widest] : {
+             std::tuple{Silhouette({0.f, 0.f, 100.f, 110.f}, 10.f), 10914.f, 100.f},
+             std::tuple{Silhouette(tabbed), 11056.f, 107.f}, std::tuple{Silhouette(stepped), 10930.f, 100.f}}) {
+        float area = 0.f, right = 0.f;
+        for (std::size_t i = 0; i < shape.size(); ++i) {
+            const auto &a = shape[i].at, &b = shape[i + 1].at;
+            area += (a.x * b.y - b.x * a.y) * 0.5f;
+            right = std::max(right, a.x);
+        }
+        assert(std::fabs(area - expected) < 12.f && std::fabs(right - widest) < 0.01f);
+        assert(shape.plain() == (expected == 10914.f));
+    }
+    // The art each one wears; the saved numbers do not move.
+    assert(artShapeOf(RowShape::Case) == RowShape::Tall && artShapeOf(RowShape::CardDs) == RowShape::Square
+           && artShapeOf(RowShape::Gba) == RowShape::Wide && artShapeOf(RowShape::Mixed) == RowShape::Mixed);
+    assert(static_cast<int>(RowShape::Cartridge) == 3 && static_cast<int>(RowShape::Case) == 6
+           && static_cast<int>(RowShape::Mixed) == 11 && static_cast<int>(RowShape::CaseSquare) == kRowShapes - 1);
     // The wide art (460x215) fills its tile inside the 8 px frame.
     const RowTile wide = rowTile(RowShape::Wide);
     assert(std::fabs((wide.width - 16.f) / (wide.height - 16.f) - 460.f / 215.f) < 0.01f);

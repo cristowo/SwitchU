@@ -16,10 +16,14 @@ LayoutFlipButton::LayoutFlipButton() {
     refreshAccessibility();
 }
 
-void LayoutFlipButton::setSingleRowActive(bool singleRow) {
-    if (m_singleRow == singleRow)
+void LayoutFlipButton::setView(View view, bool hasCartridges) {
+    const bool flipped = m_view != view;
+    m_view = view;
+    m_hasCartridges = hasCartridges;
+    if (!flipped) {
+        refreshAccessibility();
         return;
-    m_singleRow = singleRow;
+    }
     // Boot/first build sets the initial state; only real flips pulse.
     if (m_pulseArmed)
         m_pulseT = 0.f;
@@ -73,9 +77,10 @@ void LayoutFlipButton::refreshAccessibility() {
     auto& i18n = nxui::I18n::instance();
     setAccessibilityLabel(i18n.tr("hint.switch_layout", "Switch view"));
     setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
-    setAccessibilityHint(m_singleRow
-        ? i18n.tr("layout.flip_to_grid", "Switch to grid view.")
-        : i18n.tr("layout.flip_to_line", "Switch to cover view."));
+    setAccessibilityHint(next() == View::Row ? i18n.tr("layout.flip_to_line", "Switch to cover view.")
+        : next() == View::Cartridges
+            ? i18n.tr("page_tools.view", "View") + ": " + i18n.tr("game.view_cartridges", "Shelf")
+            : i18n.tr("layout.flip_to_grid", "Switch to grid view."));
 }
 
 void LayoutFlipButton::drawFallbackIcon(nxui::Renderer& ren, const nxui::Color& ink,
@@ -157,18 +162,19 @@ void LayoutFlipButton::onRender(nxui::Renderer& ren) {
     const float edge = c.height * scale;
     const float cx = c.x + c.width * 0.5f;
     const float cy = c.y + c.height * 0.5f;
-    // Target mode: cover art when in grid (switch to cover), grid when in cover.
+    // Target mode: cover art when in grid (switch to cover), then the cartridge, then the grid.
     // A pack's own pair wins over the Material glyphs.
     using switchu::icons::PackSlot;
-    if (const auto* g = switchu::icons::packGlyph(m_singleRow ? PackSlot::ViewGrid
-                                                              : PackSlot::ViewCover)) {
+    if (const auto* g = switchu::icons::packGlyph(
+            next() == View::Grid ? PackSlot::ViewGrid
+            : next() == View::Row ? PackSlot::ViewCover : PackSlot::ViewCartridges)) {
         switchu::icons::drawPackGlyph(ren, *g, {cx - edge * 0.5f, cy - edge * 0.5f, edge, edge},
                                       ink, true);
         return;
     }
-    const std::uint32_t cp = m_singleRow
-        ? 0xE8F0  // view_module → switch to grid
-        : 0xE3F4; // image → switch to cover / single-row
+    const std::uint32_t cp = next() == View::Grid ? 0xE8F0  // view_module
+        : next() == View::Row ? 0xE3F4                       // image: cover / single-row
+        : 0xE623;                                            // sd_card, as the cartridges' tabs
     if (switchu::material::drawCentered(ren, m_iconFont, cp,
                                         {cx, cy}, ink, edge))
         return;

@@ -29,6 +29,7 @@ class CommunityTab;
 class IconsTab;
 class ThemeChangeTab;
 class InterfaceTab;
+class CoversTab;
 class FoldersTab;
 class ArtworkTab;
 class EffectsTab;
@@ -125,7 +126,9 @@ public:
     // Where the one-row view's side buttons go; the rest of the setup is only
     // what the preview draws.
     void setHomeStripState(const switchu::sidebar::StripSetup& setup) { m_homeStrip = setup; }
-    void setRowShapeState(RowShape shape) { m_rowShape = shape; }
+    using ShellColors = std::array<int, kRowShapes>;
+    void setRowShapeState(RowShape shape, const ShellColors& colors) { m_rowShape = shape; m_shellColors = colors; }
+    void onShellColorsChange(std::function<void(const ShellColors&)> cb) { m_shellColorsCb = std::move(cb); }
     void onRowShapeChange(std::function<void(RowShape)> cb) { m_rowShapeCb = std::move(cb); }
     // The Artwork tab (SteamGridDB), and the logo switch of the row view.
     void onSteamGridDbEnabledChange(BoolCb cb) { m_steamGridDbEnabledCb = std::move(cb); }
@@ -197,7 +200,8 @@ public:
     CatalogSortMode catalogSortMode() const { return m_catalogSortMode; }
     void cycleCatalogSortMode();
 
-    void setGridLayoutState(int columns, int rows) {
+    void setGridLayoutState(int columns, int rows, bool cartridges) {
+        m_gridOfCartridges = cartridges;
         m_gridColumns = std::clamp(columns, 1, 8);
         m_gridRows = std::clamp(rows, 1, 5);
     }
@@ -280,9 +284,12 @@ public:
 
     // Holds the lock screen, glass and orientation values. Set once, before the first tab.
     void setConsoleSettings(SettingsScreen* settings) { m_console = settings; }
-    void setFolderState(int style, int view, bool showCover) {
+    // `color` is a folder's own, for the previews.
+    void setFolderState(int style, int view, bool showCover, bool caseOpen, int caseShell, int color) {
         m_folderStyle = style; m_folderView = view; m_folderShowCover = showCover;
+        m_folderCaseOpen = caseOpen; m_folderCaseShell = caseShell; m_folderColor = color;
     }
+    void onFolderCaseChange(std::function<void(bool open, int shell)> cb) { m_folderCaseCb = std::move(cb); }
     void onFolderStyleChange(IntCb cb) { m_folderStyleCb = std::move(cb); }
     void onFolderViewChange(IntCb cb) { m_folderViewCb = std::move(cb); }
     void onFolderCoverChange(BoolCb cb) { m_folderCoverCb = std::move(cb); }
@@ -377,6 +384,7 @@ private:
     friend class themeshop::tabs::FoldersTab;
     friend class themeshop::tabs::EffectsTab;
     friend class themeshop::tabs::InterfaceTab;
+    friend class themeshop::tabs::CoversTab;
     friend class themeshop::tabs::ArtworkTab;
     friend class themeshop::tabs::LockScreenTab;
 
@@ -585,6 +593,10 @@ private:
     int m_folderStyle = 0;
     int m_folderView = 0;
     bool m_folderShowCover = false;
+    bool m_folderCaseOpen = true;
+    int m_folderCaseShell = 1;
+    int m_folderColor = 0;
+    std::function<void(bool, int)> m_folderCaseCb;
     IntCb m_folderStyleCb;
     IntCb m_folderViewCb;
     BoolCb m_folderCoverCb;
@@ -622,6 +634,7 @@ private:
 
     int m_gridColumns = 5;
     int m_gridRows = 3;
+    bool m_gridOfCartridges = false; // that size is of the cartridges' own grid
     int m_actionHintStyle = 1;
     bool m_sortLargeTiles = true;
     bool m_batterySaver = false;
@@ -662,6 +675,8 @@ private:
     bool m_showPageArrows = true;
     switchu::sidebar::StripSetup m_homeStrip;
     RowShape m_rowShape = RowShape::Tall;
+    ShellColors m_shellColors{};
+    std::function<void(const ShellColors&)> m_shellColorsCb;
     bool m_steamGridDbEnabled = true;
     bool m_steamGridDbShowInGrid = true;
     bool m_steamGridDbShowInDynamicLine = true;

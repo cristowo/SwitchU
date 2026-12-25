@@ -1,5 +1,6 @@
 #include "FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
+#include "widgets/FolderPalette.hpp"
 #include <nxui/core/Font.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/Texture.hpp>
@@ -228,7 +229,170 @@ void drawPeekGrid(nxui::Renderer& ren, const nxui::Rect& host,
     }
 }
 
+// A lighter (k > 0) or darker shade of the folder's colour.
+nxui::Color shadeOf(const nxui::Color& c, float k, float alpha) {
+    const auto ch = [k](float v) { return k >= 0.f ? v + (1.f - v) * k : v * (1.f + k); };
+    return nxui::Color(ch(c.r), ch(c.g), ch(c.b), alpha);
+}
+
+// The see-through plastic of a card case, and its parts.
+struct Plastic {
+    nxui::Renderer& ren;
+    nxui::Color accent;
+    float opacity, light, scale;
+
+    float thin() const { return std::max(1.f, scale); }
+    nxui::Color shade(float k, float alpha) const {
+        const nxui::Color c = shadeOf(accent, k, alpha * opacity);
+        return nxui::Color(c.r * light, c.g * light, c.b * light, c.a);
+    }
+    nxui::Color grey(float v, float alpha) const {
+        return nxui::Color(v * light, v * light, v * light, alpha * opacity);
+    }
+    void plate(const nxui::Rect& r, float radius) const {
+        ren.drawRoundedGradient(r, shade(0.12f, 0.74f), shade(-0.16f, 0.82f), radius);
+    }
+    // Light on it: along its top half and its rim.
+    void gloss(const nxui::Rect& r, float radius) const {
+        ren.drawRoundedGradient({r.x, r.y, r.width, r.height * 0.45f}, grey(1.f, 0.14f), grey(1.f, 0.f), radius);
+        ren.drawRoundedRectOutline(r, shade(0.50f, 0.80f), radius, std::max(1.f, 1.6f * scale));
+    }
+    void tray(const nxui::Rect& r, float radius) const {
+        ren.drawRoundedRect(r, shade(-0.50f, 0.42f), radius);
+        ren.drawRoundedRectOutline(r, shade(0.55f, 0.35f), radius, thin());
+    }
+    void slot(const nxui::Rect& r, float radius) const {
+        ren.drawRoundedRect(r, shade(-0.72f, 0.45f), radius);
+        ren.drawRoundedRectOutline(r, shade(0.45f, 0.22f), radius, thin());
+    }
+    // The hinge, with its two joints of that length.
+    void hinge(const nxui::Rect& r, float joint) const {
+        const bool lying = r.width > r.height;
+        const float thick = std::min(r.width, r.height);
+        ren.drawRoundedRect(r.shrunk(thick * 0.2f), shade(0.40f, 0.55f), thick * 0.3f);
+        for (const float at : {0.2f, 0.8f}) {
+            const nxui::Vec2 mid = lying ? nxui::Vec2{r.x + r.width * at, r.center().y}
+                                         : nxui::Vec2{r.center().x, r.y + r.height * at};
+            const float w = lying ? joint : thick * 0.6f, h = lying ? thick * 0.6f : joint;
+            ren.drawRoundedRect({mid.x - w * 0.5f, mid.y - h * 0.5f, w, h}, shade(-0.35f, 0.75f), thick * 0.3f);
+        }
+    }
+};
+
+// Open flat, or closed: its halves and the cards in their slots. Nothing here
+// clips: a turned tile cannot.
+void drawCardCase(const Plastic& p, const FolderStyleDrawArgs& a, const nxui::Rect& inside, int peekCount) {
+    nxui::Renderer& ren = p.ren;
+    const float s = p.scale;
+    const CaseSlots slots = caseSlots(a.bounds.width / s, a.bounds.height / s,
+                                      a.tileColumns >= 2 && a.tileRows >= 2);
+    const float hinge = std::max(5.f * s, std::min(inside.width, inside.height) * 0.055f);
+    const bool across = !slots.standing && !slots.closed; // one half beside the other
+    const int cols = across ? slots.columns / 2 : slots.columns;
+    const int rows = slots.standing ? slots.rows / 2 : slots.rows;
+    const float halfW = across ? (inside.width - hinge) * 0.5f : inside.width;
+    const float halfH = slots.standing ? (inside.height - hinge) * 0.5f
+                      : slots.closed ? inside.height - hinge : inside.height;
+    // A card is a little taller than wide; what is left over goes between them.
+    constexpr float kCardAspect = 1.1f;
+    const float least = std::max(2.f * s, std::min(inside.width, inside.height) * 0.022f);
+    const float card = std::max(4.f, std::min((halfW - least * (cols + 1)) / cols,
+                                              (halfH - least * (rows + 1)) / rows / kCardAspect));
+    const float cardH = card * kCardAspect;
+    const float gapX = (halfW - card * cols) / (cols + 1), gapY = (halfH - cardH * rows) / (rows + 1);
+    const float slotR = std::max(2.f, card * 0.10f), trayR = std::max(4.f * s, a.radius * 0.45f);
+
+    // Between its halves; closed, it is the back of the case, along the top.
+    p.hinge(across ? nxui::Rect{inside.x + halfW, inside.y, hinge, inside.height}
+                   : nxui::Rect{inside.x, slots.closed ? inside.y : inside.y + halfH, inside.width, hinge},
+            std::max(inside.width, inside.height) * 0.11f);
+
+    for (int half = 0; half < (slots.closed ? 1 : 2); ++half) {
+        const nxui::Rect tray{inside.x + (across ? half * (halfW + hinge) : 0.f),
+                              inside.y + (slots.closed ? hinge : slots.standing ? half * (halfH + hinge) : 0.f),
+                              halfW, halfH};
+        p.tray(tray, trayR);
+        for (int i = 0; i < cols * rows; ++i) {
+            const int col = i % cols, row = i / cols;
+            const nxui::Rect slot{tray.x + gapX + col * (card + gapX), tray.y + gapY + row * (cardH + gapY),
+                                  card, cardH};
+            // The games go across the whole case, as in reading.
+            const int game = across ? row * slots.columns + half * cols + col : half * cols * rows + i;
+            const nxui::Texture* art = game < peekCount ? a.peekCovers[static_cast<std::size_t>(game)] : nullptr;
+            if (!art && !a.schematicPlaceholder) {
+                p.slot(slot, slotR);
+                continue;
+            }
+            ren.drawRoundedRect({slot.x, slot.y + 1.5f * s, card, cardH}, p.grey(0.f, 0.35f), slotR);
+            ren.drawRoundedRect(slot, p.grey(0.19f, 1.f), slotR);
+            const float edge = card * 0.07f;
+            const nxui::Rect label{slot.x + edge, slot.y + edge, card - edge * 2.f, card - edge * 2.f};
+            if (art) ren.drawTextureRounded(art, label, slotR * 0.6f, p.grey(1.f, 1.f));
+            else ren.drawRoundedRect(label, schematicGame(game, a.opacity), slotR * 0.6f);
+        }
+        if (slots.closed) { // seen through the lid, with its raised panel
+            ren.drawRoundedRect(tray, p.shade(0.10f, 0.13f), trayR);
+            ren.drawRoundedGradient({tray.x, tray.y, tray.width, tray.height * 0.5f},
+                                    p.grey(1.f, 0.06f), p.grey(1.f, 0.f), trayR);
+        }
+    }
+}
+
 } // namespace
+
+nxui::Color schematicGame(int index, float opacity) {
+    // Any game, in no colour in particular: one after another they differ.
+    const nxui::Color c = colorForIndex(index * 3 % kFolderColorCount);
+    return nxui::Color::lerp(c, nxui::Color(0.35f, 0.36f, 0.40f, 1.f), 0.45f).withAlpha(opacity);
+}
+
+void drawOpenCase(nxui::Renderer& ren, const OpenCase& plan, const nxui::Rect& bounds, float radius,
+                  const nxui::Color& accent, float opacity) {
+    const nxui::Rect &full = plan.full, &cells = plan.cells;
+    if (full.width <= 0.f || full.height <= 0.f || bounds.width <= 1.f || bounds.height <= 1.f)
+        return;
+    const float kx = bounds.width / full.width, ky = bounds.height / full.height;
+    const Plastic plastic{ren, accent, opacity, 1.f, 1.f};
+    const auto now = [&](const nxui::Rect& r) {
+        return nxui::Rect{bounds.x + (r.x - full.x) * kx, bounds.y + (r.y - full.y) * ky,
+                          r.width * kx, r.height * ky};
+    };
+    const float trayR = radius * 0.6f * std::min(kx, ky);
+    // Its halves part between two columns, or between two rows; with neither in
+    // the middle it is one half, its hinge and its clasps at the sides.
+    const float edge = std::min(8.f, (cells.y - full.y) * 0.5f);
+    const nxui::Rect in = full.shrunk(edge);
+    const float padX = plan.columns > 1
+        ? (cells.width - plan.cellWidth * plan.columns) / (plan.columns - 1) : 0.f;
+    const float padY = plan.rows > 1
+        ? (cells.height - plan.cellHeight * plan.rows) / (plan.rows - 1) : 0.f;
+    const float joint = std::max(full.width, full.height) * 0.07f * std::min(kx, ky);
+
+    plastic.plate(bounds, radius);
+    if (plan.columns > 0 && plan.columns % 2 == 0) {
+        const float gap = padX * 0.56f, w = (in.width - gap) * 0.5f;
+        plastic.tray(now({in.x, in.y, w, in.height}), trayR);
+        plastic.tray(now({in.right() - w, in.y, w, in.height}), trayR);
+        plastic.hinge(now({in.x + w, in.y, gap, in.height}), joint);
+    } else if (plan.columns > 0 && plan.rows % 2 == 0) {
+        const float gap = padY * 0.56f, h = (in.height - gap) * 0.5f;
+        plastic.tray(now({in.x, in.y, in.width, h}), trayR);
+        plastic.tray(now({in.x, in.bottom() - h, in.width, h}), trayR);
+        plastic.hinge(now({in.x, in.y + h, in.width, gap}), joint);
+    } else {
+        constexpr float kSide = 11.f;
+        const nxui::Rect body{full.x + kSide, in.y, full.width - kSide * 2.f, in.height};
+        plastic.tray(now(body), trayR);
+        plastic.hinge(now({full.x + 1.f, in.y, kSide - 1.f, in.height}), joint);
+        plastic.hinge(now({full.right() - kSide, in.y, kSide - 1.f, in.height}), joint);
+    }
+    for (int i = 0; i < plan.columns * plan.rows; ++i)
+        plastic.slot(now(nxui::Rect{cells.x + (i % plan.columns) * (plan.cellWidth + padX),
+                                    cells.y + (i / plan.columns) * (plan.cellHeight + padY),
+                                    plan.cellWidth, plan.cellHeight}.expanded(2.f)),
+                     (plan.cellRadius + 2.f) * std::min(kx, ky));
+    plastic.gloss(bounds, radius);
+}
 
 void drawFolderStyle(const FolderStyleDrawArgs& args) {
     if (!args.renderer)
@@ -530,6 +694,37 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         }
         if (named)
             drawCoverName(visualBottom, host.bottom(), shell.x, W, true);
+        if (args.focused)
+            drawFocus(ren, shell, shellRadius, accent, s, opacity);
+        return;
+    }
+
+    if (style == kFolderStyleCase) {
+        const Plastic plastic{ren, accent, opacity, args.light, s};
+        plastic.plate(shell, shellRadius);
+        const float margin = std::max(5.f * s, std::min(shell.width, shell.height) * 0.045f);
+        const nxui::Rect host = shell.shrunk(margin);
+        // Its name goes under the cards; so does its logo, when it has one.
+        const float foot = logo ? std::max(24.f * s, host.height * 0.15f) : namedGutter;
+        const nxui::Rect inside{host.x, host.y, host.width, std::max(8.f, host.height - foot)};
+        if (customFolderFace)
+            drawArtInHost(host, 0.f, logo ? 0.f : foot);
+        else
+            drawCardCase(plastic, args, inside, peekCount);
+        if (logo && !customFolderFace) {
+            const float h = foot - margin * 0.6f;
+            const float k = std::min(host.width / std::max(1, logo->width()),
+                                     h / std::max(1, logo->height()));
+            const nxui::Rect at{host.center().x - logo->width() * k * 0.5f,
+                                host.bottom() - (h + logo->height() * k) * 0.5f + margin * 0.2f,
+                                logo->width() * k, logo->height() * k};
+            ren.drawTexture(logo, {at.x, at.y + 1.5f * s, at.width, at.height},
+                            nxui::Color(0.f, 0.f, 0.f, 0.40f * opacity));
+            ren.drawTexture(logo, at, nxui::Color(args.light, args.light, args.light, opacity));
+        } else if (named) {
+            drawCoverName(inside.bottom(), host.bottom() + margin * 0.3f, shell.x, shell.width, true);
+        }
+        plastic.gloss(shell, shellRadius);
         if (args.focused)
             drawFocus(ren, shell, shellRadius, accent, s, opacity);
         return;

@@ -1,6 +1,9 @@
 #include "GameOptionsScreen.hpp"
+#include "tabs/TabBuilders.hpp"
 #include "AchievementsScreen.hpp"
 #include "SettingItemWidgets.hpp"
+#include "ShellRows.hpp"
+#include "widgets/GlossyIcon.hpp"
 #include "steamgriddb/SteamGridDbManager.hpp"
 #include <nxui/core/Input.hpp>
 #include <nxui/core/I18n.hpp>
@@ -78,8 +81,13 @@ void GameOptionsScreen::refreshArtworkPresence(bool hasHero, bool hasLogo, bool 
     m_focusArea = area;
 }
 
-GameOptionsScreen::ArtworkKind GameOptionsScreen::squareKind() const {
-    const auto square = SteamGridDbManager::squareFace(m_game.titleId);
+GameOptionsScreen::ArtworkKind GameOptionsScreen::faceOf(std::uint64_t titleId, RowShape art) {
+    if (art == RowShape::Wide) {
+        const auto wide = SteamGridDbManager::wideFace(titleId);
+        return wide == SteamGridDbManager::ArtworkKind::Hero ? Kind::Hero
+             : wide == SteamGridDbManager::ArtworkKind::GridWide ? Kind::PosterWide : Kind::None;
+    }
+    const auto square = SteamGridDbManager::squareFace(titleId);
     return square == SteamGridDbManager::ArtworkKind::GridSquare ? Kind::SquareCover
          : square == SteamGridDbManager::ArtworkKind::Icon ? Kind::Icon : Kind::None;
 }
@@ -94,9 +102,7 @@ void GameOptionsScreen::resetPreviewKinds() {
 
 GameOptionsScreen::ArtworkKind GameOptionsScreen::usedKind(int face) const {
     if (face == 1) {
-        const auto wide = SteamGridDbManager::wideFace(m_game.titleId);
-        if (wide == SteamGridDbManager::ArtworkKind::Hero) return Kind::Hero;
-        if (wide == SteamGridDbManager::ArtworkKind::GridWide) return Kind::PosterWide;
+        if (const auto wide = faceOf(m_game.titleId, RowShape::Wide); wide != Kind::None) return wide;
     } else if (face == 2 && m_game.hasPosterArt) {
         return Kind::Poster;
     }
@@ -121,6 +127,69 @@ bool GameOptionsScreen::hasArt(ArtworkKind kind) const {
     return false;
 }
 
+// The cartridge it has on the row where each game has its own.
+GameOptionsScreen::Tab GameOptionsScreen::shellTab() {
+    namespace shells = settings::shells;
+    auto& i18n = nxui::I18n::instance();
+    Tab t;
+    t.name = i18n.tr("game.tile_cartridge", "Cartridge");
+    t.glyph = static_cast<TabGlyph>(0xE623u); // sd_card
+
+    const std::size_t showIndex = t.items.size();
+    SettingItem show;
+    show.type = ItemType::Action;
+    show.label = i18n.tr("game.own_shells", "Show each game's cartridge");
+    show.description = i18n.tr("game.own_shells_desc",
+        "The one-row view shows the same one for every game now. This changes it to \"Per game\".");
+    show.buttonLabel = i18n.tr("game.own_shells_button", "Turn on");
+    show.onChange = [this](SettingItem&) {
+        m_game.ownShellsShown = true;
+        if (m_showOwnShellsCb) m_showOwnShellsCb();
+    };
+    t.items.push_back(std::move(show));
+
+    const std::vector<RowShape> choices(kRowShapeOrder + kFlatShapes, kRowShapeOrder + kFlatShapes + kGameShells);
+    const auto apply = [this]() { if (m_shellCb) m_shellCb(m_game.shell, m_game.shellColor); };
+    const std::size_t cards = t.items.size();
+    t.items.push_back(shells::shapeCards(
+        i18n.tr("game.own_shell", "Cartridge of this game"),
+        i18n.tr("game.own_shell_desc", "On the shelf, and in the one-row view with the covers set to \"Per game\"."),
+        choices, 5, m_game.shell,
+        [this, apply](RowShape shell) {
+            m_game.shell = shell;
+            apply();
+        },
+        [this](nxui::Renderer& ren, const nxui::Rect& area, RowShape shell, bool, const nxui::Theme& theme,
+               float opacity) {
+            const RowTile tile = mixedTile(shell);
+            const float k = std::min(area.width / 300.f, area.height / 384.f);
+            const float w = tile.width * k, h = tile.height * k;
+            const nxui::Vec2 mid = area.center();
+            const RowShape art = artShapeOf(shell);
+            const auto* cover = art == RowShape::Tall ? artOf(ArtworkKind::Poster)
+                : art == RowShape::Wide ? artOf(usedKind(1)) : nullptr;
+            if (!cover) cover = artOf(squareKind());
+            const int color = m_game.shellColor == kShellSameColor ? m_game.othersColor : m_game.shellColor;
+            shells::drawShell(ren, {mid.x - w * 0.5f, mid.y - h * 0.5f, w, h}, 0.f, shell,
+                              GlossyIcon::shellColor(shell, color, m_game.coverColor),
+                              theme.textSecondary.withAlpha(0.4f * opacity), cover, opacity);
+        }));
+    const auto syncColor = shells::addColorRows(t, i18n.tr("game.own_shell_color", "Color"),
+        i18n.tr("game.shell_color_desc", "From the cover: each one takes the main color of its picture."), shells::shellColorChoices(true),
+        [this]() { return m_game.shellColor; },
+        [this, apply](int color) {
+            m_game.shellColor = color;
+            apply();
+        });
+    t.onUpdate = [this, showIndex, cards, choices, syncColor](Tab& tab, TabbedOverlayScreen&) {
+        tab.items[showIndex].hidden = m_game.ownShellsShown;
+        shells::syncShapeCards(tab.items[cards], choices, m_game.shell);
+        syncColor(tab, false);
+    };
+    t.onUpdate(t, *this);
+    return t;
+}
+
 void GameOptionsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
     // buildTabs() is also called when translations are refreshed. Rebuild
@@ -142,6 +211,17 @@ void GameOptionsScreen::buildTabs() {
         data.items.push_back(std::move(close));
     }
 
+    settings::tabs::addSection(data, i18n.tr("game.on_home", "On HOME"));
+    {
+        SettingItem rename;
+        rename.label = i18n.tr("game.rename_title", "Rename");
+        rename.buttonLabel = i18n.tr("button.rename", "Rename");
+        rename.description = i18n.tr("game.rename_desc", "Give this software another name on the HOME menu.");
+        rename.type = ItemType::Action;
+        rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
+        data.items.push_back(std::move(rename));
+    }
+
     if (m_game.canMove) {
         SettingItem move;
         move.label = i18n.tr("game.move_title", "Move software");
@@ -150,6 +230,24 @@ void GameOptionsScreen::buildTabs() {
         move.type = ItemType::Action;
         move.onChange = [this](SettingItem&) { if (m_moveCb) m_moveCb(); };
         data.items.push_back(std::move(move));
+    }
+
+    if (m_game.canMove) {
+        SettingItem show;
+        show.type = ItemType::Toggle;
+        show.label = i18n.tr("game.show_in", "Views it is in");
+        show.description = i18n.tr("game.show_in_desc",
+            "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view.");
+        show.options = {i18n.tr("page_tools.view_grid", "Grid"), i18n.tr("page_tools.view_row", "One row"),
+                        i18n.tr("game.view_cartridges", "Shelf")}; // as in HomeView
+        show.checkGlyphs = {0xE8F0, 0xE3F4, 0xE623}; // the view button's
+        show.extraHeight = 54.f;
+        show.intVal = static_cast<int>(kEveryHomeView & ~m_game.hiddenViews);
+        show.onChange = [this](SettingItem& self) {
+            m_game.hiddenViews = kEveryHomeView & ~static_cast<unsigned>(self.intVal);
+            if (m_hiddenViewsCb) m_hiddenViewsCb(static_cast<int>(m_game.hiddenViews));
+        };
+        data.items.push_back(std::move(show));
     }
 
     {
@@ -167,32 +265,7 @@ void GameOptionsScreen::buildTabs() {
         data.items.push_back(std::move(panel));
     }
 
-    {
-        SettingItem rename;
-        rename.label = i18n.tr("game.rename_title", "Rename");
-        rename.buttonLabel = i18n.tr("button.rename", "Rename");
-        rename.description = i18n.tr("game.rename_desc", "Give this software another name on the HOME menu.");
-        rename.type = ItemType::Action;
-        rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
-        data.items.push_back(std::move(rename));
-    }
-
-    if (m_game.canMove) { // on HOME's pages, not in a folder
-        SettingItem hide;
-        hide.label = i18n.tr("game.hide_title", "Hide from HOME");
-        hide.description = i18n.tr("game.hide_desc", "It leaves HOME, still installed. Press + on HOME to bring it back.");
-        hide.buttonLabel = i18n.tr("button.hide", "Hide");
-        hide.type = ItemType::Action;
-        hide.onChange = [this](SettingItem&) { if (m_hideCb) m_hideCb(); };
-        data.items.push_back(std::move(hide));
-    }
-
-    if (!data.items.empty()) {
-        SettingItem danger;
-        danger.type = ItemType::Section;
-        danger.label = i18n.tr("game.danger_zone", "Remove");
-        data.items.push_back(std::move(danger));
-    }
+    settings::tabs::addSection(data, i18n.tr("game.danger_zone", "Remove"));
     SettingItem erase;
     erase.label = i18n.tr("game.delete_software", "Delete Software");
     erase.buttonLabel = i18n.tr("button.uninstall", "Uninstall");
@@ -214,6 +287,8 @@ void GameOptionsScreen::buildTabs() {
         m_tabs.push_back(std::move(size));
     }
 
+    m_tabs.push_back(shellTab());
+
     Tab artwork;
     artwork.name = i18n.tr("themeshop.tabs.artwork", "Artwork"); // SteamGridDB's
     artwork.glyph = TabGlyph::SteamGridDb;
@@ -234,6 +309,7 @@ void GameOptionsScreen::buildTabs() {
         }
         row.description = i18n.tr(descriptionKey, description);
         row.type = ItemType::Action;
+        row.thumb = [this, kind]() { return artOf(kind); };
         row.onChange = [this, kind](SettingItem&) {
             if (m_selectArtworkCb) m_selectArtworkCb(kind);
         };
@@ -249,7 +325,7 @@ void GameOptionsScreen::buildTabs() {
         background.label = i18n.tr("game.steamgriddb.background", "Changes HOME's background");
         background.description = i18n.tr("game.steamgriddb.background_desc",
             "Off: the hero only shows on the tile.");
-        background.indentLevel = 1;
+        background.indentLevel = 3; // under the hero's text
         background.enabled = m_game.hasHeroArt;
         background.boolVal = SteamGridDbManager::backgroundAllowed(m_game.titleId);
         background.anim01 = background.boolVal ? 1.f : 0.f;
@@ -271,7 +347,7 @@ void GameOptionsScreen::buildTabs() {
         }
         customize.description = i18n.tr("game.steamgriddb.customize_hero_desc",
             "Crop and pan this title's hero.");
-        customize.indentLevel = 1;
+        customize.indentLevel = 3;
         customize.enabled = m_game.hasHeroArt;
         customize.onChange = [this](SettingItem&) {
             if (m_customizeHeroCb) m_customizeHeroCb();

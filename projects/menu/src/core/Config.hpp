@@ -1,6 +1,7 @@
 #pragma once
 #include "core/AppLayoutMode.hpp"
 #include "core/HomeOrientation.hpp"
+#include <array>
 #include <cstdint>
 #include <cmath>
 #include <unordered_map>
@@ -37,6 +38,8 @@ struct AppConfig {
     std::vector<std::string> musicPlaylistOrder;
     int   gridColumns  = 5;
     int   gridRows     = 3;
+    int   cartridgeColumns = 6; // the shelves have their own
+    int   cartridgeRows    = 4;
     AppLayoutMode appLayoutMode = AppLayoutMode::Grid;
     // Flip-Grip / TATE: NWindow transform for HOME (UI stays 1280x720).
     HomeOrientation homeOrientation = HomeOrientation::Landscape0;
@@ -61,13 +64,14 @@ struct AppConfig {
     std::string lastUserUid;
     // The side panel's buttons, top to bottom per side: the built-in ones by
     // name, software by title ID in hex (SidebarManager::arrange). Empty: the
-    // usual six. hiddenApps: software kept off HOME.
+    // usual six.
     std::vector<std::string> sidebarLeft;
     std::vector<std::string> sidebarRight;
     // Software on the panel shown with a picture of the icon packs instead of
     // its own: title ID in hex -> the picture's path.
     std::map<std::string, std::string> sidebarIcons;
-    std::vector<std::uint64_t> hiddenApps;
+    // Software kept off HOME: the views it is hidden from (homeViewBit).
+    std::map<std::uint64_t, unsigned> hiddenApps;
     bool  tutorialCompleted = false;
     bool  clockUse12Hour = false;
     // Show the lock screen when the console wakes from sleep.
@@ -91,6 +95,9 @@ struct AppConfig {
     int   lockHiddenSources = 0;
     // The song tile next to the profile in HOME (it was always shown).
     int   musicChipSources = kMusicSourceAll;
+    // Music in space: a turntable in its menu, and the record with its sleeve on
+    // the lock screen.
+    bool  turntable3d = false;
     // Off: frosted panels without the shader glass or blur.
     bool  glassEffects = true;
     // Lock screen picture; empty means what is on screen, frosted.
@@ -105,6 +112,15 @@ struct AppConfig {
     int   homeStripAlign = 0;
     // One-row view's covers. Themes -> Interface.
     RowShape rowShape = RowShape::Tall;
+    // The colour of each shell (kShellOwnColor and those after it).
+    std::array<int, kRowShapes> shellColors = [] {
+        std::array<int, kRowShapes> own;
+        own.fill(kShellOwnColor);
+        return own;
+    }();
+    // RowShape::Mixed: the games whose shell is not the usual cartridge.
+    struct GameShell { RowShape shell = RowShape::Cartridge; int color = kShellSameColor; };
+    std::map<std::uint64_t, GameShell> gameShells;
     // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.
     // On by default; only titles seen after the first catalog seed are wrapped.
     bool  giftWrapNewInstalls = true;
@@ -240,6 +256,10 @@ struct AppConfig {
     int folderStyle = 0;
     // First-game icon overlay. Ignored by Classic (the mosaic is the cover).
     bool folderShowCover = false;
+    // Card case only: an open folder is the case, open, on its grid; and the
+    // borders of its games there (folderShell()).
+    bool folderCaseOpen = true;
+    int  folderCaseShell = 1;
     // Layout when opening a folder: 0 = Auto (keep current), 1 = Grid,
     // 2 = Single-row. Does not change the HOME layout preference on its own.
     int folderDefaultView = 0;

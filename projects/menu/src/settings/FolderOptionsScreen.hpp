@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameOptionsScreen.hpp"
 #include "TabbedOverlayScreen.hpp"
 #include <nxui/core/Texture.hpp>
 #include <cstdint>
@@ -10,6 +11,7 @@ public:
         std::uint32_t id = 0;
         std::string name;
         int itemCount = 0;
+        bool canMove = true; // on HOME
         int colorIndex = 0;
         // Grid inside the folder, as shown on its button ("6 × 4").
         std::string gridLabel;
@@ -35,6 +37,7 @@ public:
     void setFolder(const FolderInfo& info);
     void onOpen(VoidCb cb) { m_openCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
+    void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
     void onDelete(VoidCb cb) { m_deleteCb = std::move(cb); }
     void onColorChange(IntCb cb) { m_colorCb = std::move(cb); }
     void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
@@ -56,6 +59,10 @@ public:
     void onClearHeroPresentation(VoidCb cb) { m_clearHeroPresentationCb = std::move(cb); }
     void onOverrideTitleHeroesChange(BoolCb cb) { m_overrideTitleHeroesCb = std::move(cb); }
     void onLogoFaceChange(BoolCb cb) { m_logoFaceCb = std::move(cb); }
+    /// Its own art, for the list; null while it loads. Looked up each frame.
+    void setPreviewArt(std::function<nxui::Texture*(GameOptionsScreen::ArtworkKind)> provider) {
+        m_previewArt = std::move(provider);
+    }
 
 protected:
     void buildTabs() override;
@@ -67,14 +74,10 @@ protected:
                            float opacity) override;
 
 private:
-    SettingItem* findItem(const std::string& label);
-    void syncColorRows();
-    void applyCustomColor();
-
     FolderInfo m_folder;
-    float m_hsv[3] = {0.f, 0.f, 1.f}; // folder colour as hue, saturation, brightness
     VoidCb m_openCb;
     VoidCb m_renameCb;
+    VoidCb m_moveCb;
     VoidCb m_deleteCb;
     IntCb m_colorCb;
     VoidCb m_gridPickCb;
@@ -95,4 +98,5 @@ private:
     VoidCb m_clearHeroPresentationCb;
     BoolCb m_overrideTitleHeroesCb;
     BoolCb m_logoFaceCb;
+    std::function<nxui::Texture*(GameOptionsScreen::ArtworkKind)> m_previewArt;
 };

@@ -1,6 +1,8 @@
 #pragma once
 #include <nxui/widgets/Widget.hpp>
 #include <nxui/core/Animation.hpp>
+#include "widgets/FolderStyleDraw.hpp"
+#include <optional>
 
 
 // Tinted glass panel behind an open folder. It grows out of the folder tile,
@@ -17,6 +19,8 @@ public:
     // Follow a folder grid relayout; only affects a settled, open panel.
     void retarget(const nxui::Rect& panel);
     void hide();
+    // A card case instead of the glass, laid out for the panel at rest.
+    void setCase(std::optional<switchu::folders::OpenCase> plan) { m_case = std::move(plan); }
 
     bool isPlaying() const { return m_state == State::Opening || m_state == State::Closing; }
 
@@ -44,6 +48,7 @@ private:
     nxui::AnimatedFloat m_progress;
     nxui::Color         m_tint;
     nxui::VoidCallback  m_onDone;
+    std::optional<switchu::folders::OpenCase> m_case;
 
     static constexpr float kTileRadius = 16.f;
     static constexpr float kGridRadius = 28.f;

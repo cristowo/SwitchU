@@ -60,7 +60,7 @@ public:
 
     static constexpr int MAX_TEXTURES   = 2048;
     static constexpr int MAX_SAMPLERS   = 16;
-    static constexpr int MAX_VERTICES   = 32768;
+    static constexpr int MAX_VERTICES   = 81920; // a frame's; what does not fit is not drawn (two pages of 8x5 cartridges: 67k)
     static constexpr int VTX_BUF_SIZE   = MAX_VERTICES * 60;
     static constexpr int IDX_BUF_SIZE   = 256;
     static constexpr int VS_UBO_SIZE    = 256;

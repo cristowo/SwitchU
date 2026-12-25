@@ -1,5 +1,7 @@
 #include "FolderOptionsScreen.hpp"
 #include "SettingItemWidgets.hpp"
+#include "ShellRows.hpp"
+#include "tabs/TabBuilders.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/FolderStyleDraw.hpp"
 #include "core/FolderStore.hpp"
@@ -24,8 +26,6 @@ FolderOptionsScreen::FolderOptionsScreen()
 void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     m_folder = info;
     m_folder.colorIndex = switchu::folders::sanitizeColorIndex(m_folder.colorIndex);
-    switchu::folders::colorToHsv(switchu::folders::colorForIndex(m_folder.colorIndex),
-                                 m_hsv[0], m_hsv[1], m_hsv[2]);
     m_folder.tileSizeIndex = std::clamp(m_folder.tileSizeIndex, 0, 4);
     m_tabs.clear();
     warmup();
@@ -40,103 +40,48 @@ void FolderOptionsScreen::setGridLabel(const std::string& label) {
                 item.buttonLabel = label;
 }
 
-TabbedOverlayScreen::SettingItem* FolderOptionsScreen::findItem(const std::string& label) {
-    for (auto& tab : m_tabs)
-        for (auto& item : tab.items)
-            if (item.label == label)
-                return &item;
-    return nullptr;
-}
-
-// Sliders and selector follow whatever colour the folder has now.
-void FolderOptionsScreen::syncColorRows() {
-    namespace f = switchu::folders;
-    auto& i18n = nxui::I18n::instance();
-    if (!f::isCustomColor(m_folder.colorIndex))
-        f::colorToHsv(f::colorForIndex(m_folder.colorIndex), m_hsv[0], m_hsv[1], m_hsv[2]);
-    const char* keys[3][2] = {{"folder.color_hue", "Hue"},
-                              {"folder.color_saturation", "Saturation"},
-                              {"folder.color_brightness", "Brightness"}};
-    for (int i = 0; i < 3; ++i)
-        if (SettingItem* row = findItem(i18n.tr(keys[i][0], keys[i][1])))
-            row->floatVal = row->anim01 = m_hsv[i];
-    if (SettingItem* row = findItem(i18n.tr("folder.color", "Folder color")))
-        row->intVal = f::isCustomColor(m_folder.colorIndex) ? f::kFolderColorCount
-                                                            : m_folder.colorIndex;
-}
-
-void FolderOptionsScreen::applyCustomColor() {
-    namespace f = switchu::folders;
-    m_folder.colorIndex = f::packCustomColor(f::hsvToColor(m_hsv[0], m_hsv[1], m_hsv[2]));
-    syncColorRows();
-    if (m_colorCb) m_colorCb(m_folder.colorIndex);
-}
-
 void FolderOptionsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
     m_tabs.clear();
 
-    Tab appearance;
-    appearance.name = i18n.tr("folder.appearance", "Appearance");
-    appearance.glyph = TabGlyph::Themes;
+    // What a game's options have, in the same order; its art, in the other tab.
+    Tab main;
+    main.name = i18n.tr("folder.tab", "Folder");
+    main.glyph = TabGlyph::Folders;
 
-    SettingItem color;
-    color.label = i18n.tr("folder.color", "Folder color");
-    color.description = i18n.tr("folder.color_desc", "Choose the color used by this folder.");
-    color.type = ItemType::Selector;
-    color.options = {
-        i18n.tr("folder.color_blue", "Blue"),
-        i18n.tr("folder.color_green", "Green"),
-        i18n.tr("folder.color_yellow", "Yellow"),
-        i18n.tr("folder.color_orange", "Orange"),
-        i18n.tr("folder.color_red", "Red"),
-        i18n.tr("folder.color_pink", "Pink"),
-        i18n.tr("folder.color_purple", "Purple"),
-        i18n.tr("folder.color_gray", "Gray"),
-        i18n.tr("folder.color_custom", "Custom"),
-    };
-    color.intVal = switchu::folders::isCustomColor(m_folder.colorIndex)
-        ? switchu::folders::kFolderColorCount : m_folder.colorIndex;
-    color.onChange = [this](SettingItem& self) {
-        if (self.intVal >= switchu::folders::kFolderColorCount) {
-            applyCustomColor();
-            return;
-        }
-        m_folder.colorIndex = std::clamp(self.intVal, 0, switchu::folders::kFolderColorCount - 1);
-        syncColorRows();
-        if (m_colorCb) m_colorCb(m_folder.colorIndex);
-    };
-    appearance.items.push_back(std::move(color));
+    SettingItem open;
+    open.label = i18n.tr("folder.open_title", "Open folder");
+    open.buttonLabel = i18n.tr("button.open", "Open");
+    open.type = ItemType::Action;
+    open.onChange = [this](SettingItem&) { if (m_openCb) m_openCb(); };
+    main.items.push_back(std::move(open));
 
-    // Free colour: moving any of these switches the folder to Custom.
-    const char* hsvKeys[3][2] = {{"folder.color_hue", "Hue"},
-                                 {"folder.color_saturation", "Saturation"},
-                                 {"folder.color_brightness", "Brightness"}};
-    for (int i = 0; i < 3; ++i) {
-        SettingItem hsv;
-        hsv.label = i18n.tr(hsvKeys[i][0], hsvKeys[i][1]);
-        hsv.type = ItemType::Slider;
-        hsv.indentLevel = 1;
-        hsv.sliderSteps = i == 0 ? 36 : 20;
-        hsv.floatVal = hsv.anim01 = m_hsv[i];
-        hsv.onChange = [this, i](SettingItem& self) {
-            m_hsv[i] = std::clamp(self.floatVal, 0.f, 1.f);
-            applyCustomColor();
-        };
-        appearance.items.push_back(std::move(hsv));
+    settings::tabs::addSection(main, i18n.tr("game.on_home", "On HOME"));
+    SettingItem rename;
+    rename.label = i18n.tr("folder.rename_title", "Folder name");
+    rename.buttonLabel = i18n.tr("button.rename", "Rename");
+    rename.type = ItemType::Action;
+    rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
+    main.items.push_back(std::move(rename));
+
+    if (m_folder.canMove) {
+        SettingItem move;
+        move.label = i18n.tr("folder.move_title", "Move folder");
+        move.buttonLabel = i18n.tr("button.move", "Move");
+        move.type = ItemType::Action;
+        move.onChange = [this](SettingItem&) { if (m_moveCb) m_moveCb(); };
+        main.items.push_back(std::move(move));
     }
 
-    SettingItem size;
-    size.label = i18n.tr("folder.size", "Folder size");
-    size.description = i18n.tr(
-        "folder.size_desc", "Changes the size and number of icons.");
-    // Same picker as HOME's grid; setGridLabel keeps the button current.
-    size.type = ItemType::Action;
-    size.buttonLabel = m_folder.gridLabel;
-    size.onChange = [this](SettingItem&) {
-        if (m_gridPickCb) m_gridPickCb();
-    };
-    appearance.items.push_back(std::move(size));
+    // Its colour: the sliders, only for the free one.
+    const auto syncColor = settings::shells::addColorRows(main, i18n.tr("folder.color", "Folder color"),
+        i18n.tr("folder.color_desc", "Choose the color used by this folder."), {},
+        [this]() { return m_folder.colorIndex; },
+        [this](int color) {
+            m_folder.colorIndex = color;
+            if (m_colorCb) m_colorCb(color);
+        });
+    main.onUpdate = [syncColor](Tab& tab, TabbedOverlayScreen&) { syncColor(tab, false); };
 
     SettingItem tileSize;
     tileSize.label = i18n.tr("folder.tile_size", "Tile size");
@@ -150,11 +95,34 @@ void FolderOptionsScreen::buildTabs() {
         m_folder.tileSizeIndex = std::clamp(self.intVal, 0, 4);
         if (m_tileSizeCb) m_tileSizeCb(m_folder.tileSizeIndex);
     };
-    appearance.items.push_back(std::move(tileSize));
+    main.items.push_back(std::move(tileSize));
 
-    appearance.items.push_back(movedRow(
+    settings::tabs::addSection(main, i18n.tr("folder.inside", "Inside"));
+    SettingItem size;
+    size.label = i18n.tr("folder.size", "Folder size");
+    size.description = i18n.tr(
+        "folder.size_desc", "Changes the size and number of icons.");
+    // Same picker as HOME's grid; setGridLabel keeps the button current.
+    size.type = ItemType::Action;
+    size.buttonLabel = m_folder.gridLabel;
+    size.onChange = [this](SettingItem&) {
+        if (m_gridPickCb) m_gridPickCb();
+    };
+    main.items.push_back(std::move(size));
+
+    main.items.push_back(movedRow(
         i18n.tr("folder.all_folders", "Style, view and cover of every folder"), kFoldersTab));
-    m_tabs.push_back(std::move(appearance));
+
+    settings::tabs::addSection(main, i18n.tr("folder.danger_zone", "Remove"));
+    SettingItem erase;
+    erase.label = i18n.tr("folder.delete", "Delete folder");
+    erase.buttonLabel = i18n.tr("button.delete", "Delete");
+    erase.description = i18n.tr("folder.delete_desc", "Games inside will return to HOME.");
+    erase.type = ItemType::Action;
+    erase.destructive = true;
+    erase.onChange = [this](SettingItem&) { if (m_deleteCb) m_deleteCb(); };
+    main.items.push_back(std::move(erase));
+    m_tabs.push_back(std::move(main));
 
     Tab artwork;
     artwork.name = i18n.tr("themeshop.tabs.artwork", "Artwork");
@@ -163,7 +131,7 @@ void FolderOptionsScreen::buildTabs() {
     // Invoke member callbacks at click time — setFolder/buildTabs often runs
     // before showFolderContextMenu rebinds onCustom*Select, and capturing the
     // VoidCb by value left rows dead or wired to the previous folder (search leak).
-    enum class ArtAction { Hero, Logo, Poster, PosterWide, Icon, SquareCover };
+    using ArtAction = GameOptionsScreen::ArtworkKind;
     auto addArtRow = [this, &artwork, &i18n](const char* labelKey,
                                              const char* label,
                                              const char* descKey,
@@ -195,11 +163,16 @@ void FolderOptionsScreen::buildTabs() {
                     case ArtAction::SquareCover:
                         if (m_customSquareCoverClearCb) m_customSquareCoverClearCb();
                         break;
+                    case ArtAction::None:
+                        break;
                 }
             };
         }
         row.description = i18n.tr(descKey, desc);
         row.type = ItemType::Action;
+        row.thumb = [this, action, hasArt]() {
+            return hasArt && m_previewArt ? m_previewArt(action) : nullptr;
+        };
         row.onChange = [this, action](SettingItem&) {
             switch (action) {
                 case ArtAction::Hero:
@@ -219,6 +192,8 @@ void FolderOptionsScreen::buildTabs() {
                     break;
                 case ArtAction::SquareCover:
                     if (m_customSquareCoverSelectCb) m_customSquareCoverSelectCb();
+                    break;
+                case ArtAction::None:
                     break;
             }
         };
@@ -242,7 +217,7 @@ void FolderOptionsScreen::buildTabs() {
     customizeHero.description = i18n.tr(
         "folder.customize_hero_desc",
         "Crop and pan this folder's hero.");
-    customizeHero.indentLevel = 1;
+    customizeHero.indentLevel = 3; // under the hero's text
     customizeHero.enabled = m_folder.hasCustomHero;
     customizeHero.onChange = [this](SettingItem&) {
         if (m_customizeHeroCb) m_customizeHeroCb();
@@ -255,6 +230,7 @@ void FolderOptionsScreen::buildTabs() {
         "folder.override_title_heroes_desc",
         "Use folders hero for all folder items.");
     overrideHeroes.type = ItemType::Toggle;
+    overrideHeroes.indentLevel = 3;
     overrideHeroes.boolVal = m_folder.overrideTitleHeroes;
     overrideHeroes.anim01 = overrideHeroes.boolVal ? 1.f : 0.f;
     overrideHeroes.enabled = m_folder.hasCustomHero;
@@ -276,7 +252,7 @@ void FolderOptionsScreen::buildTabs() {
     logoFace.type = ItemType::Toggle;
     logoFace.boolVal = m_folder.logoFace;
     logoFace.anim01 = logoFace.boolVal ? 1.f : 0.f;
-    logoFace.indentLevel = 1;
+    logoFace.indentLevel = 3;
     logoFace.enabled = m_folder.hasCustomLogo;
     logoFace.onChange = [this](SettingItem& self) {
         m_folder.logoFace = self.boolVal;
@@ -303,39 +279,6 @@ void FolderOptionsScreen::buildTabs() {
               m_folder.hasCustomSquareCover, ArtAction::SquareCover);
     m_tabs.push_back(std::move(artwork));
 
-    Tab management;
-    management.name = i18n.tr("folder.management", "Management");
-    management.glyph = TabGlyph::System;
-
-    SettingItem open;
-    open.label = i18n.tr("folder.open_title", "Open folder");
-    open.buttonLabel = i18n.tr("button.open", "Open");
-    open.type = ItemType::Action;
-    open.onChange = [this](SettingItem&) { if (m_openCb) m_openCb(); };
-    management.items.push_back(std::move(open));
-
-    SettingItem rename;
-    rename.label = i18n.tr("folder.rename_title", "Folder name");
-    rename.buttonLabel = i18n.tr("button.rename", "Rename");
-    rename.type = ItemType::Action;
-    rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
-    management.items.push_back(std::move(rename));
-
-    SettingItem danger;
-    danger.type = ItemType::Section;
-    danger.label = i18n.tr("folder.danger_zone", "Remove");
-    management.items.push_back(std::move(danger));
-
-    SettingItem erase;
-    erase.label = i18n.tr("folder.delete", "Delete folder");
-    erase.buttonLabel = i18n.tr("button.delete", "Delete");
-    erase.description = i18n.tr("folder.delete_desc", "Games inside will return to HOME.");
-    erase.type = ItemType::Action;
-    erase.destructive = true;
-    erase.onChange = [this](SettingItem&) { if (m_deleteCb) m_deleteCb(); };
-    management.items.push_back(std::move(erase));
-    m_tabs.push_back(std::move(management));
-
     rebuildTabBar();
     rebuildContentItems();
 }
@@ -359,7 +302,8 @@ void FolderOptionsScreen::drawOverlayHeader(nxui::Renderer& ren,
     preview.drawName = false;
     preview.showCover = m_folder.showCover;
     preview.cover = (m_folder.cover && m_folder.cover->valid()) ? m_folder.cover : nullptr;
-    preview.schematicPlaceholder = preview.cover == nullptr;
+    preview.schematicPlaceholder = preview.cover == nullptr
+        || m_folder.styleIndex == switchu::folders::kFolderStyleCase;
     switchu::folders::drawFolderStyle(preview);
 
     const float textX = shell.right() + 24.f;

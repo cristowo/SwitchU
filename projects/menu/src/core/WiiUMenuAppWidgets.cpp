@@ -73,6 +73,8 @@ std::string WiiUMenuApp::widgetActionLabel(const Widget& widget) const {
         case WidgetType::RecentlyPlayed:
             return widget.launch && m_widgetStore.recentActivity().titleId != 0
                 ? tr("hint.launch", "Launch") : std::string();
+        case WidgetType::Pin:
+            return widgetGame(widget) ? tr("hint.launch", "Launch") : std::string();
         case WidgetType::ImagePin:
             return widgetGame(widget) ? tr("hint.launch", "Launch") : tr("hint.open", "Open");
         case WidgetType::RandomGame: return tr("widget.random_roll", "Roll the die");
@@ -120,7 +122,7 @@ AppEntry* WiiUMenuApp::widgetGame(const Widget& widget) const {
 
 int WiiUMenuApp::photoShape(WidgetSize size) const {
     if (m_appLayoutMode == AppLayoutMode::DynamicLine)
-        return rowShape() == RowShape::Tall ? 2 : rowShape() == RowShape::Wide ? 1 : 0;
+        return preferSingleRowPosters() ? 2 : rowShape() == RowShape::Wide ? 1 : 0;
     return settings::widgets::tileFace(size);
 }
 
@@ -141,7 +143,7 @@ ArtKind WiiUMenuApp::photoArtKind(const Widget& widget) const {
 
 // Looks at the SD: when a widget is set up, never while drawing.
 std::pair<std::string, std::string> WiiUMenuApp::widgetPicturePaths(const Widget& widget) const {
-    if (widget.type != WidgetType::ImagePin) return {};
+    if (widget.type != WidgetType::ImagePin && widget.type != WidgetType::Pin) return {};
     if (!widget.assetRef.empty()) return {resolveWidgetAssetRef(widget.assetRef), {}};
     if (widget.text.empty() && widget.gameId == 0) return {};
     std::pair<std::string, std::string> paths;
@@ -175,6 +177,8 @@ WidgetFace WiiUMenuApp::widgetFaceFor(const Widget& widget) const {
     face.light = m_theme.mode == nxui::ThemeMode::Light;
     face.poster = preferSingleRowPosters();
     face.pinned = WidgetEditScreen::isPinned(widget);
+    if (widget.type == WidgetType::Pin && widget.border != kPinNoBorder)
+        face.border = switchu::folders::colorForIndex(widget.border);
     // A photo has no styles; the second one is a pinned playlist's record.
     if (widget.type != WidgetType::ImagePin || face.pinned)
         face.style = std::clamp(widget.style, 0, styleCount(widget.type) - 1);
@@ -305,7 +309,14 @@ std::uint32_t WiiUMenuApp::createWidget(int slot, Widget widget) {
     const auto size = widget.size;
     const std::uint32_t id = m_widgetStore.create(std::move(widget));
     if (id == 0) {
-        if (m_widgetEdit) m_widgetEdit->requestToast(tr("widget.too_many", "There are too many widgets already"));
+        const std::string tooMany = tr("widget.too_many", "There are too many widgets already");
+        if (m_widgetEdit && m_widgetEdit->isActive()) {
+            m_widgetEdit->requestToast(tooMany);
+        } else {
+            m_dialogReturnFocus = m_grid ? m_grid->focusManager().current() : nullptr;
+            m_dialog->show(tr("widget.error_title", "Widget error"), tooMany, {{tr("button.ok", "OK"), {}, true}});
+            focusManager().setFocus(m_dialog.get());
+        }
         return 0;
     }
     if (!saveWidgetsOrReport("create")) return 0;
@@ -458,6 +469,10 @@ void WiiUMenuApp::createWidgetEditScreen() {
         return cells;
     };
     host.add = [this](const Widget& widget) {
+        if (widget.type == WidgetType::Pin) {
+            addPin(widget);
+            return;
+        }
         const std::uint32_t id = createWidget(m_widgetSlot, widget);
         if (id == 0) return;
         m_widgetEditId = id;
@@ -493,7 +508,8 @@ void WiiUMenuApp::showWidgetScreen(std::uint32_t widgetId, bool atContent, bool 
     m_widgetPreviewOf.reset();
     m_widgetEdit->setTheme(&m_theme);
     m_widgetEdit->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
-    const auto tile = rowTile(rowShape());
+    // A widget wears no shell: square beside cartridges and cards.
+    const auto tile = rowTile(preferSingleRowPosters() || !isShell(rowShape()) ? rowShape() : RowShape::Square);
     m_widgetEdit->setGrid(landscapeGridColumns(), landscapeGridRows(), m_appLayoutMode, tile.width / tile.height);
     m_audio.playSfx(Sfx::ModalShow);
     m_navigator.navigate(switchu::navigation::Route::WidgetEdit);
@@ -541,6 +557,16 @@ const std::pair<std::string, std::string>& WiiUMenuApp::widgetPreviewPaths(const
 
 WidgetFace WiiUMenuApp::widgetPreviewFace(const Widget& widget) {
     auto face = widgetFaceFor(widget);
+    if (widget.type == WidgetType::Pin) { // cut out already, on HOME
+        if (auto* icon = widgetIcon(widget.id)) {
+            const auto& now = icon->widgetFaceNow();
+            face.picture = now.picture;
+            face.logo = now.logo;
+            face.loading = now.loading;
+        }
+        face.lean.x = pinSwing(m_faceLive.time);
+        return face;
+    }
     if (widget.type != WidgetType::ImagePin) return face;
     const auto& [picture, logo] = widgetPreviewPaths(widget);
     face.picture = widgetPreviewArt(picture, 512, &face.loading);
@@ -650,27 +676,10 @@ void WiiUMenuApp::askWidget(Ask ask, const Widget& widget) {
         case Ask::OtherPicture: openWidgetArtPicker(widget, photoArtKind(widget)); break;
         case Ask::Logo: openWidgetArtPicker(widget, ArtKind::Logo); break;
         case Ask::SdPicture: {
-            const auto assets = listWidgetAssets();
-            if (assets.empty()) {
-                m_dialogReturnFocus = m_widgetEdit.get();
-                m_dialog->show(tr("widget.no_assets_title", "No widget images"),
-                    tr("widget.no_assets_desc",
-                       "Add PNG, JPG, WebP or GIF files to sdmc:/config/SwitchU/widgets/assets/ or to the active theme's widgets folder."),
-                    {{tr("button.ok", "OK"), {}, true}});
-                focusManager().setFocus(m_dialog.get());
-                return;
-            }
-            std::vector<IconPickerScreen::Choice> choices;
-            for (const auto& [label, reference] : assets)
-                choices.push_back({resolveWidgetAssetRef(reference), label, reference, {}});
-            auto& picker = iconPicker();
-            picker.onPicked([this, current](const std::string& reference) {
-                if (const auto now = current()) startWidgetPhoto(*now, {}, 0, reference);
-            });
-            picker.onClosed(back);
-            picker.showChoices(tr("widget.choose_image", "Choose image"), std::move(choices), widget.assetRef);
-            focusManager().setFocus(&picker);
-            m_audio.playSfx(Sfx::ModalShow);
+            openWidgetAssetPicker(widget.type == WidgetType::Pin, widget.assetRef,
+                [this, current](const std::string& reference) {
+                    if (const auto now = current()) startWidgetPhoto(*now, {}, 0, reference);
+                }, back);
             break;
         }
         case Ask::FixPlaylist:
@@ -727,13 +736,77 @@ void WiiUMenuApp::askWidget(Ask ask, const Widget& widget) {
     }
 }
 
+// The pictures on the SD. `chosen` gets the reference of one; `closed` comes after it, or alone.
+void WiiUMenuApp::openWidgetAssetPicker(bool forPins, const std::string& now,
+                                        std::function<void(const std::string&)> chosen,
+                                        std::function<void()> closed) {
+    const auto assets = listWidgetAssets(forPins);
+    if (assets.empty()) {
+        m_dialogReturnFocus = m_widgetEdit && m_widgetEdit->isActive() ? m_widgetEdit.get() : m_contextMenuReturnFocus;
+        m_dialog->show(tr("widget.no_assets_title", "No widget images"),
+            tr("widget.no_assets_desc",
+               "Add PNG, JPG, WebP or GIF files to sdmc:/config/SwitchU/widgets/assets/ or to the active theme's widgets folder."),
+            {{tr("button.ok", "OK"), {}, true}});
+        focusManager().setFocus(m_dialog.get());
+        return;
+    }
+    std::vector<IconPickerScreen::Choice> choices;
+    for (const auto& [label, reference] : assets) {
+        std::string section;
+        if (forPins)
+            section = reference.starts_with("lilypad:") ? "LilyPad" : tr("widget.pin_yours", "Yours");
+        choices.push_back({resolveWidgetAssetRef(reference), label, reference, std::move(section)});
+    }
+    auto& picker = iconPicker();
+    picker.onPicked(std::move(chosen));
+    picker.onClosed(std::move(closed));
+    if (m_navigator.route() == switchu::navigation::Route::Home)
+        m_navigator.navigate(switchu::navigation::Route::IconPicker);
+    picker.showChoices(tr("widget.choose_image", "Choose image"), std::move(choices), now);
+    focusManager().setFocus(&picker);
+    m_audio.playSfx(Sfx::ModalShow);
+}
+
+// A pin is its picture: chosen first, so that leaving the list leaves nothing on HOME.
+void WiiUMenuApp::addPin(Widget pin) {
+    pin.type = WidgetType::Pin;
+    if (m_contextMenu && m_contextMenu->isActive()) m_contextMenu->hide();
+    const auto picked = std::make_shared<std::string>();
+    openWidgetAssetPicker(true, {}, [picked](const std::string& reference) { *picked = reference; },
+        [this, picked, pin]() mutable {
+            using switchu::navigation::Route;
+            const bool overScreen = m_widgetEdit && m_widgetEdit->isActive();
+            if (!overScreen) {
+                // Closed by HOME, the route is already back and focus elsewhere.
+                if (m_navigator.route() != Route::IconPicker) return;
+                m_navigator.routeDidClose(Route::IconPicker);
+            }
+            pin.assetRef = *picked;
+            const std::uint32_t id = picked->empty() ? 0 : createWidget(m_widgetSlot, pin);
+            if (id != 0 && !overScreen) {
+                showWidgetScreen(id, true);
+                return;
+            }
+            if (id != 0) {
+                m_widgetEditId = id;
+                m_widgetEdit->openToEdit(*m_widgetStore.find(id), true);
+            }
+            if (m_dialog && m_dialog->isActive()) return; // why it could not be
+            if (overScreen) focusManager().setFocus(m_widgetEdit.get());
+            else if (auto* tile = m_grid ? m_grid->focusManager().current() : nullptr)
+                focusManager().setFocus(tile);
+            updateCursor();
+        });
+}
+
 // Files the user (or the theme) left for the widgets.
-std::vector<std::pair<std::string, std::string>> WiiUMenuApp::listWidgetAssets() const {
+std::vector<std::pair<std::string, std::string>> WiiUMenuApp::listWidgetAssets(bool forPins) const {
     std::vector<std::pair<std::string, std::string>> result;
     std::unordered_set<std::string> seen;
-    auto supported = [](std::string extension) {
+    auto supported = [forPins](std::string extension) {
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (forPins) return extension == ".png"; // the ones with a shape
         return extension == ".png" || extension == ".jpg" || extension == ".jpeg"
             || extension == ".webp" || extension == ".gif";
     };
@@ -751,6 +824,7 @@ std::vector<std::pair<std::string, std::string>> WiiUMenuApp::listWidgetAssets()
             while (!relative.empty() && relative.front() == '/') relative.erase(relative.begin());
             if (relative.empty()) continue;
             if (relative.rfind("pins/", 0) == 0) continue; // pinned playlists' pictures
+            if (referencePrefix == "lilypad:" && relative == "preview.png") continue; // the pack's own cover
             std::string stored = referencePrefix + relativeBase + relative;
             if (!seen.insert(stored).second) continue;
             result.emplace_back(iterator->path().filename().string(), std::move(stored));
@@ -761,9 +835,13 @@ std::vector<std::pair<std::string, std::string>> WiiUMenuApp::listWidgetAssets()
         scan(m_effectivePreset.installPath + "/widgets", "theme:", "widgets/");
         scan(m_effectivePreset.installPath + "/assets/widgets", "theme:", "assets/widgets/");
     }
-    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) {
-        return left.first < right.first;
-    });
+    const auto byName = [](const auto& left, const auto& right) { return left.first < right.first; };
+    std::sort(result.begin(), result.end(), byName);
+    if (forPins) { // after theirs, the drawings of our icon pack
+        const auto own = static_cast<std::ptrdiff_t>(result.size());
+        scan(resolveWidgetAssetRef("lilypad:"), "lilypad:", "");
+        std::sort(result.begin() + own, result.end(), byName);
+    }
     return result;
 }
 
@@ -813,6 +891,20 @@ void WiiUMenuApp::activateWidget(std::uint32_t id) {
                 showWidgetScreen(id, true); // nothing yet: choose it
             } else {
                 showWidgetScreen(id, false, true);
+            }
+            break;
+        case WidgetType::Pin:
+            if (auto* app = widgetGame(widget)) {
+#ifdef SWITCHU_MENU
+                activateApplication(icon, app, app->titleId, app->title);
+#else
+                (void)app;
+#endif
+            } else if (widget.assetRef.empty()) {
+                showWidgetScreen(id, true); // nothing yet: choose it
+            } else {
+                icon->pulseJiggle(0.6f);
+                m_audio.playSfx(Sfx::Activate);
             }
             break;
         case WidgetType::RandomGame:

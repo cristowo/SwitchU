@@ -75,6 +75,7 @@
     "hint": "A para abrir los ajustes rápidos."
   },
   "packedit": {
+    "view_cartridges": "Cambiar vista: estantería",
     "panel": "Panel lateral",
     "bar": "Barra superior",
     "settings": "Configuración",
@@ -86,7 +87,7 @@
     "charging": "Cargando",
     "none": "sin icono"
   },
-  "page_tools": {"hidden": "Ocultos en HOME", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_menu": "Menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
+  "page_tools": {"hidden": "Ocultos en esta vista", "show_all_hidden": "Mostrar todos", "grid_change": "Columnas y filas", "hint": "Página", "title": "Página", "move": "Mover esta página", "left": "Mover a la izquierda", "right": "Mover a la derecha", "done": "Listo", "fill": "Ajustar los juegos a la página", "undo_fill": "Deshacer el ajuste", "fill_none": "En esta página no hay juegos que ajustar.", "carry": "Mover página", "moving": "Moviendo la página. Izquierda y derecha la llevan, A para terminar, B para cancelar.", "grid": "Columnas y filas", "more_columns": "Más columnas", "fewer_columns": "Menos columnas", "more_rows": "Más filas", "fewer_rows": "Menos filas", "hint_menu": "Menú", "home": "Menú principal", "view": "Vista", "view_grid": "Cuadrícula", "view_row": "Una fila", "order": "Orden", "covers": "Carátulas", "only_personal": "Solo en Mi orden", "more": "Más opciones"},
   "common": {
     "auto": "Auto",
     "na": "N/A",
@@ -314,6 +315,8 @@
       "search_active": "Búsqueda de dispositivos en curso"
     },
     "sleep": {
+      "turntable_3d": "Música en 3D",
+      "turntable_3d_desc": "Un tocadiscos en el menú de música; el vinilo con su funda en la pantalla de bloqueo con carátula. El stick derecho los mueve; el volumen es ZL + stick derecho.",
       "lock_hidden_desc": "Suena sin mostrar nada de la canción; L, R y ZR la siguen controlando. Desactiva las dos opciones de arriba para esa música, y ellas desactivan esta.",
       "lock_hidden": "Bloqueo sin datos de la canción",
       "1min": "1 min",
@@ -558,6 +561,28 @@
     "add_user_hint": "A para crear un usuario nuevo."
   },
   "game": {
+    "on_home": "En el menú HOME",
+    "show_in": "Vistas en las que sale",
+    "show_in_desc": "Quita la marca y se oculta en esa vista, sin desinstalarse. Para recuperarlo: aquí mismo o con + en esa vista.",
+    "view_cartridges": "Estantería",
+    "row_icons_section": "Logo e iconos laterales",
+    "tile_mixed": "Por juego",
+    "color_original": "Original",
+    "color_cover": "Según la carátula",
+    "color_same": "Como los demás",
+    "shell_color": "Color de estas carátulas",
+    "shell_color_desc": "Según la carátula: cada uno toma el color principal de su imagen.",
+    "own_shell": "Cartucho de este juego",
+    "own_shell_desc": "En la estantería, y en la de una fila con las carátulas en «Por juego».",
+    "own_shell_color": "Su color",
+    "own_shells": "Mostrar el cartucho de cada juego",
+    "own_shells_button": "Activar",
+    "own_shells_desc": "Ahora la vista de una fila usa el mismo para todos. Esto la cambia a «Por juego».",
+    "tile_box_band": "Caja con franja",
+    "tile_box_square": "Caja cuadrada",
+    "tile_box": "Caja",
+    "row_3d": "Carátulas en 3D",
+    "row_3d_desc": "Muévelas con el stick derecho. Por juego: elige el de cada uno en sus opciones (X).",
     "tile_cartridge": "Cartucho",
     "cover_in_use": "En uso en esta forma",
     "cover_label": "Carátula",
@@ -581,8 +606,6 @@
     "sidebar_remove_title": "Quitar del panel",
     "sidebar_remove_desc": "Quita su botón del panel lateral.",
     "sidebar_full_desc": "En el panel caben cuatro. Quita uno primero.",
-    "hide_title": "Ocultar de HOME",
-    "hide_desc": "Sale de HOME pero sigue instalado. Pulsa + en HOME para recuperarlo.",
     "tile_grid": "Tu cuadrícula",
     "tile_square": "Cuadrada",
     "tile_wide": "Horizontal",
@@ -977,6 +1000,7 @@
     }
   },
   "hint": {
+    "shell_change": "Forma y color",
     "section": "Sección",
     "zoom": "Zoom",
     "type": "Escribir",
@@ -1264,6 +1288,19 @@
     "set_default": "Establecer como predeterminado"
   },
   "folder": {
+    "inside": "Por dentro",
+    "move_title": "Mover carpeta",
+    "tab": "Carpeta",
+    "case_view": "Verla como el estuche abierto",
+    "case_view_desc": "Dentro de la carpeta, los juegos van en el estuche. También con + en la carpeta.",
+    "case_view_on": "Sí",
+    "case_view_off": "No",
+    "case_games": "Borde de los juegos",
+    "case_games_desc": "En el estuche abierto, en la vista de cuadrícula.",
+    "case_no_border": "Sin borde",
+    "style_case": "Estuche",
+    "color_white": "Blanco",
+    "color_black": "Negro",
     "hint_menu": "Carpeta",
     "all_folders": "Estilo, vista y portada de todas",
     "tile_size_desc": "Cambia el tamaño de la carpeta en HOME.",
@@ -1349,6 +1386,14 @@
     "hint": "A para el reproductor de música."
   },
   "widget": {
+    "pin_yours": "Tuyas",
+    "pin": "Pin",
+    "about_pin": "Un PNG recortado por su silueta, con borde",
+    "pin_add": "Poner un pin",
+    "pin_border": "Borde",
+    "pin_border_desc": "Sigue la silueta de la imagen",
+    "pin_no_border": "Sin borde",
+    "pin_picture_desc": "Las tuyas: PNG con fondo transparente, hasta 2048 px, en config/SwitchU/widgets/assets",
     "photo_formats": "Su arte en SteamGridDB",
     "format_icon": "Icono",
     "format_hero": "Fondo",
@@ -1575,6 +1620,7 @@
     "title": "Tema automático"
   },
   "lockscreen": {
+    "music_volume": "ZL + stick derecho: Volumen",
     "hint": "Pulsa el mismo botón tres veces.",
     "sunday": "Domingo",
     "monday": "Lunes",

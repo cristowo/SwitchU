@@ -70,6 +70,7 @@ public:
     void onLockStyleChange(IntCb cb) { m_lockStyleCb = std::move(cb); }
     void onLockHiddenChange(IntCb cb) { m_lockHiddenCb = std::move(cb); }
     void onMusicChipChange(IntCb cb) { m_musicChipCb = std::move(cb); }
+    void onTurntable3dChange(BoolCb cb) { m_turntable3dCb = std::move(cb); }
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
     void onLockPictureChange(StringCb cb) { m_lockPictureCb = std::move(cb); }
     void onLockPasswordAction(VoidCb cb) { m_lockPasswordCb = std::move(cb); }
@@ -138,6 +139,7 @@ public:
     void setLockStyleState(int style) { m_lockStyle = style; }
     void setLockHiddenState(int sources) { m_lockHidden = sources; }
     void setMusicChipState(int sources) { m_musicChip = sources; }
+    void setTurntable3dState(bool on) { m_turntable3d = on; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
     void startLockPictures(); // reads the Album off the UI thread
     void setLockPictureState(const std::string& path) { m_lockPicturePath = path; }
@@ -203,6 +205,7 @@ private:
     IntCb m_lockStyleCb;
     IntCb m_lockHiddenCb;
     IntCb m_musicChipCb;
+    BoolCb m_turntable3dCb;
     BoolCb m_glassEffectsCb;
     StringCb m_lockPictureCb;
     VoidCb m_lockPasswordCb;
@@ -248,6 +251,7 @@ private:
     int m_lockStyle = 0;
     int m_lockHidden = 0;
     int m_musicChip = 3;
+    bool m_turntable3d = false;
     bool m_glassEffects = true;
     std::string m_lockPicturePath;
     std::vector<std::string> m_lockPictures; // the Album's newest, for its list

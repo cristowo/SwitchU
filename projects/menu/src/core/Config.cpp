@@ -1,5 +1,6 @@
 #include "Config.hpp"
 #include "FolderStore.hpp"
+#include "widgets/FolderPalette.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -72,6 +73,8 @@ bool AppConfig::load() {
     }
     readJsonOpt(j, "gridColumns", gridColumns);
     readJsonOpt(j, "gridRows", gridRows);
+    readJsonOpt(j, "cartridgeColumns", cartridgeColumns);
+    readJsonOpt(j, "cartridgeRows", cartridgeRows);
     {
         std::string modeStr;
         readJsonOpt(j, "appLayoutMode", modeStr);
@@ -115,10 +118,19 @@ bool AppConfig::load() {
         for (const auto& [id, path] : it->items())
             if (path.is_string()) sidebarIcons[id] = path.get<std::string>();
     hiddenApps.clear();
-    if (auto it = j.find("hiddenApps"); it != j.end() && it->is_array())
-        for (const auto& item : *it)
-            if (item.is_string())
-                hiddenApps.push_back(std::strtoull(item.get<std::string>().c_str(), nullptr, 16));
+    if (auto it = j.find("hiddenApps"); it != j.end()) {
+        const auto hide = [this](const std::string& id, unsigned views) {
+            const std::uint64_t titleId = std::strtoull(id.c_str(), nullptr, 16);
+            if (titleId != 0 && (views & kEveryHomeView) != 0) hiddenApps[titleId] = views & kEveryHomeView;
+        };
+        if (it->is_object()) {
+            for (const auto& [id, views] : it->items())
+                if (views.is_number_unsigned()) hide(id, views.get<unsigned>());
+        } else if (it->is_array()) { // a list, when it was from all of them
+            for (const auto& item : *it)
+                if (item.is_string()) hide(item.get<std::string>(), kEveryHomeView);
+        }
+    }
     readJsonOpt(j, "tutorialCompleted", tutorialCompleted);
     readJsonOpt(j, "clockUse12Hour", clockUse12Hour);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
@@ -152,6 +164,7 @@ bool AppConfig::load() {
     readJsonOpt(j, "lockHiddenSources", lockHiddenSources);
     lockHiddenSources = std::clamp(lockHiddenSources, 0, kMusicSourceAll) & ~(lockMusicSources | lockAlbumSources);
     readJsonOpt(j, "musicChipSources", musicChipSources);
+    readJsonOpt(j, "turntable3d", turntable3d);
     musicChipSources = std::clamp(musicChipSources, 0, kMusicSourceAll);
     // YouTube had Spotify's bit before it had its own: it keeps what it had.
     if (!j.contains("musicSourcesYouTube"))
@@ -182,7 +195,27 @@ bool AppConfig::load() {
         readJsonOpt(j, "steamGridDbShowPosterInDynamicLine", posters);
         int shape = posters && steamGridDbEnabled ? 1 : 0;
         readJsonOpt(j, "rowShape", shape);
-        rowShape = static_cast<RowShape>(std::clamp(shape, 0, 3));
+        rowShape = static_cast<RowShape>(std::clamp(shape, 0, kRowShapes - 1));
+        const auto color = [](int value, int least) {
+            return value < 0 ? std::max(value, least) : switchu::folders::sanitizeColorIndex(value);
+        };
+        shellColors.fill(kShellOwnColor);
+        readJsonOpt(j, "caseColor", shellColors[static_cast<std::size_t>(RowShape::Case)]); // it was the only one
+        if (auto it = j.find("shellColors"); it != j.end() && it->is_array())
+            for (std::size_t i = 0; i < shellColors.size() && i < it->size(); ++i)
+                if ((*it)[i].is_number_integer()) shellColors[i] = (*it)[i].get<int>();
+        for (int& value : shellColors) value = color(value, kShellCoverColor);
+        gameShells.clear();
+        if (auto it = j.find("gameShells"); it != j.end() && it->is_object())
+            for (const auto& [id, own] : it->items()) {
+                if (!own.is_array() || own.size() != 2 || !own[0].is_number_integer() || !own[1].is_number_integer())
+                    continue;
+                const int shell = own[0].get<int>();
+                const std::uint64_t titleId = std::strtoull(id.c_str(), nullptr, 16);
+                if (titleId != 0 && shell >= static_cast<int>(RowShape::Cartridge)
+                    && shell < kRowShapes && shell != static_cast<int>(RowShape::Mixed))
+                    gameShells[titleId] = {static_cast<RowShape>(shell), color(own[1].get<int>(), kShellSameColor)};
+            }
     }
     readJsonOpt(j, "steamGridDbShowLogoInDynamicLine", steamGridDbShowLogoInDynamicLine);
     readJsonOpt(j, "steamGridDbHeroQuality", steamGridDbHeroQuality);
@@ -323,8 +356,11 @@ bool AppConfig::load() {
     readJsonOpt(j, "folderStyle", folderStyle);
     const bool hasShowCoverKey = j.find("folderShowCover") != j.end();
     readJsonOpt(j, "folderShowCover", folderShowCover);
+    readJsonOpt(j, "folderCaseOpen", folderCaseOpen);
+    readJsonOpt(j, "folderCaseShell", folderCaseShell);
+    folderCaseShell = std::clamp(folderCaseShell, 0, kFolderShells - 1);
     readJsonOpt(j, "folderDefaultView", folderDefaultView);
-    folderDefaultView = std::clamp(folderDefaultView, 0, 2);
+    folderDefaultView = std::clamp(folderDefaultView, 0, 3);
 
     if (musicVolume < 0.f) musicVolume = 0.f;
     if (musicVolume > 1.f) musicVolume = 1.f;
@@ -332,6 +368,8 @@ bool AppConfig::load() {
     if (sfxVolume   > 1.f) sfxVolume   = 1.f;
     gridColumns = std::clamp(gridColumns, 1, 8);
     gridRows = std::clamp(gridRows, 1, 5);
+    cartridgeColumns = std::clamp(cartridgeColumns, 1, 8);
+    cartridgeRows = std::clamp(cartridgeRows, 1, 5);
     if (actionHintStyle != "panel" && actionHintStyle != "capsules")
         actionHintStyle = "capsules";
     cursorMotionMode = std::clamp(cursorMotionMode, 0, 1);
@@ -441,6 +479,8 @@ bool AppConfig::save() const {
     j["musicPlaylistOrder"] = musicPlaylistOrder;
     j["gridColumns"] = std::clamp(gridColumns, 1, 8);
     j["gridRows"] = std::clamp(gridRows, 1, 5);
+    j["cartridgeColumns"] = std::clamp(cartridgeColumns, 1, 8);
+    j["cartridgeRows"] = std::clamp(cartridgeRows, 1, 5);
     j["appLayoutMode"] = (appLayoutMode == AppLayoutMode::DynamicLine) ? "dynamic_line" : "grid";
     j["homeOrientation"] = homeOrientationToString(homeOrientation);
     j["homeOrientationButton"] = homeOrientationButton;
@@ -459,13 +499,13 @@ bool AppConfig::save() const {
     j["sidebarRight"] = sidebarRight;
     j["sidebarIcons"] = sidebarIcons;
     {
-        auto arr = nlohmann::json::array();
-        for (const std::uint64_t id : hiddenApps) {
+        auto hidden = nlohmann::json::object();
+        for (const auto& [id, views] : hiddenApps) {
             char hex[17];
             std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
-            arr.push_back(hex);
+            hidden[hex] = views;
         }
-        j["hiddenApps"] = std::move(arr);
+        j["hiddenApps"] = std::move(hidden);
     }
     j["tutorialCompleted"] = tutorialCompleted;
     j["clockUse12Hour"] = clockUse12Hour;
@@ -479,6 +519,7 @@ bool AppConfig::save() const {
     j["lockAlbumSources"] = lockAlbumSources;
     j["lockHiddenSources"] = lockHiddenSources;
     j["musicChipSources"] = musicChipSources;
+    j["turntable3d"] = turntable3d;
     j["musicSourcesYouTube"] = true;
     j["glassEffects"] = glassEffects;
     j["lockPicturePath"] = lockPicturePath;
@@ -498,6 +539,16 @@ bool AppConfig::save() const {
     j["steamGridDbShowInDynamicLine"] = steamGridDbShowInDynamicLine;
     j["steamGridDbShowInFolders"] = steamGridDbShowInFolders;
     j["rowShape"] = static_cast<int>(rowShape);
+    j["shellColors"] = shellColors;
+    {
+        auto own = nlohmann::json::object();
+        for (const auto& [id, shell] : gameShells) {
+            char hex[17];
+            std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
+            own[hex] = {static_cast<int>(shell.shell), shell.color};
+        }
+        j["gameShells"] = std::move(own);
+    }
     j["steamGridDbShowLogoInDynamicLine"] = steamGridDbShowLogoInDynamicLine;
     j["steamGridDbHeroQuality"] = std::clamp(steamGridDbHeroQuality, 0, 3);
     j["steamGridDbHeroQualityScale"] = 4;
@@ -573,7 +624,9 @@ bool AppConfig::save() const {
     j["autoThemeGeoCity"] = autoThemeGeoCity;
     j["folderStyle"] = std::clamp(folderStyle, 0, switchu::folders::kFolderStyleCount - 1);
     j["folderShowCover"] = folderShowCover;
-    j["folderDefaultView"] = std::clamp(folderDefaultView, 0, 2);
+    j["folderCaseOpen"] = folderCaseOpen;
+    j["folderCaseShell"] = folderCaseShell;
+    j["folderDefaultView"] = std::clamp(folderDefaultView, 0, 3);
 
     return writeFileSwapped(kConfigPath, kBackupPath, j.dump(2));
 }

@@ -234,6 +234,9 @@ public:
         float                    extraHeight = 0.f;
         // Draws in the extraHeight strip under the text (a preview).
         std::function<void(nxui::Renderer&, const nxui::Rect&, const nxui::Theme&, float opacity)> drawExtra;
+        // A small picture before the text, asked for each frame (null: none, or
+        // still loading).
+        std::function<nxui::Texture*()> thumb;
         nxui::Font*              previewFont = nullptr;
         std::string              previewText;
         // Destructive actions (delete/uninstall/wipe) — red link, no chevron.
@@ -262,7 +265,23 @@ public:
         // picture of each (the covers of the row view).
         std::function<void(nxui::Renderer&, const nxui::Rect&, int index, bool on,
                            const nxui::Theme&, float opacity)> drawCard;
+        int checkColumns = 0; // of a line of them (0: all in one); extraHeight has room for the lines
         bool isChecks() const { return type == ItemType::Toggle && !checkGlyphs.empty(); }
+        int checkCount() const { return static_cast<int>(checkGlyphs.size()); }
+        int columnsOfChecks() const { return checkColumns > 0 ? checkColumns : std::max(1, checkCount()); }
+        int linesOfChecks() const { return (checkCount() + columnsOfChecks() - 1) / columnsOfChecks(); }
+        // The one above (-1) or below (1) the focused one; -1, none.
+        int checkBeside(int dir) const {
+            const int columns = columnsOfChecks(), line = actionButtonFocus / columns + dir;
+            if (!isChecks() || line < 0 || line >= linesOfChecks()) return -1;
+            return std::min(line * columns + actionButtonFocus % columns, checkCount() - 1);
+        }
+        // Coming from the row above or below it, in that column.
+        int checkEntered(int column, bool fromBelow) const {
+            const int columns = columnsOfChecks();
+            return std::min((fromBelow ? (linesOfChecks() - 1) * columns : 0) + std::min(column, columns - 1),
+                            checkCount() - 1);
+        }
         int checkAt(float x, float y) const {
             for (std::size_t i = 0; i < checkHits.size(); ++i)
                 if (checkHits[i].contains(x, y)) return static_cast<int>(i);
@@ -294,7 +313,7 @@ public:
 
     // Customize's tabs, in its order (ThemeShopScreen::buildTabs): the other
     // screens link to them.
-    enum CustomizeTab { kThemeChangeTab = 2, kHomeTab, kFoldersTab, kArtworkTab, kLockTab, kEffectsTab };
+    enum CustomizeTab { kThemeChangeTab = 2, kEffectsTab, kHomeTab, kCoversTab, kFoldersTab, kArtworkTab, kLockTab };
     void onOpenCustomize(IntCb cb) { m_openCustomizeCb = std::move(cb); }
     // The row left where an option was: opens its new place.
     SettingItem movedRow(std::string label, CustomizeTab tab);
@@ -398,6 +417,7 @@ protected:
 
     void rebuildTabBar();
     void rebuildContentItems();
+    bool moveBetweenCheckLines(int dir); // of the focused row; false: it is at its edge
 
     bool  m_active    = false;
     bool  m_animating = false;

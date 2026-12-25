@@ -1,5 +1,6 @@
 #pragma once
 #include <nxui/core/Types.hpp>
+#include <nxui/core/Silhouette.hpp>
 #include <nxui/core/Tilt.hpp>
 #include <nxui/core/DisplayOrientation.hpp>
 #include <nxui/core/GpuDevice.hpp>
@@ -131,10 +132,19 @@ public:
                                  bool halfRes = true);
 
     // Until endTilt() what is drawn is turned in space. Clip rects are not.
-    void beginTilt(const Tilt& tilt) { m_tilt = tilt; m_tilted = true; }
+    void beginTilt(const Tilt& tilt) { m_tilt = tilt; m_tilted = true; m_tiltZ = 0.f; }
     void endTilt() { m_tilted = false; }
-    // The thickness of a rounded plate, behind it: draw it before its front.
-    void drawTiltSides(const Rect& r, float radius, float depth, const Color& color);
+    // What follows is drawn that far in front of the tilted plane.
+    void setTiltHeight(float z) { m_tiltZ = z; }
+    // The thickness of a plate of that shape, behind it: draw it before its front.
+    void drawTiltSides(const Silhouette& shape, float depth, const Color& color);
+    // Its front, from one colour down to the other. (The middle of the shape
+    // must see all of its contour.)
+    void drawSilhouette(const Silhouette& shape, const Color& top, const Color& bottom);
+    // A line around it: from `outward` pixels off it, `width` pixels inward. A
+    // plain shape, or none, is the rounded rect.
+    void drawRing(const Rect& r, float radius, const Silhouette& shape, float outward, float width,
+                  const Color& color);
 
     // Post-processing
     void captureToOffscreen(bool reuseIfValid = false);

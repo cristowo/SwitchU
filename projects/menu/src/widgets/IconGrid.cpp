@@ -248,16 +248,7 @@ void IconGrid::layoutPage() {
         icon->setCustomNavigation(nxui::FocusDirection::RIGHT, nullptr);
         icon->setCustomNavigation(nxui::FocusDirection::UP, nullptr);
         icon->setCustomNavigation(nxui::FocusDirection::DOWN, m_lineDownTarget);
-        int local  = i - start;
-        int col    = local % m_cols;
-        int row    = local / m_cols;
-        float x = m_originX + col * (m_cellW + m_padX);
-        float y = m_originY + row * (m_cellH + m_padY);
-        const int spanColumns = std::max(1, icon->gridSpanColumns());
-        const int spanRows = std::max(1, icon->gridSpanRows());
-        icon->setRect({x, y,
-                       m_cellW * spanColumns + m_padX * (spanColumns - 1),
-                       m_cellH * spanRows + m_padY * (spanRows - 1)});
+        icon->setRect(gridSlotRect(i));
         addChild(icon);
         if (icon->isFocusable())
             fItems.push_back(icon.get());
@@ -356,27 +347,53 @@ int IconGrid::spanAnchorAt(nxui::Vec2 center, int columns, int rows) const {
         + cell(center.x, m_originX, pitchX, std::max(1, columns), m_cols);
 }
 
-nxui::Rect IconGrid::gridSpanRect(int globalIndex, int columns, int rows) const {
-    if (globalIndex < 0 || globalIndex >= static_cast<int>(m_allIcons.size()))
-        return {};
-    // The single-row carousel has its own fixed metrics and animation. Edit
-    // ghosts/cursors must follow that displayed rect instead of reconstructing
-    // a cell from the configurable grid dimensions.
+nxui::Rect IconGrid::cellsRect(int globalIndex, int columns, int rows, const GlossyIcon* icon) const {
     const int local = globalIndex % std::max(1, iconsPerPage());
     const int column = local % std::max(1, m_cols);
     const int row = local / std::max(1, m_cols);
     const int spanColumns = std::max(1, columns);
     const int spanRows = std::max(1, rows);
-    const nxui::Rect slot{m_originX + column * (m_cellW + m_padX),
-                          m_originY + row * (m_cellH + m_padY),
-                          m_cellW * spanColumns + m_padX * (spanColumns - 1),
-                          m_cellH * spanRows + m_padY * (spanRows - 1)};
+    const nxui::Rect cells{m_originX + column * (m_cellW + m_padX),
+                           m_originY + row * (m_cellH + m_padY),
+                           m_cellW * spanColumns + m_padX * (spanColumns - 1),
+                           m_cellH * spanRows + m_padY * (spanRows - 1)};
+    if (!onShelves()) return cells;
+    // A cartridge keeps its own shape and the rest that of the plain grid, all
+    // of them standing on the shelf.
+    const bool shell = icon && !icon->isGifted() && icon->entryKind() == GridEntryKind::Application;
+    const float plainPad = m_padX * 0.8f;
+    const float aspect = shell ? folderShellAspect(icon->ownShell())
+        : (m_cellW * spanRows + plainPad * (spanRows - 1)) / cells.width;
+    const float width = std::min(cells.width, cells.height / aspect);
+    return {cells.center().x - width * 0.5f, cells.bottom() - width * aspect, width, width * aspect};
+}
+
+void IconGrid::setCardCase(bool inCase, RowShape shell) {
+    const bool before = onShelves();
+    m_inCase = inCase;
+    m_gridShell = shell;
+    if (!onShelves()) return;
+    if (!before) m_shelvesIn.setImmediate(0.f);
+    if (m_shelvesIn.target() != 1.f) m_shelvesIn.set(1.f, 0.30f, nxui::Easing::outCubic);
+}
+
+nxui::Rect IconGrid::gridSpanRect(int globalIndex, int columns, int rows, const GlossyIcon* icon) const {
+    if (globalIndex < 0 || globalIndex >= static_cast<int>(m_allIcons.size()))
+        return {};
+    const nxui::Rect slot = cellsRect(globalIndex, columns, rows, icon);
+    // The single-row carousel has its own fixed metrics and animation. Edit
+    // ghosts/cursors must follow that displayed rect instead of reconstructing
+    // a cell from the configurable grid dimensions.
     // still travelling
     if (m_layoutMorphing)
         return morphBlend(globalIndex, slot);
     if (m_layoutMode == AppLayoutMode::DynamicLine)
         return dynamicIconRect(globalIndex);
     return slot;
+}
+
+nxui::Rect IconGrid::gridSpanRect(int globalIndex, const GlossyIcon& icon) const {
+    return gridSpanRect(globalIndex, icon.gridSpanColumns(), icon.gridSpanRows(), &icon);
 }
 
 void IconGrid::layoutLine() {
@@ -467,14 +484,9 @@ void IconGrid::positionPage(int page, float dx) {
     const int start = page * iconsPerPage();
     const int end   = std::min(start + iconsPerPage(), (int)m_allIcons.size());
     for (int i = start; i < end; ++i) {
-        const int local = i - start;
-        auto& icon = m_allIcons[i];
-        const int spanColumns = std::max(1, icon->gridSpanColumns());
-        const int spanRows = std::max(1, icon->gridSpanRows());
-        icon->setRect({m_originX + (local % m_cols) * (m_cellW + m_padX) + dx,
-                       m_originY + (local / m_cols) * (m_cellH + m_padY),
-                       m_cellW * spanColumns + m_padX * (spanColumns - 1),
-                       m_cellH * spanRows + m_padY * (spanRows - 1)});
+        nxui::Rect slot = gridSlotRect(i);
+        slot.x += dx;
+        m_allIcons[i]->setRect(slot);
     }
 }
 
@@ -495,28 +507,65 @@ int IconGrid::focusedGlobalIndex() const {
 }
 
 bool IconGrid::isCartridge(const GlossyIcon& icon) const {
-    return m_rowShape == RowShape::Cartridge
-        && icon.entryKind() == GridEntryKind::Application && !icon.isGifted();
+    return isShell(m_rowShape) && (icon.isCardCase()
+        || (icon.entryKind() == GridEntryKind::Application && !icon.isGifted()));
 }
 
-float IconGrid::cartridgeAmount(const GlossyIcon& icon) const {
-    if (!isCartridge(icon)) return 0.f;
+float IconGrid::rowAmount() const {
     if (m_layoutMorphing) return clamp01(m_layoutMorph.value());
     return m_layoutMode == AppLayoutMode::DynamicLine ? 1.f : 0.f;
 }
 
+IconGrid::ShellNow IconGrid::shellNow(const GlossyIcon& icon) const {
+    const float row = rowAmount();
+    const bool onRow = isCartridge(icon);
+    const bool onGrid = isShell(m_gridShell) && !icon.isGifted()
+        && icon.entryKind() == GridEntryKind::Application;
+    const auto colorOf = [&](RowShape shape) { return m_shellColors[static_cast<std::size_t>(shape)]; };
+    ShellNow mine{m_rowShape, onRow ? row : 0.f, colorOf(m_rowShape)};
+    if (m_rowShape == RowShape::Mixed) { // each game in its own
+        mine.shape = icon.isCardCase() ? RowShape::Cartridge : icon.ownShell();
+        if (icon.ownShellColor() != kShellSameColor) mine.color = icon.ownShellColor();
+    }
+    if (!onGrid) return mine;
+    ShellNow inCase{m_gridShell, 1.f, colorOf(m_gridShell)};
+    if (m_gridShell == RowShape::Mixed) { // each game in its own
+        inCase.shape = icon.ownShell();
+        if (icon.ownShellColor() != kShellSameColor) inCase.color = icon.ownShellColor();
+    }
+    if (onRow && mine.shape == inCase.shape && mine.color == inCase.color) return inCase;
+    // From one to the other it is a bare tile for a moment.
+    if (row < 0.5f) return {inCase.shape, 1.f - row * 2.f, inCase.color};
+    mine.amount = onRow ? row * 2.f - 1.f : 0.f;
+    return mine;
+}
+
+void IconGrid::dress(GlossyIcon& icon, float turn) const {
+    const ShellNow now = shellNow(icon);
+    icon.setCartridge(now.amount, turn, now.shape, now.color);
+}
+
+RowTile IconGrid::rowTileOf(const GlossyIcon& icon) const {
+    const bool shell = isCartridge(icon);
+    if (shell && m_rowShape == RowShape::Mixed)
+        return mixedTile(icon.isCardCase() ? RowShape::Cartridge : icon.ownShell());
+    const bool poster = isPosterRow(m_rowShape) && icon.usesPosterFrame();
+    return rowTile(shell || poster || m_rowShape == RowShape::Wide ? m_rowShape : RowShape::Square);
+}
+
 // The ones at the sides look at the middle; the focused one, at the player.
 float IconGrid::cartridgeTurn(int index) const {
+    if (!isCartridge(*m_allIcons[(std::size_t)index])) return 0.f;
+    const float row = rowAmount();
     const float d = static_cast<float>(index) - m_lineScrollOffset.value();
-    return -std::clamp(d, -1.f, 1.f) * kCartridgeTurn
-        * cartridgeAmount(*m_allIcons[(std::size_t)index]);
+    return -std::clamp(d, -1.f, 1.f) * kCartridgeTurn * row;
 }
 
 void IconGrid::leanFocused(const nxui::Vec2& angles) {
     const nxui::Widget* focused = m_focus.current();
     for (auto& icon : m_allIcons)
         icon->leanTo(icon.get() == focused && !icon->isGifted()
-                         && icon->entryKind() == GridEntryKind::Application
+                         && (icon->entryKind() == GridEntryKind::Application || icon->isCardCase() || icon->isPin())
                      ? angles : nxui::Vec2{});
 }
 
@@ -538,15 +587,12 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
     const float offset = m_lineScrollOffset.value();
     // Carousel sizing is independent of grid density. Square icons stay square;
     // apps with a Poster and folders (when posters are enabled) use tall 2:3.
-    bool poster = false;
-    if (m_rowShape == RowShape::Tall && index >= 0 && index < (int)m_allIcons.size()) {
-        const auto& icon = m_allIcons[(std::size_t)index];
-        poster = icon && icon->usesPosterFrame();
-    }
-    const bool cartridge = index >= 0 && index < (int)m_allIcons.size()
-        && m_allIcons[(std::size_t)index] && isCartridge(*m_allIcons[(std::size_t)index]);
-    const RowTile tile = rowTile(poster ? RowShape::Tall : cartridge ? RowShape::Cartridge
-        : m_rowShape == RowShape::Wide ? RowShape::Wide : RowShape::Square);
+    const GlossyIcon* icon = index >= 0 && index < (int)m_allIcons.size()
+        ? m_allIcons[(std::size_t)index].get() : nullptr;
+    const bool poster = icon && isPosterRow(m_rowShape) && icon->usesPosterFrame();
+    const bool cartridge = icon && isCartridge(*icon);
+    const RowTile tile = icon ? rowTileOf(*icon)
+        : rowTile(m_rowShape == RowShape::Wide ? m_rowShape : RowShape::Square);
 
     float d = static_cast<float>(index) - offset;
     const float absD = std::abs(d);
@@ -564,7 +610,7 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
         focusBlend = centerBlend * centerBlend * (3.f - 2.f * centerBlend);
         s = sNear + focusBlend * (sFocus - sNear);
         a = 0.88f + focusBlend * 0.12f;
-    } else if (poster) {
+    } else if (poster && m_rowShape == RowShape::Tall) {
         // ±1 stay full near size; ±2 taper slightly toward the edge.
         if (absD <= 2.0f) {
             const float t = std::clamp(absD - 1.0f, 0.f, 1.f);
@@ -584,6 +630,9 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
             a = std::max(0.0f, 0.84f - (absD - 2.0f) * 0.22f);
         }
     }
+
+    if (cartridge) // solid: only the last ones, at the edge, fade
+        a = std::min(1.f, a / 0.62f);
 
     const float w = tile.width * s;
     const float h = tile.height * s;
@@ -612,16 +661,9 @@ nxui::Rect IconGrid::dynamicIconRect(int index, float* outScale,
 nxui::Rect IconGrid::gridSlotRect(int globalIndex) const {
     if (globalIndex < 0 || globalIndex >= (int)m_allIcons.size())
         return {};
-    const auto& icon = m_allIcons[(std::size_t)globalIndex];
-    const int spanColumns = icon ? std::max(1, icon->gridSpanColumns()) : 1;
-    const int spanRows    = icon ? std::max(1, icon->gridSpanRows())    : 1;
-    const int local  = globalIndex % std::max(1, iconsPerPage());
-    const int column = local % std::max(1, m_cols);
-    const int row    = local / std::max(1, m_cols);
-    return {m_originX + column * (m_cellW + m_padX),
-            m_originY + row * (m_cellH + m_padY),
-            m_cellW * spanColumns + m_padX * (spanColumns - 1),
-            m_cellH * spanRows + m_padY * (spanRows - 1)};
+    const GlossyIcon* icon = m_allIcons[(std::size_t)globalIndex].get();
+    return icon ? cellsRect(globalIndex, icon->gridSpanColumns(), icon->gridSpanRows(), icon)
+                : cellsRect(globalIndex, 1, 1, nullptr);
 }
 
 nxui::Rect IconGrid::morphBlend(int globalIndex, const nxui::Rect& gridRect) const {
@@ -753,6 +795,10 @@ int IconGrid::hitTest(float screenX, float screenY) const {
 }
 
 void IconGrid::startAppearAnimation(const IconAppearOptions& opt) {
+    if (opt.fromTile) { // the shelves of a folder, once it is open
+        m_shelvesIn.setImmediate(0.f);
+        m_shelvesIn.set(1.f, 0.30f, nxui::Easing::outCubic, opt.baseDelay);
+    }
     if (m_layoutMode == AppLayoutMode::DynamicLine) {
         int cur = focusedGlobalIndex();
         int center = cur >= 0 ? cur : 0;
@@ -768,6 +814,9 @@ void IconGrid::startAppearAnimation(const IconAppearOptions& opt) {
     int start = m_page * iconsPerPage();
     int end   = std::min(start + iconsPerPage(), (int)m_allIcons.size());
     int maxDist = (m_cols - 1) + (m_rows - 1);
+    // Only this page comes in; a new icon is see-through until it has.
+    for (int i = 0; i < (int)m_allIcons.size(); ++i)
+        if (i < start || i >= end) m_allIcons[i]->forceVisible();
     for (int i = start; i < end; ++i) {
         int local = i - start;
         int col   = local % m_cols;
@@ -798,13 +847,13 @@ void IconGrid::animateDisplacedTile(int displacedPrevious, int displacedCurrent)
     if (displacedPrevious >= 0 && displacedPrevious < count &&
         displacedPrevious / perPage == page) {
         icon->startGlideFrom(
-            gridSpanRect(displacedPrevious, spanColumns, spanRows),
+            gridSpanRect(displacedPrevious, spanColumns, spanRows, icon),
             kSwapGlideDuration);
         return;
     }
     // Came from another page: enter from the side that page sits on, the same
     // direction a page slide would have travelled.
-    nxui::Rect from = gridSpanRect(displacedCurrent, spanColumns, spanRows);
+    nxui::Rect from = gridSpanRect(displacedCurrent, spanColumns, spanRows, icon);
     const bool fromEarlierPage =
         displacedPrevious < 0 ||
         (displacedCurrent / perPage) > (displacedPrevious / perPage);
@@ -814,6 +863,7 @@ void IconGrid::animateDisplacedTile(int displacedPrevious, int displacedCurrent)
 }
 
 void IconGrid::startDisappearAnimation(const IconAppearOptions& opt, float dur) {
+    m_shelvesIn.set(0.f, dur, nxui::Easing::outCubic);
     if (m_layoutMode == AppLayoutMode::DynamicLine) {
         for (auto& icon : m_allIcons)
             icon->startDisappear(opt.origin, opt.baseDelay, dur);
@@ -1051,20 +1101,66 @@ void IconGrid::onUpdate(float dt) {
     }
 }
 
+bool IconGrid::emptyUnseen(const GlossyIcon& icon) const { // the case's own slot shows, or the shelf
+    return (m_inCase || onShelves()) && icon.entryKind() == GridEntryKind::Empty;
+}
+
+// Under each row, but not across a tile that comes from the row below.
+void IconGrid::renderShelves(nxui::Renderer& ren, int page, float dx, float opacity) const {
+    opacity *= clamp01(m_shelvesIn.value());
+    if (!onShelves() || opacity <= 0.f) return;
+    const float k = std::clamp(m_cellW / 126.f, 0.7f, 1.2f);
+    const auto shade = [&](float light) {
+        const auto channel = [light](float v) { return std::min(1.f, v * light + std::max(0.f, light - 1.f) * 0.12f); };
+        return nxui::Color(channel(m_shelfColor.r), channel(m_shelfColor.g), channel(m_shelfColor.b), opacity);
+    };
+    const nxui::Color none(0.f, 0.f, 0.f, 0.f);
+    for (int row = 0; row < m_rows; ++row) {
+        const float y = m_originY + (row + 1) * m_cellH + row * m_padY;
+        std::uint32_t crossed = 0; // the columns
+        const int start = page * iconsPerPage();
+        const int end = std::min(start + (row + 1) * m_cols, (int)m_allIcons.size());
+        for (int i = start; i < end; ++i) {
+            const auto& icon = m_allIcons[(std::size_t)i];
+            const int local = i - start;
+            if (icon && icon->isVisible() && local / m_cols + icon->gridSpanRows() > row + 1)
+                crossed |= ((1u << icon->gridSpanColumns()) - 1u) << (local % m_cols);
+        }
+        for (int column = 0; column < m_cols; ++column) {
+            if (crossed >> column & 1u) continue;
+            const int first = column;
+            while (column + 1 < m_cols && !(crossed >> (column + 1) & 1u)) ++column;
+            const float left = m_originX + dx + first * (m_cellW + m_padX) - (first == 0 ? 14.f : m_padX * 0.25f);
+            const float right = m_originX + dx + column * (m_cellW + m_padX) + m_cellW
+                + (column == m_cols - 1 ? 14.f : m_padX * 0.25f);
+            const float width = right - left;
+            ren.drawGradientRect({left, y - 34.f * k, width, 34.f * k}, none, {0.f, 0.f, 0.f, 0.16f * opacity});
+            ren.drawGradientRect({left, y + 7.f * k, width, 11.f * k}, {0.f, 0.f, 0.f, 0.26f * opacity}, none);
+            ren.drawGradientRect({left + 1.f, y - 6.f * k, width - 2.f, 7.f * k}, shade(0.55f), shade(0.8f));
+            ren.drawRoundedGradient({left - 2.f, y, width + 4.f, 8.f * k}, shade(1.25f), shade(0.8f), 2.5f);
+            ren.drawRoundedRect({left, y + 1.f, width, 1.2f}, {1.f, 1.f, 1.f, 0.35f * opacity}, 0.6f);
+        }
+    }
+}
+
+void IconGrid::renderGridIcon(nxui::Renderer& ren, GlossyIcon& icon) {
+    if (emptyUnseen(icon)) return;
+    dress(icon);
+    icon.render(ren);
+    icon.setCartridge(0.f);
+}
+
 void IconGrid::renderPageAt(nxui::Renderer& ren, int page, float dx) {
+    renderShelves(ren, page, dx, 1.f);
     const int start = page * iconsPerPage();
     const int end   = std::min(start + iconsPerPage(), (int)m_allIcons.size());
     for (int i = start; i < end; ++i) {
         auto& icon = m_allIcons[i];
         const nxui::Rect saved = icon->rect();
-        const int local = i - start;
-        const int spanColumns = std::max(1, icon->gridSpanColumns());
-        const int spanRows = std::max(1, icon->gridSpanRows());
-        icon->setRect({m_originX + (local % m_cols) * (m_cellW + m_padX) + dx,
-                       m_originY + (local / m_cols) * (m_cellH + m_padY),
-                       m_cellW * spanColumns + m_padX * (spanColumns - 1),
-                       m_cellH * spanRows + m_padY * (spanRows - 1)});
-        icon->render(ren);
+        nxui::Rect slot = gridSlotRect(i);
+        slot.x += dx;
+        icon->setRect(slot);
+        renderGridIcon(ren, *icon);
         icon->setRect(saved);
     }
 }
@@ -1108,7 +1204,7 @@ void IconGrid::renderDynamicLine(nxui::Renderer& ren) {
 
         icon->setRect(c.rect);
         icon->setOpacity(savedOp * c.a);
-        icon->setCartridge(cartridgeAmount(*icon), cartridgeTurn(c.index));
+        dress(*icon, cartridgeTurn(c.index));
         icon->render(ren);
         icon->setCartridge(0.f);
 
@@ -1134,6 +1230,7 @@ void IconGrid::renderLayoutMorph(nxui::Renderer& ren) {
         dynamicIconRect(i, nullptr, nullptr, &absD);
         const bool inGrid = i >= gridStart && i < gridEnd;
         if (!inGrid && absD > 4.5f) continue;
+        if (emptyUnseen(*m_allIcons[i])) continue;
         candidates.push_back({i, absD});
     }
     
@@ -1145,6 +1242,7 @@ void IconGrid::renderLayoutMorph(nxui::Renderer& ren) {
     clip.y = 0.f;
     clip.height = std::max(m_rect.bottom(), 720.f);
     ren.pushClipRect(clip);
+    renderShelves(ren, m_layoutMorphPage, 0.f, 1.f - t);
     for (const auto& c : candidates) {
         auto& icon = m_allIcons[c.index];
         float lineAlpha = 1.f;
@@ -1157,7 +1255,7 @@ void IconGrid::renderLayoutMorph(nxui::Renderer& ren) {
         const float savedOp = icon->opacity();
         icon->setRect(nxui::Rect::lerp(gridRect, lineRect, t));
         icon->setOpacity(savedOp * nxui::lerpf(gridAlpha, lineAlpha, t));
-        icon->setCartridge(cartridgeAmount(*icon), cartridgeTurn(c.index));
+        dress(*icon, cartridgeTurn(c.index));
         icon->render(ren);
         icon->setCartridge(0.f);
         icon->setRect(savedRect);
@@ -1186,12 +1284,14 @@ void IconGrid::render(nxui::Renderer& ren) {
         ren.pushClipRect(m_rect);
         if (m_sliding)
             renderPageAt(ren, m_slidePrevPage, m_slideOutDx);
-        for (auto& c : m_children) c->render(ren);
+        renderShelves(ren, m_page, m_sliding ? m_slideInDx : m_edgeBump.value(), 1.f);
+        for (auto& c : m_children) renderGridIcon(ren, static_cast<GlossyIcon&>(*c));
         ren.popClipRect();
         return;
     }
 
-    for (auto& c : m_children) c->render(ren);
+    renderShelves(ren, m_page, 0.f, 1.f);
+    for (auto& c : m_children) renderGridIcon(ren, static_cast<GlossyIcon&>(*c));
 }
 
 void IconGrid::onRender(nxui::Renderer&) {

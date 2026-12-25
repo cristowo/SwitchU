@@ -474,9 +474,15 @@ constexpr float kColumnGap = 12.f;
 constexpr float kLabelGap = 6.f;
 constexpr float kTextPadY = 6.f;
 constexpr float kIndentStep = 28.f;
+constexpr float kThumbW = kIndentStep * 3.f - kColumnGap; // its text starts at the third indent
+constexpr float kThumbH = 56.f;
 constexpr float kLabelLineSpacing = 1.15f;
 
 float preferredRightWidth(const Item& item, float rowWidth) {
+    if (item.thumb || item.indentLevel >= 3) { // the picture takes room from the text
+        if (item.type == IT::Action) return 184.f;
+        if (item.type == IT::Toggle) return 72.f;
+    }
     switch (item.type) {
         case IT::Info:     return item.infoText.empty() ? 0.f : std::max(120.f, rowWidth * 0.42f);
         case IT::Toggle:   return item.isChecks() ? 0.f : std::max(120.f, rowWidth * 0.42f);
@@ -514,20 +520,25 @@ void drawChecks(nxui::Renderer& ren, Item& item, const nxui::Rect& rr,
     const int n = static_cast<int>(item.checkGlyphs.size());
     const bool cards = static_cast<bool>(item.drawCard);
     constexpr float kGap = 8.f, kBox = 22.f, kLineH = 46.f;
-    const float kH = cards ? rr.height - 8.f : kLineH;
-    const float w = (rr.width - kGap * static_cast<float>(n - 1)) / static_cast<float>(n);
+    const int columns = item.columnsOfChecks(), lines = item.linesOfChecks();
+    const float lineStep = (rr.height + (cards ? 0.f : kGap)) / static_cast<float>(lines);
+    const float kH = cards ? lineStep - 8.f : kLineH;
+    const float w = (rr.width - kGap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
     item.checkHits.resize(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
-        const nxui::Rect chip = {rr.x + static_cast<float>(i) * (w + kGap),
-                                 rr.y + (rr.height - kH) * 0.5f, w, kH};
+        const int line = i / columns, ofLine = std::min(columns, n - line * columns); // a short one, centred
+        const float left = static_cast<float>(columns - ofLine) * 0.5f + static_cast<float>(i % columns);
+        const nxui::Rect chip = {rr.x + left * (w + kGap),
+                                 rr.y + (static_cast<float>(line) + 0.5f) * lineStep - kH * 0.5f
+                                     - (cards ? 0.f : kGap * 0.5f), w, kH};
         item.checkHits[static_cast<std::size_t>(i)] = chip;
         if (item.contentFocused && item.actionButtonFocus == i)
             item.primaryHit = chip;
         const bool on = (item.intVal >> i) & 1;
         drawGlass(ren, chip, 12.f, nxui::Color(1.f, 1.f, 1.f, on ? 0.14f : 0.05f), op);
         // The box and its label: the whole chip, or the foot of a card.
-        const nxui::Rect line = {chip.x, chip.bottom() - kLineH, w, kLineH};
-        const nxui::Rect box = {chip.x + 10.f, line.y + (kLineH - kBox) * 0.5f, kBox, kBox};
+        const nxui::Rect foot = {chip.x, chip.bottom() - kLineH, w, kLineH};
+        const nxui::Rect box = {chip.x + 10.f, foot.y + (kLineH - kBox) * 0.5f, kBox, kBox};
         const float round = cards ? kBox * 0.5f : 6.f;
         if (cards) {
             if (on)
@@ -545,9 +556,9 @@ void drawChecks(nxui::Renderer& ren, Item& item, const nxui::Rect& rr,
         const nxui::Color ink = on ? theme->textPrimary : theme->textSecondary;
         if (!cards)
             switchu::material::drawCentered(ren, ctx.iconFont, item.checkGlyphs[static_cast<std::size_t>(i)],
-                                            {box.right() + 18.f, line.y + kLineH * 0.5f}, ink.withAlpha(op), 22.f);
+                                            {box.right() + 18.f, foot.y + kLineH * 0.5f}, ink.withAlpha(op), 22.f);
         const float textX = box.right() + (cards ? 10.f : 34.f);
-        const nxui::Rect text = {textX, line.y, std::max(0.f, chip.right() - 8.f - textX), kLineH};
+        const nxui::Rect text = {textX, foot.y, std::max(0.f, chip.right() - 8.f - textX), kLineH};
         if (static_cast<std::size_t>(i) < item.options.size())
             drawLine(ren, ctx.smallFont,
                      fitTextToWidth(ctx.smallFont, trText(item.options[static_cast<std::size_t>(i)]), 0.72f, text.width),
@@ -690,14 +701,37 @@ void drawAction(nxui::Renderer& ren, Item& item, const nxui::Rect& rr, const nxu
     }
 }
 
+// The whole picture, whatever its shape, or an empty frame.
+void drawThumb(nxui::Renderer& ren, const Item& item, const nxui::Rect& slot,
+               const SettingWidgetContext& ctx, float op) {
+    const nxui::Texture* tex = item.thumb();
+    if (tex && tex->valid() && tex->width() > 0 && tex->height() > 0) {
+        const float k = std::min(slot.width / tex->width(), slot.height / tex->height());
+        const float w = tex->width() * k, h = tex->height() * k;
+        ren.drawTextureRounded(tex, {slot.center().x - w * 0.5f, slot.center().y - h * 0.5f, w, h},
+                               6.f, nxui::Color::white().withAlpha(op));
+        return;
+    }
+    if (!ctx.theme) return;
+    ren.drawRoundedRect(slot, ctx.theme->panelBorder.withAlpha(0.16f * op), 8.f);
+    if (!item.hasSecondaryAction()) // nothing to clear: the game has none
+        switchu::material::drawCentered(ren, ctx.iconFont, 0xE3F4, slot.center(), // image
+                                        ctx.theme->textSecondary.withAlpha(0.55f * op), 24.f);
+}
+
 // Label / description / preview on the left, the type's control on the right.
 void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
              const SettingWidgetContext& ctx, float op) {
     const bool isSection = item.type == IT::Section;
     const float contentOp = op * (item.enabled ? 1.f : 0.42f);
     const float indent = std::max(0, item.indentLevel) * kIndentStep;
-    const float innerX = row.x + kHorizontalInset + indent;
-    const float innerW = std::max(0.f, row.width - kHorizontalInset * 2.f - indent);
+    const float thumbW = item.thumb ? kThumbW + kColumnGap : 0.f;
+    const float innerX = row.x + kHorizontalInset + indent + thumbW;
+    const float innerW = std::max(0.f, row.width - kHorizontalInset * 2.f - indent - thumbW);
+    if (item.thumb) {
+        const float h = std::min(kThumbH, row.height - 4.f);
+        drawThumb(ren, item, {innerX - thumbW, row.y + (row.height - h) * 0.5f, kThumbW, h}, ctx, contentOp);
+    }
 
     float rightW = std::clamp(preferredRightWidth(item, row.width), 0.f, innerW);
     // Inline sample before the control: [label] [12:34] [dropdown]
@@ -727,7 +761,8 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     nxui::Font* font = ctx.font;
     nxui::Font* small = ctx.smallFont;
     const float labelScale = isSection ? 0.82f : 0.94f;
-    const std::string label = trText(item.label);
+    std::string label = trText(item.label);
+    if (item.thumb) label = fitTextToWidth(font, label, labelScale, leftW);
     std::vector<std::string> labelLines;
     float labelH = 0.f;
     if (font && !label.empty()) {

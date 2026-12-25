@@ -1,5 +1,6 @@
 #include "WidgetEditScreen.hpp"
 #include "SettingItemWidgets.hpp"
+#include "ShellRows.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <algorithm>
@@ -36,6 +37,7 @@ TypeText textOf(WidgetType type) {
         case WidgetType::Storage: return {"widget.storage", "Storage", "Free space on the console and the microSD", 0xE1DB};
         case WidgetType::Note: return {"widget.note", "Note", "A text of yours, always in sight", 0xE06F};
         case WidgetType::Countdown: return {"widget.countdown", "Countdown", "Days left until a date", 0xE88B};
+        case WidgetType::Pin: return {"widget.pin", "Pin", "A PNG cut out along its shape, with a border", 0xF10D};
     }
     return {"widget.title", "Widget", "", 0xE1BD};
 }
@@ -329,7 +331,8 @@ void WidgetEditScreen::drawOverlayHeader(nxui::Renderer& ren, const nxui::Rect& 
         box.y += (kBox - height) * 0.5f;
         box.height = height;
         const float radius = std::min(16.f, height * 0.16f);
-        ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.3f * opacity), radius);
+        if (type != WidgetType::Pin) // (that one has no card)
+            ren.drawRoundedRect(box, m_theme->panelBorder.withAlpha(0.3f * opacity), radius);
         drawWidgetFace(ren, m_host.face(m_widget), *m_host.live, box, radius, opacity);
     }
     const float textX = box.right() + 24.f;
@@ -390,6 +393,14 @@ void WidgetEditScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
     auto face = m_host.face(shown);
     const nxui::Rect area{cr.x + 24.f, top, cr.width - 48.f, cr.bottom() - top - 62.f};
     std::string where;
+    const auto drawCard = [&](float outerRadius, float innerRadius) {
+        if (shown.type == WidgetType::Pin) { // no card: only where it goes
+            ren.drawRoundedRectOutline(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), outerRadius, 2.5f);
+            return;
+        }
+        ren.drawRoundedRect(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), outerRadius);
+        ren.drawRoundedRect(m_tile, m_theme->panelBase.withAlpha(opacity), innerRadius);
+    };
 
     if (m_mode == AppLayoutMode::Grid) {
         // The user's own page, what is on it, and the widget where it goes.
@@ -409,8 +420,7 @@ void WidgetEditScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
         m_tile = {gx + (place.cell % m_columns) * (cell + gap), gy + (place.cell / m_columns) * (cell + gap),
                   shown.size.columns * cell + (shown.size.columns - 1) * gap,
                   shown.size.rows * cell + (shown.size.rows - 1) * gap};
-        ren.drawRoundedRect(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), radius + 4.f);
-        ren.drawRoundedRect(m_tile, m_theme->panelBase.withAlpha(opacity), radius);
+        drawCard(radius + 4.f, radius);
         drawWidgetFace(ren, face, *m_host.live, m_tile, radius, opacity);
         where = tr("widget.page", "Page") + " " + std::to_string(place.page + 1);
         if (place.moved)
@@ -420,8 +430,7 @@ void WidgetEditScreen::drawCustomContent(nxui::Renderer& ren, const nxui::Rect&,
         const float height = std::min({area.height, 250.f, area.width / m_rowAspect});
         const float width = height * m_rowAspect;
         m_tile = {area.x + (area.width - width) * 0.5f, area.y + (area.height - height) * 0.5f, width, height};
-        ren.drawRoundedRect(m_tile.expanded(4.f), accent.withAlpha(0.85f * opacity), 22.f);
-        ren.drawRoundedRect(m_tile, m_theme->panelBase.withAlpha(opacity), 18.f);
+        drawCard(22.f, 18.f);
         drawWidgetFace(ren, face, *m_host.live, m_tile, 18.f, opacity);
     }
 
@@ -513,6 +522,21 @@ TabbedOverlayScreen::Tab WidgetEditScreen::contentTab() {
                     : dayAndMonth(m_widget.date / 100 % 100 - 1, m_widget.date % 100, m_widget.date / 10000),
                 choose, Ask::Date));
             break;
+        case WidgetType::Pin: {
+            tab.items.push_back(askRow(tr("widget.photo_picture", "Picture"),
+                                       tr("widget.pin_picture_desc", "Yours: PNG with a see-through background, up to 2048 px, in config/SwitchU/widgets/assets"),
+                                       choose, Ask::SdPicture));
+            const auto sync = settings::shells::addColorRows(tab, tr("widget.pin_border", "Border"),
+                tr("widget.pin_border_desc", "It goes around the shape of the picture"),
+                {{kPinNoBorder, tr("widget.pin_no_border", "Without border")}},
+                [this]() { return m_widget.border; },
+                [this, changed](int color) {
+                    m_widget.border = color;
+                    changed();
+                });
+            tab.onUpdate = [sync](Tab& t, TabbedOverlayScreen&) { sync(t, false); };
+            break;
+        }
         case WidgetType::ImagePin: {
             section(tr("widget.photo_picture", "Picture"));
             tab.items.push_back(askRow(tr("widget.photo_game", "Art of one of your games"),
@@ -607,14 +631,15 @@ TabbedOverlayScreen::Tab WidgetEditScreen::optionsTab() {
     Tab tab;
     tab.name = tr("widget.tab_options", "Options");
     tab.glyph = static_cast<TabGlyph>(0xE429u); // tune
-    const bool photo = m_widget.type == WidgetType::ImagePin && !isPinned(m_widget);
+    const bool pin = m_widget.type == WidgetType::Pin;
+    const bool photo = pin || (m_widget.type == WidgetType::ImagePin && !isPinned(m_widget));
     if (photo || m_widget.type == WidgetType::RecentlyPlayed) {
         const std::string game = photo && m_host.gameTitle
             ? m_host.gameTitle(m_widget.launchId != 0 ? m_widget.launchId : m_widget.gameId) : std::string();
         SettingItem launch;
         launch.type = ItemType::Toggle;
         launch.label = tr("widget.launch", "A starts the game");
-        launch.description = photo ? tr("widget.launch_photo_desc", "Off: A shows the picture full screen")
+        launch.description = photo && !pin ? tr("widget.launch_photo_desc", "Off: A shows the picture full screen")
                                    : tr("widget.launch_recent_desc", "Off: the widget only shows it");
         launch.enabled = !photo || !game.empty();
         launch.boolVal = m_widget.launch && launch.enabled;

@@ -1,4 +1,22 @@
 {
+  "packedit": {
+    "view_cartridges": "Weergave wisselen: plank"
+  },
+  "folder": {
+    "inside": "Binnenin",
+    "move_title": "Map verplaatsen",
+    "tab": "Map",
+    "case_view": "Tonen als open etui",
+    "case_view_desc": "In de map zitten de games in het etui. Ook met + in de map.",
+    "case_view_on": "Aan",
+    "case_view_off": "Uit",
+    "case_games": "Randen van de games",
+    "case_games_desc": "In het open etui, in de rasterweergave.",
+    "case_no_border": "Geen",
+    "style_case": "Kaartetui",
+    "color_white": "Wit",
+    "color_black": "Zwart"
+  },
   "gamecard": {
     "read_failed_title": "Gamecard",
     "read_failed": "De gamecard kan niet worden gelezen. Haal hem eruit en plaats hem opnieuw."
@@ -155,6 +173,8 @@
       "not_connected": "Not connected"
     },
     "sleep": {
+      "turntable_3d": "Muziek in 3D",
+      "turntable_3d_desc": "Een draaitafel in het muziekmenu; de plaat met haar hoes op het vergrendelscherm met de hoes aan. De rechterstick beweegt ze; het volume is ZL + rechterstick.",
       "1min": "1 min",
       "3min": "3 min",
       "5min": "5 min",
@@ -292,6 +312,28 @@
     "title": "Wie speelt er?"
   },
   "game": {
+    "on_home": "In het HOME-menu",
+    "show_in": "Weergaven waarin het staat",
+    "show_in_desc": "Haal het vinkje weg en het verdwijnt daar, maar blijft geïnstalleerd. Terughalen: hier, of met + in die weergave.",
+    "view_cartridges": "Plank",
+    "row_icons_section": "Logo en zijpictogrammen",
+    "tile_mixed": "Per game",
+    "color_original": "Origineel",
+    "color_cover": "Volgens de cover",
+    "color_same": "Zoals de rest",
+    "shell_color": "Kleur van deze covers",
+    "shell_color_desc": "Volgens de cover: elke krijgt de hoofdkleur van zijn afbeelding.",
+    "own_shell": "Cartridge van deze game",
+    "own_shell_desc": "Op de plank, en op één rij met de covers op \"Per game\".",
+    "own_shell_color": "De kleur",
+    "own_shells": "Cartridge van elke game tonen",
+    "own_shells_button": "Inschakelen",
+    "own_shells_desc": "De weergave met één rij toont nu voor elke game dezelfde. Dit zet hem op 'Per game'.",
+    "tile_box_band": "Doosje met band",
+    "tile_box_square": "Vierkant doosje",
+    "tile_box": "Doosje",
+    "row_3d": "3D-covers",
+    "row_3d_desc": "Beweeg ze met de rechterstick. Per game: kies die van elk in de opties (X).",
     "tile_cartridge": "Cartridge",
     "tab_game": "Spel",
     "size": "Grootte",
@@ -459,6 +501,7 @@
     }
   },
   "hint": {
+    "shell_change": "Vorm en kleur",
     "repeat": "Herhaal",
     "voice": "Stem",
     "sort_custom": "Mijn volgorde",
@@ -638,6 +681,7 @@
     "playlist": "Afspeellijst"
   },
   "lockscreen": {
+    "music_volume": "ZL + rechterstick: volume",
     "hint": "Druk drie keer op dezelfde knop.",
     "sunday": "Zondag",
     "monday": "Maandag",
@@ -662,6 +706,14 @@
     "music_reconnecting": "Opnieuw verbinden..."
   },
   "widget": {
+    "pin_yours": "Van jou",
+    "pin": "Pin",
+    "about_pin": "Een PNG, uitgeknipt langs zijn vorm, met rand",
+    "pin_add": "Pin opspelden",
+    "pin_border": "Rand",
+    "pin_border_desc": "Hij volgt de vorm van de afbeelding",
+    "pin_no_border": "Zonder rand",
+    "pin_picture_desc": "De jouwe: PNG met doorzichtige achtergrond, tot 2048 px, in config/SwitchU/widgets/assets",
     "photo_formats": "Afbeeldingen op SteamGridDB",
     "format_icon": "Pictogram",
     "format_hero": "Achtergrond",

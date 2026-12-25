@@ -1,6 +1,7 @@
 #include "WidgetFace.hpp"
 
 #include "BatteryDrawing.hpp"
+#include "QuickSettingsOverlay.hpp"
 #include "settings/SettingItemWidgets.hpp"
 #include <nxui/core/Font.hpp>
 #include <nxui/core/I18n.hpp>
@@ -999,16 +1000,90 @@ void drawPlaylist(const Pen& p) {
 
 // ── Photo ──
 
+void drawNoPicture(const Pen& p, std::uint32_t glyph) {
+    p.background();
+    if (p.face.loading) return;
+    const Vec2 c = p.card.center();
+    const float side = std::min(p.card.width, p.card.height);
+    p.icon(glyph, {c.x, c.y - p.px(12.f)}, std::min(64.f, side * 0.36f / p.k), p.ink(0.42f));
+    p.line(tr("widget.photo_empty", "Choose a picture"),
+           {p.card.x + p.px(8.f), c.y + side * 0.16f, p.card.width - p.px(16.f), p.px(22.f)}, 14.f, p.soft(), Align::Center);
+}
+
+// An enamel pin in space, without a card: its shadow, its edge, its border and the
+// picture, each along its shape. The edge is that same shape, one behind the other.
+void drawPin(const Pen& p) {
+    const auto* picture = p.face.picture;
+    if (!valid(picture)) {
+        if (!p.face.loading) drawNoPicture(p, 0xF10D); // push_pin
+        return;
+    }
+    // Room for what sticks out of the front when it is turned.
+    const Rect area = containIn(p.card.shrunk(std::min(p.card.width, p.card.height) * 0.05f), aspectOf(picture, 1.f));
+    const bool border = p.face.border.a > 0.f && valid(p.face.logo);
+    const auto* shape = border ? p.face.logo : picture;
+    const Color edge = border ? p.face.border : Color(0.62f, 0.62f, 0.62f, 1.f); // (that, of its own colours)
+    const auto shade = [&](float light) { return Color(edge.r * light, edge.g * light, edge.b * light, p.a); };
+    const auto moved = [&](float x, float y) { return Rect{area.x + x, area.y + y, area.width, area.height}; };
+    const float depth = std::min(area.width, area.height) * 0.085f;
+    const Vec2 angles{p.face.lean.x, p.face.lean.y + 0.22f}; // at rest it looks up a little: its foot shows
+
+    p.ren.beginTilt({area.center(), angles});
+    p.ren.setTiltHeight(-depth);
+    if (p.face.halo > 0.01f && valid(p.face.logo)) { // around the front and the back of it
+        const auto grown = [&](float by, const Color& color) {
+            constexpr int kSteps = 12;
+            for (const float z : {-depth, 0.f}) {
+                p.ren.setTiltHeight(z);
+                for (int i = 0; i < kSteps; ++i) {
+                    const float a = kTau * static_cast<float>(i) / kSteps;
+                    p.ren.drawTexture(p.face.logo, moved(std::cos(a) * by, std::sin(a) * by), color);
+                }
+            }
+        };
+        grown((border ? 6.f : 2.f) * p.face.halo, p.accent());
+        if (border) // so that it reads on one like it
+            grown(2.2f * p.face.halo, Color(0.04f, 0.06f, 0.09f, p.a));
+        p.ren.setTiltHeight(-depth);
+    } else {
+        p.ren.drawTexture(shape, moved(0.f, depth * 0.7f), p.black(0.30f));
+    }
+    // As many as leave no steps between them.
+    const float seen = depth * (std::fabs(std::sin(angles.x)) + std::fabs(std::sin(angles.y)));
+    const int layers = std::clamp(static_cast<int>(std::ceil(seen)), 1, 14);
+    for (int i = layers; i > 0; --i) {
+        const float back = static_cast<float>(i) / static_cast<float>(layers);
+        p.ren.setTiltHeight(-depth * back);
+        p.ren.drawTexture(shape, area, shade(0.66f - 0.22f * back));
+    }
+    p.ren.setTiltHeight(0.f);
+    if (border) { // light on its upper side
+        const Color lit = Color::lerp(edge, Color::white(), 0.55f);
+        p.ren.drawTexture(shape, area, lit.withAlpha(p.a));
+        p.ren.drawTexture(shape, moved(0.f, std::max(0.8f, depth * 0.10f)), shade(1.f));
+    }
+    p.ren.setTiltHeight(depth * 0.12f);
+    p.ren.drawTexture(picture, area, p.white(1.f));
+    // The shine of the enamel goes across as it turns, in strips of its own shape.
+    constexpr int kStrips = 64;
+    const float shine = 0.30f - angles.x * 1.5f + p.face.lean.y * 0.4f;
+    const float w = static_cast<float>(shape->width()), h = static_cast<float>(shape->height());
+    if (border)
+        for (int i = 0; i < kStrips; ++i) {
+            const float at = (static_cast<float>(i) + 0.5f) / kStrips, off = (at - shine) / 0.15f;
+            const float light = 0.22f * std::exp(-off * off);
+            if (light < 0.004f) continue;
+            p.ren.drawTextureSub(shape, {w * i / kStrips, 0.f, w / kStrips, h},
+                                 {area.x + area.width * i / kStrips, area.y, area.width / kStrips, area.height},
+                                 p.white(light));
+        }
+    p.ren.endTilt();
+}
+
 void drawPhoto(const Pen& p) {
     const auto* picture = p.face.picture;
     if (!valid(picture)) {
-        p.background();
-        if (p.face.loading) return;
-        const Vec2 c = p.card.center();
-        const float side = std::min(p.card.width, p.card.height);
-        p.icon(0xE3F4, {c.x, c.y - p.px(12.f)}, std::min(64.f, side * 0.36f / p.k), p.ink(0.42f));
-        p.line(tr("widget.photo_empty", "Choose a picture"),
-               {p.card.x + p.px(8.f), c.y + side * 0.16f, p.card.width - p.px(16.f), p.px(22.f)}, 14.f, p.soft(), Align::Center);
+        drawNoPicture(p, 0xE3F4);
         return;
     }
     Rect area = p.card;
@@ -1468,6 +1543,136 @@ std::string dayAndMonth(int month, int day, int year) {
                        "calendar.months_in_date", year, month, day);
 }
 
+// ── The turntable in space ──
+
+// Lying on a table, tilted back and a little to a side; and how far the stick
+// takes it, as much to one side as to the other.
+const Vec2 kDeckTurn{-0.24f, 0.68f}, kDeckFar{0.85f, 0.52f};
+
+Vec2 turntableLean(Vec2 lean, float stickX, float stickY, float dt) {
+    const auto axis = [](float v) { // a dead zone, then all the way
+        return std::copysign(std::clamp((std::fabs(v) - 0.15f) / 0.80f, 0.f, 1.f), v);
+    };
+    return lean + (Vec2{axis(stickX), axis(stickY)} - lean) * std::min(1.f, dt * 9.f);
+}
+
+// From the table up, each thing at its height: every measure is of the side.
+void drawTurntable3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, Vec2 centre,
+                     float s, Vec2 lean, float load, float loadAngle, float opacity) {
+    using nxui::Silhouette;
+    if (opacity <= 0.01f) return;
+    const Pen p{ren, face, live, {centre.x - s * 0.5f, centre.y - s * 0.5f, s, s}, 0.f, s / kUnit, opacity};
+    const auto at = [&](float z) { ren.setTiltHeight(z * s); };
+    const auto cylinder = [&](const Vec2& c, float r, float top, float high, const Color& side, const Color& face) {
+        at(top);
+        ren.drawTiltSides(Silhouette::circle(c, r), high * s, side.withAlpha(opacity));
+        ren.drawCircle(c, r, face.withAlpha(opacity), 72);
+    };
+    const Color shell = face.light ? Color(0.86f, 0.87f, 0.90f, opacity) : Color(0.17f, 0.18f, 0.22f, opacity);
+    const Color shellTop = face.light ? Color(0.98f, 0.98f, 0.99f, opacity) : Color(0.29f, 0.30f, 0.35f, opacity);
+    const Color dark(0.30f, 0.32f, 0.36f, 1.f), steel(0.62f, 0.64f, 0.69f, 1.f), metal(0.82f, 0.84f, 0.88f, 1.f);
+    const Rect body{centre.x - s * 0.5f, centre.y - s * 0.45f, s, s * 0.90f};
+    const float corner = s * 0.055f, r = s * 0.385f;
+    const Vec2 c{body.x + s * 0.43f, centre.y};
+
+    ren.beginTilt({centre, {kDeckTurn.x + lean.x * (kDeckFar.x - kDeckTurn.x * (lean.x > 0.f ? 1.f : -1.f)),
+                            kDeckTurn.y + lean.y * kDeckFar.y}});
+    at(-0.12f); // its shadow, on the table: gone as it is picked up
+    const float laid = 1.f - 0.8f * std::min(1.f, std::hypot(lean.x, lean.y));
+    for (const float out : {0.075f, 0.060f, 0.045f, 0.030f, 0.015f})
+        ren.drawRoundedRect(body.expanded(s * out), p.black(0.075f * laid), corner + s * out);
+    at(0.f);
+    ren.drawTiltSides({body, corner}, s * 0.11f, shell);
+    ren.drawRoundedGradient(body, shellTop, shell, corner);
+    ren.drawRoundedRectOutline(body, p.white(face.light ? 0.70f : 0.16f), corner, std::max(1.f, p.px(1.f)));
+
+    // The start button, lit while it plays.
+    const Vec2 button{body.x + s * 0.075f, body.bottom() - s * 0.075f};
+    ren.drawCircle(button, s * 0.036f, live.songPlaying ? kFine.withAlpha(0.55f * opacity) : p.black(0.25f), 32);
+    cylinder(button, s * 0.027f, 0.012f, 0.012f, dark, steel);
+
+    ren.drawCircle({c.x, c.y}, r * 1.09f, p.black(0.28f), 72);
+    cylinder(c, r * 1.045f, 0.030f, 0.030f, dark, steel);
+    cylinder(c, r, 0.042f, 0.010f, kVinyl, kVinyl);
+    drawRecord(p, c, r, live.discAngle, live.songCover, false);
+    cylinder(c, s * 0.008f, 0.058f, 0.016f, steel, metal);
+    if (load > 0.01f) {
+        at(0.f);
+        QuickSettingsOverlay::drawLoadingComet(ren, c, r * 1.045f + 8.f, loadAngle, p.accent(load));
+    }
+
+    // The arm: in as the song goes, up and away when it is paused.
+    const Vec2 pivot{body.x + s * 0.915f, body.y + s * 0.125f};
+    const float length = s * 0.60f, dx = c.x - pivot.x, dy = c.y - pivot.y, apart = std::sqrt(dx * dx + dy * dy);
+    const float distance = r * (0.92f - 0.44f * std::clamp(live.songProgress, 0.f, 1.f));
+    const float cosine = (apart * apart + length * length - distance * distance) / (2.f * apart * length);
+    const float played = std::atan2(dy, dx) - std::acos(std::clamp(cosine, -1.f, 1.f));
+    const float down = std::clamp(live.arm, 0.f, 1.f), rest = kPi * 0.5f, angle = rest + (played - rest) * down;
+    const Vec2 way{std::cos(angle), std::sin(angle)};
+    const auto along = [&](float t) { return pivot + way * (length * t); };
+    cylinder(pivot, s * 0.060f, 0.055f, 0.055f, dark, steel);
+    const float high = 0.085f + 0.030f * (1.f - down);
+    at(0.046f);
+    const Vec2 under{s * 0.012f, s * 0.020f};
+    ren.drawLine(along(0.10f) + under, along(0.99f) + under, p.black(0.30f), s * 0.024f);
+    const auto tube = [&](float from, float to, float width, const Color& color) {
+        at(high - 0.014f);
+        ren.drawLine(along(from), along(to), Color(color.r * 0.55f, color.g * 0.55f, color.b * 0.55f, opacity), width);
+        at(high);
+        ren.drawLine(along(from), along(to), color.withAlpha(opacity), width);
+    };
+    tube(-0.10f, 0.94f, s * 0.020f, metal);
+    tube(-0.17f, -0.07f, s * 0.062f, dark);
+    tube(0.87f, 1.f, s * 0.046f, face.accent);
+    cylinder(pivot, s * 0.034f, high + 0.010f, 0.024f, steel, metal);
+    ren.endTilt();
+}
+
+// Standing, half turned to show its edge; the stick takes it as far to every side.
+void drawSleeve3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, Vec2 centre,
+                  float s, Vec2 lean, float load, float loadAngle, float opacity) {
+    using nxui::Silhouette;
+    if (opacity <= 0.01f) return;
+    centre.x += s * 0.069f; // the half that is farther looks narrower
+    const Pen p{ren, face, live, {centre.x - s * 0.5f, centre.y - s * 0.5f, s, s}, 0.f, s / kUnit, opacity};
+    const auto at = [&](float z) { ren.setTiltHeight(z * s); };
+    const auto toward = [](float rest, float far, float by) { return rest + (std::copysign(far, by) - rest) * std::fabs(by); };
+    constexpr float kThick = 0.045f;
+    const Rect art{centre.x - s * 0.72f, centre.y - s * 0.5f, s, s};
+    const float corner = s * 0.022f, r = s * 0.47f;
+    // Loading the next song, the record slides back into the sleeve.
+    const Vec2 c{art.center().x + s * 0.44f * (1.f - load * load * (3.f - 2.f * load)), centre.y};
+    const Color paper = Color::lerp(Color(0.80f, 0.79f, 0.77f, 1.f), live.discOne, 0.25f).withAlpha(opacity);
+    const Color inside(0.10f, 0.10f, 0.12f, opacity);
+
+    ren.beginTilt({centre, {toward(0.38f, 0.90f, lean.x), toward(0.10f, 0.60f, lean.y)}});
+    at(-0.14f); // their shadow, on what is behind
+    for (const float out : {0.05f, 0.035f, 0.02f, 0.005f}) {
+        ren.drawRoundedRect(Rect{art.x + s * 0.02f, art.y + s * 0.045f, s, s}.expanded(s * out), p.black(0.08f), corner + s * out);
+        ren.drawCircle({c.x + s * 0.02f, c.y + s * 0.045f}, r + s * out, p.black(0.08f), 72);
+    }
+    // The sleeve's back and edges; the right one is its mouth, dark, and the
+    // record comes out of there, between the back and the cover.
+    at(-kThick);
+    ren.drawRoundedRect(art, inside, corner);
+    at(0.f);
+    ren.drawTiltSides({art, corner}, s * kThick, paper);
+    const Rect mouth{art.right() - s * 0.03f, art.y + s * 0.012f, s * 0.03f, s * 0.976f};
+    at(-kThick * 0.16f);
+    ren.drawTiltSides({mouth, 1.f}, s * kThick * 0.68f, inside);
+    at(-kThick * 0.40f);
+    ren.drawTiltSides(Silhouette::circle(c, r), s * 0.012f, Color(live.discOne.r * 0.45f, live.discOne.g * 0.45f, live.discOne.b * 0.45f, opacity));
+    drawRecord(p, c, r, live.discAngle, nullptr, true);
+    at(0.f);
+    if (valid(live.songCover)) ren.drawTextureRounded(live.songCover, art, corner, p.white(1.f));
+    else ren.drawRoundedRect(art, Color(0.17f, 0.18f, 0.20f, opacity), corner); // blank
+    ren.drawRoundedGradient(art, p.white(0.10f), p.black(0.10f), corner); // light from above
+    ren.drawRoundedRectOutline(art, p.white(0.22f), corner, std::max(1.f, p.px(0.7f)));
+    if (load > 0.01f)
+        QuickSettingsOverlay::drawLoadingComet(ren, art.center(), s * 0.5f + 26.f, loadAngle, p.white(0.9f * load));
+    ren.endTilt();
+}
+
 int musicControlAt(const Rect& card, Vec2 point) {
     for (const int which : {-1, 1}) {
         const Vec2 c = musicControl(card, which);
@@ -1509,6 +1714,7 @@ void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive&
         case WidgetType::Storage: drawStorage(p); return;
         case WidgetType::Note: drawNote(p); return;
         case WidgetType::Countdown: drawCountdown(p); return;
+        case WidgetType::Pin: drawPin(p); return;
     }
 }
 

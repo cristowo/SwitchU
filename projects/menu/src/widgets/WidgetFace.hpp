@@ -8,6 +8,7 @@
 #include <nxui/core/Types.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <ctime>
 #include <string>
@@ -100,15 +101,33 @@ struct WidgetFace {
     bool loading = false;         // it has a picture, on its way
     bool fill = false;
     float zoom = 1.f, focusX = 0.5f, focusY = 0.5f;
-    nxui::Texture* logo = nullptr;
+    nxui::Texture* logo = nullptr; // a pin's outline (PinArt)
+    nxui::Color border{0.f, 0.f, 0.f, 0.f}; // a pin's
+    nxui::Vec2 lean{};            // how a pin is turned (nxui::Tilt)
+    float halo = 0.f;             // 0-1: the light around a pin that is chosen
     nxui::Color accent = nxui::Color::white();
     bool light = false;           // the theme's mode
     bool poster = false;          // one row: the frame is a tall cover
 };
 
+/// How far a pin on show swings to its sides, at that time.
+inline float pinSwing(float time) { return 0.32f * std::sin(time * 1.4f); }
+
 /// `card` is the widget's own rectangle; every measure follows its size.
 void drawWidgetFace(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live,
                     const nxui::Rect& card, float radius, float opacity);
+
+/// A turntable on a table, seen in space: the music menu's. Of `live` it reads
+/// the song's cover and progress, the record's angle and the arm. `lean` is how
+/// the right stick turns it; `load` shows its next song coming (0-1), at `loadAngle`.
+void drawTurntable3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, nxui::Vec2 centre,
+                     float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
+/// The song's sleeve in space, its record half out, in the album's two colours:
+/// the lock screen's. Its middle is that of the two.
+void drawSleeve3d(nxui::Renderer& ren, const WidgetFace& face, const FaceLive& live, nxui::Vec2 centre,
+                  float side, nxui::Vec2 lean, float load, float loadAngle, float opacity);
+/// That lean one frame later, after the stick.
+nxui::Vec2 turntableLean(nxui::Vec2 lean, float stickX, float stickY, float dt);
 
 /// The controls of the 4x2 music widget: -1 previous, 1 next, 0 none there.
 int musicControlAt(const nxui::Rect& card, nxui::Vec2 point);

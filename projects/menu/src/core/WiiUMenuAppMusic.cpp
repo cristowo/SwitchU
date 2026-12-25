@@ -350,6 +350,25 @@ void WiiUMenuApp::stepActiveMusic(bool next) {
     queueConfigSave();
 }
 
+// Of what plays now: with a streaming source, its own.
+void WiiUMenuApp::setMusicVolume(float volume) {
+    if (remoteSource()) {
+        setSpotifyVolume(volume);
+        return;
+    }
+    m_config.musicVolume = volume;
+    m_audio.setVolume(volume);
+}
+
+float WiiUMenuApp::musicVolume() {
+    if (!remoteSource()) return m_audio.volume();
+    if (m_spotifyPendingVolume >= 0.f &&
+        std::chrono::steady_clock::now() - m_spotifyPendingVolumeAt < kPendingVolumeHold)
+        return m_spotifyPendingVolume;
+    const auto now = remote().nowPlaying();
+    return now.controllable() ? static_cast<float>(now.volumePermille) / 1000.f : m_config.musicVolume;
+}
+
 void WiiUMenuApp::setSpotifyVolume(float volume) {
     volume = std::clamp(volume, 0.f, 1.f);
     m_spotifyPendingVolume = volume;
@@ -379,12 +398,7 @@ QuickSettingsOverlay::MusicUiState WiiUMenuApp::spotifyMusicState() {
     state.positionSeconds = static_cast<float>(now.positionMs) / 1000.f;
     state.durationSeconds = now.canSeek || now.durationMs > 0
         ? static_cast<float>(now.durationMs) / 1000.f : 0.f;
-    if (m_spotifyPendingVolume >= 0.f &&
-        std::chrono::steady_clock::now() - m_spotifyPendingVolumeAt < kPendingVolumeHold)
-        state.volume = m_spotifyPendingVolume;
-    else
-        state.volume = now.controllable()
-            ? static_cast<float>(now.volumePermille) / 1000.f : m_config.musicVolume;
+    state.volume = musicVolume();
     if (const auto cover = remote().cover())
         state.coverKey = cover->key;
     state.playlistHeader = musicSourceName(state.source);
@@ -1469,8 +1483,11 @@ void WiiUMenuApp::updateMusicBars(float dt) {
     m_spotifyWakeHold = now.controllable() && now.hasTrack && now.playing
         ? 0.f : std::max(0.f, m_spotifyWakeHold - dt);
     // Slowly, while it plays.
-    if (m_lockScreenActive && m_lockMusicPlaying)
-        m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
+    if (m_lockScreenActive) {
+        if (m_lockMusicPlaying)
+            m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
+        m_faceLive.arm += ((m_lockMusicPlaying ? 1.f : 0.f) - m_faceLive.arm) * std::min(1.f, dt * 3.f);
+    }
     // HOME's: the arm comes down and the record speeds up, and back.
     if (!m_lockScreenActive) {
         const bool turning = m_faceLive.songPlaying && !m_screenOff && !m_config.batterySaver;
@@ -1568,6 +1585,10 @@ bool WiiUMenuApp::lockAlbumStyle() const {
            !(usingLockPassword() && m_lockTask != LockTask::Preview);
 }
 
+bool WiiUMenuApp::lockSleeve3d() const {
+    return m_config.turntable3d && lockAlbumStyle() && !(m_lockGameBackdrop && m_lockGameIcon.valid());
+}
+
 void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool album, bool overGame) {
     constexpr float kW = 1280.f;
     constexpr float kMargin = 44.f;
@@ -1576,7 +1597,15 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
     const nxui::Color ink(1.f, 1.f, 1.f, a);
     const nxui::Color soft(1.f, 1.f, 1.f, 0.72f * a);
 
-    if (album) {
+    if (album && m_config.turntable3d) {
+        switchu::widgets::FaceLive live;
+        live.songCover = m_nowPlayingCover.get();
+        live.discAngle = m_lockDiscAngle;
+        live.discOne = m_lockDiscColor;
+        live.discTwo = m_lockDiscColor2;
+        switchu::widgets::drawSleeve3d(ren, {}, live, {kW * 0.5f, 300.f + y}, 290.f, m_lockSleeveLean,
+                                       m_musicLoad, m_musicLoadSpin, a);
+    } else if (album) {
         // The sleeve in the middle, a record half out of it. The record is
         // the album's two main colours, split, so its turning shows.
         constexpr float kSide = 290.f;
@@ -1714,6 +1743,10 @@ void WiiUMenuApp::renderLockMusic(nxui::Renderer& ren, float y, float a, bool al
                      {kMargin, kRowTop + y}, &m_fontSmall, soft);
         ren.drawText(i18n.tr("lockscreen.music_play", "ZR: Play/Pause"),
                      {kMargin, kRowTop + y + kRowGap}, &m_fontSmall, soft);
+        if (lockSleeve3d())
+            ren.drawText(i18n.tr("lockscreen.music_volume", "ZL + right stick: Volume") + " "
+                             + std::to_string(static_cast<int>(musicVolume() * 100.f + 0.5f)) + "%",
+                         {kMargin, kRowTop + y - kRowGap}, &m_fontSmall, soft);
     }
 }
 

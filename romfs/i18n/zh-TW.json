@@ -1,4 +1,7 @@
 {
+  "packedit": {
+    "view_cartridges": "切換檢視：書架"
+  },
   "gamecard": {
     "read_failed_title": "遊戲卡帶",
     "read_failed": "無法讀取遊戲卡帶。請取出後重新插入。"
@@ -7,6 +10,7 @@
     "refused": "Spotify 未提供音訊，正在重試…"
   },
   "lockscreen": {
+    "music_volume": "ZL + 右搖桿：音量",
     "sunday": "星期日",
     "monday": "星期一",
     "tuesday": "星期二",
@@ -194,6 +198,7 @@
     "music": "音樂"
   },
   "hint": {
+    "shell_change": "形狀和顏色",
     "repeat": "重複",
     "voice": "語音",
     "options": "選項",
@@ -438,6 +443,8 @@
       "device_actions": "裝置操作"
     },
     "sleep": {
+      "turntable_3d": "3D 音樂顯示",
+      "turntable_3d_desc": "音樂選單中是唱機；顯示封面的鎖定畫面中是唱片和封套。用右搖桿轉動；音量為 ZL + 右搖桿。",
       "1min": "1 分鐘",
       "3min": "3 分鐘",
       "5min": "5 分鐘",
@@ -549,6 +556,28 @@
     "set_default": "設為預設"
   },
   "game": {
+    "on_home": "HOME 選單",
+    "show_in": "顯示在哪些檢視",
+    "show_in_desc": "取消勾選後會從該檢視隱藏，但不會解除安裝。要恢復：在這裡，或在該檢視中按 +。",
+    "view_cartridges": "書架",
+    "row_icons_section": "標誌與側邊圖示",
+    "tile_mixed": "依遊戲",
+    "color_original": "原色",
+    "color_cover": "依封面",
+    "color_same": "與其他相同",
+    "shell_color": "這些封面的顏色",
+    "shell_color_desc": "依封面：各自採用圖片的主色。",
+    "own_shell": "此遊戲的卡帶",
+    "own_shell_desc": "用於書架檢視，以及封面設為「依遊戲」的單列檢視。",
+    "own_shell_color": "顏色",
+    "own_shells": "顯示各遊戲的卡帶",
+    "own_shells_button": "開啟",
+    "own_shells_desc": "單列檢視現在對所有遊戲使用同一種。此項會改為「依遊戲」。",
+    "tile_box_band": "帶條盒裝",
+    "tile_box_square": "方形盒裝",
+    "tile_box": "盒裝",
+    "row_3d": "3D 封面",
+    "row_3d_desc": "用右搖桿轉動。依遊戲：在各遊戲的選項（X）中選擇。",
     "tile_cartridge": "卡帶",
     "tab_game": "遊戲",
     "tile_size": "圖塊大小",
@@ -596,6 +625,19 @@
     }
   },
   "folder": {
+    "inside": "內部",
+    "move_title": "移動資料夾",
+    "tab": "資料夾",
+    "case_view": "顯示為打開的卡帶盒",
+    "case_view_desc": "在資料夾中，遊戲放在卡帶盒裡。也可在資料夾中按 + 更改。",
+    "case_view_on": "開",
+    "case_view_off": "關",
+    "case_games": "遊戲邊框",
+    "case_games_desc": "用於打開的卡帶盒的格狀檢視。",
+    "case_no_border": "無",
+    "style_case": "卡帶盒",
+    "color_white": "白色",
+    "color_black": "黑色",
     "create": "建立資料夾",
     "create_hint": "按 A 建立資料夾。",
     "open": "開啟",
@@ -660,6 +702,14 @@
     "custom_poster_desc": "在 SteamGridDB 搜尋直式圖。"
   },
   "widget": {
+    "pin_yours": "你的圖片",
+    "pin": "徽章",
+    "about_pin": "沿輪廓裁剪並帶邊框的 PNG",
+    "pin_add": "別上徽章",
+    "pin_border": "邊框",
+    "pin_border_desc": "沿圖片的輪廓",
+    "pin_no_border": "無邊框",
+    "pin_picture_desc": "自己的圖片：透明背景的 PNG，最大 2048 px，放在 config/SwitchU/widgets/assets",
     "photo_formats": "SteamGridDB 上的圖片",
     "format_icon": "圖示",
     "format_hero": "背景",

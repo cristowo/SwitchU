@@ -26,6 +26,7 @@ public:
     struct DecodedIcon {
         std::vector<uint8_t> rgba;
         int w = 0, h = 0;
+        int color = -1; // of the whole of it, as a folder's (coverColor())
     };
 
     // CPU-only helper. Safe on a ThreadPool worker; upload stays on the UI thread.
@@ -38,15 +39,12 @@ public:
     // Prepare icon metadata for all apps after the app list has been fetched.
     void init(int appCount);
     void setIconDataLoader(IconDataLoader loader);
-    /// Per-title poster preference (e.g. 2x3 grid tiles) layered on top of the
-    /// global single-row poster flag. Queried during decode scheduling.
-    using PreferPosterQuery = std::function<bool(std::uint64_t)>;
-    void setPreferPosterQuery(PreferPosterQuery query) {
-        m_preferPosterQuery = std::move(query);
-    }
-    // Which art the tiles take. When it changes, compressed bytes are dropped and
-    // loaded GPU textures are marked stale so the next onPageChanged() can swap
-    // art in place without blanking tiles. Returns true when it changed.
+    // Which art the tiles take: Square, Tall or Wide, or Mixed when each title
+    // has its own (the query says which). Every texture remembers the art it
+    // holds: one of another kind stays on its tile only until its own arrives,
+    // wherever it was meanwhile (another page, a folder). True when it changed.
+    using ArtQuery = std::function<RowShape(std::uint64_t)>;
+    void setArtQuery(ArtQuery query) { m_artQuery = std::move(query); }
     bool setArtShape(RowShape shape);
     RowShape artShape() const { return m_artShape; }
     void setThreadPool(nxui::ThreadPool* pool) { m_threadPool = pool; }
@@ -122,8 +120,7 @@ public:
     // loader animation keeps running; installShadowPrefetch() only attaches.
     void cancelShadowPrefetch();
     void startShadowPrefetch(RowShape shape,
-                             const std::vector<std::uint64_t>& titleIds,
-                             IconDataLoader loader);
+                             const std::vector<std::uint64_t>& titleIds);
     void pumpShadowPrefetch(nxui::GpuDevice& gpu, nxui::Renderer& ren);
     bool shadowPrefetchReady() const;
     void installShadowPrefetch(
@@ -169,6 +166,7 @@ private:
 
     struct PendingDecode {
         uint64_t titleId = 0;
+        RowShape art = RowShape::Square;
         std::shared_ptr<DecodeState> state;
         std::future<void> future;
     };
@@ -177,10 +175,8 @@ private:
     // data. App icons are otherwise fetched on demand and released after upload.
     std::vector<std::vector<uint8_t>> m_compressed;
     std::vector<uint64_t> m_titleIds;
-    // Per-app: GPU slot still shows the previous art kind and needs a swap-in.
-    std::vector<uint8_t> m_artStale;
     RowShape m_artShape = RowShape::Square;
-    PreferPosterQuery m_preferPosterQuery;
+    ArtQuery m_artQuery;
     IconDataLoader m_iconLoader;
     nxui::ThreadPool* m_threadPool = nullptr;
     std::vector<PendingDecode> m_pendingDecodes;
@@ -188,6 +184,8 @@ private:
 
     struct ShadowPrefetchEntry {
         std::uint64_t titleId = 0;
+        RowShape art = RowShape::Square;
+        int color = -1;
         DecodedIcon decoded;
         std::unique_ptr<nxui::Texture> texture;
         bool failed = false;
@@ -200,8 +198,12 @@ private:
     RowShape m_shadowArtShape = RowShape::Square;
     static constexpr int kShadowUploadsPerPump = 1;
 
-    void softInvalidateArt();
+    // What a title loads now, and whether its texture holds something else.
+    RowShape wantedArt(std::uint64_t titleId, RowShape shape) const;
     bool isArtStale(int appIndex) const;
+    void forgetParkedArt(std::uint64_t titleId);
+    static DecodedIcon decodeTitle(std::uint64_t titleId, RowShape art, const IconDataLoader& loader,
+                                   std::vector<uint8_t> compressed, const std::atomic<bool>& cancelled);
 
     // Pool of reusable GPU textures.
     struct TexSlot {
@@ -210,6 +212,9 @@ private:
         // Art of a title that left the model (folder open/close); reattached
         // by reconcileTitleIds instead of reloading from the SD.
         uint64_t parkedTitle = 0;
+        RowShape art = RowShape::Square;
+        bool outdated = false; // its picture was changed since
+        int color = -1;
     };
     // Compressed icon bytes of titles that left the model, same reason.
     std::unordered_map<uint64_t, std::vector<uint8_t>> m_parkedCompressed;

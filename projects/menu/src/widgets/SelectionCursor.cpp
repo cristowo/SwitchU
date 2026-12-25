@@ -162,7 +162,7 @@ void SelectionCursor::onUpdate(float dt) {
 }
 
 void SelectionCursor::onRender(nxui::Renderer& ren) {
-    if (!m_initialized || m_opacity <= 0.01f) return;
+    if (!m_initialized || m_opacity <= 0.01f || (m_hidden && m_hidden())) return;
 
     float x = m_x.value(), y = m_y.value();
     float w = m_w.value(), h = m_h.value();
@@ -185,17 +185,13 @@ void SelectionCursor::onRender(nxui::Renderer& ren) {
     const nxui::Vec2 angles = m_angles ? m_angles() : nxui::Vec2{};
     if (angles.x != 0.f || angles.y != 0.f)
         ren.beginTilt({r.center(), angles});
-    if (arrival > 0.01f) {
-        ren.drawRoundedRectOutline(
-            r.expanded(7.f * arrival),
-            m_color.withAlpha(0.28f * arrival * m_opacity),
-            cr + 7.f * arrival, 2.f);
-    }
-    ren.drawRoundedRectOutline(r.expanded(5.f),
-                               m_color.withAlpha(outerAlpha * 0.55f),
-                               cr + 5.f, m_borderWidth + 1.5f);
-    ren.drawRoundedRectOutline(r.expanded(2.f),
-                               m_color.withAlpha(innerAlpha),
-                               cr + 2.f, m_borderWidth);
+    const nxui::Silhouette shape = m_shape ? m_shape(r, cr) : nxui::Silhouette{};
+    const auto ring = [&](float outward, float width, float alpha) {
+        ren.drawRing(r, cr, shape, outward, width, m_color.withAlpha(alpha));
+    };
+    if (arrival > 0.01f)
+        ring(7.f * arrival, 2.f, 0.28f * arrival * m_opacity);
+    ring(5.f, m_borderWidth + 1.5f, outerAlpha * 0.55f);
+    ring(2.f, m_borderWidth, innerAlpha);
     ren.endTilt();
 }
