@@ -94,12 +94,12 @@ private:
     struct DecodeState {
         DecodedImage image;
         std::atomic<bool> cancelled{false};
+        std::atomic<bool> done{false};
     };
     struct Slot {
         int index = -1; // of its image
         nxui::Texture texture;
         std::shared_ptr<DecodeState> state;
-        std::future<void> future;
         int color = -1;
         bool ready = false;
         bool failed = false;
@@ -127,6 +127,9 @@ private:
     std::vector<std::string> styles() const; // "" first: all of them
 
     void dropSlots();
+    void dropUnfinished(int from, int to);
+    void fetchPictures();
+    void askAhead();
     void load(float after);
     void ask(int page);
     void stopAsking();
@@ -171,11 +174,11 @@ private:
     std::string m_searchQuery;
     std::vector<GameMatch> m_gameMatches;
     std::array<long long, 6> m_chosen{}; // SteamGridDbManager::chosenId, as kKinds
-    // Image i goes in slot i % kSlots: this page and the ones beside it stay,
-    // and only the page on show loads.
+    // Image i goes in slot i % kSlots: this page and the ones beside it stay.
+    // The page on show loads, all of it at once, and then the next one.
     static constexpr int kSlots = 30;
     std::array<Slot, kSlots> m_slots;
-    std::vector<std::future<void>> m_retiredFutures;
+    std::future<void> m_fetch; // one page at a time
     std::vector<Hit> m_hits; // what a tap does, as last drawn
     int m_selected = 0;
     int m_styleHover = 0;
@@ -183,7 +186,9 @@ private:
     bool m_inStyles = false;
     bool m_active = false;
     bool m_loading = false;
-    bool m_loadingMore = false;
+    bool m_loadingMore = false; // the player waits for more images,
+    bool m_askedMore = false;   // which are on their way (or ahead of time)
+    bool m_aheadFailed = false;
     bool m_pickingGame = false;
     bool m_changed = false; // something was chosen: B leaves
     float m_askIn = -1.f;   // seconds until it asks (L and R pressed in a row)

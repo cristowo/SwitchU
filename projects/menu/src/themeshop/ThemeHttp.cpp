@@ -16,10 +16,12 @@
 #include <ctime>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace {
 
@@ -35,6 +37,11 @@ bool g_curlInitialized = false;
 CURLSH* g_share = nullptr;
 
 constexpr int kRequestAttemptCount = 3;
+
+// getMany's, with connections of its own that stay open between calls.
+CURLM* g_multi = nullptr;
+constexpr long kConnectionsAtOnce = 5;
+std::set<std::string> g_answeredHosts; // this session
 
 // The console's DNS sometimes does not answer (seen with cdn2.steamgriddb.com:
 // nine seconds, then "Couldn't resolve host"), and the SteamGridDB previews
@@ -119,6 +126,10 @@ bool runtimeInitializedLocked() {
 }
 
 void shutdownRuntimeLocked() {
+    if (g_multi) {
+        curl_multi_cleanup(g_multi);
+        g_multi = nullptr;
+    }
     if (g_share) {
         curl_share_cleanup(g_share);
         g_share = nullptr;
@@ -297,6 +308,7 @@ std::vector<std::uint8_t> performRequestBytes(const std::string& url,
         if (curl_easy_getinfo(request.getHandle(), CURLINFO_PRIMARY_IP, &ip) == CURLE_OK &&
             ip && ip[0] != '\0') {
             loadHostIpsLocked();
+            g_answeredHosts.insert(host);
             auto& known = g_hostIps[host];
             if (known != ip) {
                 known = ip;
@@ -318,12 +330,10 @@ std::vector<std::uint8_t> performRequestBytes(const std::string& url,
     return std::vector<std::uint8_t>(body.begin(), body.end());
 }
 
-std::vector<std::uint8_t> performBytes(const std::string& url,
-                                       const std::list<std::string>& headers,
-                                       const themeshop::http::ProgressCallback& onProgress = {},
-                                       const themeshop::http::AbortCheck& shouldAbort = {}) {
-    std::lock_guard<std::mutex> lk(g_themeHttpMutex);
-
+std::vector<std::uint8_t> performBytesLocked(const std::string& url,
+                                             const std::list<std::string>& headers,
+                                             const themeshop::http::ProgressCallback& onProgress = {},
+                                             const themeshop::http::AbortCheck& shouldAbort = {}) {
     std::string lastError = "Theme Shop HTTP request failed";
     bool nameFailed = false;
     for (int attempt = 1; attempt <= kRequestAttemptCount; ++attempt) {
@@ -374,6 +384,113 @@ std::vector<std::uint8_t> performBytes(const std::string& url,
     }
 
     throw std::runtime_error(lastError);
+}
+
+struct Transfer {
+    std::ostringstream body;
+    curl_slist* address = nullptr;
+    curlpp::Easy request;
+    ~Transfer() {
+        curl_multi_remove_handle(g_multi, request.getHandle());
+        if (address) curl_slist_free_all(address);
+    }
+};
+
+void performManyLocked(const std::vector<std::string>& urls,
+                       const std::function<void(std::size_t, std::vector<std::uint8_t>)>& onDone,
+                       const std::function<bool(std::size_t)>& cancelled) {
+    // One by one, with its retries. False when it did not arrive.
+    const auto alone = [&](std::size_t i) {
+        std::vector<std::uint8_t> bytes;
+        try {
+            bytes = performBytesLocked(urls[i], {}, {}, [&]() { return cancelled(i); });
+        } catch (const std::exception&) {
+        }
+        const bool arrived = !bytes.empty();
+        if (!cancelled(i)) onDone(i, std::move(bytes));
+        return arrived;
+    };
+    // The first of a host goes alone: it finds the address (its name may not
+    // resolve) the others then take. Without an answer, they would get none.
+    std::string host;
+    int port = 443;
+    std::size_t from = 0;
+    while (from < urls.size() && splitHost(urls[from], host, port) && !g_answeredHosts.count(host)) {
+        if (!cancelled(from) && !alone(from) && !g_answeredHosts.count(host) && !cancelled(from)) {
+            while (++from < urls.size())
+                if (!cancelled(from)) onDone(from, {});
+            return;
+        }
+        ++from;
+    }
+    if (from == urls.size() || !initializeRuntimeLocked()) {
+        for (; from < urls.size(); ++from)
+            if (!cancelled(from)) onDone(from, {});
+        return;
+    }
+    if (!g_multi) {
+        g_multi = curl_multi_init();
+        curl_multi_setopt(g_multi, CURLMOPT_MAX_HOST_CONNECTIONS, kConnectionsAtOnce);
+        curl_multi_setopt(g_multi, CURLMOPT_MAXCONNECTS, kConnectionsAtOnce);
+    }
+    std::vector<std::unique_ptr<Transfer>> transfers(urls.size());
+    std::vector<std::pair<std::size_t, bool>> again; // and whether the server answered
+    std::size_t left = 0;
+    for (std::size_t i = from; i < urls.size(); ++i) {
+        if (cancelled(i)) continue;
+        transfers[i] = std::make_unique<Transfer>();
+        CURL* handle = transfers[i]->request.getHandle();
+        configureRequest(transfers[i]->request, urls[i], transfers[i]->body, {});
+        curl_easy_setopt(handle, CURLOPT_SHARE, nullptr);
+        if (splitHost(urls[i], host, port))
+            if (const std::string* known = knownAddressLocked(host)) {
+                transfers[i]->address = curl_slist_append(
+                    nullptr, (host + ":" + std::to_string(port) + ":" + *known).c_str());
+                curl_easy_setopt(handle, CURLOPT_RESOLVE, transfers[i]->address);
+            }
+        curl_multi_add_handle(g_multi, handle);
+        ++left;
+    }
+    while (left > 0) {
+        int running = 0, queued = 0;
+        const CURLMcode state = curl_multi_perform(g_multi, &running);
+        while (const CURLMsg* message = curl_multi_info_read(g_multi, &queued)) {
+            if (message->msg != CURLMSG_DONE) continue;
+            const CURLcode result = message->data.result;
+            const auto at = std::find_if(transfers.begin(), transfers.end(), [message](const auto& t) {
+                return t && t->request.getHandle() == message->easy_handle;
+            });
+            if (at == transfers.end()) continue;
+            const auto i = static_cast<std::size_t>(at - transfers.begin());
+            long status = 0;
+            curl_easy_getinfo(message->easy_handle, CURLINFO_RESPONSE_CODE, &status);
+            const std::string body = (*at)->body.str();
+            at->reset();
+            --left;
+            if (cancelled(i)) continue;
+            if (result == CURLE_OK && status >= 200 && status < 300) {
+                onDone(i, {body.begin(), body.end()});
+                continue;
+            }
+            DebugLog::log("[themeshop] one of several failed: %s -> %s, HTTP %ld", urls[i].c_str(),
+                          curl_easy_strerror(result), status);
+            if (result != CURLE_OK || status == 429 || status >= 500) again.emplace_back(i, result == CURLE_OK);
+            else onDone(i, {});
+        }
+        for (std::size_t i = from; i < transfers.size(); ++i)
+            if (transfers[i] && (state != CURLM_OK || cancelled(i))) {
+                if (!cancelled(i)) again.emplace_back(i, false);
+                transfers[i].reset();
+                --left;
+            }
+        if (left > 0) curl_multi_poll(g_multi, nullptr, 0, 50, nullptr);
+    }
+    bool reached = true;
+    for (const auto& [i, answered] : again) {
+        if (cancelled(i)) continue;
+        if (reached) reached = alone(i) || answered;
+        else onDone(i, {});
+    }
 }
 
 std::string extractHttpDateHeader(const std::string& headerBlock) {
@@ -520,8 +637,8 @@ bool isInitialized() {
 }
 
 bool isInternetReadyForHttp() {
-    std::lock_guard<std::mutex> lk(g_themeHttpMutex);
-    if (!initializeRuntimeLocked())
+    const std::unique_lock<std::mutex> lk(g_themeHttpMutex, std::try_to_lock);
+    if (!lk || !initializeRuntimeLocked())
         return false;
 
     NifmInternetConnectionStatus status = NifmInternetConnectionStatus_ConnectingUnknown1;
@@ -539,13 +656,21 @@ std::vector<std::uint8_t> getBytes(const std::string& url,
                                    const std::list<std::string>& headers,
                                    const ProgressCallback& onProgress,
                                    const AbortCheck& shouldAbort) {
-    return performBytes(url, headers, onProgress, shouldAbort);
+    std::lock_guard<std::mutex> lk(g_themeHttpMutex);
+    return performBytesLocked(url, headers, onProgress, shouldAbort);
+}
+
+void getMany(const std::vector<std::string>& urls,
+             const std::function<void(std::size_t, std::vector<std::uint8_t>)>& onDone,
+             const std::function<bool(std::size_t)>& cancelled) {
+    std::lock_guard<std::mutex> lk(g_themeHttpMutex);
+    performManyLocked(urls, onDone, cancelled);
 }
 
 std::string getText(const std::string& url,
                     const std::list<std::string>& headers,
                     const AbortCheck& shouldAbort) {
-    auto bytes = performBytes(url, headers, {}, shouldAbort);
+    auto bytes = getBytes(url, headers, {}, shouldAbort);
     return std::string(bytes.begin(), bytes.end());
 }
 

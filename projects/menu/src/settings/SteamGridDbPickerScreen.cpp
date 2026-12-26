@@ -4,6 +4,7 @@
 #include "ArtworkPages.hpp"
 #include "SettingItemWidgets.hpp"
 #include "core/CoverColor.hpp"
+#include "core/DebugLog.hpp"
 #include "themeshop/ThemeHttp.hpp"
 
 #include <nxui/core/I18n.hpp>
@@ -14,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace {
 using Kind = SteamGridDbManager::ArtworkKind;
@@ -158,7 +160,7 @@ void SteamGridDbPickerScreen::load(float after) {
     stopAsking();
     m_loading = true;
     m_loadingSince = m_time;
-    m_loadingMore = m_pickingGame = false;
+    m_loadingMore = m_askedMore = m_aheadFailed = m_pickingGame = false;
     const auto choices = shellChoices();
     if (std::find(choices.begin(), choices.end(), m_shell) == choices.end()) m_shell = RowShape::Square;
     m_askIn = after;
@@ -168,6 +170,15 @@ void SteamGridDbPickerScreen::loadMore() {
     if (m_loading || m_loadingMore || !hasMore()) return;
     m_loadingMore = true;
     m_note.clear();
+    if (std::exchange(m_askedMore, true)) return;
+    ask(m_result.page + 1);
+}
+
+// The next images, listed before the player gets to them.
+void SteamGridDbPickerScreen::askAhead() {
+    if (m_askedMore || m_aheadFailed || !hasMore()
+        || (m_selected / perPage() + 2) * perPage() <= imageCount()) return;
+    m_askedMore = true;
     ask(m_result.page + 1);
 }
 
@@ -186,16 +197,18 @@ void SteamGridDbPickerScreen::stopAsking() {
 void SteamGridDbPickerScreen::setResult(BrowseResult result) {
     if (result.kind != m_result.kind || result.style != m_result.style) return;
     if (result.page > 0) {
-        if (!m_loadingMore || result.gameId != m_result.gameId || result.page != m_result.page + 1) return;
-        m_loadingMore = false;
+        if (!m_askedMore || result.gameId != m_result.gameId || result.page != m_result.page + 1) return;
+        m_askedMore = false;
+        const bool wanted = std::exchange(m_loadingMore, false);
+        m_aheadFailed = !result.success;
         if (!result.success) {
-            m_note = result.error;
+            if (wanted) m_note = result.error;
             return;
         }
         const int first = imageCount();
         m_result.page = result.page;
         m_result.candidates.insert(m_result.candidates.end(), result.candidates.begin(), result.candidates.end());
-        if (first < imageCount()) select(first);
+        if (wanted && first < imageCount()) select(first);
         return;
     }
     if (!m_loading) return; // back to the list of games meanwhile
@@ -224,7 +237,7 @@ void SteamGridDbPickerScreen::artChanged(std::optional<RowShape> shell) {
 
 void SteamGridDbPickerScreen::hide() {
     if (!m_active) return;
-    m_active = m_loading = m_loadingMore = m_pickingGame = m_inStyles = false;
+    m_active = m_loading = m_loadingMore = m_askedMore = m_pickingGame = m_inStyles = false;
     m_askIn = -1.f;
     m_gameMatches.clear();
     m_searchQuery.clear();
@@ -240,9 +253,7 @@ void SteamGridDbPickerScreen::hide() {
 void SteamGridDbPickerScreen::wait() {
     stopAsking();
     dropSlots();
-    for (auto& future : m_retiredFutures)
-        if (future.valid()) future.wait();
-    m_retiredFutures.clear();
+    if (m_fetch.valid()) m_fetch.wait();
 }
 
 bool SteamGridDbPickerScreen::hasMore() const {
@@ -323,9 +334,64 @@ std::vector<std::string> SteamGridDbPickerScreen::styles() const {
 void SteamGridDbPickerScreen::dropSlots() {
     for (auto& slot : m_slots) {
         if (slot.state) slot.state->cancelled.store(true);
-        if (slot.future.valid()) m_retiredFutures.push_back(std::move(slot.future));
         slot = {};
     }
+}
+
+// The ones still on their way that are not in [from, to).
+void SteamGridDbPickerScreen::dropUnfinished(int from, int to) {
+    for (auto& slot : m_slots) {
+        if (!slot.state || slot.state->done.load() || (slot.index >= from && slot.index < to)) continue;
+        slot.state->cancelled.store(true);
+        slot = {};
+    }
+}
+
+void SteamGridDbPickerScreen::fetchPictures() {
+    const int per = perPage(), start = m_selected / per * per, end = std::min(imageCount(), start + 2 * per);
+    dropUnfinished(start, end);
+    if (m_fetch.valid() && m_fetch.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    std::vector<std::string> urls;
+    std::vector<std::shared_ptr<DecodeState>> states;
+    for (int i = start; i < end; ++i) {
+        if (i == start + per && !urls.empty()) break; // the next page, once this one is here
+        Slot& slot = m_slots[static_cast<std::size_t>(i % kSlots)];
+        if (slot.index == i) continue;
+        slot = {};
+        slot.index = i;
+        slot.state = std::make_shared<DecodeState>();
+        states.push_back(slot.state);
+        // The small one SteamGridDB makes; the whole one, only once chosen.
+        urls.push_back(m_result.candidates[static_cast<std::size_t>(i)].thumbnailUrl);
+    }
+    if (urls.empty()) { // all here: then the list goes on
+        askAhead();
+        return;
+    }
+    // Enough for the preview too, on a TV.
+    const auto [w, h] = m_result.kind == Kind::Poster ? std::pair(260, 390)
+        : m_result.kind == Kind::Hero ? std::pair(520, 200)
+        : shapeOf(m_result.kind) == RowShape::Wide ? std::pair(400, 200) : std::pair(300, 300);
+    // One worker for all of them: more saturated the shared ones and the music
+    // cut out.
+    m_fetch = m_threadPool.submit([urls = std::move(urls), states = std::move(states), w = w, h = h]() {
+        const auto began = std::chrono::steady_clock::now();
+        std::size_t arrived = 0;
+        try {
+            themeshop::http::getMany(urls, [&](std::size_t i, std::vector<std::uint8_t> bytes) {
+                if (!bytes.empty()) {
+                    states[i]->image = decode(bytes, w, h);
+                    ++arrived;
+                }
+                states[i]->done.store(true);
+            }, [&states](std::size_t i) { return states[i]->cancelled.load(); });
+        } catch (...) { // no pictures
+        }
+        for (const auto& state : states) state->done.store(true);
+        DebugLog::log("[steamgriddb] %zu of %zu pictures in %ldms", arrived, urls.size(),
+                      static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - began).count()));
+    });
 }
 
 SteamGridDbPickerScreen::DecodedImage SteamGridDbPickerScreen::decode(const std::vector<std::uint8_t>& bytes,
@@ -369,15 +435,11 @@ void SteamGridDbPickerScreen::onUpdate(float dt) {
     m_time += dt;
     if (m_askIn >= 0.f && (m_askIn -= dt) < 0.f) ask(0);
 
-    std::erase_if(m_retiredFutures, [](auto& future) {
-        return !future.valid() || future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-    });
     if (!showsImages()) return;
 
     // One picture uploaded a frame.
     for (auto& slot : m_slots) {
-        if (!slot.future.valid() || slot.future.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-        slot.future.get();
+        if (!slot.state || !slot.state->done.load()) continue;
         auto& image = slot.state->image;
         slot.ready = !image.rgba.empty()
             && slot.texture.loadFromPixels(m_gpu, m_renderer, image.rgba.data(), image.width, image.height);
@@ -386,39 +448,7 @@ void SteamGridDbPickerScreen::onUpdate(float dt) {
         slot.state.reset();
         break;
     }
-    // Two at a time: all at once saturated the shared workers and the music
-    // cut out.
-    int running = 0;
-    for (const auto& slot : m_slots) running += slot.future.valid();
-    const int start = m_selected / perPage() * perPage(), end = std::min(imageCount(), start + perPage());
-    for (int i = start; i < end; ++i) {
-        Slot& slot = m_slots[static_cast<std::size_t>(i % kSlots)];
-        if (slot.index != i) {
-            if (slot.state) slot.state->cancelled.store(true);
-            if (slot.future.valid()) {
-                m_retiredFutures.push_back(std::move(slot.future));
-                --running;
-            }
-            slot = {};
-            slot.index = i;
-        }
-        if (slot.ready || slot.failed || slot.future.valid() || running >= 2) continue;
-        // Enough for the preview too, on a TV.
-        const auto [w, h] = m_result.kind == Kind::Poster ? std::pair(260, 390)
-            : m_result.kind == Kind::Hero ? std::pair(520, 200)
-            : shapeOf(m_result.kind) == RowShape::Wide ? std::pair(400, 200) : std::pair(300, 300);
-        slot.state = std::make_shared<DecodeState>();
-        // The small one SteamGridDB makes; the whole one, only once chosen.
-        slot.future = m_threadPool.submit([state = slot.state, w = w, h = h,
-                                           url = m_result.candidates[static_cast<std::size_t>(i)].thumbnailUrl]() {
-            try {
-                const auto stop = [&state]() { return state->cancelled.load(); };
-                if (!stop()) state->image = decode(themeshop::http::getBytes(url, {}, {}, stop), w, h);
-            } catch (...) { // no picture
-            }
-        });
-        ++running;
-    }
+    fetchPictures();
 }
 
 // ── What the player does ──
@@ -512,8 +542,9 @@ void SteamGridDbPickerScreen::activateSelection() {
 }
 
 void SteamGridDbPickerScreen::use() {
-    if (showsImages() && m_applyCb)
-        m_applyCb(m_result, m_result.candidates[static_cast<std::size_t>(m_selected)], newShell());
+    if (!showsImages() || !m_applyCb) return;
+    dropUnfinished(0, 0); // the chosen one goes first
+    m_applyCb(m_result, m_result.candidates[static_cast<std::size_t>(m_selected)], newShell());
 }
 
 void SteamGridDbPickerScreen::remove() {
@@ -536,7 +567,7 @@ void SteamGridDbPickerScreen::goBack() {
     m_result.style.clear();
     m_styleHover = 0;
     stopAsking();
-    m_loading = m_loadingMore = m_inStyles = false;
+    m_loading = m_loadingMore = m_askedMore = m_inStyles = false;
     m_askIn = -1.f;
     m_pickingGame = true;
     select(from == m_gameMatches.end() ? 0 : static_cast<int>(from - m_gameMatches.begin()));
