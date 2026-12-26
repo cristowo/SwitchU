@@ -113,13 +113,11 @@ void FolderZoom::onRender(nxui::Renderer& ren) {
         switchu::folders::drawOpenCase(ren, *m_case, r, cr, m_tint.withAlpha(1.f), fade);
         return;
     }
-    // Near folder-title glass weight so heroes read clearly through the plate.
+    // The folder's own colour, as its tile; heroes still read through the plate.
     if (ren.gpu().offscreenReady())
-        ren.drawLiquidGlass(2, r, cr, m_tint.withAlpha(0.06f), fade * 0.70f, 0.04f);
-    else
-        ren.drawRoundedRect(r, m_tint.withAlpha(0.08f * fade), cr);
-    ren.drawRoundedRect(r, nxui::Color(1.f, 1.f, 1.f, 0.02f * fade), cr);
-    ren.drawRoundedRectOutline(r.shrunk(1.5f), m_tint.withAlpha(0.18f * fade),
+        ren.drawLiquidGlass(2, r, cr, nxui::Color(1.f, 1.f, 1.f, 0.04f), fade * 0.70f, 0.04f);
+    ren.drawRoundedRect(r, m_tint.withAlpha(switchu::folders::kPlateTint * fade), cr);
+    ren.drawRoundedRectOutline(r.shrunk(1.5f), m_tint.withAlpha(switchu::folders::kPlateEdge * fade),
                                std::max(4.f, cr - 1.5f), 1.5f);
     ren.drawRoundedRectOutline(r, nxui::Color::white().withAlpha(0.18f * fade), cr, 1.f);
 }

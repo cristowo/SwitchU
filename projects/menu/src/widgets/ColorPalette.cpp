@@ -502,8 +502,9 @@ std::string ColorPalette::describe() const {
 }
 
 std::string ColorPalette::artName() const {
-    return shape() == m_request.look->logoShape ? tr("palette.change_logo", "Change the logo")
-                                                : tr("palette.change_art", "Change the cover");
+    const auto& logos = m_request.look->logoShapes;
+    return std::find(logos.begin(), logos.end(), shape()) != logos.end() ? tr("palette.change_logo", "Change the logo")
+                                                                         : tr("palette.change_art", "Change the cover");
 }
 
 // What it has: its shape and its colour.

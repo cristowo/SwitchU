@@ -149,6 +149,11 @@ public:
 
     // Post-processing
     void captureToOffscreen(bool reuseIfValid = false);
+    /// How many captures so far: while it stays the same, offscreen 0 still
+    /// holds what was left in it, frames later too.
+    uint32_t captures() const { return m_captures; }
+    /// A mark for the frame log: see GpuDevice::partMs().
+    void gpuMark(int mark);
     void copyOffscreen(int srcTarget, int dstTarget);
     void drawOffscreen(int target, const Rect& dest, const Color& tint = Color::white());
     void drawOffscreenFramebufferCover(int target, const Color& tint = Color::white(),
@@ -314,6 +319,7 @@ private:
     bool m_boxWireframeEnabled = false;
     bool m_liquidGlassDebugRawBackdrop = false;
     bool m_reusableOffscreenCaptureValid = false;
+    uint32_t m_captures = 1;
     LiquidGlassSettings m_liquidGlassSettings;
 
     DisplayOrientation m_layoutOrientation = DisplayOrientation::Landscape0;

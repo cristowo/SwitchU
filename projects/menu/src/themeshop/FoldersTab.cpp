@@ -12,7 +12,8 @@
 
 namespace {
 
-// A folder of that style as a small, a wide and a large tile.
+// A folder of that style as a small, a wide and a large tile. Of a case, the small
+// one is as in the one-row view: that is all that tells the two apart.
 void drawTilesPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme& theme, float opacity,
                       int style, bool showCover, int color, nxui::Font* font, const std::string& name) {
     const float gap = 26.f, h = std::min(area.height - 8.f, (area.width - gap * 2.f) / 4.f);
@@ -20,7 +21,8 @@ void drawTilesPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::T
     for (const auto& [columns, rows] : {std::pair{1, 1}, {2, 1}, {2, 2}}) {
         switchu::folders::FolderStyleDrawArgs a;
         a.renderer = &ren;
-        a.bounds = {x, area.y, columns > rows ? h * 2.f : h, h};
+        const bool tall = columns * rows == 1 && style == switchu::folders::kFolderStyleCase;
+        a.bounds = {x, area.y, columns > rows ? h * 2.f : tall ? h * 0.7f : h, h};
         a.scale = h / 170.f;
         a.radius = 22.f * a.scale;
         a.opacity = opacity;
@@ -62,8 +64,8 @@ void drawOpenPreview(nxui::Renderer& ren, const nxui::Rect& area, const nxui::Th
         switchu::folders::drawOpenCase(ren, {panel, cells, kColumns, kRows, cellW, cellH, radius},
                                        panel, 16.f, accent, opacity);
     } else {
-        ren.drawRoundedRect(panel, accent.withAlpha(0.16f * opacity), 16.f);
-        ren.drawRoundedRectOutline(panel, theme.panelBorder.withAlpha(0.5f * opacity), 16.f, 1.f);
+        ren.drawRoundedRect(panel, accent.withAlpha(switchu::folders::kPlateTint * opacity), 16.f);
+        ren.drawRoundedRectOutline(panel, accent.withAlpha(switchu::folders::kPlateEdge * opacity), 16.f, 1.5f);
     }
     for (int i = 0; i < kColumns * kRows - 1; ++i) {
         const nxui::Rect cell{cells.x + (i % kColumns) * (cellW + pad.x),
@@ -153,7 +155,7 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
         SettingItem it;
         it.label = i18n.tr("folder.case_view", "Seen as the open case");
         it.description = i18n.tr("folder.case_view_desc",
-                                 "Inside the folder, the games go in the case. Also with + in the folder.");
+                                 "Inside the folder, the games go in the case.");
         it.type = ItemType::Toggle;
         it.boolVal = screen.m_folderCaseOpen;
         it.anim01 = it.boolVal ? 1.f : 0.f;
@@ -184,7 +186,7 @@ ThemeShopScreen::Tab themeshop::tabs::FoldersTab::build(ThemeShopScreen& screen)
         t.items.push_back(std::move(it));
     }
     t.onUpdate = [&screen, caseIndex](Tab& tab, TabbedOverlayScreen&) {
-        const bool isCase = screen.m_folderStyle == switchu::folders::kFolderStyleCase;
+        const bool isCase = switchu::folders::folderStyleIsCase(screen.m_folderStyle);
         tab.items[caseIndex].hidden = tab.items[caseIndex + 1].hidden = !isCase;
         tab.items[caseIndex + 1].enabled = screen.m_folderCaseOpen;
     };

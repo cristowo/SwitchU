@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ShellRows.hpp"
 #include "GameOptionsScreen.hpp"
 #include "TabbedOverlayScreen.hpp"
 #include <nxui/core/Texture.hpp>
@@ -11,14 +12,13 @@ public:
         std::uint32_t id = 0;
         std::string name;
         int itemCount = 0;
-        bool canMove = true; // on HOME
+        bool onHome = true; // not from inside it
         // Its style and colour: a small picture of them, their names, whether
         // the style is its own.
         std::function<void(nxui::Renderer&, const nxui::Rect&, float opacity)> drawLook;
         std::function<std::string()> lookName;
         std::function<bool()> hasOwnLook;
-        // Grid inside the folder, as shown on its button ("6 × 4").
-        std::string gridLabel;
+        std::vector<settings::shells::GroupTick> groups; // HOME's
         // HOME grid span: 0=1x1, 1=2x1, 2=4x2, 3=2x2, 4=2x3 (same as games).
         int tileSizeIndex = 0;
         bool hasCustomIcon = false;
@@ -41,8 +41,7 @@ public:
     void onDelete(VoidCb cb) { m_deleteCb = std::move(cb); }
     void onOpenLook(VoidCb cb) { m_openLookCb = std::move(cb); }
     void onResetLook(VoidCb cb) { m_resetLookCb = std::move(cb); }
-    void onGridPick(VoidCb cb) { m_gridPickCb = std::move(cb); }
-    void setGridLabel(const std::string& label);
+    void onGroupChange(std::function<void(int group, bool in)> cb) { m_groupCb = std::move(cb); }
     void onTileSizeChange(IntCb cb) { m_tileSizeCb = std::move(cb); }
     using ArtCb = std::function<void(GameOptionsScreen::ArtworkKind)>;
     void onSelectArtwork(ArtCb cb) { m_selectArtworkCb = std::move(cb); }
@@ -73,8 +72,8 @@ private:
     VoidCb m_deleteCb;
     VoidCb m_openLookCb;
     VoidCb m_resetLookCb;
-    VoidCb m_gridPickCb;
     IntCb m_tileSizeCb;
+    std::function<void(int, bool)> m_groupCb;
     ArtCb m_selectArtworkCb;
     ArtCb m_clearArtworkCb;
     VoidCb m_customizeHeroCb;

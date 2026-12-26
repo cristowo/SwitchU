@@ -46,8 +46,6 @@ SettingsScreen::Tab settings::tabs::DisplayTab::build(SettingsScreen& screen) {
         t.items.push_back(std::move(it));
     }
 
-    t.items.push_back(screen.movedRow(i18n.tr("settings.display.glass", "Glass Effects"),
-                                      SettingsScreen::kEffectsTab));
     t.items.push_back(screen.movedRow(i18n.tr("settings.display.orientation", "HOME Orientation"),
                                       SettingsScreen::kHomeTab));
 

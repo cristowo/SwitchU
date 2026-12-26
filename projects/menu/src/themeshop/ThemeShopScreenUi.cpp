@@ -1019,6 +1019,17 @@ std::string ThemeShopScreen::topRailSlotTitle(int slot) const {
     return tab < m_tabs.size() ? m_tabs[tab].name : std::string{};
 }
 
+std::string ThemeShopScreen::railGroupTitle(int slot) const {
+    auto& i18n = nxui::I18n::instance();
+    if (slot == 0) return i18n.tr("palette.style", "Style");
+    if (slot < 4) return {};
+    switch (railSlotTab(slot)) {
+        case kHomeTab: return "HOME";
+        case kEffectsTab: return i18n.tr("settings.bluetooth.general", "General");
+        default: return {};
+    }
+}
+
 int ThemeShopScreen::topRailFocusIndex() const {
     return currentRailFocusIndex();
 }

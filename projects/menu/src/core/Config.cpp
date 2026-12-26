@@ -133,6 +133,21 @@ bool AppConfig::load() {
                 if (item.is_string()) hide(item.get<std::string>(), kEveryHomeView);
         }
     }
+    groups.clear();
+    if (auto it = j.find("groups"); it != j.end() && it->is_array())
+        for (const auto& item : *it) {
+            if (groups.size() >= kMaxGroups) break;
+            if (!item.is_object() || !item.contains("name") || !item["name"].is_string()) continue;
+            Group group{item["name"].get<std::string>(), {}};
+            if (group.name.empty()) continue;
+            if (const auto ids = item.find("titles"); ids != item.end() && ids->is_array())
+                for (const auto& id : *ids)
+                    if (id.is_string())
+                        if (const std::uint64_t titleId = std::strtoull(id.get<std::string>().c_str(), nullptr, 16);
+                            titleId != 0 && !group.has(titleId))
+                            group.titles.push_back(titleId);
+            groups.push_back(std::move(group));
+        }
     readJsonOpt(j, "tutorialCompleted", tutorialCompleted);
     readJsonOpt(j, "clockUse12Hour", clockUse12Hour);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
@@ -280,19 +295,6 @@ bool AppConfig::load() {
     readJsonOpt(j, "iconContrastAdapt", iconContrastAdapt);
     readJsonOpt(j, "batterySaver", batterySaver);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
-    readJsonOpt(j, "powerButtonAction", powerButtonAction);
-    powerButtonAction = std::clamp(powerButtonAction, 0, 2);
-    readJsonOpt(j, "lockAuthMode", lockAuthMode);
-    lockAuthMode = std::clamp(lockAuthMode, 0, 4);
-    readJsonOpt(j, "lockAuthGuardSettings", lockAuthGuardSettings);
-    readJsonOpt(j, "lockScreenClockFont", lockScreenClockFont);
-    readJsonOpt(j, "lockScreenTransition", lockScreenTransition);
-    lockScreenTransition = std::clamp(lockScreenTransition, 0, 3);
-    readJsonOpt(j, "lockScreenZoomDir", lockScreenZoomDir);
-    lockScreenZoomDir = std::clamp(lockScreenZoomDir, 0, 1);
-    readJsonOpt(j, "lockScreenWipeDir", lockScreenWipeDir);
-    lockScreenWipeDir = std::clamp(lockScreenWipeDir, 0, 3);
-    readJsonOpt(j, "themeLockClockFontOverride", themeLockClockFontOverride);
     readJsonOpt(j, "themeIconPackOverride", themeIconPackOverride);
     readJsonOpt(j, "themeMusicOverride", themeMusicOverride);
     readJsonOpt(j, "themeMusicAddToPlaylist", themeMusicAddToPlaylist);
@@ -532,6 +534,16 @@ bool AppConfig::save() const {
         }
         j["hiddenApps"] = std::move(hidden);
     }
+    j["groups"] = nlohmann::json::array();
+    for (const auto& group : groups) {
+        auto titles = nlohmann::json::array();
+        for (const std::uint64_t id : group.titles) {
+            char hex[17];
+            std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
+            titles.push_back(hex);
+        }
+        j["groups"].push_back({{"name", group.name}, {"titles", std::move(titles)}});
+    }
     j["tutorialCompleted"] = tutorialCompleted;
     j["clockUse12Hour"] = clockUse12Hour;
     j["lockScreenEnabled"] = lockScreenEnabled;
@@ -595,14 +607,6 @@ bool AppConfig::save() const {
     j["iconContrastAdapt"] = iconContrastAdapt;
     j["batterySaver"] = batterySaver;
     j["lockScreenEnabled"] = lockScreenEnabled;
-    j["powerButtonAction"] = std::clamp(powerButtonAction, 0, 2);
-    j["lockAuthMode"] = std::clamp(lockAuthMode, 0, 4);
-    j["lockAuthGuardSettings"] = lockAuthGuardSettings;
-    j["lockScreenClockFont"] = lockScreenClockFont;
-    j["lockScreenTransition"] = std::clamp(lockScreenTransition, 0, 3);
-    j["lockScreenZoomDir"] = std::clamp(lockScreenZoomDir, 0, 1);
-    j["lockScreenWipeDir"] = std::clamp(lockScreenWipeDir, 0, 3);
-    j["themeLockClockFontOverride"] = themeLockClockFontOverride;
     j["themeIconPackOverride"] = themeIconPackOverride;
     j["themeMusicOverride"] = themeMusicOverride;
     j["themeMusicAddToPlaylist"] = themeMusicAddToPlaylist;

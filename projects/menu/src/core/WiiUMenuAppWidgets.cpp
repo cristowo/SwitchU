@@ -281,7 +281,7 @@ int WiiUMenuApp::homeSlotFor(int slot, WidgetSize size, std::uint64_t ignoring) 
                     fits = fits && !taken[static_cast<std::size_t>(cell)];
         if (fits) return slot;
     }
-    const int from = m_grid && m_appLayoutMode == AppLayoutMode::Grid && !m_homeLayout.isPortrait()
+    const int from = m_grid && m_appLayoutMode == AppLayoutMode::Grid && !m_homeLayout.isPortrait() && !shownGroup()
         ? std::max(0, m_grid->currentPage()) * perPage : 0;
     if (const int spot = freeSpot(taken, columns, rows, size, from); spot >= 0) return spot;
     return (count + perPage - 1) / perPage * perPage;
@@ -328,6 +328,7 @@ std::uint32_t WiiUMenuApp::createWidget(int slot, Widget widget) {
     if (!saveWidgetsOrReport("create")) return 0;
     m_layoutSlots[static_cast<std::size_t>(reserveHomeSlot(size, slot))] = widgetTitleId(id);
     m_layoutDirty = true;
+    joinShownGroup(widgetTitleId(id));
     saveMenuLayout();
     m_audio.playSfx(Sfx::ConfirmPositive);
     m_widgetSecond = 0; // what it shows, at once
@@ -344,6 +345,7 @@ void WiiUMenuApp::removeWidget(std::uint32_t widgetId, bool byItself) {
     m_retainedImagePins.erase(pseudoId);
     m_pendingHiddenViews.erase(pseudoId);
     if (m_config.hiddenApps.erase(pseudoId) > 0) queueConfigSave();
+    leaveGroups(pseudoId);
     std::replace(m_layoutSlots.begin(), m_layoutSlots.end(), pseudoId, std::uint64_t{0});
     m_layoutDirty = true;
     saveMenuLayout();
@@ -530,6 +532,8 @@ void WiiUMenuApp::createWidgetEditScreen() {
     host.hide = [this](const Widget& widget, unsigned views) {
         m_pendingHiddenViews = {{widgetTitleId(widget.id), views}};
     };
+    host.groups = [this](const Widget& widget) { return groupTicks(widgetTitleId(widget.id)); };
+    host.setGroup = [this](const Widget& widget, int group, bool in) { setInGroup(widgetTitleId(widget.id), group, in); };
     m_widgetEdit->setHost(std::move(host));
 }
 

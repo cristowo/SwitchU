@@ -755,25 +755,13 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
     }
 
     float rightW = std::clamp(preferredRightWidth(item, row.width), 0.f, innerW);
-    // Inline sample before the control: [label] [12:34] [dropdown]
-    const bool showPreview = item.previewFont && !item.previewText.empty();
-    if (showPreview && rightW > 0.f)
-        rightW = std::min(rightW, 178.f);
-    const std::string previewText = showPreview ? trText(item.previewText) : std::string();
-    const float previewW = showPreview
-        ? std::clamp(item.previewFont->measure(previewText).x + 8.f, 88.f, 140.f) : 0.f;
 
     float usedTrailing = 0.f;
-    if (previewW > 0.f) usedTrailing += previewW;
     if (rightW > 0.f) usedTrailing += rightW;
-    if (previewW > 0.f && rightW > 0.f) usedTrailing += kColumnGap;
     if (usedTrailing > 0.f) usedTrailing += kColumnGap;
 
     const float leftW = std::max(0.f, innerW - usedTrailing);
     float cursorX = innerX + leftW + (usedTrailing > 0.f ? kColumnGap : 0.f);
-    const nxui::Rect previewRect = {cursorX, row.y, previewW, row.height};
-    if (previewW > 0.f)
-        cursorX += previewW + kColumnGap;
     // Checkboxes and previews go in a strip under the text (extraHeight).
     const float textRowH = row.height - (item.isChecks() || item.drawExtra ? item.extraHeight : 0.f);
     const nxui::Rect rightRect = {cursorX, row.y, rightW, textRowH};
@@ -822,10 +810,6 @@ void drawRow(nxui::Renderer& ren, Item& item, const nxui::Rect& row,
         drawLines(ren, small, descLines, kDescScale, kDescLineSpacing,
                   {innerX, textTop + labelH + kLabelGap}, descCol, contentOp);
     }
-    if (showPreview)
-        drawLine(ren, item.previewFont, previewText, 1.f, previewRect, HA::Right,
-                 theme ? theme->textPrimary : nxui::Color::white(), contentOp);
-
     switch (item.type) {
         case IT::Info:
             if (theme && rightW > 0.f)

@@ -1,4 +1,5 @@
 #pragma once
+#include "ShellRows.hpp"
 #include "core/AppLayoutMode.hpp"
 #include "core/WidgetStore.hpp"
 #include <functional>
@@ -24,6 +25,7 @@ public:
         bool suspended = false;
         bool canMove = true;                // on HOME, not in a folder
         unsigned hiddenViews = 0;           // of HOME's views (homeViewBit), those it is hidden from
+        std::vector<settings::shells::GroupTick> groups; // HOME's
         bool canResize = true;
         bool onSidebar = false;             // one of the side panel's buttons
         bool sidebarFull = false;           // the panel has no room for another
@@ -85,6 +87,7 @@ public:
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
     void onToggleSidebar(VoidCb cb) { m_toggleSidebarCb = std::move(cb); }
     void onHiddenViewsChange(IntCb cb) { m_hiddenViewsCb = std::move(cb); }
+    void onGroupChange(std::function<void(int group, bool in)> cb) { m_groupCb = std::move(cb); }
     void onResize(IntCb cb) { m_resizeCb = std::move(cb); }
     void onCloseSoftware(VoidCb cb) { m_closeSoftwareCb = std::move(cb); }
     void onDeleteSoftware(VoidCb cb) { m_deleteSoftwareCb = std::move(cb); }
@@ -151,6 +154,7 @@ private:
     VoidCb m_renameCb;
     VoidCb m_toggleSidebarCb;
     IntCb m_hiddenViewsCb;
+    std::function<void(int, bool)> m_groupCb;
     IntCb m_resizeCb;
     VoidCb m_closeSoftwareCb;
     VoidCb m_deleteSoftwareCb;

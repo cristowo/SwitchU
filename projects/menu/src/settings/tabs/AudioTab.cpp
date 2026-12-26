@@ -105,8 +105,6 @@ SettingsScreen::Tab settings::tabs::MusicTab::build(SettingsScreen& screen) {
             "At the top left of HOME, next to the profile: the cover and bars of the song that is playing."),
         screen.m_musicChip, screen.m_musicChipCb);
     addTurntableRow(t, screen.m_turntable3d, screen.m_turntable3dCb);
-    t.items.push_back(screen.movedRow(i18n.tr("settings.sleep.lock_music", "Music on the Lock Screen"),
-                                      SettingsScreen::kLockTab));
     addSourceSelector(t, i18n.tr("settings.sleep.screen_off_music", "Music With the Screen Off"),
         i18n.tr("settings.sleep.screen_off_music_desc",
             "In HOME, handheld: while music plays, the power button only turns the screen off. The console stays awake and uses more battery than in sleep mode."),

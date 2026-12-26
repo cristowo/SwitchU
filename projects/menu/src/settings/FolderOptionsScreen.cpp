@@ -23,15 +23,6 @@ void FolderOptionsScreen::setFolder(const FolderInfo& info) {
     warmup();
 }
 
-void FolderOptionsScreen::setGridLabel(const std::string& label) {
-    m_folder.gridLabel = label;
-    const std::string name = nxui::I18n::instance().tr("folder.size", "Folder grid");
-    for (auto& tab : m_tabs)
-        for (auto& item : tab.items)
-            if (item.label == name)
-                item.buttonLabel = label;
-}
-
 void FolderOptionsScreen::buildTabs() {
     auto& i18n = nxui::I18n::instance();
     m_tabs.clear();
@@ -41,12 +32,14 @@ void FolderOptionsScreen::buildTabs() {
     main.name = i18n.tr("folder.tab", "Folder");
     main.glyph = TabGlyph::Folders;
 
-    SettingItem open;
-    open.label = i18n.tr("folder.open_title", "Open folder");
-    open.buttonLabel = i18n.tr("button.open", "Open");
-    open.type = ItemType::Action;
-    open.onChange = [this](SettingItem&) { if (m_openCb) m_openCb(); };
-    main.items.push_back(std::move(open));
+    if (m_folder.onHome) {
+        SettingItem open;
+        open.label = i18n.tr("folder.open_title", "Open folder");
+        open.buttonLabel = i18n.tr("button.open", "Open");
+        open.type = ItemType::Action;
+        open.onChange = [this](SettingItem&) { if (m_openCb) m_openCb(); };
+        main.items.push_back(std::move(open));
+    }
 
     settings::tabs::addSection(main, i18n.tr("game.on_home", "On HOME"));
     SettingItem rename;
@@ -56,7 +49,7 @@ void FolderOptionsScreen::buildTabs() {
     rename.onChange = [this](SettingItem&) { if (m_renameCb) m_renameCb(); };
     main.items.push_back(std::move(rename));
 
-    if (m_folder.canMove) {
+    if (m_folder.onHome) {
         SettingItem move;
         move.label = i18n.tr("folder.move_title", "Move folder");
         move.buttonLabel = i18n.tr("button.move", "Move");
@@ -98,21 +91,13 @@ void FolderOptionsScreen::buildTabs() {
     };
     main.items.push_back(std::move(tileSize));
 
-    settings::tabs::addSection(main, i18n.tr("folder.inside", "Inside"));
-    SettingItem size;
-    size.label = i18n.tr("folder.size", "Folder size");
-    size.description = i18n.tr(
-        "folder.size_desc", "Changes the size and number of icons.");
-    // Same picker as HOME's grid; setGridLabel keeps the button current.
-    size.type = ItemType::Action;
-    size.buttonLabel = m_folder.gridLabel;
-    size.onChange = [this](SettingItem&) {
-        if (m_gridPickCb) m_gridPickCb();
-    };
-    main.items.push_back(std::move(size));
-
     main.items.push_back(movedRow(
         i18n.tr("folder.all_folders", "Style, view and cover of every folder"), kFoldersTab));
+
+    settings::shells::addGroupRows(main, m_folder.groups, [this](int group, bool in) {
+        m_folder.groups[static_cast<std::size_t>(group)].in = in;
+        if (m_groupCb) m_groupCb(group, in);
+    });
 
     settings::tabs::addSection(main, i18n.tr("folder.danger_zone", "Remove"));
     SettingItem erase;

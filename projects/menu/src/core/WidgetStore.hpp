@@ -182,6 +182,12 @@ int calendarLeadingBlanks(int monthDay, int weekday, int firstWeekday);
 // fits inside one page of columns x rows without touching a taken cell; -1: none.
 int freeSpot(const std::vector<bool>& taken, int columns, int rows, WidgetSize size, int from);
 
+// These tiles in their order, each in the first place with room for the whole of
+// it. One cell per place of as many whole pages as it takes: the tile whose
+// top-left it is, kFreeCell, or kCoveredCell (the rest of a tile).
+inline constexpr int kFreeCell = -1, kCoveredCell = -2;
+std::vector<int> packTiles(const std::vector<WidgetSize>& sizes, int columns, int rows);
+
 // Puts `held` with its top-left at `target` (pulled inside the page) in `slots`,
 // where each id sits on its tile's top-left cell. Only the tiles underneath give
 // way: a same-size one trades places, the others step aside to the nearest

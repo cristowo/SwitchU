@@ -83,6 +83,20 @@ SettingsScreen::Tab settings::tabs::ControllersTab::build(SettingsScreen& screen
 
     {
         SettingItem it;
+        it.label = i18n.tr("tutorial.buttons.title", "HOME buttons");
+        it.buttonLabel = i18n.tr("button.open", "Open");
+        it.description = i18n.tr("settings.controllers.home_buttons_desc", "What each button does on HOME.");
+        it.type = ItemType::Action;
+        it.onChange = [&screen, &i18n](SettingItem&) {
+            screen.requestDialog(i18n.tr("tutorial.buttons.title", "HOME buttons"),
+                                 i18n.tr("tutorial.buttons.body", ""),
+                                 {{i18n.tr("button.close", "Close"), []() {}}});
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it;
         it.label = i18n.tr("settings.controllers.test", "Test Input Devices");
         it.buttonLabel = i18n.tr("button.test", "Test");
         it.description = i18n.tr(

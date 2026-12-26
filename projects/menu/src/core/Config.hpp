@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "core/AppLayoutMode.hpp"
 #include "core/HomeOrientation.hpp"
 #include <array>
@@ -74,6 +75,15 @@ struct AppConfig {
     std::map<std::string, std::string> sidebarIcons;
     // Software kept off HOME: the views it is hidden from (homeViewBit).
     std::map<std::uint64_t, unsigned> hiddenApps;
+    // HOME's groups, in the order R goes through them: what each shows, in its
+    // own order (a game, or the pseudo id of a folder or a widget).
+    struct Group {
+        std::string name;
+        std::vector<std::uint64_t> titles;
+        bool has(std::uint64_t id) const { return std::find(titles.begin(), titles.end(), id) != titles.end(); }
+    };
+    static constexpr std::size_t kMaxGroups = 8;
+    std::vector<Group> groups;
     bool  tutorialCompleted = false;
     bool  clockUse12Hour = false;
     // Show the lock screen when the console wakes from sleep.
@@ -174,27 +184,6 @@ struct AppConfig {
     // Battery Saver = user-forced lite HOME path (same reclaim as Frame Tap
     // coexistence). Quick Settings + Theme Shop → Interface, synced.
     bool batterySaver = false;
-    // (PoloNX's Lock view options below are unused: the fork keeps its own
-    // lock screen, whose switch is lockScreenEnabled above.)
-    // Hardware power short-press when Lock Screen is enabled:
-    // 0 = Sleep (stock; still presents Lock before sleep when enabled)
-    // 1 = Lock only (stay awake)
-    // 2 = Lock then Sleep (handoff then sleep)
-    int powerButtonAction = 0;
-    // Sign-in on Lock: 0 Off, 1 PIN, 2 Password, 3 Pattern, 4 Combo.
-    int lockAuthMode = 0;
-    // Require current Sign-in secret before changing Sign-in settings.
-    bool lockAuthGuardSettings = true;
-    // Lock clock face id (see LockClockFonts.hpp). Empty / "theme" = theme regular.
-    std::string lockScreenClockFont;
-    // Lock enter/exit motion: 0 = Curtain, 1 = Dissolve, 2 = Zoom, 3 = Wipe.
-    int lockScreenTransition = 0;
-    // Zoom: 0 = Out (grow away), 1 = In (shrink in).
-    int lockScreenZoomDir = 0;
-    // Wipe exit direction: 0 = Up, 1 = Right, 2 = Down, 3 = Left.
-    int lockScreenWipeDir = 1;
-    // Theme Shop → Lock Screen: applying a theme with fonts may set clock face.
-    bool themeLockClockFontOverride = true;
     // Theme Shop → Interface: applying a theme with icons may switch icon pack.
     bool themeIconPackOverride = true;
     // Theme Shop → Sounds: applying a theme with bundled music.

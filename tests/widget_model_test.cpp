@@ -332,5 +332,11 @@ int main() {
             assert(slots[current] == before[previous]);
     }
     assert(placed > 5000);
+    using switchu::widgets::kCoveredCell, switchu::widgets::kFreeCell;
+    // A group's tiles, in their order: the first place with room, no page left empty.
+    assert(switchu::widgets::packTiles({}, 5, 3).empty());
+    assert((switchu::widgets::packTiles({{2, 2}, {1, 1}, {2, 1}, {1, 1}}, 3, 2) == std::vector<int>{
+        0, kCoveredCell, 1, kCoveredCell, kCoveredCell, 3, 2, kCoveredCell, kFreeCell, kFreeCell, kFreeCell, kFreeCell}));
+    assert((switchu::widgets::packTiles({{9, 9}}, 2, 1) == std::vector<int>{0, kCoveredCell})); // no larger than the page
     std::printf("moves: %d placed, %d refused\n", placed, refusedWithRoom);
 }

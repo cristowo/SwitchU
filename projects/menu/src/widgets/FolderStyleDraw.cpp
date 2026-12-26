@@ -394,7 +394,7 @@ struct SolidFolder {
     SolidFolder(const nxui::Rect& r, float round, const nxui::Vec2& turn, float open)
         : tilt(r.center(), {turn.x, turn.y + kFolderLean}),
           tabHeight(r.height * 0.08f), tabWidth(r.width * 0.40f), radius(round),
-          depth(std::min(r.width, r.height) * 0.045f), angle(-(0.26f + 0.44f * open)) {
+          depth(std::min(r.width, r.height) * 0.045f), angle(-(0.26f + 0.20f * open)) {
         back = {r.x, r.y + tabHeight, r.width, r.height - tabHeight};
         front = {r.x, back.y + r.height * 0.075f, r.width, r.bottom() - back.y - r.height * 0.075f};
     }
@@ -463,7 +463,7 @@ void drawOpenCase(nxui::Renderer& ren, const OpenCase& plan, const nxui::Rect& b
 
 nxui::Silhouette solidFolderOutline(int style, const nxui::Rect& bounds, float radius, const nxui::Vec2& turn,
                                     float open) {
-    if (style == kFolderStyleCase) {
+    if (folderStyleIsCase(style)) {
         if (std::abs(turn.x) + std::abs(turn.y) <= 0.001f) return {};
         return nxui::solidContour({bounds.center(), turn}, {bounds, radius}, caseDepth(bounds));
     }
@@ -802,7 +802,7 @@ void drawFolderStyle(const FolderStyleDrawArgs& args) {
         return;
     }
 
-    if (style == kFolderStyleCase) {
+    if (folderStyleIsCase(style)) {
         const float open = std::clamp(args.open, 0.f, 1.f);
         const Plastic plastic{ren, accent, opacity, 1.f - 0.3f * std::abs(std::sin(args.turn.x)), s};
         ren.beginTilt({shell.center(), args.turn});

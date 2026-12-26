@@ -21,6 +21,7 @@ public:
     void hide();
     // A card case instead of the glass, laid out for the panel at rest.
     void setCase(std::optional<switchu::folders::OpenCase> plan) { m_case = std::move(plan); }
+    bool isCase() const { return m_case.has_value(); }
 
     bool isPlaying() const { return m_state == State::Opening || m_state == State::Closing; }
 

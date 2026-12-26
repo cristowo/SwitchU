@@ -24,9 +24,6 @@
 #include "widgets/QuickSettingsOverlay.hpp"
 #include "widgets/ContextMenu.hpp"
 #include "widgets/ProgressDialog.hpp"
-#include "widgets/LockScreen.hpp"
-#include "lockauth/LockAuthStore.hpp"
-#include "lockauth/LockAuthOverlay.hpp"
 #include "widgets/AppletButton.hpp"
 #include "widgets/PageIndicator.hpp"
 #include "widgets/ProfileCarouselScreen.hpp"
@@ -51,6 +48,7 @@
 #include "settings/TextEntryScreen.hpp"
 #include "themeshop/ThemeShopScreen.hpp"
 #include "core/Config.hpp"
+#include "core/ConfigBackup.hpp"
 #include "core/FrameHealth.hpp"
 #include "core/HomeLayoutMetrics.hpp"
 #include "core/FolderStore.hpp"
@@ -63,7 +61,6 @@
 #include "core/FolderPeekComposite.hpp"
 #include "core/WidgetStore.hpp"
 #include "core/ThemePreset.hpp"
-#include "widgets/LockClockFonts.hpp"
 #include "core/LeaveFrameCache.hpp"
 #include "sidebar/SidebarManager.hpp"
 #include "launcher/AppletLauncher.hpp"
@@ -190,6 +187,39 @@ private:
     void setLockedProfile(std::optional<AccountUid> uid);
     void composeRootPending(std::vector<PendingApp>& apps);
     GridModel buildRootFolderModel();
+    AppEntry appEntry(const AppEntry& app) const; // as HOME shows it, with its size there
+    AppEntry folderEntry(const switchu::folders::Folder& folder);
+    std::uint64_t lastOpenedAt(const AppEntry& entry) const; // a folder, as its last game
+
+    // Groups (WiiUMenuAppGroups.cpp): HOME with only what the player chose, in
+    // an order of their own, whatever the view. R goes through them.
+    int m_group = -1;           // on screen; -1: all of HOME
+    bool m_groupsDirty = false; // changed; settleGroups() shows it
+    bool m_touchGroup = false;
+    const AppConfig::Group* shownGroup() const;
+    std::string groupName(int group) const;
+    std::string freeGroupName(const std::string& text, int own) const; // `own`: the one it is for; -1, new
+    std::vector<AppEntry> groupEntries(const AppConfig::Group& group); // what there is of it, in its order
+    GridModel buildGroupModel(const AppConfig::Group& group);
+    void setGroup(int group);
+    void nextGroup();
+    bool groupSwitchAvailable();
+    bool groupShows(std::uint64_t id) const;
+    int tileAnchorAt(int cell) const; // the cell of the tile that covers this one; -1, none
+    std::vector<settings::shells::GroupTick> groupTicks(std::uint64_t id) const;
+    void setInGroup(std::uint64_t id, int group, bool in);
+    void joinShownGroup(std::uint64_t id); // made from it
+    void leaveGroups(std::uint64_t id);    // gone for good
+    void pruneGroups();
+    void settleGroups();
+    bool placeInGroup(int target);         // the tile in hand
+    void showGroupsMenu(int selected = 0);
+    void showGroupMenu(int group, int selected = 0);
+    void showGroupApps(int group, int selected = 0);
+    void showMenuBesideGrid(std::string title, std::vector<ContextMenu::Item> items, int selected,
+                            std::function<void()> onCancel);
+    void createGroup();
+    void askDeleteGroup(int group);
     // The one-row view of HOME's entries: no gaps, in the order chosen with −.
     GridModel homeRowModel(const GridModel& source);
     GridModel buildOpenFolderModel(std::uint32_t folderId) const;
@@ -243,6 +273,8 @@ private:
     void syncEditGhostSpan();
     void syncFolderCase(const nxui::Rect& panel);
     void changeFolderCase(bool open, int shell);
+    void relayoutOpenFolder(); // its games again, the page and the focus kept
+    void dressOpenFolder();    // its colour and its case, as they are now
     // Re-anchor open-folder glass + title after leave-splash / layout settles.
     void refreshOpenFolderChrome();
     void placeFolderHeader(const nxui::Rect& panel);
@@ -877,13 +909,6 @@ private:
     // music and doing its frame work for the whole sleep.
     void enterSystemSleep();
     void leaveSystemSleep();
-    /// Sleep-only Lock view (not AppLayoutMode). Curtain unlock restores HOME.
-    void enterLockView(bool instant = false);
-    void finishExitLockView(bool resumeSuspended);
-    bool lockViewActive() const { return m_lockViewActive; }
-    void applyLockScreenClockFont();
-    void refreshLockClockFontEntries();
-    void restoreFocusAfterLock();
     void pollSleepNotifications();
     void onUpdateAwake(float dt);
     void tickFrameTapLightPath(float dt);
@@ -1103,7 +1128,11 @@ private:
     std::vector<std::uint64_t> hiddenAppsHere() const;
     void setHiddenViews(const std::map<std::uint64_t, unsigned>& hidden);
     std::map<std::uint64_t, unsigned> m_pendingHiddenViews; // chosen in the options that are open
-    void settleHiddenViews() { setHiddenViews(std::exchange(m_pendingHiddenViews, {})); }
+    // What was chosen in the options that close: the views and the groups.
+    void settleHiddenViews() {
+        setHiddenViews(std::exchange(m_pendingHiddenViews, {}));
+        settleGroups();
+    }
     // The software chosen for the side panel (Config::sidebarApps): their buttons.
     // relayout: HOME is up (re-add them to the columns and wire navigation).
     void refreshSidebarApps(bool relayout = true);
@@ -1231,38 +1260,6 @@ private:
     std::shared_ptr<AutoThemeScreen>   m_autoThemeScreen;
     std::shared_ptr<ControllerTestScreen> m_controllerTest;
     std::shared_ptr<ProfileCarouselScreen> m_profileCarousel;
-    std::shared_ptr<LockScreen> m_lockScreen;
-    switchu::lockauth::LockAuthStore m_lockAuthStore;
-    std::shared_ptr<switchu::lockauth::LockAuthOverlay> m_lockAuthOverlay;
-    int m_lockAuthPendingMode = 0; // enroll target while verifying guard
-    enum class LockAuthFlow : std::uint8_t {
-        None,
-        Unlock,
-        Enroll,
-        Disable,
-        ChangeGuard,
-    };
-    LockAuthFlow m_lockAuthFlow = LockAuthFlow::None;
-    std::function<void()> m_lockAuthPendingAfterVerify;
-    bool m_lockAuthResumeIntent = false;
-    bool m_lockAuthPasswordConfirm = false;
-    std::string m_lockAuthPasswordFirst;
-    int m_lockAuthPasswordFails = 0;
-    float m_lockAuthPasswordLockout = 0.f;
-    void syncLockAuthToThemeShop();
-    void beginLockAuthEnroll(int mode);
-    void beginLockAuthDisable();
-    bool gateLockAuthSettingsChange(std::function<void()> afterVerify);
-    void handleLockAuthDone(switchu::lockauth::LockAuthOverlay::PendingAction action);
-    void promptLockAuthPassword();
-    void handleLockAuthPasswordAccepted(const std::string& value);
-    void handleLockAuthPasswordCancelled();
-    bool beginLockAuthOverlayOrPassword(switchu::lockauth::Mode mode, bool resumeIntent);
-    std::vector<switchu::lockfonts::Entry> m_lockClockFontEntries;
-    nxui::Widget* m_lockReturnFocus = nullptr;
-    std::uint64_t m_lockReturnTitleId = 0;
-    int m_lockExitCursorHoldFrames = 0;
-    bool m_lockViewActive = false;
     float m_sleepHoldSec = 0.f;
     std::shared_ptr<TextEntryScreen>      m_textEntry;
 
@@ -1392,6 +1389,7 @@ private:
     bool lockHidesHome() const;
     float m_lockClockTimer = 0.f;
     float m_lockIdleTimer = 0.f;
+    std::uint32_t m_lockFrost = 0; // Renderer::captures() when its background was blurred
     bool m_lockMusicShown = false;
     bool m_lockMusicPlaying = false;
     bool m_lockMusicKeep = false; // paused from the lock: its controls must stay
@@ -1990,8 +1988,6 @@ private:
     bool  m_audioInitPending = false;
     bool  m_audioHeldLogged  = false;
     bool m_fastReturnRequested = false;
-    bool m_startLocked = false; // MenuStartMode::LockScreen with suspended game
-    bool m_parentalLockActive = false; // PlayGuard / stock pctl play-timer lockout
     void requestParentalUnlock(switchu::smi::ParentalAuthMode mode,
                                std::uint64_t titleId = 0,
                                AccountUid uid = {});

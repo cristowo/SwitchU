@@ -633,6 +633,7 @@ void TabbedOverlayScreen::layoutTabChildren(const nxui::Rect& tr) {
     const float tabW = std::max(0.f, tr.width - kTabRailInset * 2.f);
     const bool peerSlots = railUsesPeerSlots();
     for (int i = 0; i < (int)tabChildren.size(); ++i) {
+        if (peerSlots) tabY += railGroupHeight(i);
         tabChildren[i]->setRect({tr.x + kTabRailInset, tabY, tabW, tabH});
         tabY += tabH + kTabCardGap + (peerSlots ? 0.f : tabBranchExtraHeight(i));
     }
@@ -991,7 +992,9 @@ void TabbedOverlayScreen::openPalette(ColorPalette::Request request) {
 void TabbedOverlayScreen::drawPalette(nxui::Renderer& ren, const nxui::Rect& panel, float opacity) {
     if (!m_palette.visible()) return;
     ren.drawRoundedRect(panel, nxui::Color(0.02f, 0.03f, 0.05f, 0.55f * opacity * m_palette.reveal()), kPanelRadius);
+    ren.gpuMark(2);
     m_palette.render(ren, panel, {m_font, m_smallFont, m_iconFont, m_theme}, opacity);
+    ren.gpuMark(3);
     if (m_palette.isOpen()) m_focusCursor.moveTo(m_palette.focusRect(), 14.f, 0.08f);
 }
 
@@ -1009,8 +1012,11 @@ void TabbedOverlayScreen::closeDropdown(bool animated) {
 
 
 float TabbedOverlayScreen::tabRailContentHeight() const {
-    if (railUsesPeerSlots())
-        return kTabRailInset * 2.f + kTabRowHeight * (float)topRailSlotCount();
+    if (railUsesPeerSlots()) {
+        float height = kTabRailInset * 2.f + kTabRowHeight * (float)topRailSlotCount();
+        for (int i = 0; i < topRailSlotCount(); ++i) height += railGroupHeight(i);
+        return height;
+    }
     float height = kTabRailInset * 2.f + kTabRowHeight * (float)m_tabs.size();
     for (int i = 0; i < (int)m_tabs.size(); ++i)
         height += tabBranchExtraHeight(i);
@@ -1088,6 +1094,9 @@ void TabbedOverlayScreen::onRender(nxui::Renderer& ren) {
     if (m_tabBar) m_tabBar->setRect(tabsRect(p));
     if (m_tabContent) m_tabContent->setRect(contentRect(p));
 
+    ren.gpuMark(0);
+    if (m_tabIndex >= 0 && m_tabIndex < static_cast<int>(m_tabs.size()))
+        s_shownTab = m_tabs[m_tabIndex].name;
     drawBackground(ren, p, opacity * 0.72f);
 
     if (opacity > 0.01f) {
@@ -1113,6 +1122,7 @@ void TabbedOverlayScreen::onRender(nxui::Renderer& ren) {
     }
 
     m_focusCursor.render(ren);
+    ren.gpuMark(1);
 }
 
 void TabbedOverlayScreen::onContentRender(nxui::Renderer& ren) {
@@ -1298,7 +1308,18 @@ void TabbedOverlayScreen::drawTabs(nxui::Renderer& ren, const nxui::Rect& panel,
                     ren.drawRect({x - 0.5f, y0, 1.f, h}, div);
             }
         } else if (railUsesPeerSlots()) {
+            for (int i = 0; i < slotCount; ++i) {
+                const std::string group = railGroupTitle(i);
+                if (group.empty() || !m_smallFont) continue;
+                const nxui::Rect first = tabChildren[i]->rect();
+                constexpr float kScale = 0.78f;
+                ren.drawText(group, {first.x + 14.f,
+                                     first.y - kTabCardGap * 0.5f - kRailGroupHeight * 0.5f
+                                         - m_smallFont->measure(group).y * kScale * 0.5f},
+                             m_smallFont, m_theme->textSecondary.withAlpha(0.9f * rowOpacity), kScale);
+            }
             for (int i = 0; i + 1 < slotCount; ++i) {
+                if (!railGroupTitle(i + 1).empty()) continue; // its title parts them
                 const nxui::Rect a = tabChildren[i]->rect();
                 const nxui::Rect b = tabChildren[i + 1]->rect();
                 if (a.width <= 1.f || b.width <= 1.f)

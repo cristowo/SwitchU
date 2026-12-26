@@ -499,6 +499,8 @@ void Renderer::drawText(const std::string& text, const Vec2& pos, Font* font,
     font->draw(*this, text, pos, color, scale);
 }
 
+void Renderer::gpuMark(int) {}
+
 void Renderer::captureToOffscreen(bool reuseIfValid) {
     (void)reuseIfValid;
     // No-op: SDL2 backend has no offscreen render targets.

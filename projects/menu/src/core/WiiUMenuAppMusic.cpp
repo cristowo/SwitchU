@@ -1689,8 +1689,11 @@ void WiiUMenuApp::updateLockMusic() {
         }
     }
     m_lockMusicShown = hasTrack && (m_lockMusicPlaying || m_lockMusicKeep || spotifyWaking());
-    // Bars and shapes move; otherwise only the clock does.
-    app().setIdlePresentStride((m_lockMusicShown && !lockMusicHidden()) || (m_config.lockShapes && !m_lockGameBackdrop) ? 0 : 6);
+    // Bars and shapes move; otherwise only the clock does. Saving power they
+    // are still, and it is only while a song changes.
+    const bool moves = m_config.batterySaver ? m_musicChanging || m_musicLoad > 0.01f
+        : (m_lockMusicShown && !lockMusicHidden()) || (m_config.lockShapes && !m_lockGameBackdrop);
+    app().setIdlePresentStride(moves ? 0 : 6);
 }
 
 void WiiUMenuApp::updateMusicBars(float dt) {
@@ -1701,7 +1704,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
         onScreen = true;
     if (m_quickSettings && m_quickSettings->isPlayerMode() && m_quickSettings->isActive())
         onScreen = true;
-    if (m_screenOff)
+    if (m_screenOff || m_config.batterySaver)
         onScreen = false;
 
     m_spotifyReconnecting = std::max(0.f, m_spotifyReconnecting - dt);
@@ -1711,7 +1714,7 @@ void WiiUMenuApp::updateMusicBars(float dt) {
         ? 0.f : std::max(0.f, m_spotifyWakeHold - dt);
     // Slowly, while it plays.
     if (m_lockScreenActive) {
-        if (m_lockMusicPlaying)
+        if (m_lockMusicPlaying && !m_config.batterySaver)
             m_faceLive.discAngle = m_lockDiscAngle = std::fmod(m_lockDiscAngle + dt * 1.9f, 6.2831853f); // ~18 rpm
         m_faceLive.arm += ((m_lockMusicPlaying ? 1.f : 0.f) - m_faceLive.arm) * std::min(1.f, dt * 3.f);
     }
@@ -2008,7 +2011,8 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     // freezes after "Close game"). Ask on a worker, use the answer when ready.
     m_networkPollIn -= dt;
     if (m_networkPollIn <= 0.f && m_battery && !m_netPoll.valid()) {
-        m_networkPollIn = 2.f;
+        // Saving power, with nobody there, less often.
+        m_networkPollIn = m_config.batterySaver && m_sinceInput > 5.f ? 10.f : 2.f;
         m_netPoll = m_threadPool.submit([this]() {
             m_networkHold.want(true); // asks again by itself if the console lets go
             auto& r = m_netPollResult;
@@ -2034,7 +2038,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
             if (through) m_netProbeMisses = 0;
         }
         if (!online) m_netProbeMisses = 0;
-        m_netProbeIn -= 2.f;
+        m_netProbeIn -= std::max(2.f, m_networkPollIn);
         if (online && !m_netProbe.valid() && m_netProbeIn <= 0.f) {
             m_netProbeIn = m_netProbeMisses > 0 ? 4.f : 20.f;
             m_netProbeResult = std::make_shared<std::atomic<int>>(-1);

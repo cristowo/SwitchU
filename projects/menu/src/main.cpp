@@ -3,6 +3,7 @@
 #include "core/WiiUMenuApp.hpp"
 #include "core/DebugLog.hpp"
 #include "core/Config.hpp"
+#include "core/ConfigBackup.hpp"
 #include "tutorial/TutorialActivity.hpp"
 #include "screen_fit.hpp"
 #include "usb/Mtp.hpp"
@@ -12,6 +13,7 @@
 #include <fmt/format.h>
 #ifdef SWITCHU_MENU
 #include <nxui/core/Renderer.hpp>
+#include <switchu/sd_commit.hpp>
 #include <switchu/smi_protocol.hpp>
 #include <switchu/file_log.hpp>
 #endif
@@ -712,6 +714,11 @@ int main(int argc, char* argv[]) {
     DebugLog::log("[main] TTF_Init");
     if (TTF_Init() < 0)
         DebugLog::log("[main] TTF_Init FAILED: %s", TTF_GetError());
+
+    if (switchu::backup::restoreIfAsked()) {
+        switchu::commitSdCard("backup restored");
+        DebugLog::log("[backup] copy of %s restored", switchu::backup::date().c_str());
+    }
 
     DebugLog::log("[main] creating app...");
     {

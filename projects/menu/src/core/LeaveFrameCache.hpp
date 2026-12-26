@@ -19,6 +19,7 @@ struct LeaveFrameSession {
     std::uint32_t homeOrientation = 0;  // HomeOrientation
     // Tile arrangement (slots / sort / sizes). Resume recaptures on mismatch.
     std::uint64_t layoutFingerprint = 0;
+    int group = -1; // of HOME's, the one on screen; -1: all of it
     // focusTitleId was opened from its side panel button: HOME returns there.
     bool fromSidebar = false;
 };

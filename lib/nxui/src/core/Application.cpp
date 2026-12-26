@@ -16,6 +16,7 @@ namespace {
 constexpr float kIdleHalfRateSec  = 2.f;   // no input for this long → 30 Hz
 constexpr float kIdleThirdRateSec = 30.f;  // → 20 Hz
 constexpr float kSavingHalfRateSec = 1.f, kSavingThirdRateSec = 5.f; // saving power
+constexpr float kSavingRestSec = 30.f; // and then → 10 Hz
 
 constexpr uint64_t kAsleepTickNs     = 50'000'000ULL;
 constexpr uint64_t kAsleepMaxWaitNs  = 500'000'000ULL;
@@ -407,7 +408,8 @@ void Application::run() {
                             && mode == AppletOperationMode_Console;
                     }
                     if (!docked)
-                        stride = idleSeconds >= (m_savingPower ? kSavingThirdRateSec : kIdleThirdRateSec) ? 3 : 2;
+                        stride = m_savingPower && idleSeconds >= kSavingRestSec ? 6
+                            : idleSeconds >= (m_savingPower ? kSavingThirdRateSec : kIdleThirdRateSec) ? 3 : 2;
                 }
                 const bool idle = stride == 2 || stride == 3;
                 const bool longIdle = stride == 3;
@@ -440,6 +442,8 @@ void Application::run() {
                     timing.afterMs = static_cast<float>(frameDone - presentDone) * tickToMs;
                     timing.totalMs = static_cast<float>(frameDone - nowTick) * tickToMs;
                     timing.gpuMs = m_gpu.gpuMs();
+                    timing.gpuWindowMs = m_gpu.partMs(0);
+                    timing.gpuLookMs = m_gpu.partMs(1);
                     m_frameObserver(timing);
                 }
 

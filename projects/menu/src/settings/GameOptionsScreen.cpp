@@ -168,8 +168,10 @@ void GameOptionsScreen::buildTabs() {
     }
 
     if (m_game.canMove) {
-        data.items.push_back(settings::shells::homeViewsRow(i18n.tr("game.show_in_desc",
-            "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view."),
+        data.items.push_back(settings::shells::homeViewsRow(!m_game.groups.empty()
+            ? i18n.tr("groups.show_in_desc", "Unticked, it leaves that view (+ there brings it back). In its groups it is always seen.")
+            : i18n.tr("game.show_in_desc",
+                "Untick one and it leaves it, still installed. To bring it back: here, or with + in that view."),
             m_game.hiddenViews, true, [this](unsigned hidden) {
                 m_game.hiddenViews = hidden;
                 if (m_hiddenViewsCb) m_hiddenViewsCb(static_cast<int>(hidden));
@@ -190,6 +192,11 @@ void GameOptionsScreen::buildTabs() {
         panel.onChange = [this](SettingItem&) { if (m_toggleSidebarCb) m_toggleSidebarCb(); };
         data.items.push_back(std::move(panel));
     }
+
+    settings::shells::addGroupRows(data, m_game.groups, [this](int group, bool in) {
+        m_game.groups[static_cast<std::size_t>(group)].in = in;
+        if (m_groupCb) m_groupCb(group, in);
+    });
 
     settings::tabs::addSection(data, i18n.tr("game.danger_zone", "Remove"));
     SettingItem erase;

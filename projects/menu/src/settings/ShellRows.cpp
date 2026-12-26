@@ -1,4 +1,5 @@
 #include "ShellRows.hpp"
+#include "tabs/TabBuilders.hpp"
 #include "widgets/FolderPalette.hpp"
 #include "widgets/GlossyIcon.hpp"
 #include "widgets/ThemeTone.hpp"
@@ -141,6 +142,21 @@ Item homeViewsRow(std::string description, unsigned hidden, bool row, std::funct
         change(out);
     };
     return it;
+}
+
+void addGroupRows(Tab& tab, const std::vector<GroupTick>& groups, std::function<void(int, bool)> change) {
+    if (groups.empty()) return;
+    settings::tabs::addSection(tab, nxui::I18n::instance().tr("groups.title", "Groups"));
+    for (int i = 0; i < static_cast<int>(groups.size()); ++i) {
+        const GroupTick& group = groups[static_cast<std::size_t>(i)];
+        Item it;
+        it.type = ItemType::Toggle;
+        it.label = group.name;
+        it.boolVal = group.in;
+        it.anim01 = group.in ? 1.f : 0.f;
+        it.onChange = [i, change](Item& self) { change(i, self.boolVal); };
+        tab.items.push_back(std::move(it));
+    }
 }
 
 SyncColor addColorRow(Tab& tab, TabbedOverlayScreen& screen, std::string description, ColorPalette::Request ask,

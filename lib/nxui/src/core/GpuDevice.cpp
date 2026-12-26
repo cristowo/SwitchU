@@ -67,7 +67,7 @@ bool GpuDevice::initialize() {
         m_idxOff[i]   = m_dataPool.alloc(IDX_BUF_SIZE, 256);
         m_vsUboOff[i] = m_dataPool.alloc(VS_UBO_SIZE, DK_UNIFORM_BUF_ALIGNMENT);
         m_fsUboOff[i] = m_dataPool.alloc(FS_UBO_SIZE * FS_UBO_RING, DK_UNIFORM_BUF_ALIGNMENT);
-        m_timeOff[i]  = m_dataPool.alloc(32, 256);
+        m_timeOff[i]  = m_dataPool.alloc(16 * (2 + 2 * kTimedParts), 256);
     }
     m_imgDescOff = m_dataPool.alloc(MAX_TEXTURES * sizeof(DkImageDescriptor), DK_IMAGE_DESCRIPTOR_ALIGNMENT);
     m_samDescOff = m_dataPool.alloc(MAX_SAMPLERS * sizeof(DkSamplerDescriptor), DK_SAMPLER_DESCRIPTOR_ALIGNMENT);
@@ -165,10 +165,16 @@ int GpuDevice::beginFrame() {
     // Each report is a value and then the time it was written at.
     if (m_timeWritten[m_slot]) {
         const auto* report = static_cast<const volatile uint64_t*>(m_dataPool.cpuAddr(m_timeOff[m_slot]));
-        const uint64_t start = report[1], end = report[3];
-        const uint64_t ns = end > start ? dkTimestampToNs(end - start) : 0;
-        m_gpuMs = ns < 1'000'000'000ULL ? static_cast<float>(ns) / 1e6f : 0.f;
+        const auto between = [report](int first) {
+            const uint64_t start = report[first * 2 + 1], end = report[first * 2 + 3];
+            const uint64_t ns = end > start ? dkTimestampToNs(end - start) : 0;
+            return ns < 1'000'000'000ULL ? static_cast<float>(ns) / 1e6f : 0.f;
+        };
+        m_gpuMs = between(0);
+        for (int i = 0; i < kTimedParts; ++i)
+            m_partMs[i] = (m_marked[m_slot] >> (i * 2) & 3u) == 3u ? between(2 + i * 2) : 0.f;
     }
+    m_marked[m_slot] = 0;
 
     // Reset command buffer and re-feed its memory (clear invalidates memory
     // tracking — following the deko3d sample framework pattern).
@@ -176,6 +182,11 @@ int GpuDevice::beginFrame() {
     m_cmdbuf[m_slot].addMemory(m_cmdPool[m_slot].block, 0, CMD_BUF_SIZE);
     m_cmdbuf[m_slot].reportCounter(DkCounter_Timestamp, m_dataPool.gpuAddr(m_timeOff[m_slot]));
     return m_slot;
+}
+
+void GpuDevice::mark(int mark) {
+    m_cmdbuf[m_slot].reportCounter(DkCounter_Timestamp, m_dataPool.gpuAddr(m_timeOff[m_slot]) + 16 * (2 + mark));
+    m_marked[m_slot] |= 1u << mark;
 }
 
 void GpuDevice::endFrame() {

@@ -1,3 +1,4 @@
+#include <switchu/sd_commit.hpp>
 #include "WiiUMenuApp.hpp"
 #include "settings/ShellRows.hpp"
 #include "widgets/ThemeTone.hpp"
@@ -312,7 +313,6 @@ void WiiUMenuApp::createSettings() {
                                         m_config.homeOrientationButton,
                                         m_config.homeOrientationCycle,
                                         m_config.separatePortraitLayout);
-    m_settings->setGridLayoutState(landscapeGridColumns(), landscapeGridRows());
     m_settings->setUiLanguageOverride(m_config.uiLanguageOverride);
     m_settings->setClockUse12HourState(m_config.clockUse12Hour);
     m_settings->setLockScreenState(m_config.lockScreenEnabled);
@@ -331,6 +331,8 @@ void WiiUMenuApp::createSettings() {
     m_settings->setMusicChipState(m_config.musicChipSources);
     m_settings->setTurntable3dState(m_config.turntable3d);
     m_settings->setGlassEffectsState(m_config.glassEffects);
+    m_settings->setBatterySaverState(m_config.batterySaver);
+    m_settings->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_settings->setLockPictureState(m_config.lockPicturePath);
     m_settings->setWebClockSyncState(m_config.webClockSyncEnabled);
     m_settings->setAccessibilityEnabledState(m_config.accessibilityEnabled);
@@ -504,9 +506,9 @@ void WiiUMenuApp::createSettings() {
         // left/right order all follow (placeMusicChip).
         placeMusicChip();
     });
+    m_settings->onBatterySaverChange([this](bool enabled) { applyBatterySaver(enabled); });
     m_settings->onGlassEffectsChange([this](bool enabled) {
-        m_config.glassEffects = enabled;
-        nxui::GlassPanel::setEffectsEnabled(enabled);
+        m_config.glassEffects = enabled; // (onUpdateAwake applies it)
     });
     m_settings->onLockPictureChange([this](const std::string& path) {
         m_config.lockPicturePath = path;
@@ -698,6 +700,20 @@ void WiiUMenuApp::createSettings() {
     m_settings->onRebootRequest([this]() {
         if (m_settings) m_settings->hide();
         m_launcher.reboot();
+    });
+    m_settings->onBackup([this]() {
+        flushSaves(); // what is on screen, not what was last written
+        char when[32] = "";
+        if (const auto now = m_clockService.refresh(); now.valid)
+            std::snprintf(when, sizeof(when), "%02u/%02u/%04u %02u:%02u",
+                          static_cast<unsigned>(now.calendar.day),
+                          static_cast<unsigned>(now.calendar.month),
+                          static_cast<unsigned>(now.calendar.year),
+                          static_cast<unsigned>(now.calendar.hour),
+                          static_cast<unsigned>(now.calendar.minute));
+        const bool ok = switchu::backup::save(when) && switchu::commitSdCard("backup");
+        DebugLog::log("[backup] saved=%d", ok ? 1 : 0);
+        return ok;
     });
     m_settings->onDialogRequest([this](const std::string& title,
                                        const std::string& msg,
@@ -1339,13 +1355,8 @@ void WiiUMenuApp::openHeroCustomize(std::uint64_t titleId,
             title = folder->name;
     }
     if (m_overlayLayer) {
-        // Keep LockScreen as the topmost overlay child when present.
         m_overlayLayer->removeChild(m_heroCustomize.get());
         m_overlayLayer->addChild(m_heroCustomize);
-        if (m_lockScreen) {
-            m_overlayLayer->removeChild(m_lockScreen.get());
-            m_overlayLayer->addChild(m_lockScreen);
-        }
     }
     m_heroCustomize->setCanvasSize(m_homeLayout.logicalW(), m_homeLayout.logicalH());
     m_heroCustomize->show(titleId, title);
@@ -1820,7 +1831,7 @@ void WiiUMenuApp::syncSteamGridDb() {
                 && isFolderTitleId(result.titleId)) {
                 auto* folder = m_folderStore.find(folderIdFromTitleId(result.titleId));
                 if (folder && !folder->logoFace && m_lookBack
-                    && m_lookBack->shape == switchu::folders::kFolderStyleCase) { // chosen for its lid
+                    && switchu::folders::folderStyleIsCase(m_lookBack->shape)) { // chosen for its lid
                     folder->logoFace = true;
                     saveFoldersOrReport("folder_logo_face");
                 }
@@ -2172,12 +2183,13 @@ void WiiUMenuApp::createFolderOptions() {
     m_folderOptions->onOpenCustomize([this](int tab) { openThemeShop(ThemeShopBack::Tile, tab); });
     m_folderOptions->onClosed([this]() {
         m_navigator.routeDidClose(switchu::navigation::Route::FolderOptions);
+        settleGroups();
         if (m_navigator.route() != switchu::navigation::Route::Home) return; // another screen took over
         paceShelfAfterOverlayClose();
-        if (focusTitle(folderTitleId(m_folderOptionsId))) {
-            if (auto* focused = m_grid->focusManager().current())
-                focusManager().setFocus(focused);
-        }
+        if (m_openFolderId == 0) // from inside it, back to the game it was on
+            focusTitle(folderTitleId(m_folderOptionsId));
+        if (auto* focused = m_grid->focusManager().current())
+            focusManager().setFocus(focused);
     });
 }
 
@@ -2495,30 +2507,10 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setConsoleSettings(m_settings.get());
     m_themeShop->setThreadPool(&m_threadPool);
     m_themeShop->setRenderContext(&app().gpu(), &app().renderer());
-    m_themeShop->setGridLayoutState(landscapeGridColumns(), landscapeGridRows(), m_homeCartridges);
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
-    m_themeShop->setBatterySaverState(m_config.batterySaver);
     m_themeShop->setThemeColorsState(m_config.themeColors);
-    m_themeShop->setLockScreenState(m_config.lockScreenEnabled);
-    m_themeShop->setPowerButtonAction(m_config.powerButtonAction);
-    m_themeShop->setLockScreenClockFontState(m_config.lockScreenClockFont);
-    m_themeShop->setLockClockFontContext(
-        SD_ASSETS,
-        m_loadedRegularFontPath.empty()
-            ? std::string(SD_ASSETS) + "/fonts/DejaVuSans.ttf"
-            : m_loadedRegularFontPath);
-    // Lock clock fonts: refreshThemeShopState fills them when the shop opens.
-    m_themeShop->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_themeShop->setIconContrastAdaptState(m_config.iconContrastAdapt);
-    m_themeShop->setLockScreenTransitionState(m_config.lockScreenTransition);
-    m_themeShop->setLockScreenZoomDirState(m_config.lockScreenZoomDir);
-    m_themeShop->setLockScreenWipeDirState(m_config.lockScreenWipeDir);
-    {
-        PerfProbe probeAuth("themeshop.refreshState lockAuth", 8);
-        syncLockAuthToThemeShop();
-    }
-    m_themeShop->setThemeLockClockFontOverrideState(m_config.themeLockClockFontOverride);
     m_themeShop->setThemeIconPackOverrideState(m_config.themeIconPackOverride);
     m_themeShop->setThemeMusicOverrideState(m_config.themeMusicOverride);
     m_themeShop->setThemeMusicAddToPlaylistState(m_config.themeMusicAddToPlaylist);
@@ -2552,7 +2544,6 @@ void WiiUMenuApp::createThemeShop() {
             });
     });
 
-    m_themeShop->onGridPickerOpen([this]() { openGridPicker(); });
     m_themeShop->onActionHintStyleChange([this](int style) {
         m_config.actionHintStyle = style == 0 ? "panel" : "capsules";
     });
@@ -2567,65 +2558,6 @@ void WiiUMenuApp::createThemeShop() {
         m_config.themeColors = enabled;
         queueConfigSave();
         syncThemeTones();
-    });
-    m_themeShop->onBatterySaverChange([this](bool enabled) {
-        applyBatterySaver(enabled);
-    });
-    m_themeShop->onLockScreenChange([this](bool enabled) {
-        if (m_config.lockScreenEnabled == enabled)
-            return;
-        m_config.lockScreenEnabled = enabled;
-        queueConfigSave();
-#ifdef SWITCHU_MENU
-        switchu::menu::smi_cmd::setLockScreen(enabled, m_lockPasswordSet);
-#endif
-    });
-    m_themeShop->onPowerButtonActionChange([this](int action) {
-        action = std::clamp(action, 0, 2);
-        if (m_config.powerButtonAction == action)
-            return;
-        m_config.powerButtonAction = action;
-        queueConfigSave();
-#ifdef SWITCHU_MENU
-        switchu::menu::smi_cmd::setLockScreen(m_config.lockScreenEnabled, m_lockPasswordSet);
-#endif
-    });
-    m_themeShop->onLockScreenClockFontChange([this](const std::string& id) {
-        if (m_config.lockScreenClockFont == id)
-            return;
-        m_config.lockScreenClockFont = id;
-        queueConfigSave();
-        applyLockScreenClockFont();
-    });
-    m_themeShop->onLockAuthSetup([this](int mode) {
-        beginLockAuthEnroll(mode);
-    });
-    m_themeShop->onLockAuthDisable([this]() {
-        beginLockAuthDisable();
-    });
-    m_themeShop->onLockAuthGuardChange([this](bool enabled) {
-        if (!m_lockAuthStore.isEnabled()) {
-            m_config.lockAuthGuardSettings = enabled;
-            queueConfigSave();
-            return;
-        }
-        if (!m_config.lockAuthGuardSettings && enabled) {
-            m_config.lockAuthGuardSettings = true;
-            queueConfigSave();
-            syncLockAuthToThemeShop();
-            return;
-        }
-        if (m_config.lockAuthGuardSettings && !enabled) {
-            gateLockAuthSettingsChange([this]() {
-                m_config.lockAuthGuardSettings = false;
-                queueConfigSave();
-                syncLockAuthToThemeShop();
-            });
-            syncLockAuthToThemeShop();
-            return;
-        }
-        m_config.lockAuthGuardSettings = enabled;
-        queueConfigSave();
     });
     m_themeShop->onAutoThemeOpen([this]() { openAutoThemeSettings(); });
     m_themeShop->onShowPageArrowsChange([this](bool enabled) {
@@ -2826,39 +2758,6 @@ void WiiUMenuApp::createThemeShop() {
         m_config.iconContrastAdapt = enabled;
         queueConfigSave();
         syncColourIconContrast();
-    });
-    m_themeShop->onLockScreenTransitionChange([this](int mode) {
-        mode = std::clamp(mode, 0, 3);
-        if (m_config.lockScreenTransition == mode)
-            return;
-        m_config.lockScreenTransition = mode;
-        queueConfigSave();
-        if (m_lockScreen)
-            m_lockScreen->setTransition(static_cast<LockScreen::Transition>(mode));
-    });
-    m_themeShop->onLockScreenZoomDirChange([this](int dir) {
-        dir = std::clamp(dir, 0, 1);
-        if (m_config.lockScreenZoomDir == dir)
-            return;
-        m_config.lockScreenZoomDir = dir;
-        queueConfigSave();
-        if (m_lockScreen)
-            m_lockScreen->setZoomDir(dir);
-    });
-    m_themeShop->onLockScreenWipeDirChange([this](int dir) {
-        dir = std::clamp(dir, 0, 3);
-        if (m_config.lockScreenWipeDir == dir)
-            return;
-        m_config.lockScreenWipeDir = dir;
-        queueConfigSave();
-        if (m_lockScreen)
-            m_lockScreen->setWipeDir(dir);
-    });
-    m_themeShop->onThemeLockClockFontOverrideChange([this](bool enabled) {
-        if (m_config.themeLockClockFontOverride == enabled)
-            return;
-        m_config.themeLockClockFontOverride = enabled;
-        queueConfigSave();
     });
     m_themeShop->onThemeIconPackOverrideChange([this](bool enabled) {
         if (m_config.themeIconPackOverride == enabled)
@@ -3062,10 +2961,6 @@ void WiiUMenuApp::reloadThemePresets() {
     }
     m_allPresets.insert(m_allPresets.end(), userPresets.begin(), userPresets.end());
     m_allPresets.insert(m_allPresets.end(), installedPackages.begin(), installedPackages.end());
-    // The font list walks every theme folder (140-190ms of SD). Only the Theme
-    // Shop shows it and opening it refreshes the list, so skip it at startup.
-    if (m_themeShop)
-        refreshLockClockFontEntries();
 }
 
 void WiiUMenuApp::startThemePackageTransfer(const ThemeCatalogClient::Entry& entry, bool installMode) {
@@ -3973,33 +3868,10 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
         PerfProbe probeTheme("themeshop.refreshState setTheme", 8);
         m_themeShop->setTheme(&m_theme);
     }
-    m_themeShop->setGridLayoutState(landscapeGridColumns(), landscapeGridRows(), m_homeCartridges);
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
-    m_themeShop->setBatterySaverState(m_config.batterySaver);
     m_themeShop->setThemeColorsState(m_config.themeColors);
-    m_themeShop->setLockScreenState(m_config.lockScreenEnabled);
-    m_themeShop->setPowerButtonAction(m_config.powerButtonAction);
-    m_themeShop->setLockScreenClockFontState(m_config.lockScreenClockFont);
-    m_themeShop->setLockClockFontContext(
-        SD_ASSETS,
-        m_loadedRegularFontPath.empty()
-            ? std::string(SD_ASSETS) + "/fonts/DejaVuSans.ttf"
-            : m_loadedRegularFontPath);
-    {
-        PerfProbe probeFonts("themeshop.refreshState lockClockFonts", 8);
-        refreshLockClockFontEntries();
-    }
-    m_themeShop->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_themeShop->setIconContrastAdaptState(m_config.iconContrastAdapt);
-    m_themeShop->setLockScreenTransitionState(m_config.lockScreenTransition);
-    m_themeShop->setLockScreenZoomDirState(m_config.lockScreenZoomDir);
-    m_themeShop->setLockScreenWipeDirState(m_config.lockScreenWipeDir);
-    {
-        PerfProbe probeAuth("themeshop.refreshState lockAuth", 8);
-        syncLockAuthToThemeShop();
-    }
-    m_themeShop->setThemeLockClockFontOverrideState(m_config.themeLockClockFontOverride);
     m_themeShop->setThemeIconPackOverrideState(m_config.themeIconPackOverride);
     m_themeShop->setThemeMusicOverrideState(m_config.themeMusicOverride);
     m_themeShop->setThemeMusicAddToPlaylistState(m_config.themeMusicAddToPlaylist);
@@ -4113,25 +3985,6 @@ void WiiUMenuApp::activateThemePreset(ThemePreset* preset, bool applyBundledSoun
     } else {
         DebugLog::log("[icon-pack] theme apply skipped (icon override off): preset=%s",
                       presetRef.c_str());
-    }
-
-    // Lock clock: optionally follow a theme that ships fonts.
-    if (m_config.themeLockClockFontOverride) {
-        std::string nextFontId;
-        if (!preset->fonts.regularPath.empty() || !preset->fonts.smallPath.empty()) {
-            nextFontId = "theme";
-        } else {
-            const auto packageFonts = switchu::lockfonts::themePackageEntries({*preset});
-            if (!packageFonts.empty())
-                nextFontId = packageFonts.front().id;
-        }
-        if (!nextFontId.empty() && m_config.lockScreenClockFont != nextFontId) {
-            m_config.lockScreenClockFont = nextFontId;
-            DebugLog::log("[lock] theme apply clock font=%s", nextFontId.c_str());
-            if (m_themeShop)
-                m_themeShop->setLockScreenClockFontState(nextFontId);
-            applyLockScreenClockFont();
-        }
     }
 
     queueConfigSave();
@@ -4585,14 +4438,6 @@ void WiiUMenuApp::applyThemeResources(const ThemePreset& preset) {
         }
         if (regularFontLoaded) {
             settingsLayoutNeedsRebuild = true;
-            applyLockScreenClockFont();
-            if (m_themeShop) {
-                m_themeShop->setLockClockFontContext(
-                    SD_ASSETS,
-                    m_loadedRegularFontPath.empty() || m_loadedRegularFontPath == "pl:shared"
-                        ? std::string(SD_ASSETS) + "/fonts/DejaVuSans.ttf"
-                        : m_loadedRegularFontPath);
-            }
         }
     } else {
         DebugLog::log("[theme-apply] regular font: path=%s exists=%d reloaded=%d loaded=%d",
@@ -5368,10 +5213,7 @@ void WiiUMenuApp::syncThemeTones() {
     tones::s_accent = accent;
     if (same || !m_grid) return;
     for (const auto& folder : m_folderStore.all()) refreshFolderPeekComposite(folder.id);
-    if (const auto* open = m_openFolderId != 0 ? m_folderStore.find(m_openFolderId) : nullptr) {
-        if (m_pageIndicator) m_pageIndicator->setActiveColor(folderTint(*open));
-        if (m_folderZoom) m_folderZoom->showStatic(folderPanelRect(), folderTint(*open));
-    }
+    dressOpenFolder();
     for (const auto& widget : m_widgetStore.all()) refreshWidgetIcon(widget.id);
 }
 

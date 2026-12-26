@@ -73,6 +73,7 @@ public:
     void onMusicChipChange(IntCb cb) { m_musicChipCb = std::move(cb); }
     void onTurntable3dChange(BoolCb cb) { m_turntable3dCb = std::move(cb); }
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
+    void onBatterySaverChange(BoolCb cb) { m_batterySaverCb = std::move(cb); }
     void onLockPictureChange(StringCb cb) { m_lockPictureCb = std::move(cb); }
     void onLockPasswordAction(VoidCb cb) { m_lockPasswordCb = std::move(cb); }
     void onLockPreview(VoidCb cb) { m_lockPreviewCb = std::move(cb); }
@@ -102,6 +103,8 @@ public:
     void onSleepRequest(VoidCb cb)      { m_sleepCb = std::move(cb); }
     void onShutdownRequest(VoidCb cb)   { m_shutdownCb = std::move(cb); }
     void onRebootRequest(VoidCb cb)     { m_rebootCb = std::move(cb); }
+    // Copies the settings (ConfigBackup.hpp); false when the card refused.
+    void onBackup(std::function<bool()> cb) { m_backupCb = std::move(cb); }
 
     void setWireframeState(bool enabled) { m_wireframeEnabled = enabled; }
     // Opening keeps every tab already built and shows it at once. Each one is
@@ -113,10 +116,6 @@ public:
     void backgroundTick();
     void startPreload() { m_preload = true; }
 
-    void setGridLayoutState(int columns, int rows) {
-        m_gridColumns = std::clamp(columns, 1, 8);
-        m_gridRows = std::clamp(rows, 1, 5);
-    }
     void setUiLanguageOverride(const std::string& tag) {
         m_uiLanguageOverride = tag.empty() ? "auto" : tag;
     }
@@ -143,6 +142,8 @@ public:
     void setMusicChipState(int sources) { m_musicChip = sources; }
     void setTurntable3dState(bool on) { m_turntable3d = on; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
+    void setBatterySaverState(bool enabled) { m_batterySaver = enabled; }
+    void setFrameTapLiteEngaged(bool engaged) { m_frameTapLiteEngaged = engaged; }
     void startLockPictures(); // reads the Album off the UI thread
     void setLockPictureState(const std::string& path) { m_lockPicturePath = path; }
     void setWebClockSyncState(bool enabled) {
@@ -210,6 +211,7 @@ private:
     IntCb m_musicChipCb;
     BoolCb m_turntable3dCb;
     BoolCb m_glassEffectsCb;
+    BoolCb m_batterySaverCb;
     StringCb m_lockPictureCb;
     VoidCb m_lockPasswordCb;
     VoidCb m_lockPreviewCb;
@@ -229,14 +231,13 @@ private:
     VoidCb m_sleepCb;
     VoidCb m_shutdownCb;
     VoidCb m_rebootCb;
+    std::function<bool()> m_backupCb;
 
     bool m_wireframeEnabled = false;
     HomeOrientation m_homeOrientation = HomeOrientation::Landscape0;
     bool m_homeOrientationButton = false;
     std::uint8_t m_homeOrientationCycle = kHomeOrientationCycleAll;
     bool m_separatePortraitLayout = false;
-    int m_gridColumns = 5;
-    int m_gridRows = 3;
     std::string m_uiLanguageOverride = "auto";
     bool m_clockUse12Hour = false;
     bool m_lockScreenEnabled = true;
@@ -257,6 +258,8 @@ private:
     int m_musicChip = 3;
     bool m_turntable3d = false;
     bool m_glassEffects = true;
+    bool m_batterySaver = false;
+    bool m_frameTapLiteEngaged = false;
     std::string m_lockPicturePath;
     std::vector<std::string> m_lockPictures; // the Album's newest, for its list
     std::future<std::vector<std::string>> m_lockPicturesTask;

@@ -68,7 +68,7 @@ void ContextMenu::show(const nxui::Rect& anchor, std::string title,
     m_items = std::move(items);
     m_touchSeen = false;
     m_selected = firstEnabled(selected);
-    m_scroll = 0;
+    if (!refresh) m_scroll = 0;
     m_visibleItems = std::min(kMaximumVisibleItems,
                               static_cast<int>(m_items.size()));
     m_onCancel = std::move(onCancel);
@@ -401,7 +401,9 @@ void ContextMenu::render(nxui::Renderer& renderer) {
     if (m_palette.isOpen()) {
         const nxui::Rect canvas{0.f, 0.f, m_canvasW, m_canvasH};
         renderer.drawRect(canvas, nxui::Color(0.02f, 0.04f, 0.06f, 0.62f * m_palette.reveal()));
+        renderer.gpuMark(2);
         m_palette.render(renderer, lookRoom(), {m_font, m_smallFont, m_iconFont, m_theme}, 1.f);
+        renderer.gpuMark(3);
         if (m_theme)
             renderer.drawRoundedRectOutline(m_palette.focusRect(), m_theme->cursorNormal.withAlpha(m_palette.reveal()), 14.f, 2.5f);
         return;

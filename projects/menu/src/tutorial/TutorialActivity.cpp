@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <utility>
 
 #ifdef SWITCHU_HOMEBREW
 static constexpr const char* TUTORIAL_ASSETS = "romfs:";
@@ -190,6 +191,12 @@ void TutorialActivity::buildSteps() {
             i18n.tr("tutorial.confirm.title", "Confirm"),
             i18n.tr("tutorial.confirm.body", "The A button confirms an action, launches a game, or opens the selected item."),
             i18n.tr("tutorial.confirm.objective", "Press A to validate this step.")
+        },
+        {
+            StepKind::Text,
+            i18n.tr("tutorial.buttons.title", "HOME buttons"),
+            i18n.tr("tutorial.buttons.body", "+  Menu: view, order, groups, create\nX  Options \xC2\xB7 Y  Move\n-  Order \xC2\xB7 hold: view\nL  Quick Settings\nR  Group \xC2\xB7 hold: shape and color\nZL / ZR  Page"),
+            ""
         },
         {
             StepKind::Text,
@@ -570,6 +577,9 @@ std::vector<std::string> TutorialActivity::wrapText(const std::string& text,
     for (char ch : text) {
         if (ch == ' ') {
             flushWord();
+        } else if (ch == '\n') {
+            flushWord();
+            lines.push_back(std::exchange(current, {}));
         } else {
             word.push_back(ch);
         }

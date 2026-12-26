@@ -7,6 +7,17 @@ PageIndicator::PageIndicator() {
     setPadding(10.f, 18.f, 10.f, 18.f);
 }
 
+void PageIndicator::setLabel(const std::string& label) {
+    if (label == m_label) return;
+    m_label = label;
+    m_geometryReady = false;
+    updateGeometryFromContent();
+}
+
+float PageIndicator::labelWidth() const {
+    return m_font && !m_label.empty() ? std::min(kLabelMaxW, m_font->measure(m_label).x * kLabelScale) : 0.f;
+}
+
 void PageIndicator::setPageCount(int total) {
     int clampedTotal = std::max(1, total);
     if (clampedTotal == m_total && m_geometryReady) return;
@@ -142,10 +153,20 @@ void PageIndicator::updateGeometryFromContent() {
 
 void PageIndicator::onContentRender(nxui::Renderer& ren) {
     nxui::Rect cr = contentRect();
-    if (m_total <= 1) return;
+    if (m_total <= 1 && m_label.empty()) return;
     if (showingMaps()) {
         renderMaps(ren);
         return;
+    }
+    if (const float width = labelWidth(); width > 0.f) {
+        const nxui::Vec2 size = m_font->measure(m_label);
+        const float scale = width / size.x;
+        const nxui::Color ink = m_theme ? m_theme->textPrimary : nxui::Color::white();
+        ren.drawText(m_label, {cr.x, cr.y + (cr.height - size.y * scale) * 0.5f}, m_font,
+                     ink.withAlpha(0.94f * m_opacity), scale);
+        if (m_total <= 1) return;
+        cr.x += width + kLabelGap;
+        cr.width -= width + kLabelGap;
     }
 
     constexpr float dotR = 4.f;
@@ -204,7 +225,8 @@ void PageIndicator::onContentRender(nxui::Renderer& ren) {
 }
 
 nxui::Vec2 PageIndicator::computeContentSize() const {
-    if (m_total <= 1) return {0.f, 0.f};
+    const float label = labelWidth();
+    if (m_total <= 1) return {label, label > 0.f ? 8.f : 0.f};
     if (showingMaps()) {
         const float w = miniWidth();
         const float count = static_cast<float>(m_maps.size());
@@ -217,5 +239,5 @@ nxui::Vec2 PageIndicator::computeContentSize() const {
 
     float dotsW = m_total * dotR * 2.f + (m_total - 1) * gap;
     float dotsH = dotR * 2.f;
-    return {dotsW, dotsH};
+    return {dotsW + (label > 0.f ? label + kLabelGap : 0.f), dotsH};
 }

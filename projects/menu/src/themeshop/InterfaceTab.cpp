@@ -22,28 +22,6 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     };
     addSection(i18n.tr("page_tools.view_grid", "Grid"));
-    const std::size_t gridIndex = t.items.size();
-    const auto gridSize = [&screen]() {
-        return std::to_string(screen.m_gridColumns) + " × " + std::to_string(screen.m_gridRows)
-            + (screen.m_gridOfCartridges
-               ? " · " + nxui::I18n::instance().tr("game.view_cartridges", "Shelf") : std::string());
-    };
-    // HOME grid size: the same picker as HOME's menu (+), so both
-    // places look and behave alike.
-    {
-        SettingItem it;
-        it.label = i18n.tr("page_tools.grid", "Grid size");
-        it.description = i18n.tr("themeshop.options.grid_desc",
-            "Columns and rows of HOME. Each size keeps its own order.");
-        it.type = ItemType::Action;
-        it.buttonLabel = gridSize();
-        it.onChange = [&screen](SettingItem&) {
-            if (screen.m_gridPickerOpenCb)
-                screen.m_gridPickerOpenCb();
-        };
-        t.items.push_back(std::move(it));
-    }
-
     {
         SettingItem it;
         it.label = i18n.tr("settings.display.page_arrows", "Page arrows");
@@ -75,7 +53,7 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
-    addSection(i18n.tr("themeshop.options.both_section", "In both views"));
+    addSection(i18n.tr("themeshop.options.both_section", "In every view"));
     {
         SettingItem it;
         it.label = i18n.tr("themeshop.options.theme_colors", "Theme colors");
@@ -139,9 +117,8 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
     addSection(i18n.tr("settings.sections.orientation", "HOME orientation"));
     const std::size_t firstCycle = settings::tabs::HomeRows::addOrientation(t, *screen.m_console);
 
-    t.onUpdate = [&screen, gridSize, gridIndex, firstCycle](Tab& tab, TabbedOverlayScreen&) {
+    t.onUpdate = [&screen, firstCycle](Tab& tab, TabbedOverlayScreen&) {
         settings::tabs::HomeRows::syncOrientation(tab, firstCycle, *screen.m_console);
-        tab.items[gridIndex].buttonLabel = gridSize();
     };
 
     return t;

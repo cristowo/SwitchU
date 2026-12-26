@@ -1037,14 +1037,12 @@ void TabbedOverlayScreen::handleTouch(nxui::Input& input) {
                 const int slotCount = topRailSlotCount();
                 const auto& tabChildren = m_tabBar->children();
                 for (int i = 0; i < (int)tabChildren.size() && i < slotCount; ++i) {
-                    if (tabChildren[i]->rect().contains(tx, ty)) {
+                    // With the gap around it; on the title of a group, none.
+                    const nxui::Rect r = tabChildren[i]->rect();
+                    if (ty >= r.y - 5.f && ty < r.bottom() + 5.f) {
                         idx = i;
                         break;
                     }
-                }
-                if (idx < 0 && slotCount > 0) {
-                    idx = (int)((ty - tr.y + m_tabScrollY - 14.f) / kTabRowHeight);
-                    idx = std::clamp(idx, 0, slotCount - 1);
                 }
             } else {
                 float cursorY = tr.y + 14.f - m_tabScrollY;
@@ -1441,18 +1439,22 @@ void TabbedOverlayScreen::onContentUpdate(float dt) {
         const float totalHeight = tabRailContentHeight();
         const float maxTabScroll = std::max(0.f, totalHeight - tr.height);
         float rowTop = 14.f;
-        if (railUsesPeerSlots())
-            rowTop += kTabRowHeight * (float)topRailFocusIndex();
-        else
+        float above = 10.f; // seen over it: the title of its group too
+        if (railUsesPeerSlots()) {
+            const int focused = topRailFocusIndex();
+            rowTop += kTabRowHeight * (float)focused;
+            for (int i = 0; i <= focused; ++i) rowTop += railGroupHeight(i);
+            above += railGroupHeight(focused);
+        } else
             for (int i = 0; i < m_tabIndex && i < (int)m_tabs.size(); ++i)
                 rowTop += kTabRowHeight + tabBranchExtraHeight(i);
         float rowBottom = rowTop + (kTabRowHeight - 10.f);
         if (tabBranchConsumesFocus())
             rowBottom += tabBranchExtraHeight(m_tabIndex);
-        const float viewTop = m_tabScrollTarget + 10.f;
+        const float viewTop = m_tabScrollTarget + above;
         const float viewBottom = m_tabScrollTarget + tr.height - 10.f;
         if (rowTop < viewTop)
-            m_tabScrollTarget = rowTop - 10.f;
+            m_tabScrollTarget = rowTop - above;
         else if (rowBottom > viewBottom)
             m_tabScrollTarget = rowBottom - tr.height + 10.f;
         m_tabScrollTarget = std::clamp(m_tabScrollTarget, 0.f, maxTabScroll);

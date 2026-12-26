@@ -81,6 +81,7 @@ public:
 
     void setMotionPaused(bool paused) { m_motionPaused = paused; }
     bool motionPaused() const { return m_motionPaused; }
+    bool moves() const { return !m_motionPaused && !m_shapes.empty(); }
 
     // Lite / Frame Tap: drop animated shapes only; theme wallpaper stays.
     void setLiteSuppressed(bool suppressed);

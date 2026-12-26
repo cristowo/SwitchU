@@ -38,7 +38,7 @@ public:
         // every other one (-). None, there is no such button.
         std::function<void(int shape, int color)> changeArt, applyAll;
         const char* applyAllKey = "palette.apply_all"; // its text
-        int logoShape = -1; // the one whose picture is its logo
+        std::vector<int> logoShapes; // those whose picture is their logo
     };
     struct Request {
         std::string title;

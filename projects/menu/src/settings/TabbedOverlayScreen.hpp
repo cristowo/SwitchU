@@ -32,6 +32,7 @@ class ThemeShopCommunityTab;
 class TabbedOverlayScreen : public nxui::GlassWidget {
 public:
     friend class settings::tabs::SystemTab;
+    inline static std::string s_shownTab; // the last one drawn, for the frame log
 
     enum class ScreenMode {
         Settings,
@@ -237,7 +238,7 @@ public:
         std::string              infoText;
         float                    anim01 = 0.f;
         bool                     wrapLabel = false;
-        // Optional large sample under the row (Theme Shop lock clock fonts).
+        // Room for something under the text (drawExtra, the checks).
         float                    extraHeight = 0.f;
         // Draws in the extraHeight strip under the text (a preview).
         std::function<void(nxui::Renderer&, const nxui::Rect&, const nxui::Theme&, float opacity)> drawExtra;
@@ -248,8 +249,6 @@ public:
         std::function<void(nxui::Renderer&, const nxui::Rect&, float opacity)> picture;
         // Of an action, its colour beside the button's text: it opens the palette.
         std::function<nxui::Color()> swatch;
-        nxui::Font*              previewFont = nullptr;
-        std::string              previewText;
         // Destructive actions (delete/uninstall/wipe) — red link, no chevron.
         bool                     destructive = false;
         // When true, description draws in alert red (e.g. High hero quality cost).
@@ -328,7 +327,7 @@ public:
 
     // Customize's tabs, in its order (ThemeShopScreen::buildTabs): the other
     // screens link to them.
-    enum CustomizeTab { kThemeChangeTab = 2, kEffectsTab, kHomeTab, kCoversTab, kFoldersTab, kArtworkTab, kLockTab };
+    enum CustomizeTab { kThemeChangeTab = 2, kHomeTab, kCoversTab, kFoldersTab, kArtworkTab, kEffectsTab, kLockTab };
     void onOpenCustomize(IntCb cb) { m_openCustomizeCb = std::move(cb); }
     // The row left where an option was: opens its new place.
     SettingItem movedRow(std::string label, CustomizeTab tab);
@@ -385,6 +384,9 @@ protected:
             return TabGlyph::None;
         return m_tabs[(size_t)slot].glyph;
     }
+    // Title of the group that this slot begins (side rail only); empty, none.
+    virtual std::string railGroupTitle(int slot) const { (void)slot; return {}; }
+    float railGroupHeight(int slot) const { return railGroupTitle(slot).empty() ? 0.f : kRailGroupHeight; }
     virtual std::string topRailSlotTitle(int slot) const {
         if (slot < 0 || slot >= (int)m_tabs.size())
             return {};
@@ -480,6 +482,7 @@ protected:
     // Stacked Cap/Used/Available rows inside a side-by-side storage column.
     static constexpr float kInfoDeckSideRowH = 30.f;
     static constexpr float kTabRowHeight  = 58.f;
+    static constexpr float kRailGroupHeight = 30.f;
     static constexpr float kTabRailInset  = 14.f;
     static constexpr float kPanelRadius   = 26.f;
     static constexpr float kInnerPad      = 30.f;

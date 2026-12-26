@@ -84,6 +84,9 @@ int main() {
     for (int i = 0; i < switchu::folders::kFolderStyleCount; ++i)
         assert(switchu::folders::kFolderStylesShown[switchu::folders::folderStylePlace(i)].style == i);
     assert(switchu::folders::kFolderStylesShown[1].style == switchu::folders::kFolderStyleCase);
+    assert(switchu::folders::folderStyleIsSolid(switchu::folders::kFolderStyleCaseSquare)
+           && !switchu::folders::folderStyleSupportsCover(switchu::folders::kFolderStyleCaseSquare));
+    assert(rowTile(RowShape::Disc).width == rowTile(RowShape::Disc).height); // the square case's
     { // A fold: the line stays, what is under it comes to the eye, and it unfolds.
         nxui::Tilt tilt({0.f, 0.f}, {0.f, 0.f});
         const auto flat = tilt.project(10.f, 60.f, 0.f);

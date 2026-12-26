@@ -130,6 +130,10 @@ struct OpenCase {
 /// The art of a game that stands for any other, in a preview.
 nxui::Color schematicGame(int index, float opacity);
 
+/// How much of the folder's colour the plate behind its games has, and its edge.
+inline constexpr float kPlateTint = 0.28f;
+inline constexpr float kPlateEdge = 0.55f;
+
 /// Drawn in `bounds`, which is not `full` while the folder opens or closes.
 void drawOpenCase(nxui::Renderer& ren, const OpenCase& plan, const nxui::Rect& bounds, float radius,
                   const nxui::Color& accent, float opacity);

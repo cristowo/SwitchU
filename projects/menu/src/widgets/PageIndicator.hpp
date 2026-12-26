@@ -1,8 +1,10 @@
 #pragma once
 #include <nxui/widgets/GlassWidget.hpp>
 #include <nxui/Theme.hpp>
+#include <nxui/core/Font.hpp>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 class PageIndicator : public nxui::GlassWidget {
@@ -10,6 +12,9 @@ public:
     PageIndicator();
 
     void setTheme(const nxui::Theme* theme) { m_theme = theme; }
+    void setFont(nxui::Font* font) { m_font = font; }
+    // Before the dots, or alone with one page: the group of HOME on screen.
+    void setLabel(const std::string& label);
     void setPageCount(int total);
     void setCurrentPage(int page);
     // Keep the glass pill sized to the dots; only the canvas width / Y move.
@@ -40,6 +45,7 @@ private:
     void updateGeometryFromContent();
     bool showingMaps() const { return m_editing && !m_maps.empty(); }
     float miniWidth() const;
+    float labelWidth() const;
     void renderMaps(nxui::Renderer& ren);
 
     // Soft pop on the newly active dot when the page changes, so the pill
@@ -57,6 +63,8 @@ private:
     float m_layoutWidth = 1280.f;
     bool m_geometryReady = false;
     const nxui::Theme* m_theme = nullptr;
+    nxui::Font* m_font = nullptr;
+    std::string m_label;
     std::vector<std::vector<MiniTile>> m_maps;
     int m_mapColumns = 1;
     int m_mapRows = 1;
@@ -65,4 +73,7 @@ private:
     static constexpr float kMiniMinW = 26.f;
     static constexpr float kMiniGap = 8.f;
     static constexpr float kStripMaxW = 900.f;
+    static constexpr float kLabelScale = 0.72f;
+    static constexpr float kLabelMaxW = 180.f;
+    static constexpr float kLabelGap = 14.f; // to the dots
 };

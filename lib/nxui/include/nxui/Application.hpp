@@ -42,6 +42,7 @@ struct FrameTiming {
     float afterMs = 0.f;
     float totalMs = 0.f;
     float gpuMs = 0.f;     // of a frame or two before this one
+    float gpuWindowMs = 0.f, gpuLookMs = 0.f; // of it: an open window, the look in it
 };
 
 class Application {

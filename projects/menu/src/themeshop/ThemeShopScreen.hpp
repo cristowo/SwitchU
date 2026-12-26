@@ -7,7 +7,6 @@
 #include "sidebar/StripLayout.hpp"
 #include "steamgriddb/BulkPlan.hpp"
 #include "widgets/AdaptiveIconLoad.hpp"
-#include "widgets/LockClockFonts.hpp"
 
 #include <nxui/core/Input.hpp>
 #include <nxui/core/Texture.hpp>
@@ -34,7 +33,6 @@ class CoversTab;
 class FoldersTab;
 class ArtworkTab;
 class EffectsTab;
-class LockScreenTab;
 }
 
 namespace nxui {
@@ -80,27 +78,10 @@ public:
     ThemeShopScreen();
     ~ThemeShopScreen() override = default;
 
-    void onGridPickerOpen(VoidCb cb)     { m_gridPickerOpenCb = std::move(cb); }
     void onActionHintStyleChange(IntCb cb) { m_actionHintStyleCb = std::move(cb); }
     void onSortLargeTilesChange(BoolCb cb) { m_sortLargeTilesCb = std::move(cb); }
     void onThemeColorsChange(BoolCb cb) { m_themeColorsCb = std::move(cb); }
-    void onBatterySaverChange(BoolCb cb) { m_batterySaverCb = std::move(cb); }
-    void onLockScreenChange(BoolCb cb) { m_lockScreenCb = std::move(cb); }
-    void onPowerButtonActionChange(IntCb cb) { m_powerButtonActionCb = std::move(cb); }
-    void onLockScreenClockFontChange(StringCb cb) { m_lockScreenClockFontCb = std::move(cb); }
     void onIconContrastAdaptChange(BoolCb cb) { m_iconContrastAdaptCb = std::move(cb); }
-    void onLockScreenTransitionChange(IntCb cb) {
-        m_lockScreenTransitionCb = std::move(cb);
-    }
-    void onLockScreenZoomDirChange(IntCb cb) { m_lockScreenZoomDirCb = std::move(cb); }
-    void onLockScreenWipeDirChange(IntCb cb) { m_lockScreenWipeDirCb = std::move(cb); }
-    void onLockAuthModeChange(IntCb cb) { m_lockAuthModeCb = std::move(cb); }
-    void onLockAuthGuardChange(BoolCb cb) { m_lockAuthGuardCb = std::move(cb); }
-    void onLockAuthSetup(IntCb cb) { m_lockAuthSetupCb = std::move(cb); } // mode to enroll
-    void onLockAuthDisable(VoidCb cb) { m_lockAuthDisableCb = std::move(cb); }
-    void onThemeLockClockFontOverrideChange(BoolCb cb) {
-        m_themeLockClockFontOverrideCb = std::move(cb);
-    }
     void onThemeIconPackOverrideChange(BoolCb cb) {
         m_themeIconPackOverrideCb = std::move(cb);
     }
@@ -196,46 +177,9 @@ public:
     CatalogSortMode catalogSortMode() const { return m_catalogSortMode; }
     void cycleCatalogSortMode();
 
-    void setGridLayoutState(int columns, int rows, bool cartridges) {
-        m_gridOfCartridges = cartridges;
-        m_gridColumns = std::clamp(columns, 1, 8);
-        m_gridRows = std::clamp(rows, 1, 5);
-    }
     void setSortLargeTilesState(bool enabled) { m_sortLargeTiles = enabled; }
     void setThemeColorsState(bool enabled) { m_themeColors = enabled; }
-    void setBatterySaverState(bool enabled) { m_batterySaver = enabled; }
-    void setLockScreenState(bool enabled) { m_lockScreenEnabled = enabled; }
-    void setPowerButtonAction(int action) { m_powerButtonAction = action; }
-    void setLockScreenClockFontState(std::string id) { m_lockScreenClockFont = std::move(id); }
-    void setLockClockFontContext(std::string assetsRoot, std::string themeFontPath) {
-        if (themeFontPath != m_lockClockThemeFontPath)
-            m_lockClockPreviewFonts.erase("theme");
-        m_lockClockAssetsRoot = std::move(assetsRoot);
-        m_lockClockThemeFontPath = std::move(themeFontPath);
-    }
-    void setLockClockFontEntries(std::vector<switchu::lockfonts::Entry> entries) {
-        m_lockClockFontEntries = std::move(entries);
-    }
-    nxui::Font* ensureLockClockPreviewFont(const std::string& id);
-    void setFrameTapLiteEngaged(bool engaged) { m_frameTapLiteEngaged = engaged; }
     void setIconContrastAdaptState(bool enabled) { m_iconContrastAdapt = enabled; }
-    void setLockScreenTransitionState(int mode) {
-        m_lockScreenTransition = std::clamp(mode, 0, 3);
-    }
-    void setLockScreenZoomDirState(int dir) {
-        m_lockScreenZoomDir = std::clamp(dir, 0, 1);
-    }
-    void setLockScreenWipeDirState(int dir) {
-        m_lockScreenWipeDir = std::clamp(dir, 0, 3);
-    }
-    void setLockAuthModeState(int mode) {
-        m_lockAuthMode = std::clamp(mode, 0, 4);
-    }
-    void setLockAuthGuardState(bool enabled) { m_lockAuthGuardSettings = enabled; }
-    void setLockAuthEnabledState(bool enabled) { m_lockAuthEnabled = enabled; }
-    void setThemeLockClockFontOverrideState(bool enabled) {
-        m_themeLockClockFontOverride = enabled;
-    }
     void setThemeIconPackOverrideState(bool enabled) {
         m_themeIconPackOverride = enabled;
     }
@@ -364,6 +308,7 @@ protected:
     int topRailSlotCount() const override;
     TabGlyph topRailSlotGlyph(int slot) const override;
     std::string topRailSlotTitle(int slot) const override;
+    std::string railGroupTitle(int slot) const override;
     int topRailFocusIndex() const override;
     void activateTopRailSlot(int slot) override;
     int shelfGridCols() const;
@@ -385,7 +330,6 @@ private:
     friend class themeshop::tabs::InterfaceTab;
     friend class themeshop::tabs::CoversTab;
     friend class themeshop::tabs::ArtworkTab;
-    friend class themeshop::tabs::LockScreenTab;
 
     enum class PreviewPhase {
         Idle,
@@ -556,23 +500,10 @@ private:
     void trimCommunityPreviewCache(bool pressure = false);
     int previewUploadsBudgetThisFrame() const;
 
-    VoidCb m_gridPickerOpenCb;
     IntCb m_actionHintStyleCb;
     BoolCb m_sortLargeTilesCb;
     BoolCb m_themeColorsCb;
-    BoolCb m_batterySaverCb;
-    BoolCb m_lockScreenCb;
-    IntCb m_powerButtonActionCb;
-    StringCb m_lockScreenClockFontCb;
     BoolCb m_iconContrastAdaptCb;
-    IntCb m_lockScreenTransitionCb;
-    IntCb m_lockScreenZoomDirCb;
-    IntCb m_lockScreenWipeDirCb;
-    IntCb m_lockAuthModeCb;
-    BoolCb m_lockAuthGuardCb;
-    IntCb m_lockAuthSetupCb;
-    VoidCb m_lockAuthDisableCb;
-    BoolCb m_themeLockClockFontOverrideCb;
     BoolCb m_themeIconPackOverrideCb;
     BoolCb m_themeMusicOverrideCb;
     BoolCb m_themeMusicAddToPlaylistCb;
@@ -624,29 +555,10 @@ private:
     VoidCb m_netConnectCb;
     StringCb m_searchRequestCb;
 
-    int m_gridColumns = 5;
-    int m_gridRows = 3;
-    bool m_gridOfCartridges = false; // that size is of the cartridges' own grid
     int m_actionHintStyle = 1;
     bool m_sortLargeTiles = true;
-    bool m_batterySaver = false;
     bool m_themeColors = false;
-    bool m_lockScreenEnabled = false;
-    int m_powerButtonAction = 0;
-    std::string m_lockScreenClockFont;
-    std::string m_lockClockAssetsRoot;
-    std::string m_lockClockThemeFontPath;
-    std::vector<switchu::lockfonts::Entry> m_lockClockFontEntries;
-    std::unordered_map<std::string, std::unique_ptr<nxui::Font>> m_lockClockPreviewFonts;
-    bool m_frameTapLiteEngaged = false;
     bool m_iconContrastAdapt = true;
-    int m_lockScreenTransition = 0;
-    int m_lockScreenZoomDir = 0;
-    int m_lockScreenWipeDir = 1;
-    int m_lockAuthMode = 0;
-    bool m_lockAuthGuardSettings = true;
-    bool m_lockAuthEnabled = false;
-    bool m_themeLockClockFontOverride = true;
     bool m_themeIconPackOverride = true;
     bool m_themeMusicOverride = true;
     bool m_themeMusicAddToPlaylist = true;

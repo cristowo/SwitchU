@@ -566,6 +566,12 @@ void Renderer::captureToOffscreen(bool reuseIfValid) {
     cmd.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
 
     m_reusableOffscreenCaptureValid = reuseIfValid;
+    ++m_captures;
+}
+
+void Renderer::gpuMark(int mark) {
+    flush();
+    m_gpu.mark(mark);
 }
 
 bool Renderer::downloadFramebufferRgba(std::vector<uint8_t>& outRgba,
@@ -834,6 +840,7 @@ void Renderer::addQuad(float x0, float y0, float x1, float y1,
                         float u0, float v0, float u1, float v1,
                         const Color& c)
 {
+    if (c.a <= 0.f && m_curShader == ShaderProgram::Basic) return; // nothing to see, and it costs the same
     if (m_vtxCount + 6 > GpuDevice::MAX_VERTICES) flush();
     addVertex(x0, y0, u0, v0, c);
     addVertex(x1, y0, u1, v0, c);
@@ -1041,9 +1048,27 @@ void Renderer::endShape() {
 
 void Renderer::drawRoundedMasked(const Rect& dest, float radius, const Color& color,
                                  const Rect& uv, float thickness) {
+    const auto quad = [&](float x0, float y0, float x1, float y1) {
+        const auto u = [&](float x) { return uv.x + uv.width * (x - dest.x) / dest.width; };
+        const auto v = [&](float y) { return uv.y + uv.height * (y - dest.y) / dest.height; };
+        addQuad(x0, y0, x1, y1, u(x0), v(y0), u(x1), v(y1), color);
+    };
     beginShape(dest, radius, thickness);
-    addQuad(dest.x, dest.y, dest.right(), dest.bottom(),
-            uv.x, uv.y, uv.right(), uv.bottom(), color);
+    // The shader works out the soft edge for every pixel. The middle of a big
+    // one is two pixels or more from it: a plain quad gives the same, for less.
+    constexpr float kEdge = 2.f, kWorthIt = 20000.f;
+    const float x0 = dest.x + kEdge, x1 = dest.right() - kEdge;
+    const float y0 = dest.y + std::max(radius, kEdge), y1 = dest.bottom() - std::max(radius, kEdge);
+    if (thickness > 0.f || m_tilted || x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) < kWorthIt) {
+        quad(dest.x, dest.y, dest.right(), dest.bottom());
+    } else {
+        quad(dest.x, dest.y, dest.right(), y0);
+        quad(dest.x, y1, dest.right(), dest.bottom());
+        quad(dest.x, y0, x0, y1);
+        quad(x1, y0, dest.right(), y1);
+        m_shapeRadius = 0.f;
+        quad(x0, y0, x1, y1);
+    }
     endShape();
 }
 

@@ -626,9 +626,14 @@ void WidgetEditScreen::addOnHome(Tab& tab) {
                                    tr("widget.move", "Move"), Ask::Move));
     if (m_host.hiddenViews)
         tab.items.push_back(settings::shells::homeViewsRow(
-            tr("widget.show_in_desc", "Untick one and it leaves it. To bring it back: here, or with + in that view."),
+            m_host.groups && !m_host.groups(m_widget).empty()
+                ? tr("groups.show_in_desc", "Unticked, it leaves that view (+ there brings it back). In its groups it is always seen.")
+                : tr("widget.show_in_desc", "Untick one and it leaves it. To bring it back: here, or with + in that view."),
             m_host.hiddenViews(m_widget), !supportedSizes(m_widget.type, AppLayoutMode::DynamicLine).empty(),
             [this](unsigned hidden) { if (m_host.hide) m_host.hide(m_widget, hidden); }));
+    if (m_host.groups)
+        settings::shells::addGroupRows(tab, m_host.groups(m_widget),
+            [this](int group, bool in) { if (m_host.setGroup) m_host.setGroup(m_widget, group, in); });
 }
 
 TabbedOverlayScreen::Tab WidgetEditScreen::frameTab() {

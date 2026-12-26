@@ -578,6 +578,7 @@ void IconGrid::dress(GlossyIcon& icon, float turn) const {
 }
 
 RowTile IconGrid::rowTileOf(const GlossyIcon& icon) const {
+    if (icon.isSquareCase()) return rowTile(isShell(m_rowShape) ? RowShape::Disc : RowShape::Square);
     const bool shell = isCartridge(icon);
     if (shell && m_rowShape == RowShape::Mixed)
         return mixedTile(icon.isCardCase() ? RowShape::Cartridge : icon.ownShell());

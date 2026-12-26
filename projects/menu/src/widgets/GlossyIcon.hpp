@@ -158,8 +158,9 @@ public:
     // A folder drawn as a case for cards: it turns with the shells of the row.
     bool isCardCase() const {
         return m_entryKind == GridEntryKind::Folder
-            && m_folderStyleIndex == switchu::folders::kFolderStyleCase;
+            && switchu::folders::folderStyleIsCase(m_folderStyleIndex);
     }
+    bool isSquareCase() const { return isCardCase() && m_folderStyleIndex == switchu::folders::kFolderStyleCaseSquare; }
     bool isFolder3d() const {
         return m_entryKind == GridEntryKind::Folder && m_folderStyleIndex == switchu::folders::kFolderStyle3d;
     }

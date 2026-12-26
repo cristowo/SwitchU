@@ -40,6 +40,9 @@
 
 - **Carátulas para todos los juegos de una vez**, desde SteamGridDB: [así se ve](screenshots/covers.jpg).
 - **Carpetas con su propia cuadrícula**: [así se ve](screenshots/folder.jpg).
+- **Cartuchos, cajas y discos en 3D**, en una fila o en la estantería: mantén **R** sobre un juego para cambiarlos.
+- **Grupos de juegos que cambian con R**, sin sacar nada de HOME: [las reglas](docs/GRUPOS.md).
+- **Copia de seguridad** de tus ajustes, tu orden y tus widgets, en Ajustes → Sistema.
 - **Medallas por tus horas de juego**, calculadas con el registro de la propia consola.
 - **Cinco temas propios**, las charcas: con luna, dorada, con lluvia, verde y nevada. Luciérnagas, lluvia y nieve animadas, que pueden cambiar solas según la hora.
 

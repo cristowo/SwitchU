@@ -52,4 +52,9 @@ ColorChoices shellColorChoices(bool ofOneGame);
 // is out of (homeViewBit); `row`: whether the one-row view can show it.
 Item homeViewsRow(std::string description, unsigned hidden, bool row, std::function<void(unsigned)> change);
 
+// HOME's groups, and whether it is in each: a section with a switch for each one,
+// nothing without groups.
+struct GroupTick { std::string name; bool in = false; };
+void addGroupRows(Tab& tab, const std::vector<GroupTick>& groups, std::function<void(int group, bool in)> change);
+
 } // namespace settings::shells

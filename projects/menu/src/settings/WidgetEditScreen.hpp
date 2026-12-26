@@ -3,6 +3,7 @@
 // kinds on the left; one that exists has there what a game has: what it is and
 // how it is on HOME, its size and, a photo, its frame and its artwork.
 
+#include "ShellRows.hpp"
 #include "TabbedOverlayScreen.hpp"
 #include "widgets/WidgetFace.hpp"
 
@@ -53,6 +54,8 @@ public:
         std::function<void(const Widget&, Format)> clearArt;
         std::function<unsigned(const Widget&)> hiddenViews; // homeViewBit()
         std::function<void(const Widget&, unsigned)> hide;
+        std::function<std::vector<settings::shells::GroupTick>(const Widget&)> groups;
+        std::function<void(const Widget&, int group, bool in)> setGroup;
     };
 
     WidgetEditScreen();

@@ -147,6 +147,29 @@ int freeSpot(const std::vector<bool>& taken, int columns, int rows, WidgetSize s
     return -1;
 }
 
+std::vector<int> packTiles(const std::vector<WidgetSize>& sizes, int columns, int rows) {
+    columns = std::max(1, columns);
+    rows = std::max(1, rows);
+    std::vector<int> cells;
+    std::vector<bool> taken;
+    for (std::size_t i = 0; i < sizes.size(); ++i) {
+        const WidgetSize size{std::clamp(sizes[i].columns, 1, columns), std::clamp(sizes[i].rows, 1, rows)};
+        int spot = freeSpot(taken, columns, rows, size, 0);
+        if (spot < 0) {
+            spot = static_cast<int>(taken.size());
+            taken.resize(taken.size() + static_cast<std::size_t>(columns * rows), false);
+            cells.resize(taken.size(), kFreeCell);
+        }
+        for (int y = 0; y < size.rows; ++y)
+            for (int x = 0; x < size.columns; ++x) {
+                const auto at = static_cast<std::size_t>(spot + y * columns + x);
+                taken[at] = true;
+                cells[at] = x == 0 && y == 0 ? static_cast<int>(i) : kCoveredCell;
+            }
+    }
+    return cells;
+}
+
 namespace {
 
 struct Tile {

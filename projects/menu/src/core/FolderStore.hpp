@@ -17,11 +17,13 @@ inline constexpr int kFolderStyleManila = 5;
 inline constexpr int kFolderStyleLabel = 6;
 inline constexpr int kFolderStyleCase = 7;
 inline constexpr int kFolderStyle3d = 8;
-inline constexpr int kFolderStyleCount = 9;
+inline constexpr int kFolderStyleCaseSquare = 9; // the case, that in the one-row view is as wide as it is tall
+inline constexpr int kFolderStyleCount = 10;
 // In the order they are gone through, each with its text.
 struct FolderStyleName { int style; const char *key, *name; };
 inline constexpr FolderStyleName kFolderStylesShown[kFolderStyleCount] = {
     {kFolderStyleClassic, "folder.style_classic", "Classic"}, {kFolderStyleCase, "folder.style_case", "Card case"},
+    {kFolderStyleCaseSquare, "folder.style_case_square", "Square card case"},
     {kFolderStyle3d, "folder.style_3d", "3D folder"}, {kFolderStyleSimple, "folder.style_simple", "Simple"},
     {kFolderStyleMinimal, "folder.style_minimal", "Minimal"}, {kFolderStyleTab, "folder.style_tab", "Tab"},
     {kFolderStyleRing, "folder.style_ring", "Ring"}, {kFolderStyleManila, "folder.style_manila", "Manila"},
@@ -34,17 +36,20 @@ constexpr int folderStylePlace(int style) {
 inline constexpr int kDefaultFolderStyle = kFolderStyleClassic;
 inline constexpr int kMaxFolderPages = 8;
 
+constexpr bool folderStyleIsCase(int styleIndex) {
+    return styleIndex == kFolderStyleCase || styleIndex == kFolderStyleCaseSquare;
+}
 // A folder with a front panel: its games go on it. Flat, or in 3D.
 inline bool folderStyleHasPanel(int styleIndex) {
     return styleIndex == kFolderStyleClassic || styleIndex == kFolderStyle3d;
 }
 // It turns in space, with no tile behind it, and opens when it is the focused one.
 inline bool folderStyleIsSolid(int styleIndex) {
-    return styleIndex == kFolderStyleCase || styleIndex == kFolderStyle3d;
+    return folderStyleIsCase(styleIndex) || styleIndex == kFolderStyle3d;
 }
 
 inline bool folderStyleSupportsCover(int styleIndex) {
-    return !folderStyleHasPanel(styleIndex) && styleIndex != kFolderStyleCase;
+    return !folderStyleHasPanel(styleIndex) && !folderStyleIsCase(styleIndex);
 }
 
 inline bool folderShouldShowCover(int styleIndex, bool showCover) {

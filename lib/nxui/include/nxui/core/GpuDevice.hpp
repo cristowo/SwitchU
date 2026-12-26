@@ -85,6 +85,10 @@ public:
     /// frames back). 0 = unknown.
     float gpuMs() const { return m_gpuMs; }
 
+    /// The same for a part of it: from mark 2n to mark 2n + 1. 0 = not drawn.
+    static constexpr int kTimedParts = 2;
+    float partMs(int part) const { return m_partMs[part]; }
+
     /// Rebuild the deko3d swapchain after a console sleep. The vi layer's
     /// buffer queue goes stale across sleep and PresentQueue::acquireImage()
     /// blocks forever; dropping and re-creating the swapchain re-establishes it
@@ -195,6 +199,7 @@ public:
     dk::Image&       offscreenImage(int i)       { return m_offImages[i]; }
     const dk::Image& offscreenImage(int i) const { return m_offImages[i]; }
     bool offscreenReady() const { return m_offscreenReady; }
+    void mark(int mark);
 
     dk::Image&       fbImage(int i)       { return m_fbImages[i]; }
     const dk::Image& fbImage(int i) const { return m_fbImages[i]; }
@@ -224,6 +229,7 @@ public:
 private:
     uint32_t m_swapInterval = 1;
     float m_gpuMs = 0.f;
+    float m_partMs[kTimedParts] {};
 #ifdef NXUI_BACKEND_DEKO3D
     void createFramebuffers();
     void createDepthStencil();
@@ -277,7 +283,8 @@ private:
     uint32_t m_vsUboOff[NUM_FB] {};
     uint32_t m_fsUboOff[NUM_FB] {};
     uint32_t m_fsUboRingPos[NUM_FB] {};
-    uint32_t m_timeOff[NUM_FB] {};      // two GPU reports: frame start and end
+    uint32_t m_timeOff[NUM_FB] {};      // GPU reports: frame start and end, then the marks
+    uint32_t m_marked[NUM_FB] {};       // which marks, a bit each
     bool     m_timeWritten[NUM_FB] {};
     uint32_t m_imgDescOff = 0;
     uint32_t m_samDescOff = 0;

@@ -73,8 +73,7 @@ std::size_t settings::tabs::HomeRows::addOrientation(SettingsScreen::Tab& t, Set
                 screen.m_homeOrientationButton);
             if (screen.m_homeOrientationButtonCb)
                 screen.m_homeOrientationButtonCb(self.boolVal);
-            // No rebuild: indented cycle rows stay put and onUpdate enables them
-            // (same pattern as SteamGridDB artwork children).
+            // No rebuild: onUpdate shows or hides the rows of its cycle.
         };
         t.items.push_back(std::move(it));
     }
@@ -85,7 +84,7 @@ std::size_t settings::tabs::HomeRows::addOrientation(SettingsScreen::Tab& t, Set
         it.label = i18n.tr(key, fallback);
         it.type = ItemType::Toggle;
         it.indentLevel = 1;
-        it.enabled = screen.m_homeOrientationButton;
+        it.hidden = !screen.m_homeOrientationButton;
         const bool on = homeOrientationCycleIncludes(
             screen.m_homeOrientationCycle, orient);
         it.boolVal = on;
@@ -148,7 +147,7 @@ void settings::tabs::HomeRows::syncOrientation(SettingsScreen::Tab& tab, std::si
                                                const SettingsScreen& screen) {
     for (std::size_t i = 0; i < 4; ++i) {
         auto& row = tab.items[firstCycle + i];
-        row.enabled = screen.m_homeOrientationButton;
+        row.hidden = !screen.m_homeOrientationButton;
         row.boolVal = homeOrientationCycleIncludes(
             screen.m_homeOrientationCycle, static_cast<HomeOrientation>(static_cast<int>(i)));
         row.anim01 = row.boolVal ? 1.f : 0.f;

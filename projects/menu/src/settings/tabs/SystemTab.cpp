@@ -1,4 +1,5 @@
 #include "TabBuilders.hpp"
+#include "core/ConfigBackup.hpp"
 #include "core/DebugLog.hpp"
 #include "services/ClockService.hpp"
 #include "smi_commands.hpp"
@@ -599,6 +600,61 @@ SettingsScreen::Tab settings::tabs::SystemTab::build(SettingsScreen& screen) {
         it.anim01 = val ? 1.f : 0.f;
         it.onChange = [](SettingItem& self) {
             setsysSetConsoleInformationUploadFlag(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    addSection(t, i18n.tr("settings.backup.section", "Backup"));
+
+    const auto copyLine = []() {
+        const std::string when = switchu::backup::date();
+        auto& tr = nxui::I18n::instance();
+        return when.empty() ? tr.tr("settings.backup.none", "There is no copy yet.")
+                            : tr.tr("settings.backup.from", "Copy from") + " " + when;
+    };
+
+    {
+        SettingItem it; it.label = i18n.tr("settings.backup.save", "Save a copy"); it.type = ItemType::Action;
+        it.description = i18n.tr("settings.backup.save_desc",
+            "Settings, order, groups, folders, widgets and playlists. Artwork and themes are not copied.");
+        it.buttonLabel = i18n.tr("settings.backup.save_button", "Save");
+        it.onChange = [&screen, copyLine](SettingItem&) {
+            const auto save = [&screen, copyLine]() {
+                auto& tr = nxui::I18n::instance();
+                const bool ok = screen.m_backupCb && screen.m_backupCb();
+                screen.requestToast(ok ? tr.tr("settings.backup.saved", "Copy saved.")
+                                       : tr.tr("settings.backup.failed", "The copy could not be saved. Check the space left on the SD card."));
+                if (screen.m_tabIndex < 0 || screen.m_tabIndex >= (int)screen.m_tabs.size()) return;
+                for (auto& row : screen.m_tabs[screen.m_tabIndex].items)
+                    if (row.label == tr.tr("settings.backup.restore", "Restore the copy"))
+                        row.description = copyLine();
+            };
+            if (switchu::backup::date().empty()) { save(); return; }
+            auto& tr = nxui::I18n::instance();
+            screen.requestDialog(tr.tr("settings.backup.replace_title", "Replace the copy?"), copyLine(),
+                                 {{tr.tr("settings.backup.save_button", "Save"), save},
+                                  {tr.tr("button.cancel", "Cancel"), []() {}}});
+        };
+        t.items.push_back(std::move(it));
+    }
+
+    {
+        SettingItem it; it.label = i18n.tr("settings.backup.restore", "Restore the copy"); it.type = ItemType::Action;
+        it.description = copyLine();
+        it.buttonLabel = i18n.tr("settings.backup.restore_button", "Restore");
+        it.onChange = [&screen, copyLine](SettingItem&) {
+            auto& tr = nxui::I18n::instance();
+            if (switchu::backup::date().empty()) { screen.requestToast(copyLine()); return; }
+            screen.requestDialog(
+                tr.tr("settings.backup.restore_title", "Restore the copy?"),
+                copyLine() + ".\n" + tr.tr("settings.backup.restore_body",
+                    "It replaces what you have now and the console restarts: save your game first."),
+                {{tr.tr("settings.backup.restore_button", "Restore"), [&screen]() {
+                      if (switchu::backup::askRestore() && screen.m_rebootCb) screen.m_rebootCb();
+                      else screen.requestToast(nxui::I18n::instance().tr("settings.backup.restore_failed",
+                          "The copy could not be restored."));
+                  }},
+                 {tr.tr("button.cancel", "Cancel"), []() {}}});
         };
         t.items.push_back(std::move(it));
     }
