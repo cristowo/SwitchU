@@ -294,6 +294,7 @@ bool AppConfig::load() {
     readJsonOpt(j, "sortLargeTiles", sortLargeTiles);
     readJsonOpt(j, "iconContrastAdapt", iconContrastAdapt);
     readJsonOpt(j, "batterySaver", batterySaver);
+    readJsonOpt(j, "saverPausesMusic", saverPausesMusic);
     readJsonOpt(j, "lockScreenEnabled", lockScreenEnabled);
     readJsonOpt(j, "themeIconPackOverride", themeIconPackOverride);
     readJsonOpt(j, "themeMusicOverride", themeMusicOverride);
@@ -606,6 +607,7 @@ bool AppConfig::save() const {
     j["sortLargeTiles"] = sortLargeTiles;
     j["iconContrastAdapt"] = iconContrastAdapt;
     j["batterySaver"] = batterySaver;
+    j["saverPausesMusic"] = saverPausesMusic;
     j["lockScreenEnabled"] = lockScreenEnabled;
     j["themeIconPackOverride"] = themeIconPackOverride;
     j["themeMusicOverride"] = themeMusicOverride;

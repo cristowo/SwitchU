@@ -632,7 +632,9 @@
       "sleep_now_desc": "본체를 절전 모드로 전환합니다.",
       "shutdown": "종료",
       "sleep_now": "절전",
-      "lock_screen": "잠금 화면"
+      "lock_screen": "잠금 화면",
+      "saver_pauses_music": "잠글 때 음악 일시정지",
+      "saver_pauses_music_desc": "절전 모드가 켜져 있을 때. 끄면 ‘화면을 끄고 음악 재생’에서 고른 음원이 계속 재생되고 배터리를 더 씁니다."
     },
     "theme": {
       "builtin_readonly": "기본 제공 프리셋은 삭제할 수 없습니다."

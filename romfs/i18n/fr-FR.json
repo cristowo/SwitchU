@@ -574,7 +574,9 @@
       "sleep_confirm": "Mettre la console en veille ?",
       "sleep_now_desc": "Mettre la console en veille.",
       "shutdown": "Éteindre",
-      "sleep_now": "Veille"
+      "sleep_now": "Veille",
+      "saver_pauses_music": "Mettre la musique en pause au verrouillage",
+      "saver_pauses_music_desc": "Avec l'économie de batterie activée. Désactivé, les sources choisies dans « Musique écran éteint » continuent et consomment plus de batterie."
     },
     "theme": {
       "builtin_readonly": "Les presets intégrés ne peuvent pas être supprimés."

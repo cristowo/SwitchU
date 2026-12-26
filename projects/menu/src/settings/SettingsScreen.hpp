@@ -74,6 +74,7 @@ public:
     void onTurntable3dChange(BoolCb cb) { m_turntable3dCb = std::move(cb); }
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
     void onBatterySaverChange(BoolCb cb) { m_batterySaverCb = std::move(cb); }
+    void onSaverPausesMusicChange(BoolCb cb) { m_saverPausesMusicCb = std::move(cb); }
     void onLockPictureChange(StringCb cb) { m_lockPictureCb = std::move(cb); }
     void onLockPasswordAction(VoidCb cb) { m_lockPasswordCb = std::move(cb); }
     void onLockPreview(VoidCb cb) { m_lockPreviewCb = std::move(cb); }
@@ -143,6 +144,7 @@ public:
     void setTurntable3dState(bool on) { m_turntable3d = on; }
     void setGlassEffectsState(bool enabled) { m_glassEffects = enabled; }
     void setBatterySaverState(bool enabled) { m_batterySaver = enabled; }
+    void setSaverPausesMusicState(bool enabled) { m_saverPausesMusic = enabled; }
     void setFrameTapLiteEngaged(bool engaged) { m_frameTapLiteEngaged = engaged; }
     void startLockPictures(); // reads the Album off the UI thread
     void setLockPictureState(const std::string& path) { m_lockPicturePath = path; }
@@ -212,6 +214,7 @@ private:
     BoolCb m_turntable3dCb;
     BoolCb m_glassEffectsCb;
     BoolCb m_batterySaverCb;
+    BoolCb m_saverPausesMusicCb;
     StringCb m_lockPictureCb;
     VoidCb m_lockPasswordCb;
     VoidCb m_lockPreviewCb;
@@ -259,6 +262,7 @@ private:
     bool m_turntable3d = false;
     bool m_glassEffects = true;
     bool m_batterySaver = false;
+    bool m_saverPausesMusic = true;
     bool m_frameTapLiteEngaged = false;
     std::string m_lockPicturePath;
     std::vector<std::string> m_lockPictures; // the Album's newest, for its list

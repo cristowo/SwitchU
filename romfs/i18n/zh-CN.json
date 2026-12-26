@@ -632,7 +632,9 @@
       "sleep_now_desc": "让主机进入休眠模式。",
       "shutdown": "关机",
       "sleep_now": "休眠",
-      "lock_screen": "锁屏"
+      "lock_screen": "锁屏",
+      "saver_pauses_music": "锁定时暂停音乐",
+      "saver_pauses_music_desc": "省电模式开启时生效。关闭后，“熄屏播放音乐”中选择的来源会继续播放，耗电更多。"
     },
     "theme": {
       "builtin_readonly": "内置预设无法删除。"

@@ -351,7 +351,9 @@
       "lock_mode_off_desc": "Se detiene al bloquear la consola, también con la pantalla apagada.",
       "lock_mode_hidden_desc": "No se ve nada de la canción; L, R y ZR la siguen controlando.",
       "lock_mode_bars_desc": "Sus barras, su nombre con la carátula pequeña y controles en L, R y ZR.",
-      "lock_mode_cover_desc": "Su carátula en el centro, en el reproductor de abajo, sobre las barras. No con contraseña, que necesita el centro."
+      "lock_mode_cover_desc": "Su carátula en el centro, en el reproductor de abajo, sobre las barras. No con contraseña, que necesita el centro.",
+      "saver_pauses_music": "Pausar la música al bloquear",
+      "saver_pauses_music_desc": "Con el ahorro de batería puesto. Si la desactivas, siguen sonando las fuentes elegidas en «Música con la pantalla apagada», y se gasta más batería."
     },
     "theme": {
       "builtin_readonly": "Los preajustes internos no pueden eliminarse."

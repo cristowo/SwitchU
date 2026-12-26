@@ -359,7 +359,9 @@
       "shutdown_desc": "Desliga o console por completo.",
       "sleep_confirm": "Colocar o console em modo de descanso?",
       "sleep_now_desc": "Coloca o console em modo de descanso.",
-      "shutdown": "Desligar"
+      "shutdown": "Desligar",
+      "saver_pauses_music": "Pausar a música ao bloquear",
+      "saver_pauses_music_desc": "Com a economia de bateria ligada. Se desativar, as fontes escolhidas em “Música com a tela desligada” continuam tocando e gastam mais bateria."
     },
     "theme": {
       "builtin_readonly": "Predefinições integradas não podem ser excluídas."

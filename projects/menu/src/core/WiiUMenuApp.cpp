@@ -10196,8 +10196,7 @@ void WiiUMenuApp::updateLockScreen(float dt) {
     m_lockIdleTimer += dt;
     if (m_lockScreenActive && m_lockTask == LockTask::Unlock
         // With the option on this only darkens the screen (daemon: enterScreenOff).
-        // Battery Saver prefers real sleep, even if that pauses the music.
-        && (!m_lockMusicPlaying || screenOffMusicOn() || m_config.batterySaver)
+        && (!m_lockMusicPlaying || screenOffMusicOn() || saverPausesMusic())
         && m_lockIdleTimer >= kLockSleepSeconds) {
         m_lockIdleTimer = 0.f;
 #ifdef SWITCHU_MENU

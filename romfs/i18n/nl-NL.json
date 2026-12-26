@@ -359,7 +359,9 @@
       "sleep_confirm": "De console in de slaapstand zetten?",
       "sleep_now_desc": "Zet de console in de slaapstand.",
       "shutdown": "Uitschakelen",
-      "sleep_now": "Slaapstand"
+      "sleep_now": "Slaapstand",
+      "saver_pauses_music": "Muziek pauzeren bij vergrendelen",
+      "saver_pauses_music_desc": "Met batterijbesparing aan. Uitgeschakeld blijven de bronnen uit ‘Muziek met scherm uit’ spelen, wat meer batterij kost."
     },
     "theme": {
       "builtin_readonly": "Ingebouwde voorinstellingen kunnen niet worden verwijderd."

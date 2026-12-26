@@ -1,5 +1,7 @@
 # Grupos del menú HOME: las reglas
 
+[English](GROUPS.md)
+
 Un grupo es **una forma de mirar HOME**: enseña solo lo que tú pones en él. No mueve, copia ni borra nada.
 "Todo" es HOME entero, como siempre.
 

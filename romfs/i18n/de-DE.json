@@ -359,7 +359,9 @@
       "shutdown_desc": "Die Konsole vollständig ausschalten.",
       "sleep_confirm": "Konsole in den Standby versetzen?",
       "sleep_now_desc": "Die Konsole in den Standby versetzen.",
-      "shutdown": "Ausschalten"
+      "shutdown": "Ausschalten",
+      "saver_pauses_music": "Musik beim Sperren pausieren",
+      "saver_pauses_music_desc": "Bei aktivem Energiesparmodus. Ausgeschaltet spielen die unter „Musik bei ausgeschaltetem Bildschirm“ gewählten Quellen weiter und verbrauchen mehr Akku."
     },
     "theme": {
       "builtin_readonly": "Integrierte Voreinstellungen können nicht gelöscht werden."

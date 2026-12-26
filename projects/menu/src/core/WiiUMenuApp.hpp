@@ -477,6 +477,8 @@ private:
     bool lockMusicOn() const { return lockMusicFor(activeMusicSource()); }
     bool lockAllowsLocalMusic() const { return lockMusicFor(kMusicSourceSongs) && !m_lockGameBackdrop; }
     bool screenOffMusicOn() const { return (m_config.screenOffMusicSources & activeMusicSource()) != 0; }
+    // Battery Saver prefers real sleep to music in the dark, unless told not to.
+    bool saverPausesMusic() const { return m_config.batterySaver && m_config.saverPausesMusic; }
     void updateLockMusic();
     void resumeSpotifyAfterSleep();
     bool spotifyWaking() const;

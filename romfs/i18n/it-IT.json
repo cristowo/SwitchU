@@ -359,7 +359,9 @@
       "shutdown_desc": "Spegne completamente la console.",
       "sleep_confirm": "Sospendere la console?",
       "sleep_now_desc": "Mette la console in sospensione.",
-      "shutdown": "Spegni"
+      "shutdown": "Spegni",
+      "saver_pauses_music": "Metti in pausa la musica al blocco",
+      "saver_pauses_music_desc": "Con il risparmio batteria attivo. Se la disattivi, le fonti scelte in “Musica a schermo spento” continuano a suonare e consumano più batteria."
     },
     "theme": {
       "builtin_readonly": "I preset integrati non possono essere eliminati."

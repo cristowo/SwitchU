@@ -632,7 +632,9 @@
       "screen_off_music_desc": "A HOME-ban, kézi módban: zene közben a bekapcsológomb csak a képernyőt kapcsolja ki. A konzol ébren marad, és többet fogyaszt, mint alvó módban.",
       "unlock_animation": "Feloldási animáció",
       "unlock_animation_desc": "Hogyan térnek vissza az ikonok feloldáskor. Animációval a zárolási képernyőn csak a téma háttere látszik.",
-      "lock_screen": "Zárolási képernyő"
+      "lock_screen": "Zárolási képernyő",
+      "saver_pauses_music": "Zene szüneteltetése zároláskor",
+      "saver_pauses_music_desc": "Bekapcsolt akkumulátorkímélővel. Kikapcsolva a „Zene kikapcsolt képernyővel” alatt választott források tovább szólnak, és több energiát fogyasztanak."
     },
     "theme": {
       "builtin_readonly": "A beépített előbeállítások nem törölhetők."

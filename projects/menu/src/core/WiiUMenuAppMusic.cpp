@@ -2101,8 +2101,7 @@ void WiiUMenuApp::pollMusicLink(float dt) {
     }
 
 #ifdef SWITCHU_MENU
-    // Staying awake for the music is the opposite of what Battery Saver is for.
-    const bool screenOffWanted = !m_config.batterySaver
+    const bool screenOffWanted = !saverPausesMusic()
         && ((remotePlaying() && (m_config.screenOffMusicSources & activeMusicSource())) ||
             (m_audio.isPlaying() && (m_config.screenOffMusicSources & kMusicSourceSongs)));
     const int linkState = (screenOffWanted ? 1 : 0) | (remotePlaying() ? 2 : 0);

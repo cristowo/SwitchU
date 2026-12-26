@@ -184,6 +184,7 @@ struct AppConfig {
     // Battery Saver = user-forced lite HOME path (same reclaim as Frame Tap
     // coexistence). Quick Settings + Theme Shop → Interface, synced.
     bool batterySaver = false;
+    bool saverPausesMusic = true; // with it on, locking sleeps even while music plays
     // Theme Shop → Interface: applying a theme with icons may switch icon pack.
     bool themeIconPackOverride = true;
     // Theme Shop → Sounds: applying a theme with bundled music.

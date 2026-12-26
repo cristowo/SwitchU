@@ -632,7 +632,9 @@
       "sleep_now_desc": "讓主機進入睡眠模式。",
       "shutdown": "關機",
       "sleep_now": "睡眠",
-      "lock_screen": "鎖定畫面"
+      "lock_screen": "鎖定畫面",
+      "saver_pauses_music": "鎖定時暫停音樂",
+      "saver_pauses_music_desc": "省電模式開啟時生效。關閉後，「關閉螢幕播放音樂」中選擇的來源會繼續播放，耗電更多。"
     },
     "theme": {
       "builtin_readonly": "內建的預設組合無法刪除。"

@@ -632,7 +632,9 @@
       "sleep_now_desc": "本体をスリープにします。",
       "shutdown": "シャットダウン",
       "sleep_now": "スリープ",
-      "lock_screen": "ロック画面"
+      "lock_screen": "ロック画面",
+      "saver_pauses_music": "ロック時に音楽を一時停止",
+      "saver_pauses_music_desc": "バッテリーセーバーがオンのとき。オフにすると、「画面を消して音楽を再生」で選んだ音源の再生が続き、電池の消費が増えます。"
     },
     "theme": {
       "builtin_readonly": "内蔵プリセットは削除できません。"

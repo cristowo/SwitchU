@@ -59,12 +59,30 @@ SettingsScreen::Tab settings::tabs::SleepTab::build(SettingsScreen& screen) {
         };
         t.items.push_back(std::move(it));
     }
+    {
+        // Only while the saver is on: without it, music follows Settings > Music.
+        SettingItem it;
+        it.label = i18n.tr("settings.sleep.saver_pauses_music", "Pause Music When Locking");
+        it.description = i18n.tr("settings.sleep.saver_pauses_music_desc",
+            "With the battery saver on. Turned off, the sources chosen in Music With the Screen Off keep playing, and use more battery.");
+        it.type = ItemType::Toggle;
+        it.indentLevel = 1;
+        it.hidden = !screen.m_batterySaver;
+        it.boolVal = screen.m_saverPausesMusic;
+        it.anim01 = it.boolVal ? 1.f : 0.f;
+        it.onChange = [&screen](SettingItem& self) {
+            screen.m_saverPausesMusic = self.boolVal;
+            if (screen.m_saverPausesMusicCb) screen.m_saverPausesMusicCb(self.boolVal);
+        };
+        t.items.push_back(std::move(it));
+    }
 
     t.onUpdate = [&screen, batteryIndex](Tab& tab, TabbedOverlayScreen&) {
         auto& it = tab.items[batteryIndex];
         auto& i18n = nxui::I18n::instance();
         const bool ft = screen.m_frameTapLiteEngaged;
         const bool wantOn = screen.m_batterySaver || ft;
+        tab.items[batteryIndex + 1].hidden = !screen.m_batterySaver;
         it.enabled = !ft;
         it.boolVal = wantOn;
         it.anim01 = wantOn ? 1.f : 0.f;

@@ -332,6 +332,7 @@ void WiiUMenuApp::createSettings() {
     m_settings->setTurntable3dState(m_config.turntable3d);
     m_settings->setGlassEffectsState(m_config.glassEffects);
     m_settings->setBatterySaverState(m_config.batterySaver);
+    m_settings->setSaverPausesMusicState(m_config.saverPausesMusic);
     m_settings->setFrameTapLiteEngaged(m_frameTapStatus.viewerConnected());
     m_settings->setLockPictureState(m_config.lockPicturePath);
     m_settings->setWebClockSyncState(m_config.webClockSyncEnabled);
@@ -459,6 +460,7 @@ void WiiUMenuApp::createSettings() {
     m_settings->onScreenOffMusicChange([this](int sources) {
         m_config.screenOffMusicSources = sources;
     });
+    m_settings->onSaverPausesMusicChange([this](bool enabled) { m_config.saverPausesMusic = enabled; });
     m_settings->onMusicKeepsAwakeChange([this](bool enabled) {
         m_config.musicKeepsAwake = enabled;
     });
