@@ -72,6 +72,8 @@ public:
     RowShape shellOf(const GlossyIcon& icon) const { return shellNow(icon).shape; }
     float cartridgeAmount(const GlossyIcon& icon) const { return shellNow(icon).amount; }
     void dress(GlossyIcon& icon, float turn = 0.f) const; // in its shell, to be drawn
+    struct Worn { RowShape shape; nxui::Color color; float turn; };
+    Worn wornBy(GlossyIcon& icon) const; // as the focused one is seen (it only has its colour while it is drawn)
     // The games of the grid in that shell (Square: none; Mixed: each in its own,
     // standing on shelves). In a card case the cells have the shape of the shell
     // already; neither there nor on a shelf is an empty cell drawn.

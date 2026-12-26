@@ -1477,7 +1477,14 @@
     "folders_desc": "将替换你为每个文件夹选择的外观。之后仍可逐个更改。",
     "folders_both": "样式和颜色",
     "folders_style": "仅样式",
-    "change_logo": "更换徽标"
+    "change_logo": "更换徽标",
+    "scope_title": "应用到哪些？",
+    "scope_group": "仅“%s”",
+    "scope_games": "所有游戏",
+    "scope_folders": "所有文件夹",
+    "group_title": "应用到“%s”？",
+    "group_desc": "将更改此分组中的游戏，包括其文件夹内的游戏。其余保持不变。",
+    "group_folders_desc": "将更改此分组中的文件夹。其余保持不变。"
   },
   "artwork": {
     "preview": "预览效果",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "快捷设置"
+  },
+  "launch": {
+    "section": "启动游戏时",
+    "random": "随机",
+    "fall": "旋转后落下",
+    "click": "移到中间并咔嗒插入",
+    "open": "打开并取出内容",
+    "enter": "进入盒中",
+    "zoom": "放大",
+    "roll": "滚走",
+    "hole": "穿过中孔",
+    "spin": "在中央旋转",
+    "cards": "卡带",
+    "cards_desc": "用于显示为卡带或卡片的游戏。",
+    "boxes": "盒装",
+    "boxes_desc": "打开后，里面的卡带或光盘会按“卡带”或“光盘”中选择的方式移动。盒内是什么：在游戏选项（+）的Artwork中选择。",
+    "discs": "光盘",
+    "close": "画面关闭方式",
+    "close_desc": "“进入盒中”和“穿过中孔”有各自的结尾。",
+    "circle": "圆形收拢",
+    "fade": "淡出",
+    "inside": "盒内",
+    "inside_desc": "启动游戏时，盒子可以打开并展示它。",
+    "inside_disc": "光盘",
+    "inside_cartridge": "卡带",
+    "spin_click": "旋转后咔嗒插入"
   }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "LaunchMotion.hpp"
 #include <nxui/widgets/Widget.hpp>
 #include <nxui/widgets/GlassPanel.hpp>
 #include <nxui/core/Animation.hpp>
@@ -6,6 +7,7 @@
 #include <switch/services/acc.h>
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 
 using LaunchCallback = std::function<void(uint64_t titleId, AccountUid uid)>;
@@ -13,6 +15,20 @@ using LaunchCallback = std::function<void(uint64_t titleId, AccountUid uid)>;
 class LaunchAnimation : public nxui::Widget {
 public:
     LaunchAnimation() = default;
+
+    // Of a game that HOME shows in a shell: `from` is all of it, `tex` its art.
+    struct ShellLook {
+        RowShape shape = RowShape::Cartridge;
+        nxui::Color color;
+        LaunchMotion motion = LaunchMotion::Fall; // (never Random, neither of them)
+        LaunchClose close = LaunchClose::Circle;
+        float turn = 0.f; // it leans this much as it starts (nxui::Tilt)
+        BoxInside inside = BoxInside::Cartridge;
+        LaunchMotion out = LaunchMotion::Fall; // Open: what comes out does this,
+        nxui::Color insideColor;               // and it is of this colour,
+        const nxui::Texture* icon = nullptr;   // with this on it
+        nxui::VoidCallback onClick;            // a cartridge is in
+    };
 
     void setCanvasSize(float width, float height) {
         m_canvasW = width > 1.f ? width : 1280.f;
@@ -27,17 +43,18 @@ public:
                const nxui::Color& panelColor, const nxui::Color& borderColor,
                uint64_t titleId, AccountUid uid,
                LaunchCallback onLaunch = {}, nxui::VoidCallback onDone = {},
-               bool preservePosterAspect = false);
+               bool preservePosterAspect = false,
+               std::optional<ShellLook> shell = {});
 
     // Resume an already-open title: brief fade to black, then onDone.
     void startResume(nxui::VoidCallback onDone);
 
     bool isPlaying() const { return m_playing; }
-    void stop() { m_playing = false; m_tex = nullptr; m_resume = false; }
+    void stop() { m_playing = false; m_tex = nullptr; m_resume = false; m_shell.reset(); }
 
     float musicFadeProgress() const { // between 0 and 1, where 0 is the initial state
         if (!m_playing) return 1.f;
-        const float duration = m_resume ? kResumeTotalDur : kMusicFadeDur;
+        const float duration = m_resume ? kResumeTotalDur : total() - kBlackHold;
         return std::min(m_timer / duration, 1.f);
     }
 
@@ -58,13 +75,23 @@ private:
     static constexpr float kPostLaunchBlackHold = 0.15f;
     static constexpr float kTotalDur  = kZoomDur + kHoldDur + kFadeDur
                                       + kBlackDur + kBlackHold;
-    static constexpr float kMusicFadeDur = kZoomDur + kHoldDur + kFadeDur + kBlackDur;
+    float total() const { return m_shell ? launchTimes(m_shell->motion, m_shell->out).total : kTotalDur; }
 
     // Resume: soft blackout only — no zoom or icon flare.
     static constexpr float kResumeFadeDur = 0.16f;
     static constexpr float kResumeHoldDur = 0.06f;
     static constexpr float kResumeTotalDur = kResumeFadeDur + kResumeHoldDur;
 
+    // One of them on its way out, and where the circle closes around it.
+    struct Piece { RowShape shape; nxui::Color color; const nxui::Texture* art; nxui::Rect from; float turn; };
+    struct Eye { nxui::Vec2 at; float open = 268.f; }; // (it waits this open)
+    nxui::Rect placeFor(const nxui::Rect& from) const;
+    void renderShell(nxui::Renderer& ren) const;
+    void drawLeaving(nxui::Renderer& ren, const Piece& piece, LaunchMotion motion, float t, Eye& eye) const;
+    void drawBox(nxui::Renderer& ren, const nxui::Rect& body, float turn, float open, bool full) const;
+    void drawInside(nxui::Renderer& ren, const nxui::Vec2& centre, float boxWidth) const;
+
+    std::optional<ShellLook> m_shell;
     nxui::Rect     m_from;
     nxui::Rect     m_target;
     float    m_cornerRadius = 24.f;

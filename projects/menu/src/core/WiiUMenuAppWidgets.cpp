@@ -1288,7 +1288,9 @@ void WiiUMenuApp::loadRecentWidgetArt(std::vector<std::uint64_t> ids) {
                 state->logo = steamgriddb::artwork::decode(logoPath, 384, 192, false);
             for (const std::uint64_t id : state->ids) {
                 if (state->cancelled.load()) break;
-                state->icons.push_back(IconStreamer::decodeIconData(AppListLoader::loadIconData(id)));
+                // The baked face HOME's own icon reads, not the full cover again (0.5 s each).
+                state->icons.push_back(IconStreamer::decodeTitle(id, RowShape::Square,
+                    [](std::uint64_t title) { return AppListLoader::loadIconData(title); }, {}, state->cancelled));
             }
             state->elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - started).count();

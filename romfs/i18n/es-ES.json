@@ -1722,7 +1722,14 @@
     "folders_desc": "Reemplaza lo que elegiste en cada carpeta. Después puedes seguir cambiándolas una por una.",
     "folders_both": "Estilo y color",
     "folders_style": "Solo el estilo",
-    "change_logo": "Cambiar el logo"
+    "change_logo": "Cambiar el logo",
+    "scope_title": "¿A cuáles aplicarlo?",
+    "scope_group": "Solo «%s»",
+    "scope_games": "Todos los juegos",
+    "scope_folders": "Todas las carpetas",
+    "group_title": "¿Aplicar a «%s»?",
+    "group_desc": "Cambia los juegos de este grupo, también los de sus carpetas. El resto queda igual.",
+    "group_folders_desc": "Cambia las carpetas de este grupo. El resto queda igual."
   },
   "artwork": {
     "preview": "Así se verá",
@@ -1772,5 +1779,31 @@
     "empty": "Vacío: agrega apps",
     "full": "Máximo 8",
     "show_in_desc": "Sin marcar, sale de esa vista (vuelve con + en ella). En sus grupos se ve siempre."
+  },
+  "launch": {
+    "section": "Al iniciar un juego",
+    "random": "Al azar",
+    "fall": "Gira y cae",
+    "click": "Al centro y clic",
+    "open": "Se abre y sale lo de dentro",
+    "enter": "Entrar en la caja",
+    "zoom": "Zoom",
+    "roll": "Sale rodando",
+    "hole": "Por el agujero",
+    "spin": "Gira en el centro",
+    "cards": "Cartuchos",
+    "cards_desc": "De los juegos que se ven como cartucho o tarjeta.",
+    "boxes": "Cajas",
+    "boxes_desc": "Al abrirse, el cartucho o el disco de dentro hace lo que elegiste en Cartuchos o en Discos. Cuál lleva: en las opciones de cada juego (+), Carátulas.",
+    "discs": "Discos",
+    "close": "Cierre de la pantalla",
+    "close_desc": "«Entrar en la caja» y «Por el agujero» traen su propio cierre.",
+    "circle": "En círculo",
+    "fade": "Fundido",
+    "inside": "Dentro de la caja",
+    "inside_desc": "Al iniciar el juego, la caja se puede abrir y mostrarlo.",
+    "inside_disc": "Un disco",
+    "inside_cartridge": "Un cartucho",
+    "spin_click": "Gira y clic"
   }
 }

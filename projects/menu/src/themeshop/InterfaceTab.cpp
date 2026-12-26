@@ -135,6 +135,62 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         t.items.push_back(std::move(it));
     }
 
+    addSection(i18n.tr("launch.section", "When a game starts"));
+    {
+        // One of a list, whichever its type: what it is called, and what choosing it does.
+        const auto addChoice = [&](std::string label, std::string description, auto all, auto now, auto nameOf, auto choose) {
+            SettingItem it;
+            it.type = ItemType::Selector;
+            it.label = std::move(label);
+            it.description = std::move(description);
+            for (const auto each : all) {
+                if (each == now) it.intVal = static_cast<int>(it.options.size());
+                it.options.push_back(nameOf(each));
+            }
+            it.onChange = [all, choose, &screen](SettingItem& self) {
+                choose(all[static_cast<std::size_t>(std::clamp(self.intVal, 0, static_cast<int>(all.size()) - 1))]);
+                if (screen.m_launchCb) screen.m_launchCb();
+            };
+            t.items.push_back(std::move(it));
+        };
+        const auto random = [&i18n]() { return i18n.tr("launch.random", "At random"); };
+        const auto addMotions = [&](LaunchKind kind, std::string label, std::string description) {
+            const auto index = static_cast<std::size_t>(kind);
+            addChoice(std::move(label), std::move(description), launchMotionsOf(kind), screen.m_launchMotions[index],
+                [&, kind](LaunchMotion motion) {
+                    switch (motion) {
+                    case LaunchMotion::Fall:   return i18n.tr("launch.fall", "Spins and falls");
+                    case LaunchMotion::Click:  return i18n.tr("launch.spin_click", "Spins and clicks in");
+                    case LaunchMotion::Open:   return i18n.tr("launch.open", "Opens, and out comes what it has");
+                    case LaunchMotion::Enter:  return i18n.tr("launch.enter", "Into the box");
+                    case LaunchMotion::Roll:   return i18n.tr("launch.roll", "Rolls away");
+                    case LaunchMotion::Hole:   return i18n.tr("launch.hole", "Through its hole");
+                    case LaunchMotion::Random: return random();
+                    case LaunchMotion::Middle: break;
+                    }
+                    return kind == LaunchKind::Card ? i18n.tr("launch.click", "To the middle and clicks in")
+                        : kind == LaunchKind::Box ? i18n.tr("launch.zoom", "Zoom")
+                                                  : i18n.tr("launch.spin", "Spins in the middle");
+                },
+                [&screen, index](LaunchMotion motion) { screen.m_launchMotions[index] = motion; });
+        };
+        addMotions(LaunchKind::Card, i18n.tr("launch.cards", "Cartridges"),
+                   i18n.tr("launch.cards_desc", "Of the games that HOME shows as a cartridge or a card."));
+        addMotions(LaunchKind::Box, i18n.tr("launch.boxes", "Boxes"),
+                   i18n.tr("launch.boxes_desc",
+                           "When it opens, what it has inside does what you chose in Cartridges or Discs. "
+                           "Which of the two it is: each game's options (+), Artwork."));
+        addMotions(LaunchKind::Disc, i18n.tr("launch.discs", "Discs"), "");
+        addChoice(i18n.tr("launch.close", "How the screen closes"),
+                  i18n.tr("launch.close_desc", "\"Into the box\" and \"Through its hole\" have their own ending."),
+                  std::span<const LaunchClose>(kLaunchCloses), screen.m_launchClose,
+                  [&](LaunchClose close) {
+                      return close == LaunchClose::Circle ? i18n.tr("launch.circle", "In a circle")
+                          : close == LaunchClose::Fade ? i18n.tr("launch.fade", "Fading") : random();
+                  },
+                  [&screen](LaunchClose close) { screen.m_launchClose = close; });
+    }
+
     addSection(i18n.tr("settings.sections.orientation", "HOME orientation"));
     const std::size_t firstCycle = settings::tabs::HomeRows::addOrientation(t, *screen.m_console);
 

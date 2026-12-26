@@ -156,7 +156,7 @@ public:
     void setCallbacks(const Callbacks& cb) { m_callbacks = cb; }
     // Resolve music transport glyphs from the active icon pack (fallback default).
     /// For a worker, once HOME is up: the icons the first frame draws.
-    std::function<void()> predecodeIconsTask();
+    std::function<void()> predecodeIconsTask(std::string assetsBase, std::string packId);
     void setIconGlyphResolver(std::function<std::string(const char* fileName)> resolve) {
         m_iconGlyphResolve = std::move(resolve);
         invalidateMusicControlIcons();

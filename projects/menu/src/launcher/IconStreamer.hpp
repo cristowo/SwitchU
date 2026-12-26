@@ -37,6 +37,10 @@ public:
     // when it has neither. For a worker too.
     static DecodedIcon decodeWideCard(std::uint64_t titleId, int width, int height);
 
+    // What a title's tile loads, from its baked cache. For a worker too.
+    static DecodedIcon decodeTitle(std::uint64_t titleId, RowShape art, const IconDataLoader& loader,
+                                   std::vector<uint8_t> compressed, const std::atomic<bool>& cancelled);
+
     // Prepare icon metadata for all apps after the app list has been fetched.
     void init(int appCount);
     void setIconDataLoader(IconDataLoader loader);
@@ -205,8 +209,6 @@ private:
     RowShape wantedArt(std::uint64_t titleId, RowShape shape) const;
     bool isArtStale(int appIndex) const;
     void forgetParkedArt(std::uint64_t titleId);
-    static DecodedIcon decodeTitle(std::uint64_t titleId, RowShape art, const IconDataLoader& loader,
-                                   std::vector<uint8_t> compressed, const std::atomic<bool>& cancelled);
 
     // Pool of reusable GPU textures.
     struct TexSlot {

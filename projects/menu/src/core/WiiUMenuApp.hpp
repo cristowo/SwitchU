@@ -205,6 +205,8 @@ private:
     void nextGroup();
     bool groupSwitchAvailable();
     bool groupShows(std::uint64_t id) const;
+    // Of the group on screen: its folders, or its games with those in its folders.
+    std::vector<std::uint64_t> groupTitles(bool folders) const;
     int tileAnchorAt(int cell) const; // the cell of the tile that covers this one; -1, none
     std::vector<settings::shells::GroupTick> groupTicks(std::uint64_t id) const;
     void setInGroup(std::uint64_t id, int group, bool in);
@@ -348,6 +350,7 @@ private:
     void syncWidgetPageAssets();
     std::string widgetDurationLabel(std::uint64_t seconds) const;
     void refreshRecentActivityDuration();
+    void askRecentPlaytime(); // the console's count of the last game, without waiting for it
     void pollRecentWidgetAssets();
     // Music sources (WiiUMenuAppMusic.cpp): SD songs or Spotify via Switify.
     struct NowPlayingView {
@@ -567,6 +570,18 @@ private:
                              std::uint64_t titleId,
                              const std::string& launchTitle,
                              bool replaceConfirmed = false);
+    // How it leaves HOME, if `source` is in a shell there (none, as a tile).
+    std::optional<LaunchAnimation::ShellLook> launchShell(GlossyIcon& source);
+    // The tile of a game in a shell is gone while it is in the middle of the screen.
+    void hideLaunched(std::uint64_t titleId);
+    std::uint64_t m_launchedTitleId = 0;
+    BoxInside boxInside(std::uint64_t titleId) const {
+        const auto known = m_config.boxInside.find(titleId);
+        return known == m_config.boxInside.end() ? m_config.usualInside : known->second;
+    }
+    void setBoxInside(const std::vector<std::uint64_t>& titleIds, BoxInside inside); // (none: every game)
+    void askBoxInsideForAll(std::uint64_t titleId);
+    nxui::Texture m_launchIconTex; // on what comes out of a box
     void resumeSuspendedApplication(std::uint64_t titleId,
                                     const std::string& launchTitle);
 #endif
@@ -872,10 +887,12 @@ private:
     void showLook(ColorPalette::Request ask, std::function<void(int shape, int color)> keep);
     // Its Y: Artwork, and back to the window with what was chosen so far.
     // Of a game or a folder: a shell or a style, and which it had.
-    struct LookBack { std::uint64_t titleId; int shape, color, own; };
+    struct LookBack { std::uint64_t titleId; int shape, color, own; std::vector<std::uint64_t> only = {}; };
     std::optional<LookBack> m_lookBack;
     void returnToLook();
     bool focusUnderLook(std::uint64_t titleId); // the game, on HOME or in its options
+    static std::string lookName(const LookBack& look); // its shape and its colour
+    void askWhichGetLook(); // in a group: only what is in it (LookBack::only), or all
     void askLookForAll(); // the one of m_lookBack, for every game
     void applyLookToAll(bool shape, bool color);
     int coverColorOf(std::uint64_t titleId) const;
@@ -1861,6 +1878,9 @@ private:
     std::uint64_t m_gameOptionsTitleId = 0;
     // Its size, read on a worker (ns takes up to ~0.4 s for a big game).
     std::future<void> m_gameSizeFuture;
+    struct RecentPlayed { std::uint64_t titleId; std::optional<std::uint64_t> seconds; };
+    std::shared_ptr<RecentPlayed> m_recentPlayed;
+    std::future<void> m_recentPlayedFuture;
     std::shared_ptr<std::uint64_t> m_gameSizeBytes;
     std::uint64_t m_gameSizeTitleId = 0;
     std::uint32_t m_folderOptionsId = 0;

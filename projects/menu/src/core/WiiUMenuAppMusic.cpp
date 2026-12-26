@@ -686,7 +686,10 @@ WiiUMenuApp::NowPlayingView WiiUMenuApp::currentNowPlayingView() const {
     view.header = i18n.tr("quicksettings.source_local", "Songs");
     const int index = m_audio.currentIndex();
     const auto& tracks = m_audio.tracks();
-    if (index < 0 || index >= static_cast<int>(tracks.size())) {
+    // Not while its loader still fills the list (on its own thread), nor before
+    // the saved song is back: the first one's cover was decoded for nothing.
+    if (!m_audioStarted || (m_audioPlaybackRestorePending && !m_lockScreenActive)
+        || index < 0 || index >= static_cast<int>(tracks.size())) {
         view.primary = i18n.tr("quicksettings.music_empty", "No music loaded");
         return view;
     }

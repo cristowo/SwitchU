@@ -1477,7 +1477,14 @@
     "folders_desc": "폴더마다 선택한 내용을 바꿉니다. 나중에 하나씩 다시 변경할 수 있습니다.",
     "folders_both": "스타일과 색",
     "folders_style": "스타일만",
-    "change_logo": "로고 변경"
+    "change_logo": "로고 변경",
+    "scope_title": "어디에 적용할까요?",
+    "scope_group": "“%s”만",
+    "scope_games": "모든 게임",
+    "scope_folders": "모든 폴더",
+    "group_title": "“%s”에 적용할까요?",
+    "group_desc": "이 그룹의 게임과 그 폴더 안의 게임을 바꿉니다. 나머지는 그대로입니다.",
+    "group_folders_desc": "이 그룹의 폴더를 바꿉니다. 나머지는 그대로입니다."
   },
   "artwork": {
     "preview": "미리 보기",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "빠른 설정"
+  },
+  "launch": {
+    "section": "게임을 시작할 때",
+    "random": "무작위",
+    "fall": "돌다가 떨어짐",
+    "click": "가운데로 와서 딸깍",
+    "open": "열리고 내용물이 나옴",
+    "enter": "케이스 안으로",
+    "zoom": "확대",
+    "roll": "굴러감",
+    "hole": "구멍 속으로",
+    "spin": "가운데서 회전",
+    "cards": "카트리지",
+    "cards_desc": "카트리지나 카드로 보이는 게임입니다.",
+    "boxes": "케이스",
+    "boxes_desc": "열리면 안의 카트리지나 디스크가 '카트리지' 또는 '디스크'에서 고른 대로 움직입니다. 내용물은 게임 옵션(+)의 Artwork에서 고릅니다.",
+    "discs": "디스크",
+    "close": "화면이 닫히는 방식",
+    "close_desc": "\"케이스 안으로\"와 \"구멍 속으로\"는 고유한 방식으로 끝납니다.",
+    "circle": "원형",
+    "fade": "페이드",
+    "inside": "케이스 안",
+    "inside_desc": "게임을 시작할 때 케이스가 열려 보여 줄 수 있습니다.",
+    "inside_disc": "디스크",
+    "inside_cartridge": "카트리지",
+    "spin_click": "돌고 딸깍 끼워짐"
   }
 }

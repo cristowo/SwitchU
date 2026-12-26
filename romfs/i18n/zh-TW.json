@@ -1477,7 +1477,14 @@
     "folders_desc": "會取代你為每個資料夾選擇的外觀。之後仍可逐一變更。",
     "folders_both": "樣式和顏色",
     "folders_style": "僅樣式",
-    "change_logo": "更換標誌"
+    "change_logo": "更換標誌",
+    "scope_title": "要套用到哪些？",
+    "scope_group": "僅「%s」",
+    "scope_games": "所有遊戲",
+    "scope_folders": "所有資料夾",
+    "group_title": "要套用到「%s」嗎？",
+    "group_desc": "會變更此群組中的遊戲，包括其資料夾內的遊戲。其餘保持不變。",
+    "group_folders_desc": "會變更此群組中的資料夾。其餘保持不變。"
   },
   "artwork": {
     "preview": "預覽效果",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "快速設定"
+  },
+  "launch": {
+    "section": "啟動遊戲時",
+    "random": "隨機",
+    "fall": "旋轉後落下",
+    "click": "移到中間並喀嗒插入",
+    "open": "打開並取出內容",
+    "enter": "進入盒中",
+    "zoom": "放大",
+    "roll": "滾走",
+    "hole": "穿過中孔",
+    "spin": "在中央旋轉",
+    "cards": "卡帶",
+    "cards_desc": "用於顯示為卡帶或卡片的遊戲。",
+    "boxes": "盒裝",
+    "boxes_desc": "打開後，裡面的卡帶或光碟會依「卡帶」或「光碟」中選擇的方式移動。盒內是什麼：在遊戲選項（+）的Artwork中選擇。",
+    "discs": "光碟",
+    "close": "畫面關閉方式",
+    "close_desc": "「進入盒中」和「穿過中孔」有各自的結尾。",
+    "circle": "圓形收攏",
+    "fade": "淡出",
+    "inside": "盒內",
+    "inside_desc": "啟動遊戲時，盒子可以打開並展示它。",
+    "inside_disc": "光碟",
+    "inside_cartridge": "卡帶",
+    "spin_click": "旋轉後喀嗒插入"
   }
 }

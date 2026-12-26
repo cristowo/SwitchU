@@ -222,11 +222,12 @@ std::atomic<bool> g_spectrumEnabled{false};
 SpectrumAnalyzer g_spectrum;
 
 std::atomic<std::thread::id> s_mixThread{}; // SDL's audio thread
+std::atomic<std::thread::id> s_seekThread{}; // whoever is in Mix_SetMusicPosition
 
 // SDL_mixer decodes the MP3 inside the audio callback, under the audio lock.
 // Reading it straight from the SD stalled that callback for up to 0.9 s while
 // the SD was busy (startup loads, a title's save data), and every Mix_* call on
-// the UI thread waited with it. Once the callback reads a track, a reader thread
+// the UI thread waited with it. Once the callback (or a seek) reads a track, a reader thread
 // keeps up to 2 MB (about a minute) of it ahead in memory; a track nobody read
 // for 5 s gives its memory back.
 class PrefetchRW {
@@ -283,10 +284,14 @@ private:
         std::unique_lock<std::mutex> lk(m_mutex);
         const Sint64 want = std::min<Sint64>(static_cast<Sint64>(sz * n), std::max<Sint64>(0, m_size - m_pos));
         if (want == 0) return 0;
-        if (!m_started && std::this_thread::get_id() == s_mixThread.load(std::memory_order_relaxed))
+        // A seek reads the file from its start: through stdio that is 1 KB at a
+        // time, and the music took 1-2 s to come back on every HOME return.
+        if (const auto me = std::this_thread::get_id();
+            !m_started && (me == s_mixThread.load(std::memory_order_relaxed)
+                           || me == s_seekThread.load(std::memory_order_relaxed)))
             start();
         Sint64 got = 0;
-        if (!m_started) { // loading, a seek off the audio thread, or not playing
+        if (!m_started) { // loading
             if (m_filePos != m_pos) std::fseek(m_file, m_pos, SEEK_SET);
             got = static_cast<Sint64>(std::fread(out, 1, static_cast<size_t>(want), m_file));
             m_filePos = m_pos + got;
@@ -364,6 +369,12 @@ private:
     std::condition_variable m_cv;
     std::thread m_reader;
 };
+
+void seekMusic(float seconds) {
+    s_seekThread.store(std::this_thread::get_id(), std::memory_order_relaxed);
+    Mix_SetMusicPosition(static_cast<double>(seconds));
+    s_seekThread.store({}, std::memory_order_relaxed);
+}
 
 // SDL's audio thread.
 void onMixed(void*, Uint8* stream, int len) {
@@ -884,7 +895,7 @@ void AudioManager::playCurrentInternal(bool fromStart) {
         const float seekTo = sanitizeSeekSecondsUnlocked(m_positionSeconds);
         m_positionSeconds = seekTo;
         if (seekTo > 0.25f)
-            Mix_SetMusicPosition(static_cast<double>(seekTo));
+            seekMusic(seekTo);
     } else {
         m_positionSeconds = 0.f;
     }
@@ -897,6 +908,12 @@ void AudioManager::playCurrentInternal(bool fromStart) {
 void AudioManager::play() {
     std::lock_guard<std::mutex> lk(m_trackMutex);
     if (m_tracks.empty()) return;
+    if (m_seekWorkerActive && (m_playing.load() || m_resumeExact)) { // it plays once it arrives
+        m_resumeExact = false;
+        m_playing.store(true);
+        m_paused = false;
+        return;
+    }
     // HOME / overlay dismiss used to call play() while music was already
     // running; Mix_PlayMusic again caused an audible skip.
     if (m_playing.load() && Mix_PlayingMusic())
@@ -919,7 +936,7 @@ void AudioManager::pause() {
     // Held, not halted: resuming used to restart the track and seek to a position
     // estimated from frame times. A seek that lands past what the decoder can
     // reach ends the stream, and the finished hook then skips to the next song.
-    Mix_PauseMusic();
+    if (!m_seekWorkerActive) Mix_PauseMusic(); // (or once it arrives)
     m_resumeExact = true;
     m_playing.store(false);
     m_paused = true;
@@ -929,6 +946,7 @@ void AudioManager::stop() {
     Mix_HookMusicFinished(nullptr);
     Mix_HaltMusic();
     m_playing.store(false);
+    m_resumeExact = false;
     m_paused = true;
     m_positionSeconds = 0.f;
 }
@@ -1004,6 +1022,9 @@ bool AudioManager::moveTrack(int from, int to) {
 }
 
 void AudioManager::applyMusicVolume() {
+    // An MP3 on its way to where it was holds that lock for seconds, and gets its
+    // volume as it arrives (closing a game just after coming back froze HOME 1.7 s).
+    if (m_seekWorkerActive) return;
     // Mix_VolumeMusic takes the audio lock, held by the callback while it reads
     // the MP3 from a busy SD: an unchanged volume froze HOME for up to 1.2 s.
     const int volume = (int)(m_volume * m_musicFade * MIX_MAX_VOLUME);
@@ -1052,7 +1073,7 @@ void AudioManager::update(float dt) {
             applyMusicVolume();
         }
     }
-    if (m_playing.load() && dt > 0.f) {
+    if (m_playing.load() && !m_seekWorkerActive && dt > 0.f) {
         m_positionSeconds += dt;
         const float dur = durationSeconds();
         if (dur > 0.f && m_positionSeconds > dur)
@@ -1078,7 +1099,7 @@ void AudioManager::seekTo(float seconds) {
     m_resumeExact = false;
     if (m_playing.load()) {
         if (target > 0.25f)
-            Mix_SetMusicPosition(static_cast<double>(m_positionSeconds));
+            seekMusic(m_positionSeconds);
         else
             playCurrentInternal(true);
     } else if (m_paused && !m_tracks.empty()) {
@@ -1176,6 +1197,7 @@ void AudioManager::finishSeekWorkerIfReady() {
         return;
     joinSeekWorker();
     std::lock_guard<std::mutex> lk(m_trackMutex);
+    if (m_paused) Mix_PauseMusic(); // asked meanwhile
     m_musicFade = 1.f;
     m_restoreFadeIn = false;
     applyMusicVolume();
@@ -1219,13 +1241,13 @@ void AudioManager::updateDeferredSeek() {
         m_seekWorkerDone.store(false, std::memory_order_release);
         m_seekWorkerActive = true;
         m_seekWorker = std::thread([this, seekTo]() {
-            Mix_SetMusicPosition(static_cast<double>(seekTo));
+            seekMusic(seekTo);
             m_seekWorkerDone.store(true, std::memory_order_release);
         });
         return;
     }
 
-    Mix_SetMusicPosition(static_cast<double>(seekTo));
+    seekMusic(seekTo);
     {
         std::lock_guard<std::mutex> lk(m_trackMutex);
         m_musicFade = 1.f;

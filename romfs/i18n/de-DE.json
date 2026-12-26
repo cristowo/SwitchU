@@ -1486,7 +1486,14 @@
     "folders_desc": "Ersetzt, was du für jeden Ordner gewählt hast. Du kannst sie danach weiter einzeln ändern.",
     "folders_both": "Stil und Farbe",
     "folders_style": "Nur der Stil",
-    "change_logo": "Logo ändern"
+    "change_logo": "Logo ändern",
+    "scope_title": "Auf welche anwenden?",
+    "scope_group": "Nur „%s“",
+    "scope_games": "Alle Spiele",
+    "scope_folders": "Alle Ordner",
+    "group_title": "Auf „%s“ anwenden?",
+    "group_desc": "Ändert die Spiele dieser Gruppe, auch die in ihren Ordnern. Der Rest bleibt, wie er ist.",
+    "group_folders_desc": "Ändert die Ordner dieser Gruppe. Der Rest bleibt, wie er ist."
   },
   "artwork": {
     "preview": "So sieht es aus",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Schnelleinstellungen"
+  },
+  "launch": {
+    "section": "Beim Start eines Spiels",
+    "random": "Zufällig",
+    "fall": "Dreht sich und fällt",
+    "click": "In die Mitte und rastet ein",
+    "open": "Geht auf, der Inhalt kommt heraus",
+    "enter": "In die Hülle hinein",
+    "zoom": "Zoom",
+    "roll": "Rollt davon",
+    "hole": "Durch das Loch",
+    "spin": "Dreht sich in der Mitte",
+    "cards": "Module",
+    "cards_desc": "Für Spiele, die als Modul oder Karte zu sehen sind.",
+    "boxes": "Hüllen",
+    "boxes_desc": "Geht sie auf, macht das Modul oder die Disc darin, was du unter Module oder Discs gewählt hast. Was darin ist: Optionen des Spiels (+), Artwork.",
+    "discs": "Discs",
+    "close": "So schließt sich der Bildschirm",
+    "close_desc": "„In die Hülle hinein“ und „Durch das Loch“ enden auf ihre eigene Art.",
+    "circle": "Als Kreis",
+    "fade": "Ausblenden",
+    "inside": "In der Hülle",
+    "inside_desc": "Beim Start kann die Hülle aufgehen und es zeigen.",
+    "inside_disc": "Eine Disc",
+    "inside_cartridge": "Ein Modul",
+    "spin_click": "Dreht sich und rastet ein"
   }
 }

@@ -1520,7 +1520,14 @@
     "folders_desc": "Felülírja, amit az egyes mappákhoz választottál. Utána is módosíthatod őket egyenként.",
     "folders_both": "Stílus és szín",
     "folders_style": "Csak a stílus",
-    "change_logo": "Logó cseréje"
+    "change_logo": "Logó cseréje",
+    "scope_title": "Melyekre alkalmazod?",
+    "scope_group": "Csak: „%s”",
+    "scope_games": "Minden játék",
+    "scope_folders": "Minden mappa",
+    "group_title": "Alkalmazod erre: „%s”?",
+    "group_desc": "A csoport játékait módosítja, a mappáiban lévőket is. A többi változatlan marad.",
+    "group_folders_desc": "A csoport mappáit módosítja. A többi változatlan marad."
   },
   "artwork": {
     "preview": "Így fog kinézni",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Gyorsbeállítások"
+  },
+  "launch": {
+    "section": "Játék indításakor",
+    "random": "Véletlenszerűen",
+    "fall": "Megpördül és leesik",
+    "click": "Középre, és bekattan",
+    "open": "Kinyílik, és kijön a tartalma",
+    "enter": "Be a dobozba",
+    "zoom": "Közelebb jön",
+    "roll": "Elgurul",
+    "hole": "Át a lyukán",
+    "spin": "Középen pörög",
+    "cards": "Kazetták",
+    "cards_desc": "A kazettaként vagy kártyaként látható játékoknál.",
+    "boxes": "Dobozok",
+    "boxes_desc": "Ha kinyílik, a benne lévő kazetta vagy lemez azt teszi, amit a Kazetták vagy a Lemezek alatt választottál. Mi van benne: a játék beállításai (+), Artwork.",
+    "discs": "Lemezek",
+    "close": "A képernyő zárása",
+    "close_desc": "A „Be a dobozba” és az „Át a lyukán” a maga módján ér véget.",
+    "circle": "Körben",
+    "fade": "Elhalványulás",
+    "inside": "A dobozban",
+    "inside_desc": "Indításkor a doboz kinyílhat és megmutathatja.",
+    "inside_disc": "Lemez",
+    "inside_cartridge": "Kazetta",
+    "spin_click": "Megpördül és bekattan"
   }
 }

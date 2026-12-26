@@ -2536,6 +2536,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
     m_themeShop->setEndlessScrollState(m_config.endlessScroll);
     m_themeShop->setRowSidesLowState(m_config.rowSidesLow);
+    m_themeShop->setLaunchState(m_config.launchMotions, m_config.launchClose);
     m_themeShop->setAccessibilityVoiceEnabled(m_config.accessibilityEnabled);
     m_themeShop->setAccessibilitySpeechPreferences(m_config.accessibilitySpeakHints,
                                                    m_config.accessibilitySpeakPosition);
@@ -2633,6 +2634,11 @@ void WiiUMenuApp::createThemeShop() {
         m_config.steamGridDbShowLogoInDynamicLine = enabled;
         queueConfigSave();
         syncSteamGridDbLogoArea();
+    });
+    m_themeShop->onLaunchChange([this]() {
+        m_config.launchMotions = m_themeShop->launchMotions();
+        m_config.launchClose = m_themeShop->launchClose();
+        queueConfigSave();
     });
     m_themeShop->onRowSidesLowChange([this](bool enabled) {
         m_config.rowSidesLow = enabled;
@@ -3841,7 +3847,7 @@ void WiiUMenuApp::applyIconPack(const std::string& packId) {
     reloadSidebarIcons();
     if (m_quickSettings) {
         m_quickSettings->invalidateMusicControlIcons();
-        (void)m_threadPool.submit(m_quickSettings->predecodeIconsTask());
+        (void)m_threadPool.submit(m_quickSettings->predecodeIconsTask(SD_ASSETS, resolvedIconPackId()));
     }
     syncColourIconContrast();
     refreshThemeShopState();
@@ -3898,6 +3904,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     m_themeShop->setPageTransitionModeState(m_config.pageTransitionMode);
     m_themeShop->setEndlessScrollState(m_config.endlessScroll);
     m_themeShop->setRowSidesLowState(m_config.rowSidesLow);
+    m_themeShop->setLaunchState(m_config.launchMotions, m_config.launchClose);
     m_themeShop->setThemeMatchAccent(m_activeColors.accentH,
                                      m_activeColors.accentS,
                                      m_activeColors.accentL);

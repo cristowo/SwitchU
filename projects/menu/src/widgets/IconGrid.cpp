@@ -577,6 +577,13 @@ void IconGrid::dress(GlossyIcon& icon, float turn) const {
     icon.setCartridge(now.amount, turn, now.shape, now.color);
 }
 
+IconGrid::Worn IconGrid::wornBy(GlossyIcon& icon) const {
+    dress(icon);
+    const Worn worn{shellOf(icon), icon.shellColorNow(), icon.lean().x};
+    icon.setCartridge(0.f);
+    return worn;
+}
+
 RowTile IconGrid::rowTileOf(const GlossyIcon& icon) const {
     if (icon.isSquareCase()) return rowTile(isShell(m_rowShape) ? RowShape::Disc : RowShape::Square);
     const bool shell = isCartridge(icon);

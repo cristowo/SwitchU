@@ -42,6 +42,23 @@ bool WiiUMenuApp::groupShows(std::uint64_t id) const {
     return isFolderTitleId(id) ? m_folderStore.find(folderIdFromTitleId(id)) != nullptr : installedApp(id) != nullptr;
 }
 
+std::vector<std::uint64_t> WiiUMenuApp::groupTitles(bool folders) const {
+    std::vector<std::uint64_t> found;
+    const auto* group = shownGroup();
+    if (!group) return found;
+    const auto add = [&](std::uint64_t id) {
+        if (!isWidgetTitleId(id) && isFolderTitleId(id) == folders && groupShows(id)) found.push_back(id);
+    };
+    for (const std::uint64_t id : group->titles) {
+        add(id);
+        if (const auto* folder = isFolderTitleId(id) ? m_folderStore.find(folderIdFromTitleId(id)) : nullptr; folder && !folders)
+            for (const std::uint64_t inside : folder->titleIds) add(inside);
+    }
+    std::sort(found.begin(), found.end());
+    found.erase(std::unique(found.begin(), found.end()), found.end());
+    return found;
+}
+
 std::vector<AppEntry> WiiUMenuApp::groupEntries(const AppConfig::Group& group) {
     std::vector<AppEntry> entries;
     for (const std::uint64_t id : group.titles) {

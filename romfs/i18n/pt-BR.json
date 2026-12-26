@@ -1486,7 +1486,14 @@
     "folders_desc": "Substitui o que você escolheu em cada pasta. Depois você ainda pode mudar uma por uma.",
     "folders_both": "Estilo e cor",
     "folders_style": "Só o estilo",
-    "change_logo": "Trocar o logo"
+    "change_logo": "Trocar o logo",
+    "scope_title": "Aplicar a quais?",
+    "scope_group": "Só “%s”",
+    "scope_games": "Todos os jogos",
+    "scope_folders": "Todas as pastas",
+    "group_title": "Aplicar a “%s”?",
+    "group_desc": "Muda os jogos deste grupo, também os das suas pastas. O resto fica como está.",
+    "group_folders_desc": "Muda as pastas deste grupo. O resto fica como está."
   },
   "artwork": {
     "preview": "Como vai ficar",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Configurações rápidas"
+  },
+  "launch": {
+    "section": "Ao iniciar um jogo",
+    "random": "Ao acaso",
+    "fall": "Gira e cai",
+    "click": "Ao centro e encaixa",
+    "open": "Abre e sai o que há dentro",
+    "enter": "Entrar na caixa",
+    "zoom": "Zoom",
+    "roll": "Sai rolando",
+    "hole": "Pelo furo",
+    "spin": "Gira no centro",
+    "cards": "Cartuchos",
+    "cards_desc": "Dos jogos mostrados como cartucho ou cartão.",
+    "boxes": "Caixas",
+    "boxes_desc": "Ao abrir, o cartucho ou o disco faz o que você escolheu em Cartuchos ou Discos. Qual deles: nas opções do jogo (+), Artwork.",
+    "discs": "Discos",
+    "close": "Fechamento da tela",
+    "close_desc": "\"Entrar na caixa\" e \"Pelo furo\" têm seu próprio final.",
+    "circle": "Em círculo",
+    "fade": "Esmaecer",
+    "inside": "Dentro da caixa",
+    "inside_desc": "Ao iniciar o jogo, a caixa pode abrir e mostrá-lo.",
+    "inside_disc": "Um disco",
+    "inside_cartridge": "Um cartucho",
+    "spin_click": "Gira e encaixa"
   }
 }

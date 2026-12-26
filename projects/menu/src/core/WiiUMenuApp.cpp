@@ -88,16 +88,13 @@ std::size_t firstFreeSlot(const std::vector<std::uint64_t>& slots, int columns,
 
 #ifdef SWITCHU_MENU
 std::optional<std::uint64_t> queryApplicationPlaytimeSeconds(std::uint64_t titleId) {
-    if (titleId == 0) return std::nullopt;
-    PdmApplicationPlayStatistics statistics{};
-    s32 total = 0;
-    const u64 applicationId = titleId;
-    const Result result = appletQueryApplicationPlayStatistics(
-        &statistics, &applicationId, 1, &total);
-    if (R_FAILED(result) || total <= 0 || statistics.application_id != titleId)
-        return std::nullopt;
-    constexpr std::uint64_t kNanosecondsPerSecond = 1000000000ULL;
-    return statistics.playtime / kNanosecondsPerSecond;
+    // (not appletQueryApplicationPlayStatistics: AM is busy while a game closes)
+    if (titleId == 0 || R_FAILED(pdmqryInitialize())) return std::nullopt;
+    PdmPlayStatistics stats{};
+    const Result result = pdmqryQueryPlayStatisticsByApplicationId(titleId, false, &stats);
+    pdmqryExit();
+    if (R_FAILED(result) || stats.playtime == 0) return std::nullopt;
+    return stats.playtime / 1000000000ULL;
 }
 
 // One user's time in one software (the console's count).
@@ -4734,6 +4731,15 @@ void WiiUMenuApp::refreshRecentActivityDuration() {
 #endif
 }
 
+void WiiUMenuApp::askRecentPlaytime() {
+#ifdef SWITCHU_MENU
+    m_recentPlayed = std::make_shared<RecentPlayed>(RecentPlayed{m_widgetStore.recentActivity().titleId, {}});
+    m_recentPlayedFuture = m_threadPool.submit([played = m_recentPlayed]() {
+        played->seconds = queryApplicationPlaytimeSeconds(played->titleId);
+    });
+#endif
+}
+
 bool WiiUMenuApp::visibleGameArtworkPending() const {
     if (!m_grid || m_appLayoutMode != AppLayoutMode::Grid)
         return false;
@@ -7209,6 +7215,56 @@ void WiiUMenuApp::finishCloseFolder(std::uint32_t oldId, bool preserveEditMode) 
 }
 
 #ifdef SWITCHU_MENU
+std::optional<LaunchAnimation::ShellLook> WiiUMenuApp::launchShell(GlossyIcon& source) {
+    // (the panel shows an icon, not its shell: it leaves as one)
+    if (!m_grid || &source == m_sidebarLaunchIcon.get() || source.entryKind() != GridEntryKind::Application || m_grid->cartridgeAmount(source) <= 0.5f)
+        return {};
+    LaunchAnimation::ShellLook look;
+    const IconGrid::Worn worn = m_grid->wornBy(source);
+    look.shape = worn.shape;
+    look.color = worn.color;
+    look.turn = worn.turn;
+    const auto pick = [this](LaunchKind kind) {
+        return pickLaunchMotion(kind, m_config.launchMotions[static_cast<std::size_t>(kind)], randomGet64());
+    };
+    LaunchKind leaves = launchKindOf(look.shape); // what does the motion: the box or, opened, what it has
+    LaunchMotion motion = look.motion = pick(leaves);
+    if (opensBox(look.motion)) {
+        look.inside = boxInside(source.titleId());
+        const RowShape shape = look.inside == BoxInside::Disc ? RowShape::Disc : RowShape::Cartridge;
+        look.insideColor = GlossyIcon::shellColor(shape, switchu::tones::apply(
+            m_config.shellColors[static_cast<std::size_t>(shape)], source.titleId()), source.coverColor());
+        look.out = pick(launchKindOf(look.inside));
+        if (look.motion == LaunchMotion::Open) {
+            leaves = launchKindOf(look.inside);
+            motion = look.out;
+        }
+    }
+    look.close = pickLaunchClose(m_config.launchClose, randomGet64());
+    if (opensBox(look.motion)) {
+        look.icon = source.texture();
+        if (!look.icon || !look.icon->valid() || look.icon->width() != look.icon->height()) { // the box has a tall cover
+            const std::string path = SteamGridDbManager::hasIcon(source.titleId())
+                ? SteamGridDbManager::iconPath(source.titleId()) : switchu::control_cache::iconPath(source.titleId());
+            look.icon = m_launchIconTex.loadFromFile(app().gpu(), app().renderer(), path, 256) ? &m_launchIconTex : nullptr;
+        }
+    }
+    if (clicksIn(leaves, motion))
+        look.onClick = [this]() { m_audio.playSfx(Sfx::CartridgeIn); };
+    DebugLog::log("[launch] shell=%d motion=%d out=%d close=%d inside=%d", static_cast<int>(look.shape),
+                  static_cast<int>(look.motion), static_cast<int>(look.out), static_cast<int>(look.close),
+                  static_cast<int>(look.inside));
+    return look;
+}
+
+void WiiUMenuApp::hideLaunched(std::uint64_t titleId) {
+    const std::uint64_t before = std::exchange(m_launchedTitleId, titleId);
+    if (!m_grid || before == titleId) return;
+    for (const auto& icon : m_grid->allIcons())
+        if (icon && icon->titleId() != 0 && (icon->titleId() == titleId || icon->titleId() == before))
+            icon->setOpacity(icon->titleId() == titleId ? 0.f : 1.f);
+}
+
 void WiiUMenuApp::resumeSuspendedApplication(std::uint64_t titleId,
                                              const std::string& launchTitle) {
     if (titleId == 0 || !m_launchAnim)
@@ -7385,13 +7441,11 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
         // An icon alone in a wide tile: it grows whole, not cropped.
         frame = {frame.center().x - frame.height * 0.5f, frame.y, frame.height, frame.height};
     }
-    if (m_grid && m_grid->cartridgeAmount(*source) > 0.5f) {
-        frame = GlossyIcon::cartridgeLabel(m_grid->shellOf(*source), frame); // the art, out of its shell
-        if (const auto* art = source->texture(); art && art->valid()) { // (it may be an icon in a longer place)
-            const float w = static_cast<float>(art->width()), h = static_cast<float>(art->height());
-            const float k = std::min(frame.width / w, frame.height / h);
-            frame = {frame.center().x - w * k * 0.5f, frame.center().y - h * k * 0.5f, w * k, h * k};
-        }
+    const auto shell = launchShell(*source);
+    if (shell) { // as large as it is seen, with the focus on it
+        const float seen = source->focusScaleValue();
+        frame = {frame.center().x - frame.width * seen * 0.5f, frame.center().y - frame.height * seen * 0.5f,
+                 frame.width * seen, frame.height * seen};
     }
     const float radius = source->cornerRadius();
     const nxui::Color base = m_theme.panelBase;
@@ -7404,7 +7458,9 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
         && switchu::widgets::isTallPosterGameTile(gridSize);
     const bool posterTile = source->usesPosterFrame() || tallGridTile;
     const nxui::Texture* texture = source->texture();
-    if (landscapeTile) {
+    if (shell) {
+        // the art it has there
+    } else if (landscapeTile) {
         if (auto* wide = source->wideGameHero(); wide && wide->valid()) {
             texture = wide;
         } else if (SteamGridDbManager::wideFace(titleId)
@@ -7440,9 +7496,9 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
                 texture = &m_launchPosterTex;
         }
     }
-    auto startLaunch = [this, frame, texture, radius, base, border, posterTile,
+    auto startLaunch = [this, frame, texture, radius, base, border, posterTile, shell,
                         titleId, launchTitle](AccountUid uid) {
-        scheduleLeaveCapture([this, frame, texture, radius, base, border,
+        scheduleLeaveCapture([this, frame, texture, radius, base, border, shell,
                               posterTile, titleId, launchTitle, uid]() {
             reclaimForFrameTapLaunch("launch");
             m_audio.playSfx(Sfx::LaunchGame);
@@ -7457,7 +7513,8 @@ void WiiUMenuApp::activateApplication(GlossyIcon* source, AppEntry* entry,
                         static_cast<std::int64_t>(std::time(nullptr)));
                     m_threadPool.submit(m_widgetStore.saveTask(), true);
                     m_launcher.launchApplication(id, selectedUid);
-                }, {}, posterTile);
+                }, {}, posterTile, shell);
+            if (shell) hideLaunched(titleId);
         }, titleId);
     };
 
@@ -8755,6 +8812,7 @@ void WiiUMenuApp::buildGrid() {
         return m_grid->contourOf(static_cast<GlossyIcon&>(*tile), ring, radius);
     });
     m_cursor->setHidden([this]() {
+        if (m_launchedTitleId != 0) return true;
         const nxui::Widget* tile = m_editMode ? nullptr : focusManager().current();
         return tile && tile->tag() == "glossy_icon" && static_cast<const GlossyIcon&>(*tile).hasOwnRing();
     });
@@ -9505,6 +9563,7 @@ void WiiUMenuApp::loadSoundPreset(const std::string& preset, bool sfx, bool musi
     m_audio.loadSfx(Sfx::ModalShow,       sfxPath("sfx/show_modal.wav"));
     m_audio.loadSfx(Sfx::ModalHide,       sfxPath("sfx/hide_modal.wav"));
     m_audio.loadSfx(Sfx::LaunchGame,      sfxPath("sfx/launch_game.wav"));
+    m_audio.loadSfx(Sfx::CartridgeIn,     sfxPath("sfx/cartridge.wav"));
     m_audio.loadSfx(Sfx::ThemeToggle,     sfxPath("sfx/toggle_on.wav"));
     m_audio.loadSfx(Sfx::ToggleOff,       sfxPath("sfx/toggle_off.wav"));
     m_audio.loadSfx(Sfx::SliderUp,        sfxPath("sfx/slider_up.wav"));
@@ -11380,6 +11439,17 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     switchu::menu::updateTvOutput();
     // Frame-budget meter for the perf log and debug overlay. Normalize by swap
     // interval so idle 30 / 20 Hz presents do not count as hitches.
+    if (m_recentPlayedFuture.valid()
+        && m_recentPlayedFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        m_recentPlayedFuture.get();
+        const auto played = std::exchange(m_recentPlayed, nullptr);
+        const auto& recent = m_widgetStore.recentActivity();
+        if (played->seconds && played->titleId == recent.titleId && *played->seconds != recent.totalSeconds) {
+            m_widgetStore.setTotalSeconds(*played->seconds);
+            m_threadPool.submit(m_widgetStore.saveTask());
+            m_widgetSecond = 0;
+        }
+    }
     if (m_gameSizeFuture.valid()
         && m_gameSizeFuture.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         m_gameSizeFuture.get();
@@ -12138,6 +12208,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         m_musicFadeActive = false;
         m_audio.setMusicFade(1.f);
     }
+    if (m_launchedTitleId != 0 && !(m_launchAnim && m_launchAnim->isPlaying())) hideLaunched(0); // it did not open
     // The leave frame (~900 KB) is written once the launch fade has paused the
     // music: the write stalled SDL_mixer's streamed SD reads inside the audio
     // callback, and every frame's Mix_VolumeMusic waited on it (200-550 ms
@@ -12221,7 +12292,7 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
             SteamGridDbManager::warmPosterPresence(ids);
         });
         createQuickSettings(); // hidden: only so its icons can be read ahead
-        (void)m_threadPool.submit(m_quickSettings->predecodeIconsTask());
+        (void)m_threadPool.submit(m_quickSettings->predecodeIconsTask(SD_ASSETS, resolvedIconPackId()));
     }
 
     // Pre-scan installed themes / icon packs off-thread once HOME has settled

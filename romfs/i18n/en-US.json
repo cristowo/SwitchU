@@ -1561,7 +1561,14 @@
     "folders_desc": "It replaces what you chose for each folder. You can still change them one by one.",
     "folders_both": "Style and color",
     "folders_style": "Only the style",
-    "change_logo": "Change the logo"
+    "change_logo": "Change the logo",
+    "scope_title": "Apply to which ones?",
+    "scope_group": "Only “%s”",
+    "scope_games": "Every game",
+    "scope_folders": "Every folder",
+    "group_title": "Apply to “%s”?",
+    "group_desc": "It changes the games of this group, those in its folders too. The rest stay as they are.",
+    "group_folders_desc": "It changes the folders of this group. The rest stay as they are."
   },
   "artwork": {
     "preview": "How it will look",
@@ -1611,5 +1618,31 @@
     "empty": "Empty: add apps",
     "full": "8 at most",
     "show_in_desc": "Unticked, it leaves that view (+ there brings it back). In its groups it is always seen."
+  },
+  "launch": {
+    "section": "When a game starts",
+    "random": "At random",
+    "fall": "Spins and falls",
+    "click": "To the middle and clicks in",
+    "open": "Opens, and its contents come out",
+    "enter": "Into the box",
+    "zoom": "Zoom",
+    "roll": "Rolls away",
+    "hole": "Through its hole",
+    "spin": "Spins in the middle",
+    "cards": "Cartridges",
+    "cards_desc": "Of the games that HOME shows as a cartridge or a card.",
+    "boxes": "Boxes",
+    "boxes_desc": "When it opens, the cartridge or disc inside does what you chose in Cartridges or Discs. Which one it has: each game's options (+), Artwork.",
+    "discs": "Discs",
+    "close": "How the screen closes",
+    "close_desc": "\"Into the box\" and \"Through its hole\" have their own ending.",
+    "circle": "In a circle",
+    "fade": "Fading",
+    "inside": "Inside the box",
+    "inside_desc": "As the game starts, the box can open and show it.",
+    "inside_disc": "A disc",
+    "inside_cartridge": "A cartridge",
+    "spin_click": "Spins and clicks in"
   }
 }

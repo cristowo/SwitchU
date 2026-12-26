@@ -3,6 +3,7 @@
 #include "core/DebugLog.hpp"
 #include "core/PerfProbe.hpp"
 #include "core/Radios.hpp"
+#include "icons/IconPackManager.hpp"
 #include "screen_fit.hpp"
 #include "smi_commands.hpp"
 
@@ -414,12 +415,12 @@ constexpr const char* kFirstIcons[4] = {"repeat.png", "shuffle.png", "leaf.png",
 
 // What the panel's first frame draws, read and decoded on a worker: done on
 // that frame, it held the first opening back by a fifth of a second.
-std::function<void()> QuickSettingsOverlay::predecodeIconsTask() {
+std::function<void()> QuickSettingsOverlay::predecodeIconsTask(std::string assetsBase, std::string packId) {
     auto ahead = m_iconsAhead = std::make_shared<IconsAhead>();
-    std::array<std::string, 4> own;
-    for (std::size_t i = 0; m_iconGlyphResolve && i < own.size(); ++i)
-        own[i] = m_iconGlyphResolve(kFirstIcons[i]);
-    return [ahead, own]() {
+    return [ahead, assetsBase = std::move(assetsBase), packId = std::move(packId)]() {
+        // Looking for them is SD work too: 80 ms of the frame HOME appeared on.
+        const auto own = switchu::icons::resolveGlyphPaths(
+            assetsBase, packId, {std::begin(kFirstIcons), std::end(kFirstIcons)});
         for (std::size_t i = 0; i < own.size(); ++i) {
             auto& icon = ahead->icons[i];
             // Homebrew embeds icons in romfs; sysmodule serves them from SD.

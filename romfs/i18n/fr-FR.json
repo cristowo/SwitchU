@@ -1512,7 +1512,14 @@
     "folders_desc": "Cela remplace ce que vous avez choisi pour chaque dossier. Vous pourrez toujours les changer un par un.",
     "folders_both": "Style et couleur",
     "folders_style": "Style seul",
-    "change_logo": "Changer le logo"
+    "change_logo": "Changer le logo",
+    "scope_title": "Appliquer auxquels ?",
+    "scope_group": "Seulement « %s »",
+    "scope_games": "Tous les jeux",
+    "scope_folders": "Tous les dossiers",
+    "group_title": "Appliquer à « %s » ?",
+    "group_desc": "Cela change les jeux de ce groupe, y compris ceux de ses dossiers. Le reste ne change pas.",
+    "group_folders_desc": "Cela change les dossiers de ce groupe. Le reste ne change pas."
   },
   "artwork": {
     "preview": "Aperçu",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Paramètres rapides"
+  },
+  "launch": {
+    "section": "Au lancement d'un jeu",
+    "random": "Au hasard",
+    "fall": "Tourne et tombe",
+    "click": "Au centre et s'enclenche",
+    "open": "S'ouvre et son contenu sort",
+    "enter": "Entrer dans la boîte",
+    "zoom": "Zoom",
+    "roll": "Part en roulant",
+    "hole": "À travers le trou",
+    "spin": "Tourne au centre",
+    "cards": "Cartouches",
+    "cards_desc": "Pour les jeux affichés en cartouche ou en carte.",
+    "boxes": "Boîtes",
+    "boxes_desc": "En s'ouvrant, la cartouche ou le disque fait ce que vous avez choisi dans Cartouches ou Disques. Son contenu : options du jeu (+), Artwork.",
+    "discs": "Disques",
+    "close": "Fermeture de l'écran",
+    "close_desc": "« Entrer dans la boîte » et « À travers le trou » ont leur propre fin.",
+    "circle": "En cercle",
+    "fade": "Fondu",
+    "inside": "Dans la boîte",
+    "inside_desc": "Au lancement, la boîte peut s'ouvrir et le montrer.",
+    "inside_disc": "Un disque",
+    "inside_cartridge": "Une cartouche",
+    "spin_click": "Tourne et s'enclenche"
   }
 }

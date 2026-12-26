@@ -1486,7 +1486,14 @@
     "folders_desc": "Dit vervangt wat je per map hebt gekozen. Je kunt ze daarna nog steeds één voor één wijzigen.",
     "folders_both": "Stijl en kleur",
     "folders_style": "Alleen de stijl",
-    "change_logo": "Logo wijzigen"
+    "change_logo": "Logo wijzigen",
+    "scope_title": "Waarop toepassen?",
+    "scope_group": "Alleen ‘%s’",
+    "scope_games": "Alle games",
+    "scope_folders": "Alle mappen",
+    "group_title": "Op ‘%s’ toepassen?",
+    "group_desc": "Dit wijzigt de games van deze groep, ook die in de mappen ervan. De rest blijft zoals het is.",
+    "group_folders_desc": "Dit wijzigt de mappen van deze groep. De rest blijft zoals het is."
   },
   "artwork": {
     "preview": "Zo ziet het eruit",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Snelle instellingen"
+  },
+  "launch": {
+    "section": "Als een game start",
+    "random": "Willekeurig",
+    "fall": "Draait en valt",
+    "click": "Naar het midden en klikt vast",
+    "open": "Gaat open en de inhoud komt eruit",
+    "enter": "Het doosje in",
+    "zoom": "Zoom",
+    "roll": "Rolt weg",
+    "hole": "Door het gat",
+    "spin": "Draait in het midden",
+    "cards": "Cartridges",
+    "cards_desc": "Voor games die als cartridge of kaart te zien zijn.",
+    "boxes": "Doosjes",
+    "boxes_desc": "Gaat het open, dan doet de cartridge of schijf wat je bij Cartridges of Schijven koos. Wat erin zit: opties van de game (+), Artwork.",
+    "discs": "Schijven",
+    "close": "Hoe het scherm sluit",
+    "close_desc": "'Het doosje in' en 'Door het gat' hebben een eigen einde.",
+    "circle": "In een cirkel",
+    "fade": "Vervagen",
+    "inside": "In het doosje",
+    "inside_desc": "Bij het starten kan het doosje opengaan en het tonen.",
+    "inside_disc": "Een schijf",
+    "inside_cartridge": "Een cartridge",
+    "spin_click": "Draait en klikt vast"
   }
 }

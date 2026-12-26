@@ -246,6 +246,24 @@ void GameOptionsScreen::buildTabs() {
             if (m_showOwnShellsCb) m_showOwnShellsCb();
         };
         artwork.items.push_back(std::move(show));
+
+        SettingItem inside;
+        inside.type = ItemType::Selector;
+        inside.label = i18n.tr("launch.inside", "Inside the box");
+        inside.description = i18n.tr("launch.inside_desc", "As the game starts, the box can open and show it.");
+        inside.options = {i18n.tr("launch.inside_cartridge", "A cartridge"), i18n.tr("launch.inside_disc", "A disc")};
+        inside.onChange = [this](SettingItem& self) {
+            if (m_boxInsideCb) m_boxInsideCb(self.intVal == 1 ? BoxInside::Disc : BoxInside::Cartridge);
+        };
+        artwork.items.push_back(std::move(inside));
+
+        SettingItem all;
+        all.type = ItemType::Action;
+        all.label = i18n.tr("palette.apply_all", "Apply to all");
+        all.buttonLabel = i18n.tr("palette.apply", "Apply");
+        all.indentLevel = 3;
+        all.onChange = [this](SettingItem&) { if (m_insideForAllCb) m_insideForAllCb(); };
+        artwork.items.push_back(std::move(all));
         artwork.onUpdate = [this, reset](Tab& tab, TabbedOverlayScreen&) {
             auto& look = tab.items[0];
             look.description = m_game.lookName();
@@ -254,6 +272,9 @@ void GameOptionsScreen::buildTabs() {
                 look.actionButtonFocus = 0;
             }
             tab.items[1].hidden = m_game.ownShellsShown;
+            tab.items[2].hidden = !m_game.isBox();
+            tab.items[2].intVal = m_game.boxInside() == BoxInside::Disc ? 1 : 0;
+            tab.items[3].hidden = tab.items[2].hidden || !m_game.insideDiffers();
         };
         artwork.onUpdate(artwork, *this);
     }

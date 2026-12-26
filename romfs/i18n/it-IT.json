@@ -1486,7 +1486,14 @@
     "folders_desc": "Sostituisce ciò che hai scelto per ogni cartella. Potrai comunque cambiarle una per una.",
     "folders_both": "Stile e colore",
     "folders_style": "Solo lo stile",
-    "change_logo": "Cambia il logo"
+    "change_logo": "Cambia il logo",
+    "scope_title": "A quali applicarlo?",
+    "scope_group": "Solo «%s»",
+    "scope_games": "Tutti i giochi",
+    "scope_folders": "Tutte le cartelle",
+    "group_title": "Applicare a «%s»?",
+    "group_desc": "Cambia i giochi di questo gruppo, anche quelli nelle sue cartelle. Il resto rimane com'è.",
+    "group_folders_desc": "Cambia le cartelle di questo gruppo. Il resto rimane com'è."
   },
   "artwork": {
     "preview": "Come apparirà",
@@ -1772,5 +1779,31 @@
   },
   "quick_settings": {
     "title": "Impostazioni rapide"
+  },
+  "launch": {
+    "section": "All'avvio di un gioco",
+    "random": "A caso",
+    "fall": "Gira e cade",
+    "click": "Al centro e si incastra",
+    "open": "Si apre ed esce il contenuto",
+    "enter": "Dentro la custodia",
+    "zoom": "Zoom",
+    "roll": "Rotola via",
+    "hole": "Attraverso il foro",
+    "spin": "Gira al centro",
+    "cards": "Cartucce",
+    "cards_desc": "Per i giochi mostrati come cartuccia o scheda.",
+    "boxes": "Custodie",
+    "boxes_desc": "Quando si apre, la cartuccia o il disco fa ciò che hai scelto in Cartucce o Dischi. Cosa contiene: opzioni del gioco (+), Artwork.",
+    "discs": "Dischi",
+    "close": "Chiusura dello schermo",
+    "close_desc": "\"Dentro la custodia\" e \"Attraverso il foro\" hanno un finale proprio.",
+    "circle": "A cerchio",
+    "fade": "Dissolvenza",
+    "inside": "Dentro la custodia",
+    "inside_desc": "All'avvio la custodia può aprirsi e mostrarlo.",
+    "inside_disc": "Un disco",
+    "inside_cartridge": "Una cartuccia",
+    "spin_click": "Gira e si incastra"
   }
 }

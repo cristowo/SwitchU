@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "core/AppLayoutMode.hpp"
 #include "core/HomeOrientation.hpp"
+#include "widgets/LaunchMotion.hpp"
 #include <array>
 #include <cstdint>
 #include <cmath>
@@ -140,6 +141,11 @@ struct AppConfig {
     RowShape usualShell = RowShape::Cartridge;
     struct GameShell { RowShape shell = RowShape::Cartridge; int color = kShellSameColor; };
     std::map<std::uint64_t, GameShell> gameShells;
+    // How a game in a shell leaves as it starts, by LaunchKind, and how the screen closes.
+    std::array<LaunchMotion, kLaunchKinds> launchMotions{LaunchMotion::Fall, LaunchMotion::Open, LaunchMotion::Fall};
+    LaunchClose launchClose = LaunchClose::Circle;
+    BoxInside usualInside = BoxInside::Cartridge; // what a box has inside,
+    std::map<std::uint64_t, BoxInside> boxInside; // and the games with the other one
     // Theme Shop → Interface: wrap newly installed titles as 3DS-style gifts.
     // On by default; only titles seen after the first catalog seed are wrapped.
     bool  giftWrapNewInstalls = true;

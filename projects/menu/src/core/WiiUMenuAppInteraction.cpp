@@ -1899,7 +1899,7 @@ ColorPalette::Request WiiUMenuApp::gameLook(std::uint64_t titleId) {
     };
     look.applyAll = [this, titleId](int shape, int color) {
         m_lookBack = LookBack{titleId, shape, color, static_cast<int>(gameShell(titleId).shell)};
-        askLookForAll();
+        askWhichGetLook();
     };
     ask.look = std::move(look);
     ask.colorOf = [this, titleId](int color) {
@@ -1933,6 +1933,11 @@ ColorPalette::Choices folderStyles(int now) {
 std::string folderStyleName(int style) {
     const auto& shown = switchu::folders::kFolderStylesShown[switchu::folders::folderStylePlace(style)];
     return nxui::I18n::instance().tr(shown.key, shown.name);
+}
+
+std::string withName(std::string text, const std::string& name) {
+    if (const auto at = text.find("%s"); at != std::string::npos) text.replace(at, 2, name);
+    return text;
 }
 
 // In a preview, a solid folder shuts for a moment and opens again.
@@ -2060,7 +2065,7 @@ ColorPalette::Request WiiUMenuApp::folderLook(std::uint32_t folderId) {
     look.applyAllKey = "palette.folders_all";
     look.applyAll = [this, folderId, pseudo](int style, int color) {
         m_lookBack = LookBack{pseudo, style, color, folderStyle(folderId)};
-        askLookForAll();
+        askWhichGetLook();
     };
     ask.look = std::move(look);
     ask.preview = [this, folderId](nxui::Renderer& ren, const nxui::Rect& area, const nxui::Theme&, float opacity) {
@@ -2153,20 +2158,81 @@ bool WiiUMenuApp::focusUnderLook(std::uint64_t titleId) {
     return true;
 }
 
+std::string WiiUMenuApp::lookName(const LookBack& look) {
+    const bool folder = isFolderTitleId(look.titleId);
+    std::string name = folder ? folderStyleName(look.shape) : settings::shells::shapeName(static_cast<RowShape>(look.shape));
+    if (switchu::tones::s_on) return name; // the theme gives the colours
+    return name + " \xC2\xB7 " + ColorPalette::nameOf(folder ? ColorPalette::Choices{} : settings::shells::shellColorChoices(true),
+                                                    look.color);
+}
+
+void WiiUMenuApp::askWhichGetLook() {
+    const bool folder = isFolderTitleId(m_lookBack->titleId);
+    auto group = groupTitles(folder);
+    // (its options open from elsewhere too, for one that is not in the group)
+    if (group.size() < 2 || !std::binary_search(group.begin(), group.end(), m_lookBack->titleId)) {
+        askLookForAll();
+        return;
+    }
+    auto& i18n = nxui::I18n::instance();
+    m_dialog->show(i18n.tr("palette.scope_title", "Apply to which ones?"), lookName(*m_lookBack), {
+        {withName(i18n.tr("palette.scope_group", "Only \"%s\""), groupName(m_group)),
+         [this, group = std::move(group)]() { m_lookBack->only = group; askLookForAll(); }, true},
+        {folder ? i18n.tr("palette.scope_folders", "Every folder") : i18n.tr("palette.scope_games", "Every game"),
+         [this]() { askLookForAll(); }, true},
+        {i18n.tr("button.cancel", "Cancel"), [this]() { returnToLook(); }, true},
+    }, 0, [this]() { returnToLook(); });
+    focusManager().setFocus(m_dialog.get());
+}
+
+void WiiUMenuApp::setBoxInside(const std::vector<std::uint64_t>& titleIds, BoxInside inside) {
+    if (titleIds.empty()) {
+        m_config.usualInside = inside;
+        m_config.boxInside.clear();
+    }
+    for (const std::uint64_t id : titleIds) {
+        if (inside == m_config.usualInside) m_config.boxInside.erase(id);
+        else m_config.boxInside[id] = inside;
+    }
+    queueConfigSave();
+}
+
+// What the box of this game has inside, for every game; in a group, or only for its own.
+void WiiUMenuApp::askBoxInsideForAll(std::uint64_t titleId) {
+    auto& i18n = nxui::I18n::instance();
+    const BoxInside inside = boxInside(titleId);
+    const auto set = [this, inside](std::vector<std::uint64_t> titleIds) {
+        return [this, inside, titleIds = std::move(titleIds)]() {
+            setBoxInside(titleIds, inside);
+            m_audio.playSfx(Sfx::ConfirmPositive);
+        };
+    };
+    auto group = groupTitles(false);
+    const bool ofGroup = group.size() > 1 && std::binary_search(group.begin(), group.end(), titleId);
+    std::vector<OverlayDialog::ButtonDef> buttons;
+    if (ofGroup)
+        buttons.push_back({withName(i18n.tr("palette.scope_group", "Only \"%s\""), groupName(m_group)), set(std::move(group)), true});
+    buttons.push_back({ofGroup ? i18n.tr("palette.scope_games", "Every game") : i18n.tr("palette.apply", "Apply"), set({}), true});
+    buttons.push_back({i18n.tr("button.cancel", "Cancel"), []() {}, true});
+    m_dialogReturnFocus = m_gameOptions.get();
+    m_dialog->show(ofGroup ? i18n.tr("palette.scope_title", "Apply to which ones?") : i18n.tr("palette.all_title", "Apply to every game?"),
+                   i18n.tr("launch.inside", "Inside the box") + ": "
+                       + (inside == BoxInside::Disc ? i18n.tr("launch.inside_disc", "A disc")
+                                                    : i18n.tr("launch.inside_cartridge", "A cartridge")),
+                   std::move(buttons), 0, {});
+    focusManager().setFocus(m_dialog.get());
+}
+
 // The shape, the colour or both: a game, or a folder, keeps what is not chosen for all.
 void WiiUMenuApp::askLookForAll() {
     auto& i18n = nxui::I18n::instance();
     const auto shown = *m_lookBack;
-    const bool folder = isFolderTitleId(shown.titleId);
+    const bool folder = isFolderTitleId(shown.titleId), group = !shown.only.empty();
     const auto apply = [this](bool shape, bool color) { return [this, shape, color]() { applyLookToAll(shape, color); }; };
-    std::string name = folder ? folderStyleName(shown.shape)
-                              : settings::shells::shapeName(static_cast<RowShape>(shown.shape));
     std::vector<OverlayDialog::ButtonDef> buttons;
     if (switchu::tones::s_on) { // the theme gives the colours
         buttons.push_back({i18n.tr("palette.apply", "Apply"), apply(true, false)});
     } else {
-        name += " \xC2\xB7 " + ColorPalette::nameOf(folder ? ColorPalette::Choices{} : settings::shells::shellColorChoices(true),
-                                                       shown.color);
         buttons.push_back({folder ? i18n.tr("palette.folders_both", "Style and color")
                                   : i18n.tr("palette.all_both", "Shape and color"), apply(true, true)});
         buttons.push_back({folder ? i18n.tr("palette.folders_style", "Only the style")
@@ -2174,9 +2240,14 @@ void WiiUMenuApp::askLookForAll() {
         buttons.push_back({i18n.tr("palette.all_color", "Only the color"), apply(false, true)});
     }
     buttons.push_back({i18n.tr("button.cancel", "Cancel"), [this]() { returnToLook(); }});
-    m_dialog->show(folder ? i18n.tr("palette.folders_title", "Apply to every folder?")
+    m_dialog->show(group ? withName(i18n.tr("palette.group_title", "Apply to \"%s\"?"), groupName(m_group))
+                   : folder ? i18n.tr("palette.folders_title", "Apply to every folder?")
                           : i18n.tr("palette.all_title", "Apply to every game?"),
-                   name + ". " + (folder ? i18n.tr("palette.folders_desc", "It replaces what you chose for each folder. "
+                   lookName(shown) + ". " + (group ? (folder
+                       ? i18n.tr("palette.group_folders_desc", "It changes the folders of this group. The rest stay as they are.")
+                       : i18n.tr("palette.group_desc", "It changes the games of this group, those in its folders too. "
+                                                       "The rest stay as they are."))
+                                         : folder ? i18n.tr("palette.folders_desc", "It replaces what you chose for each folder. "
                                                                            "You can still change them one by one.")
                                          : i18n.tr("palette.all_desc", "It replaces what you chose for each game. "
                                                                        "You can still change them one by one.")),
@@ -2189,16 +2260,18 @@ void WiiUMenuApp::askLookForAll() {
 void WiiUMenuApp::applyLookToAll(bool shape, bool color) {
     const auto back = std::exchange(m_lookBack, std::nullopt);
     if (!back) return;
+    const auto& only = back->only; // (sorted)
+    const auto gets = [&only](std::uint64_t id) { return only.empty() || std::binary_search(only.begin(), only.end(), id); };
     if (const std::uint32_t folderId = folderIdFromTitleId(back->titleId)) {
-        if (shape && m_config.folderStyle != back->shape) {
+        if (shape && only.empty() && m_config.folderStyle != back->shape) {
             m_config.folderStyle = back->shape;
             queueConfigSave();
         }
         for (const auto& each : m_folderStore.all()) {
             auto& folder = *m_folderStore.find(each.id);
             const bool shown = folder.id == folderId; // this one has it all
-            if (shape) folder.style = -1;
-            else if (shown) folder.style = back->shape == m_config.folderStyle ? -1 : back->shape;
+            if (!gets(folderTitleId(folder.id))) continue;
+            if (shape || shown) folder.style = back->shape == m_config.folderStyle ? -1 : back->shape;
             if (color || shown) folder.colorIndex = back->color;
         }
         saveFoldersOrReport("folder_look_all");
@@ -2212,22 +2285,26 @@ void WiiUMenuApp::applyLookToAll(bool shape, bool color) {
     const ShellCells cells = shellCells(shown.shell);
     const bool otherCells = std::any_of(m_allApps.begin(), m_allApps.end(), [&](const auto& app) {
         const ShellCells now = shellCells(gameShell(app.titleId).shell);
-        return (shape || app.titleId == back->titleId) && (now.columns != cells.columns || now.rows != cells.rows);
+        return (shape ? gets(app.titleId) : app.titleId == back->titleId) && (now.columns != cells.columns || now.rows != cells.rows);
     });
+    for (const std::uint64_t titleId : only) { // each its own: the usual one is still that of the rest
+        const auto now = gameShell(titleId);
+        m_config.gameShells[titleId] = {shape ? shown.shell : now.shell, color ? shown.color : now.color};
+    }
     m_config.gameShells[back->titleId] = shown; // this one has it all
-    if (shape) m_config.usualShell = shown.shell;
-    if (color && shown.color != kShellSameColor) {
+    if (shape && only.empty()) m_config.usualShell = shown.shell;
+    if (color && only.empty() && shown.color != kShellSameColor) {
         m_config.shellColors[static_cast<std::size_t>(RowShape::Mixed)] = shown.color;
         if (m_grid) m_grid->setShellColors(m_config.shellColors);
     }
-    for (auto& [titleId, own] : m_config.gameShells) {
+    if (only.empty()) for (auto& [titleId, own] : m_config.gameShells) {
         if (shape) own.shell = m_config.usualShell;
         if (color) own.color = kShellSameColor;
     }
     std::erase_if(m_config.gameShells, [this](const auto& own) {
         return own.second.shell == m_config.usualShell && own.second.color == kShellSameColor;
     });
-    DebugLog::log("[look] for all: shape=%d color=%d, %zu of their own", shape, color, m_config.gameShells.size());
+    DebugLog::log("[look] for all (%zu of a group): shape=%d color=%d, %zu of their own", only.size(), shape, color, m_config.gameShells.size());
     queueConfigSave();
     dressIcons();
     if (otherCells) {
@@ -2819,6 +2896,9 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
     };
     game.hasOwnLook = [this, titleId]() { return m_config.gameShells.contains(titleId); };
     game.ownShellsShown = m_config.rowShape == RowShape::Mixed || cartridgeGrid();
+    game.isBox = [this, titleId]() { return isGameBox(gameShell(titleId).shell) || isGameBox(m_config.rowShape); };
+    game.boxInside = [this, titleId]() { return boxInside(titleId); };
+    game.insideDiffers = [this]() { return !m_config.boxInside.empty(); };
     m_sizePreviewTitleId = 0; // its art is read again for this game
     {
         std::error_code ec;
@@ -2860,6 +2940,10 @@ void WiiUMenuApp::showGameContextMenu(GlossyIcon* icon) {
         setGameShell(titleId, usualShell());
         m_audio.playSfx(Sfx::ConfirmPositive);
     });
+    m_gameOptions->onBoxInsideChange([this, titleId](BoxInside inside) {
+        setBoxInside({titleId}, inside);
+    });
+    m_gameOptions->onBoxInsideForAll([this, titleId]() { askBoxInsideForAll(titleId); });
     m_gameOptions->onShowOwnShells([this]() {
         m_gameOptions->setGameIcon(nullptr);
         changeRowShape(RowShape::Mixed);
@@ -3832,8 +3916,9 @@ void WiiUMenuApp::handleSystemAction(SysAction a) {
                     focused && focused->tag() == "glossy_icon")
                     returnFocusId = static_cast<GlossyIcon*>(focused)->titleId();
             }
-            refreshRecentActivityDuration();
+            m_widgetStore.updateRecentDuration(static_cast<std::int64_t>(std::time(nullptr)));
             m_threadPool.submit(m_widgetStore.saveTask());
+            askRecentPlaytime();
             // Keep an already-open folder — closing+refocus was reopening it and
             // stacking FolderBackdrop dims on every HOME-from-title return.
             closeActiveOverlays(false);

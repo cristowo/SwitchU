@@ -157,6 +157,14 @@ public:
     void onGiftWrapNewInstallsChange(BoolCb cb) { m_giftWrapNewInstallsCb = std::move(cb); }
     void onPageTransitionModeChange(IntCb cb) { m_pageTransitionModeCb = std::move(cb); }
     void onEndlessScrollChange(BoolCb cb) { m_endlessScrollCb = std::move(cb); }
+    // How a game in a shell leaves as it starts.
+    void setLaunchState(const std::array<LaunchMotion, kLaunchKinds>& motions, LaunchClose close) {
+        m_launchMotions = motions;
+        m_launchClose = close;
+    }
+    void onLaunchChange(VoidCb cb) { m_launchCb = std::move(cb); }
+    const std::array<LaunchMotion, kLaunchKinds>& launchMotions() const { return m_launchMotions; }
+    LaunchClose launchClose() const { return m_launchClose; }
     void onRowSidesLowChange(BoolCb cb) { m_rowSidesLowCb = std::move(cb); }
     void onNextTrack(VoidCb cb)          { m_nextTrackCb = std::move(cb); }
     void onThemeShopApply(StringCb cb)   { m_themeShopApplyCb = std::move(cb); }
@@ -584,6 +592,9 @@ private:
     switchu::sidebar::StripSetup m_homeStrip;
     RowShape m_rowShape = RowShape::Tall;
     ShellColors m_shellColors{};
+    std::array<LaunchMotion, kLaunchKinds> m_launchMotions{};
+    LaunchClose m_launchClose = LaunchClose::Circle;
+    VoidCb m_launchCb;
     std::function<void(const ShellColors&)> m_shellColorsCb;
     bool m_steamGridDbEnabled = true;
     bool m_steamGridDbShowInGrid = true;

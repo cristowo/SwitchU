@@ -53,6 +53,7 @@ public:
     void setOwnShell(RowShape shell, int color) { m_ownShell = shell; m_ownShellColor = color; }
     RowShape ownShell() const { return m_ownShell; }
     int ownShellColor() const { return m_ownShellColor; }
+    const nxui::Color& shellColorNow() const { return m_shellColor; } // of the one it is in
     // The main colour of its art (switchu::coverColor), once it is loaded.
     void setCoverColor(int color) { m_coverColor = color; }
     int coverColor() const { return m_coverColor; }
@@ -63,6 +64,8 @@ public:
                           const nxui::Color& base, float radius, float light, float alpha);
     static void drawShellSides(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body,
                                float radius, float depth, const nxui::Color& color);
+    static void drawShellBack(nxui::Renderer& ren, RowShape shell, const nxui::Rect& body, const nxui::Color& color,
+                              float radius);
     static nxui::Silhouette shellOutline(RowShape shell, const nxui::Rect& body, float radius);
     // What it covers on the screen, drawn in `body` as it is turned now; empty,
     // a rounded rect.

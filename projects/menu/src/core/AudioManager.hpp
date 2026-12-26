@@ -18,6 +18,7 @@ enum class Sfx {
     ModalShow,
     ModalHide,
     LaunchGame,
+    CartridgeIn, // it falls into place, as a game in a cartridge starts
     ThemeToggle,
     ToggleOff,
     SliderUp,
@@ -130,7 +131,7 @@ public:
     /// Apply a deferred Mix_SetMusicPosition after HOME is interactive.
     /// No-ops while warm-up frames remain or nothing is pending.
     void updateDeferredSeek();
-    bool hasDeferredSeek() const { return m_deferredSeekSeconds >= 0.f; }
+    bool hasDeferredSeek() const { return m_deferredSeekSeconds >= 0.f || m_seekWorkerActive; } // until it lands
 
     /// Current track's playlist key, or empty if none.
     std::string currentTrackKey() const;

@@ -982,6 +982,41 @@ void GlossyIcon::drawShell(nxui::Renderer& ren, RowShape shell, const nxui::Rect
     ren.drawRoundedRect(label.expanded(edge), dark, labelRadius(shell, label) + edge * 1.1f);
 }
 
+// Its other side, drawn as if it were seen through: it is turned already. Ours
+// too: a box has a printed sheet, a cartridge its contacts.
+void GlossyIcon::drawShellBack(nxui::Renderer& ren, RowShape shell, const nxui::Rect& b, const nxui::Color& chosen,
+                               float radius) {
+    const nxui::Color base = bodyColor(shell, chosen), dark = hollowOf(shell, base);
+    const float u = b.width / 108.f, mid = b.center().x;
+    const auto tone = [&](float add) {
+        return nxui::Color(std::clamp(base.r + add, 0.f, 1.f), std::clamp(base.g + add, 0.f, 1.f),
+                           std::clamp(base.b + add, 0.f, 1.f), 1.f);
+    };
+    const auto bar = [&](float x, float y, float width, float height, const nxui::Color& c) { // from the middle, from the top
+        ren.drawRoundedRect({mid + (x - width * 0.5f) * u, b.y + y * u, width * u, height * u}, c, std::min(width, height) * 0.3f * u);
+    };
+    const nxui::Silhouette outline = shellOutline(shell, b, radius);
+    if (outline.plain()) ren.drawRoundedGradient(b, tone(0.02f), tone(-0.06f), radius);
+    else ren.drawSilhouette(outline, tone(0.02f), tone(-0.06f));
+    ren.drawRing(b, radius, outline, 0.f, std::max(1.f, 1.1f * u), tone(0.20f));
+    const float height = b.height / u;
+    if (isGameBox(shell)) {
+        const nxui::Color ink = nxui::Color::lerp(tone(0.f), nxui::Color(0.95f, 0.95f, 0.93f), 0.55f);
+        ren.drawRoundedRect(b.shrunk(3.5f * u), nxui::Color::lerp(tone(0.f), nxui::Color(0.08f, 0.08f, 0.10f), 0.55f), 1.5f * u);
+        for (const float x : {-23.f, 23.f}) bar(x, 14.f, 38.f, 27.f, ink.withAlpha(0.45f)); // two pictures, and its text
+        for (int i = 0; i < 4; ++i) bar(i == 3 ? 14.f : 0.f, 50.f + i * 9.f, i == 3 ? 56.f : 84.f, 3.f, ink);
+        bar(-28.f, height - 22.f, 26.f, 12.f, nxui::Color(0.95f, 0.95f, 0.93f, 1.f));
+        return;
+    }
+    const nxui::Rect inner{b.x + 11.f * u, b.y + 13.f * u, b.width - 22.f * u, b.height - 38.f * u};
+    ren.drawRoundedRect(inner.expanded(1.2f * u), dark, 6.f * u);
+    ren.drawRoundedGradient(inner, tone(-0.03f), tone(0.03f), 5.f * u);
+    bar(0.f, height * 0.5f - 12.f, 46.f, 10.f, dark);
+    const float pins = height - 19.f;
+    ren.drawRoundedRect({mid - 36.f * u, b.y + (pins - 1.5f) * u, 72.f * u, 14.f * u}, dark, 2.f * u);
+    for (int i = 0; i < 8; ++i) bar(-29.75f + i * 8.5f, pins, 5.6f, 11.f, nxui::Color(0.80f, 0.62f, 0.26f, 1.f));
+}
+
 namespace {
 // The two rays of light on a disc, one in front of the other, in the colours
 // it splits the light into.

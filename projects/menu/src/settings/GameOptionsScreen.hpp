@@ -2,6 +2,7 @@
 #include "ShellRows.hpp"
 #include "core/AppLayoutMode.hpp"
 #include "core/WidgetStore.hpp"
+#include "widgets/LaunchMotion.hpp"
 #include <functional>
 
 #include "TabbedOverlayScreen.hpp"
@@ -47,6 +48,9 @@ public:
         std::function<std::string()> lookName;
         std::function<bool()> hasOwnLook; // not the usual one
         bool ownShellsShown = false; // HOME's view shows each game's
+        std::function<bool()> isBox; // HOME shows it in one, or would
+        std::function<BoxInside()> boxInside;
+        std::function<bool()> insideDiffers; // not all of the games have the same
     };
 
     /// The one of its covers that its square tiles, or (Wide) the wide ones, show;
@@ -82,6 +86,8 @@ public:
     void onMove(VoidCb cb) { m_moveCb = std::move(cb); }
     /// The window that chooses its cartridge, and back to the usual one.
     void onOpenLook(VoidCb cb) { m_openLookCb = std::move(cb); }
+    void onBoxInsideChange(std::function<void(BoxInside)> cb) { m_boxInsideCb = std::move(cb); }
+    void onBoxInsideForAll(VoidCb cb) { m_insideForAllCb = std::move(cb); }
     void onResetLook(VoidCb cb) { m_resetLookCb = std::move(cb); }
     void onShowOwnShells(VoidCb cb) { m_showOwnShellsCb = std::move(cb); }
     void onRename(VoidCb cb) { m_renameCb = std::move(cb); }
@@ -125,6 +131,8 @@ protected:
 private:
     VoidCb m_openLookCb;
     VoidCb m_resetLookCb;
+    std::function<void(BoxInside)> m_boxInsideCb;
+    VoidCb m_insideForAllCb;
     VoidCb m_showOwnShellsCb;
     bool stepSize(int delta);
     bool jumpSizeGroup(int delta);

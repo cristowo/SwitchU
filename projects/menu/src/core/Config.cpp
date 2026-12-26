@@ -253,6 +253,28 @@ bool AppConfig::load() {
                 if (titleId != 0 && gameShell(shell))
                     gameShells[titleId] = {static_cast<RowShape>(shell), color(own[1].get<int>(), kShellSameColor)};
             }
+        if (auto it = j.find("launchMotions"); it != j.end() && it->is_array())
+            for (std::size_t i = 0; i < launchMotions.size() && i < it->size(); ++i) {
+                const auto all = launchMotionsOf(static_cast<LaunchKind>(i));
+                const int motion = (*it)[i].is_number_integer() ? (*it)[i].get<int>() : -1;
+                for (const LaunchMotion each : all)
+                    if (static_cast<int>(each) == motion) launchMotions[i] = each;
+            }
+        int close = static_cast<int>(launchClose);
+        readJsonOpt(j, "launchClose", close);
+        if (close >= 0 && close <= static_cast<int>(LaunchClose::Fade)) launchClose = static_cast<LaunchClose>(close);
+        boxInside.clear();
+        int inBoxes = static_cast<int>(BoxInside::Cartridge);
+        readJsonOpt(j, "usualInside", inBoxes);
+        usualInside = inBoxes == static_cast<int>(BoxInside::Disc) ? BoxInside::Disc : BoxInside::Cartridge;
+        if (auto it = j.find("boxInside"); it != j.end() && it->is_object())
+            for (const auto& [id, inside] : it->items()) {
+                const std::uint64_t titleId = std::strtoull(id.c_str(), nullptr, 16);
+                const int what = inside.is_number_integer() ? inside.get<int>() : 0;
+                if (titleId != 0 && (what == static_cast<int>(BoxInside::Disc) || what == static_cast<int>(BoxInside::Cartridge)))
+                    boxInside[titleId] = static_cast<BoxInside>(what);
+            }
+        std::erase_if(boxInside, [this](const auto& own) { return own.second == usualInside; });
     }
     readJsonOpt(j, "steamGridDbShowLogoInDynamicLine", steamGridDbShowLogoInDynamicLine);
     readJsonOpt(j, "steamGridDbHeroQuality", steamGridDbHeroQuality);
@@ -593,6 +615,19 @@ bool AppConfig::save() const {
             own[hex] = {static_cast<int>(shell.shell), shell.color};
         }
         j["gameShells"] = std::move(own);
+    }
+    j["launchMotions"] = nlohmann::json::array();
+    for (const LaunchMotion motion : launchMotions) j["launchMotions"].push_back(static_cast<int>(motion));
+    j["launchClose"] = static_cast<int>(launchClose);
+    j["usualInside"] = static_cast<int>(usualInside);
+    {
+        auto known = nlohmann::json::object();
+        for (const auto& [id, inside] : boxInside) {
+            char hex[17];
+            std::snprintf(hex, sizeof(hex), "%016llX", static_cast<unsigned long long>(id));
+            known[hex] = static_cast<int>(inside);
+        }
+        j["boxInside"] = std::move(known);
     }
     j["steamGridDbShowLogoInDynamicLine"] = steamGridDbShowLogoInDynamicLine;
     j["steamGridDbHeroQuality"] = std::clamp(steamGridDbHeroQuality, 0, 3);
