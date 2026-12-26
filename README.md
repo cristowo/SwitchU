@@ -35,6 +35,9 @@ the one of the theme. The chosen game sways and shines, and the **right stick** 
 | ![The one-row view, with games in boxes and cartridges](screenshots/row.jpg) | ![Games standing on shelves](screenshots/shelf.jpg) | ![The window that sets the shape and colour of a game](screenshots/look.jpg) |
 | With the covers at the sides turned. | Everything standing, with widgets and pins in between. | Shape, colour and cover, for one game or for all. |
 
+**When a game starts**, the cartridge spins and drops, the box opens or the disc rolls away: choose one for each, or leave it to chance, in
+*Customize* → *HOME menu* → *When a game starts*.
+
 Rather have the classic look? The usual grid is still there, and each view keeps its own order. Hold **−** to switch, and untick the views you
 don't use in *Customize* → *HOME menu* → *Views in use*.
 

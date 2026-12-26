@@ -33,6 +33,9 @@ carátula o el del tema. El juego elegido se mueve y brilla, y el **stick derech
 | ![La vista de una fila con los juegos en cajas y cartuchos](screenshots/row.jpg) | ![Los juegos de pie en baldas](screenshots/shelf.jpg) | ![La ventana para elegir la forma y el color de un juego](screenshots/look.jpg) |
 | Con las carátulas laterales giradas. | Todos de pie, con widgets y pines entre medias. | Forma, color y carátula, para uno o para todos. |
 
+**Al iniciar un juego**, el cartucho gira y cae, la caja se abre o el disco sale rodando: elige una animación para cada uno, o déjalo al azar, en
+*Personalizar* → *Menú principal* → *Al iniciar un juego*.
+
 ¿Prefieres lo clásico? La cuadrícula de siempre sigue ahí, y cada vista guarda su propio orden. Mantén **−** para cambiar, y desmarca las que no
 uses en *Personalizar* → *Menú principal* → *Vistas en uso*.
 
