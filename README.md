@@ -155,13 +155,14 @@ Already using SwitchU? Extract over it: your settings, folders and covers are ke
 <details>
 <summary><b>Add Spotify</b> (optional, needs Spotify Premium)</summary>
 
-1. Extract `Switify-0.7.0.zip` and `Switify-Overlay-0.5.0.zip`, from the
-   [Switify release](https://github.com/DomazinUS/Switify/releases/latest), to the root of the SD card.
-2. Open the **Switify** app and, with your phone on the same Wi-Fi, choose **Switify** in Spotify's *Connect to a device*. Only once.
+1. From the [official Switify release](https://github.com/DomazinUS/Switify/releases/latest), extract the app (`Switify-….zip`) and the
+   overlay (`Switify-Overlay-….zip`) to the root of the SD card.
+2. Extract over them `Switify-LilyPad.zip`, from [our Switify](https://github.com/cristowo/Switify/releases/latest).
 3. Reboot.
+4. Open the **Switify** app and, with your phone on the same Wi-Fi, choose **Switify** in Spotify's *Connect to a device*. Only once.
 
-That is enough to play. For real bars, songs that go on after waking up and your Spotify playlists on HOME you need the service of
-[our Switify](https://github.com/cristowo/Switify), which for now has to be built.
+Step 2 only changes the service that plays in the background. Without it Spotify plays too, but with no real bars, no Spotify playlists on
+HOME, and cuts after waking the console up. If you update the official overlay, do step 2 again.
 
 | Inside a game | Keeps playing | Change song |
 | --- | --- | --- |

@@ -152,14 +152,15 @@ Atmosphère tiene que ser compatible con la versión de tu consola.
 <details>
 <summary><b>Añadir Spotify</b> (opcional, necesita Spotify Premium)</summary>
 
-1. Extrae en la raíz de la SD `Switify-0.7.0.zip` y `Switify-Overlay-0.5.0.zip`, de la
-   [release de Switify](https://github.com/DomazinUS/Switify/releases/latest).
-2. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en *Conectar a un dispositivo* de Spotify.
-   Solo se hace una vez.
+1. De la [release oficial de Switify](https://github.com/DomazinUS/Switify/releases/latest), extrae en la raíz de la SD la app
+   (`Switify-….zip`) y el overlay (`Switify-Overlay-….zip`).
+2. Extrae encima `Switify-LilyPad.zip`, de [nuestro Switify](https://github.com/cristowo/Switify/releases/latest).
 3. Reinicia.
+4. Abre la app **Switify** y, con el móvil en la misma Wi-Fi, elige **Switify** en *Conectar a un dispositivo* de Spotify.
+   Solo se hace una vez.
 
-Con eso ya suena. Para tener barras reales y que no se corte al despertar hace falta el servicio de
-[nuestro Switify](https://github.com/cristowo/Switify), que por ahora hay que compilar.
+El paso 2 solo cambia el servicio que suena de fondo. Sin él Spotify también suena, pero sin barras reales, sin playlists de Spotify en
+HOME y con cortes al despertar la consola. Si actualizas el overlay oficial, repite el paso 2.
 
 | Dentro de un juego | Sigue sonando | Cambiar canción |
 | --- | --- | --- |
