@@ -75,6 +75,7 @@ struct AppConfig {
     std::map<std::string, std::string> sidebarIcons;
     // Software kept off HOME: the views it is hidden from (homeViewBit).
     std::map<std::uint64_t, unsigned> hiddenApps;
+    unsigned hiddenViews = 0; // of HOME's views, those switched off (homeViewBit)
     // HOME's groups, in the order R goes through them: what each shows, in its
     // own order (a game, or the pseudo id of a folder or a widget).
     struct Group {

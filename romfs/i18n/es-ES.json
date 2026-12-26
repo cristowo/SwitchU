@@ -916,7 +916,9 @@
       "theme_colors_desc": "Las carátulas, carpetas y marcos toman el color del tema, cada uno un poco distinto. Al apagarlo vuelven los tuyos.",
       "sides_low": "Carátulas laterales más abajo",
       "sides_low_desc": "La elegida destaca por encima de las demás.",
-      "sides_low_logo": "Con el logo ya están así."
+      "sides_low_logo": "Con el logo ya están así.",
+      "views": "Vistas en uso",
+      "views_desc": "El botón de vista y mantener − pasan solo por las marcadas. Siempre queda al menos una."
     }
   },
   "hint": {
@@ -1412,7 +1414,13 @@
     "play_pause": "Reproducir/Pausa",
     "calendar": "Calendario",
     "pin_removed_title": "Playlist quitada de HOME",
-    "pin_removed_desc": "Ya no está en tu biblioteca de Spotify."
+    "pin_removed_desc": "Ya no está en tu biblioteca de Spotify.",
+    "pin_refresh": "Actualizar playlist",
+    "pin_refresh_desc": "Vuelve a leer su nombre y su carátula",
+    "pin_refresh_button": "Actualizar",
+    "pin_refreshing": "Actualizando...",
+    "pin_refreshed": "Playlist actualizada",
+    "pin_refresh_not_ready": "Inicia Spotify primero, desde el widget de música o los Ajustes rápidos, e inténtalo de nuevo."
   },
   "controller_test": {
     "title": "Prueba de mando",

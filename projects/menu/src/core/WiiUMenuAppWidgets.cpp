@@ -45,6 +45,18 @@ std::string artPath(std::uint64_t titleId, ArtKind kind) {
     }
 }
 
+// Remembered: this is asked for each widget at every change of view.
+bool hasArt(std::uint64_t titleId, ArtKind kind) {
+    switch (kind) {
+        case ArtKind::Hero: return SteamGridDbManager::hasHeroFile(titleId);
+        case ArtKind::PosterWide: return SteamGridDbManager::hasGridWide(titleId);
+        case ArtKind::Poster: return SteamGridDbManager::hasPoster(titleId);
+        case ArtKind::SquareCover: return SteamGridDbManager::hasGridSquare(titleId);
+        case ArtKind::Icon: return SteamGridDbManager::hasIcon(titleId);
+        default: return false;
+    }
+}
+
 ArtKind artKindOf(PhotoArt art) { // (Shape is each shape's own: photoArtKind)
     switch (art) {
         case PhotoArt::Icon: return ArtKind::Icon;
@@ -156,10 +168,9 @@ std::pair<std::string, std::string> WiiUMenuApp::widgetPicturePaths(const Widget
     for (const std::uint64_t id : {own, widget.gameId}) {
         if (id == 0) continue;
         for (const ArtKind kind : {wanted, ArtKind::PosterWide, ArtKind::Hero, ArtKind::Poster, ArtKind::SquareCover, ArtKind::Icon})
-            if (paths.first.empty())
-                if (std::string path = artPath(id, kind); isFile(path)) paths.first = std::move(path);
-        if (widget.logo && paths.second.empty())
-            if (std::string path = SteamGridDbManager::logoPath(id); isFile(path)) paths.second = std::move(path);
+            if (paths.first.empty() && hasArt(id, kind)) paths.first = artPath(id, kind);
+        if (widget.logo && paths.second.empty() && SteamGridDbManager::hasLogoFile(id))
+            paths.second = SteamGridDbManager::logoPath(id);
     }
     if (paths.first.empty() && widget.gameId != 0)
         paths.first = switchu::control_cache::iconPath(widget.gameId);
@@ -187,7 +198,7 @@ WidgetFace WiiUMenuApp::widgetFaceFor(const Widget& widget) const {
     if (face.pinned) {
         PlaylistPin pin;
         if (loadPlaylistPin(widget.assetRef, pin)) {
-            face.caption = pin.name;
+            face.caption = m_pinsRefreshing.contains(pin.uri) ? tr("widget.pin_refreshing", "Refreshing...") : pin.name;
             face.header = musicSourceName(isYouTubeList(pin.uri) ? 2 : 1);
             face.dimmed = pin.gone;
             if (pin.gone) face.detail = tr("widget.pin_unavailable", "Unavailable");
@@ -769,6 +780,7 @@ void WiiUMenuApp::askWidget(Ask ask, const Widget& widget) {
             m_contextMenuReturnFocus = m_widgetEdit.get();
             startPlaylistPinPicker(id, {m_homeLayout.logicalW() * 0.5f - 172.f, m_homeLayout.logicalH() * 0.5f, 0.f, 0.f});
             break;
+        case Ask::RefreshPlaylist: refreshPlaylistPin(id); break;
         case Ask::AllPlaylists: {
             Widget changed = widget;
             changed.type = WidgetType::SpotifyPlaylists;
@@ -1032,6 +1044,7 @@ void WiiUMenuApp::showWidgetOptionsMenu(std::uint32_t widgetId, const nxui::Rect
         add(0xE037, tr("widget.play_playlist", "Play"), [this, widgetId]() { playPlaylistPin(widgetId); }); // play_arrow
         items.push_back({tr("widget.pin_change", "Change playlist"),
             [this, widgetId, anchor]() { startPlaylistPinPicker(widgetId, anchor); }, true, {}, 0xE03D}); // queue_music
+        add(0xE5D5, tr("widget.pin_refresh", "Refresh playlist"), [this, widgetId]() { refreshPlaylistPin(widgetId); }); // refresh
     } else if (widget->type == WidgetType::NowPlaying) {
         const int nextSource = (m_config.musicSource + 1) % 3;
         add(0xE044, tr("widget.next", "Next track"), [this]() { stepActiveMusic(true); });          // skip_next

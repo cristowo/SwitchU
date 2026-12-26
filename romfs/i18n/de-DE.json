@@ -877,7 +877,9 @@
       "theme_music_override_desc": "Themes mit Musik können deine Playlist ersetzen.",
       "theme_music_play": "Theme-Musik beim Anwenden abspielen",
       "theme_music_play_desc": "Startet die Titel des Themes nach dem Anwenden.",
-      "auto_theme": "Automatisches Theme"
+      "auto_theme": "Automatisches Theme",
+      "views": "Verwendete Ansichten",
+      "views_desc": "Die Ansichtstaste und − halten wechseln nur zwischen den markierten. Mindestens eine bleibt."
     },
     "icons": {
       "tint_color": "Farbe",
@@ -1379,7 +1381,13 @@
     "pin_not_ready_title": "Spotify ist nicht bereit",
     "pin_old_switify": "Dafür ist die mit SwitchU gelieferte Switify-Version nötig. Aktualisiere sie und versuche es erneut.",
     "create": "Neues Widget erstellen",
-    "title": "Widget"
+    "title": "Widget",
+    "pin_refresh": "Playlist aktualisieren",
+    "pin_refresh_desc": "Liest Namen und Cover neu ein",
+    "pin_refresh_button": "Aktualisieren",
+    "pin_refreshing": "Wird aktualisiert...",
+    "pin_refreshed": "Playlist aktualisiert",
+    "pin_refresh_not_ready": "Starte zuerst Spotify über das Musik-Widget oder die Schnelleinstellungen und versuche es erneut."
   },
   "switify": {
     "refused": "Spotify liefert keinen Ton. Neuer Versuch...",

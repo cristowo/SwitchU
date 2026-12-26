@@ -26,7 +26,7 @@ public:
     enum class Ask {
         InstalledGame, SearchName, SdPicture, OtherPicture, Logo, // photo
         LaunchGame,
-        FixPlaylist, AllPlaylists,
+        FixPlaylist, RefreshPlaylist, AllPlaylists,
         Write, Name, Date, // note, countdown
         Move, Remove,
     };

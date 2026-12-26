@@ -1080,7 +1080,13 @@
     "pin_library_failed": "A könyvtáradat nem sikerült beolvasni. Ellenőrizd az internetkapcsolatot, és próbáld újra.",
     "pin_not_ready_desc": "Előbb indítsd el a Spotifyt a zene widgetből vagy a gyorsbeállításokból, majd add hozzá a listát.",
     "pin_not_ready_title": "A Spotify nem áll készen",
-    "pin_old_switify": "Ehhez a SwitchU-hoz mellékelt Switify kell. Frissítsd, és próbáld újra."
+    "pin_old_switify": "Ehhez a SwitchU-hoz mellékelt Switify kell. Frissítsd, és próbáld újra.",
+    "pin_refresh": "Lista frissítése",
+    "pin_refresh_desc": "Újraolvassa a nevét és a borítóját",
+    "pin_refresh_button": "Frissítés",
+    "pin_refreshing": "Frissítés...",
+    "pin_refreshed": "Lista frissítve",
+    "pin_refresh_not_ready": "Előbb indítsd el a Spotifyt a zene widgetből vagy a Gyorsbeállításokból, majd próbáld újra."
   },
   "controller_test": {
     "title": "Kontrollerteszt",
@@ -1232,7 +1238,9 @@
       "strip_edges": "A szélekre",
       "strip_middle": "Középen",
       "strip_row": "Oldalsó ikonok",
-      "strip_row_desc": "Álló helyzetben mindig a sáv alatt vannak: benne nem férnek el."
+      "strip_row_desc": "Álló helyzetben mindig a sáv alatt vannak: benne nem férnek el.",
+      "views": "Használt nézetek",
+      "views_desc": "A nézetgomb és a − nyomva tartása csak a bejelöltek között vált. Legalább egy mindig marad."
     },
     "badge": {
       "icons": "Ikonok",

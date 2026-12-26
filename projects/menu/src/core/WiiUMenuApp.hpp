@@ -444,7 +444,7 @@ private:
     void refreshPlayingPlaylists(); // their records come out, or go back in
     static bool isPlaylistPinRef(const std::string& assetRef);
     bool loadPlaylistPin(const std::string& assetRef, PlaylistPin& pin) const;
-    void savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin) const;
+    void savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin);
     void refreshPlaylistPinWidgets();
     // The playlist this widget keeps from now on.
     void startPlaylistPinPicker(std::uint32_t widgetId, const nxui::Rect& anchor);
@@ -457,6 +457,9 @@ private:
     void changePlaylistPin(std::uint32_t widgetId, const PlaylistPin& pin);
     void requestPlaylistPinPicture(const std::string& assetRef, const PlaylistPin& pin, bool again);
     void playPlaylistPin(std::uint32_t widgetId);
+    // Its name and cover, read again where the playlist lives.
+    void refreshPlaylistPin(std::uint32_t widgetId);
+    void endPinRefresh(bool read);
     void startPlaylistPin(std::uint32_t widgetId);
     void pollPlaylistPins();
     // Playlists deleted where they live: their widgets go too.
@@ -1037,6 +1040,8 @@ private:
     std::string accessibilityActionsFor(nxui::Widget* w) const;
 
     void toggleAppLayoutMode();
+    HomeView shownView() const; // the open folder's, with one
+    HomeView nextView() const;  // the same one: there is no other to go to
     void setAppLayoutMode(AppLayoutMode mode, bool cartridges);
     // Keeps the Change View button's three-way hint in sync with the view.
     void syncLayoutFlipState();
@@ -1426,14 +1431,11 @@ private:
     std::unordered_map<std::string, std::string> m_ytRenames;   // a queue's key, before and after
     std::unordered_set<std::string> m_playlistsMissing;         // URIs not there the last time
     std::unordered_set<std::string> m_playlistsGone;            // nor the time before: to be taken off
-    struct PinPicture {
-        std::int64_t before = 0; // the file's time when asked (0: no file)
-        float waited = 0.f;
-    };
-    std::unordered_map<std::string, PinPicture> m_pinPictures; // by file, on their way
     // What each pin's text file says, read once (none: it could not be).
     mutable std::unordered_map<std::string, std::optional<PlaylistPin>> m_pinFiles;
+    std::map<std::string, std::string> m_pinTexts;             // by file, waiting to be written
     std::unordered_set<std::string> m_pinPicturesAsked;        // URLs, once a session
+    std::unordered_set<std::string> m_pinsRefreshing;          // URIs, asked for by hand
     bool m_pinPicturesChecked = false;
     nxui::Vec2 m_lockMusicLean; // how the right stick holds it
     float m_lockDiscAngle = 0.f; // the album lock screen's record, turning

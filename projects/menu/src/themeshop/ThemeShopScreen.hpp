@@ -80,6 +80,7 @@ public:
 
     void onActionHintStyleChange(IntCb cb) { m_actionHintStyleCb = std::move(cb); }
     void onSortLargeTilesChange(BoolCb cb) { m_sortLargeTilesCb = std::move(cb); }
+    void onHiddenViewsChange(std::function<void(unsigned)> cb) { m_hiddenViewsCb = std::move(cb); }
     void onThemeColorsChange(BoolCb cb) { m_themeColorsCb = std::move(cb); }
     void onIconContrastAdaptChange(BoolCb cb) { m_iconContrastAdaptCb = std::move(cb); }
     void onThemeIconPackOverrideChange(BoolCb cb) {
@@ -178,6 +179,7 @@ public:
     void cycleCatalogSortMode();
 
     void setSortLargeTilesState(bool enabled) { m_sortLargeTiles = enabled; }
+    void setHiddenViewsState(unsigned hidden) { m_hiddenViews = hidden; }
     void setThemeColorsState(bool enabled) { m_themeColors = enabled; }
     void setIconContrastAdaptState(bool enabled) { m_iconContrastAdapt = enabled; }
     void setThemeIconPackOverrideState(bool enabled) {
@@ -502,6 +504,7 @@ private:
 
     IntCb m_actionHintStyleCb;
     BoolCb m_sortLargeTilesCb;
+    std::function<void(unsigned)> m_hiddenViewsCb;
     BoolCb m_themeColorsCb;
     BoolCb m_iconContrastAdaptCb;
     BoolCb m_themeIconPackOverrideCb;
@@ -557,6 +560,7 @@ private:
 
     int m_actionHintStyle = 1;
     bool m_sortLargeTiles = true;
+    unsigned m_hiddenViews = 0; // homeViewBit
     bool m_themeColors = false;
     bool m_iconContrastAdapt = true;
     bool m_themeIconPackOverride = true;

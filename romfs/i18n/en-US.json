@@ -996,7 +996,13 @@
     "play_pause": "Play/Pause",
     "calendar": "Calendar",
     "pin_removed_title": "Playlist removed from HOME",
-    "pin_removed_desc": "It is no longer in your Spotify library."
+    "pin_removed_desc": "It is no longer in your Spotify library.",
+    "pin_refresh": "Refresh playlist",
+    "pin_refresh_desc": "Reads its name and cover again",
+    "pin_refresh_button": "Refresh",
+    "pin_refreshing": "Refreshing...",
+    "pin_refreshed": "Playlist refreshed",
+    "pin_refresh_not_ready": "Start Spotify first, from the music widget or Quick Settings, and try again."
   },
   "controller_test": {
     "title": "Controller Test",
@@ -1143,7 +1149,9 @@
       "theme_colors_desc": "Covers, folders and frames take the theme's color, each a little different. Yours come back when off.",
       "sides_low": "Lower side covers",
       "sides_low_desc": "The focused one stands out above the others.",
-      "sides_low_logo": "Already so with the logo on."
+      "sides_low_logo": "Already so with the logo on.",
+      "views": "Views in use",
+      "views_desc": "The view button and holding − go only through the ticked ones. At least one stays."
     },
     "badge": {
       "icons": "Icons",

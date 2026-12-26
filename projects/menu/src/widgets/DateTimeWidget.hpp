@@ -19,6 +19,7 @@ public:
     void setUse12HourClock(bool enabled);
     /// Beside the time, on its line: where the Change View button draws its icon.
     const nxui::Rect& iconRect() const { return m_iconRect; }
+    void setIconShown(bool shown) { m_iconShown = shown; } // without it, the time is in the middle
 
 protected:
     void onContentUpdate(float dt) override;
@@ -33,6 +34,7 @@ private:
     std::string m_dateStr;
     bool m_use12HourClock = false;
     nxui::Rect m_iconRect{};
+    bool m_iconShown = true;
     switchu::services::ClockService* m_clockService = nullptr;
     nxui::Color m_textColor      {1.f, 1.f, 1.f, 1.f};
     nxui::Color m_secondaryColor {0.7f, 0.7f, 0.8f, 0.8f};

@@ -119,6 +119,8 @@ bool AppConfig::load() {
     if (auto it = j.find("sidebarIcons"); it != j.end() && it->is_object())
         for (const auto& [id, path] : it->items())
             if (path.is_string()) sidebarIcons[id] = path.get<std::string>();
+    readJsonOpt(j, "hiddenViews", hiddenViews);
+    hiddenViews = hiddenHomeViews(hiddenViews);
     hiddenApps.clear();
     if (auto it = j.find("hiddenApps"); it != j.end()) {
         const auto hide = [this](const std::string& id, unsigned views) {
@@ -526,6 +528,7 @@ bool AppConfig::save() const {
     j["sidebarLeft"] = sidebarLeft;
     j["sidebarRight"] = sidebarRight;
     j["sidebarIcons"] = sidebarIcons;
+    j["hiddenViews"] = hiddenViews;
     {
         auto hidden = nlohmann::json::object();
         for (const auto& [id, views] : hiddenApps) {

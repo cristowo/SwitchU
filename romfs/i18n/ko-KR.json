@@ -1080,7 +1080,13 @@
     "pin_library_failed": "라이브러리를 읽지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
     "pin_not_ready_desc": "먼저 음악 위젯이나 빠른 설정에서 Spotify를 시작한 뒤 재생목록을 추가하세요.",
     "pin_not_ready_title": "Spotify가 준비되지 않았습니다",
-    "pin_old_switify": "SwitchU에 포함된 Switify 버전이 필요합니다. 업데이트한 뒤 다시 시도하세요."
+    "pin_old_switify": "SwitchU에 포함된 Switify 버전이 필요합니다. 업데이트한 뒤 다시 시도하세요.",
+    "pin_refresh": "플레이리스트 새로고침",
+    "pin_refresh_desc": "이름과 커버를 다시 읽습니다",
+    "pin_refresh_button": "새로고침",
+    "pin_refreshing": "새로고침 중...",
+    "pin_refreshed": "플레이리스트를 새로고침했습니다",
+    "pin_refresh_not_ready": "먼저 음악 위젯이나 빠른 설정에서 Spotify를 시작한 뒤 다시 시도하세요."
   },
   "controller_test": {
     "title": "컨트롤러 테스트",
@@ -1232,7 +1238,9 @@
       "strip_middle": "가운데",
       "strip_row": "옆 아이콘",
       "strip_row_desc": "세로 화면에서는 막대에 들어가지 않아 항상 아래에 표시됩니다.",
-      "auto_theme": "자동 테마"
+      "auto_theme": "자동 테마",
+      "views": "사용할 보기",
+      "views_desc": "보기 버튼과 − 길게 누르기는 선택한 보기만 전환합니다. 최소 하나는 항상 남습니다."
     },
     "badge": {
       "icons": "아이콘",

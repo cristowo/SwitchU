@@ -146,7 +146,7 @@ void setProgress(View& view, float position, float duration) {
 void WiiUMenuApp::queueConfigSave() { m_configSaveWanted = true; }
 
 void WiiUMenuApp::pumpSaves() {
-    if (!m_configSaveWanted && !m_layoutSaveWanted) return;
+    if (!m_configSaveWanted && !m_layoutSaveWanted && m_pinTexts.empty()) return;
     if (m_saveFuture.valid()) {
         if (m_saveFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         try { m_saveFuture.get(); } catch (...) {}
@@ -160,9 +160,14 @@ std::function<void()> WiiUMenuApp::takeSaves() {
     if (std::exchange(m_configSaveWanted, false)) config = std::make_shared<const AppConfig>(m_config);
     std::function<void()> layout;
     if (std::exchange(m_layoutSaveWanted, false)) layout = menuLayoutWriter();
-    return [config, layout]() {
+    return [config, layout, pins = std::exchange(m_pinTexts, {})]() {
         if (config && !config->save()) DebugLog::log("[config] save failed");
         if (layout) layout();
+        for (const auto& [path, text] : pins) {
+            std::error_code error;
+            std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
+            std::ofstream(path, std::ios::trunc) << text;
+        }
     };
 }
 
@@ -173,7 +178,7 @@ void WiiUMenuApp::flushSaves() {
         try { m_saveFuture.get(); } catch (...) {}
     }
     if (m_layoutDirty) saveMenuLayout();
-    if (m_configSaveWanted || m_layoutSaveWanted) takeSaves()();
+    if (m_configSaveWanted || m_layoutSaveWanted || !m_pinTexts.empty()) takeSaves()();
 }
 
 void WiiUMenuApp::pauseLocalForSpotify() {
@@ -711,12 +716,13 @@ std::string pinTextPath(const std::string& picturePath) {
     return (dot == std::string::npos ? picturePath : picturePath.substr(0, dot)) + ".txt";
 }
 
-std::int64_t fileTime(const std::string& path) {
-    std::error_code error;
-    const auto time = std::filesystem::last_write_time(path, error);
-    return error ? 0 : static_cast<std::int64_t>(time.time_since_epoch().count());
-}
 } // namespace
+
+// Spotify gives the same picture from one server or another.
+static bool samePicture(const std::string& one, const std::string& other) {
+    const auto path = [](const std::string& url) { return url.substr(std::min(url.find('/', 8), url.size())); };
+    return path(one) == path(other);
+}
 
 bool WiiUMenuApp::isPlaylistPinRef(const std::string& assetRef) {
     return assetRef.rfind(kPinRefPrefix, 0) == 0;
@@ -741,14 +747,10 @@ bool WiiUMenuApp::loadPlaylistPin(const std::string& assetRef, PlaylistPin& pin)
     return true;
 }
 
-void WiiUMenuApp::savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin) const {
+void WiiUMenuApp::savePlaylistPin(const std::string& assetRef, const PlaylistPin& pin) {
     m_pinFiles[assetRef] = pin;
-    const std::string path = pinTextPath(resolveWidgetAssetRef(assetRef));
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-    std::ofstream file(path, std::ios::trunc);
-    file << pin.uri << '\n' << pin.name << '\n' << pin.imageUrl << '\n'
-         << (pin.gone ? "gone" : "") << '\n';
+    m_pinTexts[pinTextPath(resolveWidgetAssetRef(assetRef))] = // written with the settings: takeSaves
+        pin.uri + '\n' + pin.name + '\n' + pin.imageUrl + '\n' + (pin.gone ? "gone" : "") + '\n';
 }
 
 void WiiUMenuApp::refreshPlaylistPinWidgets() {
@@ -969,8 +971,11 @@ std::string WiiUMenuApp::playlistPinRef(const std::string& uri) {
 
 std::string WiiUMenuApp::preparePlaylistPin(const PlaylistPin& pin) {
     const std::string assetRef = playlistPinRef(pin.uri);
-    savePlaylistPin(assetRef, pin);
-    requestPlaylistPinPicture(assetRef, pin, false);
+    PlaylistPin old;
+    // The picture on the card may be the one it had before.
+    const bool other = !loadPlaylistPin(assetRef, old) || !samePicture(old.imageUrl, pin.imageUrl);
+    if (other || old.name != pin.name || old.gone) savePlaylistPin(assetRef, pin);
+    requestPlaylistPinPicture(assetRef, pin, other);
     return assetRef;
 }
 
@@ -998,13 +1003,53 @@ void WiiUMenuApp::requestPlaylistPinPicture(const std::string& assetRef, const P
                                            bool again) {
     const std::string path = resolveWidgetAssetRef(assetRef);
     if (pin.imageUrl.empty() || path.empty()) return;
-    const std::int64_t before = fileTime(path);
-    if (before != 0 && !again) return;         // already has its picture
     if (!m_pinPicturesAsked.insert(pin.imageUrl).second) return;
     auto& client = clientOf(pin.uri);
     client.start(); // its worker does the download; the service need not run
-    client.fetchImage(pin.imageUrl, path);
-    m_pinPictures[path] = {before, 0.f};
+    client.fetchImage(pin.imageUrl, path, !again);
+}
+
+void WiiUMenuApp::refreshPlaylistPin(std::uint32_t widgetId) {
+    const auto* widget = m_widgetStore.find(widgetId);
+    PlaylistPin pin;
+    if (!widget || !loadPlaylistPin(widget->assetRef, pin)) return;
+    if (isYouTubeList(pin.uri)) { // a file of ours
+        m_ytCoversAsked.erase(youtubeKey(pin.uri));
+        m_ytCoverTries = 10;
+        m_ytReadIn = 0.f;
+    } else if (!m_switify.status().controllable()) {
+        auto& i18n = nxui::I18n::instance();
+        m_dialogReturnFocus = m_widgetEdit && m_widgetEdit->isActive() ? m_widgetEdit.get() : m_contextMenuReturnFocus;
+        m_dialog->show(i18n.tr("widget.pin_not_ready_title", "Spotify is not ready"),
+            i18n.tr("widget.pin_refresh_not_ready",
+                "Start Spotify first, from the music widget or Quick Settings, and try again."),
+            {{i18n.tr("button.ok", "OK"), {}, true}});
+        focusManager().setFocus(m_dialog.get());
+        return;
+    } else if (m_playlistShelf.step != PlaylistShelf::Step::Listing) {
+        m_playlistShelf.listed = false; // the library tells: checkSpotifyPins
+    }
+    m_pinsRefreshing.insert(pin.uri);
+    DebugLog::log("[pin] refresh '%s'", pin.name.c_str());
+    refreshPlaylistPinWidgets();
+}
+
+void WiiUMenuApp::endPinRefresh(bool read) {
+    if (m_pinsRefreshing.empty()) return;
+    m_pinsRefreshing.clear();
+    refreshPlaylistPinWidgets();
+    auto& i18n = nxui::I18n::instance();
+    if (read) {
+        if (m_widgetEdit && m_widgetEdit->isActive())
+            m_widgetEdit->requestToast(i18n.tr("widget.pin_refreshed", "Playlist refreshed"));
+    } else if (m_dialog && !m_dialog->isActive() && !m_lockScreenActive) {
+        m_dialogReturnFocus = focusManager().current();
+        m_dialog->show(i18n.tr("widget.pin_refresh", "Refresh playlist"),
+            i18n.tr("widget.pin_library_failed",
+                    "Your library could not be read. Check the internet connection and try again."),
+            {{i18n.tr("button.ok", "OK"), []() {}, true}});
+        focusManager().setFocus(m_dialog.get());
+    }
 }
 
 void WiiUMenuApp::playPlaylistPin(std::uint32_t widgetId) {
@@ -1053,7 +1098,20 @@ void WiiUMenuApp::pollPlaylistPins() {
     if (any || shelf) refreshPlayingPlaylists();
     pollYouTubePins();
     removeGonePlaylists();
-    if (!any && !play.active && !play.waitingForService && m_pinPictures.empty()) return;
+    // Pictures that arrived: the tiles showing that file load it again.
+    for (sw::Client* client : {&m_switify, &m_youtube})
+        for (const auto& path : client->takeFetched()) {
+            if (m_grid)
+                for (const auto& icon : m_grid->allIcons())
+                    if (icon && icon->widgetImageAssetPath() == path) {
+                        if (icon->isWidgetImageAssetLoaded())
+                            icon->unloadWidgetImageAsset();
+                        icon->allowWidgetImageAssetRetry();
+                    }
+            if (path == m_playlistCoverPath) m_playlistCoverPath.clear(); // the shelf's too
+            DebugLog::log("[pin] picture arrived");
+        }
+    if (!any && !play.active && !play.waitingForService) return;
     auto& i18n = nxui::I18n::instance();
 
     // A picture lost from the card (or never downloaded): once a session.
@@ -1063,28 +1121,6 @@ void WiiUMenuApp::pollPlaylistPins() {
             PlaylistPin pin;
             if (isPin(widget) && loadPlaylistPin(widget.assetRef, pin))
                 requestPlaylistPinPicture(widget.assetRef, pin, false);
-        }
-    }
-
-    // Pictures that arrived: the tiles showing that file load it again.
-    for (auto it = m_pinPictures.begin(); it != m_pinPictures.end();) {
-        it->second.waited += kMusicLinkPeriod;
-        const std::int64_t time = fileTime(it->first);
-        if (time != 0 && time != it->second.before) {
-            if (m_grid)
-                for (const auto& icon : m_grid->allIcons())
-                    if (icon && icon->widgetImageAssetPath() == it->first) {
-                        if (icon->isWidgetImageAssetLoaded())
-                            icon->unloadWidgetImageAsset();
-                        icon->allowWidgetImageAssetRetry();
-                    }
-            if (it->first == m_playlistCoverPath) m_playlistCoverPath.clear(); // the shelf's too
-            DebugLog::log("[pin] picture arrived");
-            it = m_pinPictures.erase(it);
-        } else if (it->second.waited > 60.f) {
-            it = m_pinPictures.erase(it); // no connection: next session asks again
-        } else {
-            ++it;
         }
     }
 
@@ -1209,6 +1245,7 @@ void WiiUMenuApp::pollYouTubePins() {
     };
     std::vector<std::string> missing;
     bool coverAwaited = false;
+    if (!m_pinsRefreshing.empty()) m_pinPicturesAsked.clear();
     const auto all = widgets; // (a rename changes them)
     for (const auto& widget : all) {
         PlaylistPin pin;
@@ -1237,11 +1274,13 @@ void WiiUMenuApp::pollYouTubePins() {
             requestPlaylistPinPicture(widget.assetRef, pin, pin.imageUrl != before.imageUrl);
             refreshPlaylistPinWidgets();
         }
+        if (m_pinsRefreshing.contains(before.uri)) requestPlaylistPinPicture(playlistPinRef(pin.uri), pin, true);
         if (pin.imageUrl.empty() && key.rfind(switube::kQueueKey, 0) != 0) {
             coverAwaited = true;
             if (m_youtube.status().controllable() && m_ytCoversAsked.insert(key).second) m_youtube.readPlaylist(key);
         }
     }
+    if (std::any_of(m_pinsRefreshing.begin(), m_pinsRefreshing.end(), isYouTubeList)) endPinRefresh(true);
     if (coverAwaited && m_ytCoverTries-- > 0) m_ytReadIn = 3.f;
     if (read->whole) playlistsMissing(missing, true);
     else m_ytReadIn = 3.f; // one of them was being written
@@ -1251,6 +1290,31 @@ void WiiUMenuApp::pollYouTubePins() {
 // The library was just read: is any pin of it no longer there?
 void WiiUMenuApp::checkSpotifyPins() {
     const auto& shelf = m_playlistShelf;
+    // Renamed, or with another cover: the tiles follow.
+    if (!m_pinsRefreshing.empty()) m_pinPicturesAsked.clear();
+    bool changed = false;
+    for (const auto& widget : m_widgetStore.all()) {
+        PlaylistPin pin;
+        if (!WidgetEditScreen::isPinned(widget) || !loadPlaylistPin(widget.assetRef, pin) || isYouTubeList(pin.uri))
+            continue;
+        const bool asked = m_pinsRefreshing.contains(pin.uri);
+        const auto at = static_cast<std::size_t>(
+            std::find(shelf.uris.begin(), shelf.uris.end(), pin.uri) - shelf.uris.begin());
+        const PlaylistPin before = pin;
+        if (at < shelf.uris.size()) {
+            if (!shelf.names[at].empty()) pin.name = shelf.names[at];
+            if (!shelf.images[at].empty() && !samePicture(shelf.images[at], pin.imageUrl)) pin.imageUrl = shelf.images[at];
+            if (asked) pin.gone = false;
+        }
+        const bool picture = pin.imageUrl != before.imageUrl;
+        if (picture || pin.name != before.name || pin.gone != before.gone) {
+            savePlaylistPin(widget.assetRef, pin);
+            changed = true;
+        }
+        if (picture || asked) requestPlaylistPinPicture(widget.assetRef, pin, true);
+    }
+    if (changed) refreshPlaylistPinWidgets();
+    endPinRefresh(true);
     // Only when it is the whole library, and it is not an empty one.
     if (!shelf.whole || std::none_of(shelf.uris.begin(), shelf.uris.end(),
             [](const std::string& uri) { return uri.rfind("spotify:playlist:", 0) == 0; }))
@@ -1352,7 +1416,7 @@ void WiiUMenuApp::pollPlaylistCover() {
             pin.uri = shelf.uris[at];
             pin.name = shelf.names[at];
             pin.imageUrl = shelf.images[at];
-            requestPlaylistPinPicture(ref, pin, false);
+            preparePlaylistPin(pin);
         }
     }
     auto& cover = m_playlistCover;
@@ -1360,7 +1424,7 @@ void WiiUMenuApp::pollPlaylistCover() {
         m_playlistCoverPath = path;
         m_faceLive.listCover = nullptr;
         cover = {};
-        if (path.empty() || fileTime(path) == 0) return; // it says so when it arrives
+        if (path.empty()) return; // (not on the card yet: it says so when it arrives)
         cover.decode = std::make_shared<FolderCoverPrefetch>();
         m_threadPool.submit([state = cover.decode, path]() {
             state->pixels = nxui::image::decodeFile(path.c_str(), 384, state->w, state->h);
@@ -1432,6 +1496,9 @@ void WiiUMenuApp::pollPlaylistShelf() {
     const auto now = m_switify.status();
     if (!now.controllable()) {
         shelf.step = PlaylistShelf::Step::Idle;
+        if (std::any_of(m_pinsRefreshing.begin(), m_pinsRefreshing.end(),
+                        [](const std::string& uri) { return !isYouTubeList(uri); }))
+            endPinRefresh(false);
         return;
     }
     if (shelf.step == PlaylistShelf::Step::Idle) {
@@ -1462,6 +1529,7 @@ void WiiUMenuApp::pollPlaylistShelf() {
         syncPlaylistLive();
     };
     if (page.state == sw::kBrowseError || shelf.waited > 20.f) {
+        if (shelf.step == PlaylistShelf::Step::Listing) endPinRefresh(false);
         finish(page.state == sw::kBrowseError ? "browse failed" : "browse timed out");
         return;
     }

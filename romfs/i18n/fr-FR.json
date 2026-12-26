@@ -1022,7 +1022,13 @@
     "pin_library_failed": "Impossible de lire votre bibliothèque. Vérifiez la connexion Internet et réessayez.",
     "pin_not_ready_desc": "Lancez d'abord Spotify, depuis le widget de musique ou les paramètres rapides, puis ajoutez la playlist.",
     "pin_not_ready_title": "Spotify n'est pas prêt",
-    "pin_old_switify": "Il faut la version de Switify fournie avec SwitchU. Mettez-la à jour et réessayez."
+    "pin_old_switify": "Il faut la version de Switify fournie avec SwitchU. Mettez-la à jour et réessayez.",
+    "pin_refresh": "Actualiser la playlist",
+    "pin_refresh_desc": "Relit son nom et sa pochette",
+    "pin_refresh_button": "Actualiser",
+    "pin_refreshing": "Actualisation...",
+    "pin_refreshed": "Playlist actualisée",
+    "pin_refresh_not_ready": "Lancez d'abord Spotify, depuis le widget de musique ou les paramètres rapides, puis réessayez."
   },
   "controller_test": {
     "title": "Test des manettes",
@@ -1174,7 +1180,9 @@
       "theme_music_override_desc": "Les thèmes avec musique peuvent remplacer votre playlist.",
       "theme_music_play": "Lire la musique du thème à l'application",
       "theme_music_play_desc": "Lance les titres du thème après l'application.",
-      "auto_theme": "Thème automatique"
+      "auto_theme": "Thème automatique",
+      "views": "Vues utilisées",
+      "views_desc": "Le bouton de vue et − maintenu ne passent que par celles cochées. Il en reste toujours au moins une."
     },
     "accessibility": {
       "fullscreen_preview": "Aperçu plein écran",

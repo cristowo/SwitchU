@@ -2511,6 +2511,7 @@ void WiiUMenuApp::createThemeShop() {
     m_themeShop->setRenderContext(&app().gpu(), &app().renderer());
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
+    m_themeShop->setHiddenViewsState(m_config.hiddenViews);
     m_themeShop->setThemeColorsState(m_config.themeColors);
     m_themeShop->setIconContrastAdaptState(m_config.iconContrastAdapt);
     m_themeShop->setThemeIconPackOverrideState(m_config.themeIconPackOverride);
@@ -2555,6 +2556,12 @@ void WiiUMenuApp::createThemeShop() {
         m_config.sortLargeTiles = enabled;
         queueConfigSave();
         reflowHomeGrid();
+    });
+    m_themeShop->onHiddenViewsChange([this](unsigned hidden) {
+        m_config.hiddenViews = hiddenHomeViews(hidden);
+        queueConfigSave();
+        syncLayoutFlipState();
+        configureDynamicLineNavigation(); // the button comes or goes; the view on show, on closing
     });
     m_themeShop->onThemeColorsChange([this](bool enabled) {
         m_config.themeColors = enabled;
@@ -3872,6 +3879,7 @@ void WiiUMenuApp::refreshThemeShopState(bool rebuildTab, bool forceEntries) {
     }
     m_themeShop->setActionHintStyleState(m_config.actionHintStyle);
     m_themeShop->setSortLargeTilesState(m_config.sortLargeTiles);
+    m_themeShop->setHiddenViewsState(m_config.hiddenViews);
     m_themeShop->setThemeColorsState(m_config.themeColors);
     m_themeShop->setIconContrastAdaptState(m_config.iconContrastAdapt);
     m_themeShop->setThemeIconPackOverrideState(m_config.themeIconPackOverride);

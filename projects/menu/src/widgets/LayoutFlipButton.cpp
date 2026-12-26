@@ -16,10 +16,10 @@ LayoutFlipButton::LayoutFlipButton() {
     refreshAccessibility();
 }
 
-void LayoutFlipButton::setView(View view, bool hasCartridges) {
+void LayoutFlipButton::setView(HomeView view, HomeView next) {
     const bool flipped = m_view != view;
     m_view = view;
-    m_hasCartridges = hasCartridges;
+    m_next = next;
     if (!flipped) {
         refreshAccessibility();
         return;
@@ -77,8 +77,8 @@ void LayoutFlipButton::refreshAccessibility() {
     auto& i18n = nxui::I18n::instance();
     setAccessibilityLabel(i18n.tr("hint.switch_layout", "Switch view"));
     setAccessibilityRole(i18n.tr("accessibility.roles.button", "button"));
-    setAccessibilityHint(next() == View::Row ? i18n.tr("layout.flip_to_line", "Switch to cover view.")
-        : next() == View::Cartridges
+    setAccessibilityHint(m_next == HomeView::Row ? i18n.tr("layout.flip_to_line", "Switch to cover view.")
+        : m_next == HomeView::Cartridges
             ? i18n.tr("page_tools.view", "View") + ": " + i18n.tr("game.view_cartridges", "Shelf")
             : i18n.tr("layout.flip_to_grid", "Switch to grid view."));
 }
@@ -166,14 +166,14 @@ void LayoutFlipButton::onRender(nxui::Renderer& ren) {
     // A pack's own pair wins over the Material glyphs.
     using switchu::icons::PackSlot;
     if (const auto* g = switchu::icons::packGlyph(
-            next() == View::Grid ? PackSlot::ViewGrid
-            : next() == View::Row ? PackSlot::ViewCover : PackSlot::ViewCartridges)) {
+            m_next == HomeView::Grid ? PackSlot::ViewGrid
+            : m_next == HomeView::Row ? PackSlot::ViewCover : PackSlot::ViewCartridges)) {
         switchu::icons::drawPackGlyph(ren, *g, {cx - edge * 0.5f, cy - edge * 0.5f, edge, edge},
                                       ink, true);
         return;
     }
-    const std::uint32_t cp = next() == View::Grid ? 0xE8F0  // view_module
-        : next() == View::Row ? 0xE3F4                       // image: cover / single-row
+    const std::uint32_t cp = m_next == HomeView::Grid ? 0xE8F0  // view_module
+        : m_next == HomeView::Row ? 0xE3F4                       // image: cover / single-row
         : 0xE623;                                            // sd_card, as the cartridges' tabs
     if (switchu::material::drawCentered(ren, m_iconFont, cp,
                                         {cx, cy}, ink, edge))

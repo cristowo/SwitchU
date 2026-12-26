@@ -35,7 +35,8 @@ the one of the theme. The chosen game sways and shines, and the **right stick** 
 | ![The one-row view, with games in boxes and cartridges](screenshots/row.jpg) | ![Games standing on shelves](screenshots/shelf.jpg) | ![The window that sets the shape and colour of a game](screenshots/look.jpg) |
 | With the covers at the sides turned. | Everything standing, with widgets and pins in between. | Shape, colour and cover, for one game or for all. |
 
-Rather have the classic look? The usual grid is still there, and each view keeps its own order. Hold **−** to switch.
+Rather have the classic look? The usual grid is still there, and each view keeps its own order. Hold **−** to switch, and untick the views you
+don't use in *Customize* → *HOME menu* → *Views in use*.
 
 | Each game at its size | The grid you want | Whole pages move |
 | --- | --- | --- |
@@ -168,6 +169,17 @@ HOME, and cuts after waking the console up. If you update the official overlay, 
 | --- | --- | --- |
 | Spotify | Yes | HOME button, or the **Switify** overlay in [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
 | YouTube Music | Yes | HOME button |
+
+**From Spotify's phone or desktop app.** With *Allow Spotify remote control* on (Switify app, *Settings* → *Playback controls*), Spotify on your phone or
+computer controls the console: play and pause, previous and next, volume, and which playlist or album plays. Only when you control it
+from there, for now:
+
+- Choosing one song may start its playlist from another one.
+- A song from the search may stop at its end, with nothing after it.
+- *Add to queue* does nothing.
+- Taking the music back to the phone or computer doesn't pause the console.
+
+Meanwhile, **start another playlist** from the app: that does play. On the console itself none of this applies.
 
 </details>
 

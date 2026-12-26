@@ -2083,7 +2083,10 @@ void WiiUMenuApp::placeLayoutFlipButton() {
     // Change View is the clock's pill: its icon sits beside the time.
     m_layoutFlip->setRect(m_clock->rect());
     // Visible on HOME and inside folders (touch + controller Change View).
-    m_layoutFlip->setVisible(m_topHud && m_topHud->isVisible());
+    // With a single view there is nothing to change: only the clock.
+    const bool more = shownView() != nextView();
+    m_clock->setIconShown(more);
+    m_layoutFlip->setVisible(more && m_topHud && m_topHud->isVisible());
     placeMusicChip();
     placeOrientationButton();
     placeNetworkPill();
@@ -2195,8 +2198,7 @@ void WiiUMenuApp::placeOrientationButton() {
     const float y = clock.y + (clock.height - kSize) * 0.5f;
     m_orientationBtn->setRect({clock.x - kGap - kSize, y, kSize, kSize});
     const bool show = m_config.homeOrientationButton
-        && m_topHud && m_topHud->isVisible()
-        && m_layoutFlip && m_layoutFlip->isVisible();
+        && m_topHud && m_topHud->isVisible();
     m_orientationBtn->setVisible(show);
     if (show)
         syncOrientationButtonState();
@@ -5635,7 +5637,7 @@ void WiiUMenuApp::toggleAppLayoutMode() {
         return;
     // Empty-page Minus hold opens the delete dialog; a further Minus press
     // must not flip layout under that modal (selector ends up orphaned).
-    if (m_pageMoveMode
+    if (m_pageMoveMode || m_editMode
         || (m_dialog && m_dialog->isActive())
         || menuOverHome()
         || (m_quickSettings && m_quickSettings->isActive())
@@ -5652,22 +5654,29 @@ void WiiUMenuApp::toggleAppLayoutMode() {
     // Grid, one row, shelves of cartridges. Poster vs square tiles is a Settings
     // preference (rowShape), not another Change View state. Minus still works
     // inside folders (session-only); a card case has its own cartridges.
-    const bool row = m_appLayoutMode == AppLayoutMode::DynamicLine;
-    if (m_editMode) // the places of a tile in hand are those of its own grid
-        setAppLayoutMode(row ? AppLayoutMode::Grid : AppLayoutMode::DynamicLine, cartridgeGrid());
-    else if (row)
-        setAppLayoutMode(AppLayoutMode::Grid, !folderCaseShown());
-    else
-        setAppLayoutMode(cartridgeGrid() ? AppLayoutMode::Grid : AppLayoutMode::DynamicLine, false);
+    // Those switched off are skipped. Under the row stays what was there: its
+    // first model comes from it (homeRowModel).
+    const HomeView next = nextView();
+    if (next == shownView()) return;
+    if (next == HomeView::Row) setAppLayoutMode(AppLayoutMode::DynamicLine, cartridgeGrid());
+    else setAppLayoutMode(AppLayoutMode::Grid, next == HomeView::Cartridges);
+}
+
+HomeView WiiUMenuApp::shownView() const {
+    return m_appLayoutMode == AppLayoutMode::DynamicLine ? HomeView::Row
+        : cartridgeGrid() ? HomeView::Cartridges : HomeView::Grid;
+}
+
+HomeView WiiUMenuApp::nextView() const {
+    return nextHomeView(shownView(), m_config.hiddenViews, !folderCaseShown());
 }
 
 void WiiUMenuApp::syncLayoutFlipState() {
     if (!m_layoutFlip)
         return;
-    using View = LayoutFlipButton::View;
-    m_layoutFlip->setView(m_appLayoutMode == AppLayoutMode::DynamicLine ? View::Row
-                          : cartridgeGrid() ? View::Cartridges : View::Grid,
-                          !folderCaseShown());
+    const HomeView view = shownView(), next = nextView();
+    m_layoutFlip->setView(view, next);
+    if (view == next) m_layoutFlip->setVisible(false); // back in placeLayoutFlipButton
 }
 
 std::string WiiUMenuApp::sortModeLabel() const {
@@ -5726,7 +5735,7 @@ void WiiUMenuApp::configureDynamicLineNavigation(bool animateSidebar) {
         nxui::Widget* chromeUp = nullptr;
         if (m_layoutFlip && m_layoutFlip->isVisible())
             chromeUp = m_layoutFlip.get();
-        else if (!inFolder && m_profileLock)
+        else if (m_profileLock && (!inFolder || m_profileLock->isVisible()))
             chromeUp = m_profileLock.get();
         m_grid->setDynamicLineUpTarget(chromeUp);
         m_grid->setDynamicLineDownTarget(nullptr);
@@ -6019,19 +6028,13 @@ void WiiUMenuApp::beginLayoutArtPrefetch() {
 
     const bool preferPoster = gameArt(focusId) == RowShape::Tall;
     const bool hasPoster = focusId != 0 && SteamGridDbManager::hasPoster(focusId);
-    std::error_code fitEc;
-    const std::string fitCache = (focusId != 0)
-        ? (SteamGridDbManager::posterPath(focusId) + ".fit320x480.rgba-cache")
-        : std::string();
-    const bool hasFitCache = !fitCache.empty()
-        && std::filesystem::is_regular_file(fitCache, fitEc);
+    const bool hasFitCache = hasPoster && SteamGridDbManager::hasFittedPoster(focusId);
     auto morphSoon = [this]() { m_layoutTransition.commitNextFrame = true; };
 
     DebugLog::log("[layout-prefetch] begin focus=%016lX preferPoster=%d hasPoster=%d "
-                  "fitCache=%d path=%s",
+                  "fitCache=%d",
                   static_cast<unsigned long>(focusId), preferPoster ? 1 : 0,
-                  hasPoster ? 1 : 0, hasFitCache ? 1 : 0,
-                  fitCache.empty() ? "(none)" : fitCache.c_str());
+                  hasPoster ? 1 : 0, hasFitCache ? 1 : 0);
 
     // No poster on disk for this title: nothing to wait for — morph now.
     if (preferPoster && focusId != 0 && !hasPoster) {
@@ -11775,6 +11778,10 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
     lap("borrowed folder peeks");
     if (m_retainLayoutFlipFocus)
         restoreLayoutFlipFocusIfNeeded();
+    // The view on show was switched off: to the next one, once HOME is back.
+    if ((m_config.hiddenViews & homeViewBit(homeView())) && m_openFolderId == 0 && !m_lockScreenActive
+        && !leaveSplashActive() && m_navigator.route() == switchu::navigation::Route::Home)
+        toggleAppLayoutMode();
 
     if (m_pendingNeighborArtBurst && m_grid && !m_grid->isLayoutMorphing()) {
         // Last chance: do not let onPageChanged recycle textures still aliased
@@ -13314,9 +13321,11 @@ std::vector<WiiUMenuApp::ActionHint> WiiUMenuApp::buildScreenActionHints() {
         if (deletePageAvailable())
             add(buttonGlyph(nxui::Button::Minus),
                 i18n.tr("page.minus_hint_sort", "Order · hold delete"));
-        else
+        else if (nextView() != shownView())
             add(buttonGlyph(nxui::Button::Minus),
                 i18n.tr("hint.hold_view", "Hold: view"));
+        else if (m_openFolderId == 0) // a tap, with a single view
+            add(buttonGlyph(nxui::Button::Minus), i18n.tr("page_tools.order", "Order"));
         if (m_config.homeOrientationButton)
             add(buttonGlyph(nxui::Button::LStick),
                 i18n.tr("hint.switch_orientation", "Switch orientation"));
@@ -14028,6 +14037,7 @@ std::vector<switchu::widgets::WidgetSize> WiiUMenuApp::gameTileSizesForGrid() co
 
 void WiiUMenuApp::showPageMenu(int selected) {
     auto& i18n = nxui::I18n::instance();
+    const bool moreViews = nextView() != shownView();
     const auto viewName = [this, &i18n]() {
         return m_appLayoutMode != AppLayoutMode::Grid ? i18n.tr("page_tools.view_row", "One row")
             : cartridgeGrid() ? i18n.tr("game.view_cartridges", "Shelf")
@@ -14041,11 +14051,12 @@ void WiiUMenuApp::showPageMenu(int selected) {
         const nxui::Rect content = m_grid->contentRect();
         const nxui::Rect anchor{content.x, content.y + content.height * 0.5f, 1.f, 1.f};
         std::vector<ContextMenu::Item> items;
-        items.push_back({i18n.tr("page_tools.view", "View"),
-            [this]() {
-                m_contextMenu->hide(); // the change of view moves the focus
-                toggleAppLayoutMode();
-            }, true, viewName(), 0xE8F0}); // view_module
+        if (moreViews)
+            items.push_back({i18n.tr("page_tools.view", "View"),
+                [this]() {
+                    m_contextMenu->hide(); // the change of view moves the focus
+                    toggleAppLayoutMode();
+                }, true, viewName(), 0xE8F0}); // view_module
         if (m_appLayoutMode == AppLayoutMode::Grid)
             items.push_back({i18n.tr("folder.size", "Folder grid"),
                 [this, folderId]() { openFolderGridPicker(folderId); },
@@ -14084,12 +14095,13 @@ void WiiUMenuApp::showPageMenu(int selected) {
                               std::function<void()> press, bool newGroup = false, bool enabled = true) {
         items.push_back({std::move(label), std::move(press), enabled, std::move(value), glyph, newGroup});
     };
-    add(0xE8F0, i18n.tr("page_tools.view", "View"), // view_module
-        viewName(),
-        [this]() {
-            m_contextMenu->hide(); // the change of view moves the focus
-            toggleAppLayoutMode();
-        });
+    if (moreViews)
+        add(0xE8F0, i18n.tr("page_tools.view", "View"), // view_module
+            viewName(),
+            [this]() {
+                m_contextMenu->hide(); // the change of view moves the focus
+                toggleAppLayoutMode();
+            });
     add(0xE164, i18n.tr("page_tools.order", "Order"), sortModeLabel(), // sort
         [this, row = static_cast<int>(items.size())]() {
             cycleSortMode();

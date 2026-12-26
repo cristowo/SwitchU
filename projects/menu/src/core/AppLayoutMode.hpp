@@ -211,6 +211,20 @@ constexpr float folderShellAspect(RowShape shell) {
 enum class HomeView : unsigned { Grid, Row, Cartridges };
 inline constexpr unsigned kEveryHomeView = 0b111;
 inline constexpr unsigned homeViewBit(HomeView view) { return 1u << static_cast<unsigned>(view); }
+// The views the player switched off: never all of them.
+constexpr unsigned hiddenHomeViews(unsigned hidden) {
+    hidden &= kEveryHomeView;
+    return hidden == kEveryHomeView ? 0u : hidden;
+}
+// Where changing the view goes from one: itself when there is no other.
+// (A card case has no shelves of its own.)
+constexpr HomeView nextHomeView(HomeView from, unsigned hidden, bool shelves) {
+    for (unsigned step = 1; step < 3; ++step) {
+        const auto view = static_cast<HomeView>((static_cast<unsigned>(from) + step) % 3);
+        if (!(hidden & homeViewBit(view)) && (shelves || view != HomeView::Cartridges)) return view;
+    }
+    return from;
+}
 
 // The cells a game takes on the shelves, by the shell it has.
 struct ShellCells { int columns, rows; };

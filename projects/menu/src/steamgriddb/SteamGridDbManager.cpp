@@ -349,6 +349,7 @@ enum PresenceBit : std::uint16_t {
     // The player's choices, also in metadata.json (read together: one parse).
     kPresWideHero = 256, kPresSquareIcon = 512, kPresSquareOwn = 1024,
     kPresNoBackground = 2048,
+    kPresFitted = 4096, // (made after a "no": until the art changes the switch waits for it, and it is quick)
 };
 struct PresenceBits { std::uint16_t known = 0; std::uint16_t value = 0; };
 std::mutex g_posterPresenceMutex;
@@ -804,9 +805,14 @@ bool SteamGridDbManager::hasPoster(std::uint64_t titleId) {
     return cachedArtPresent(titleId, kPresPoster, &SteamGridDbManager::posterPath);
 }
 
+bool SteamGridDbManager::hasFittedPoster(std::uint64_t titleId) {
+    return cachedArtPresent(titleId, kPresFitted,
+                            [](std::uint64_t id) { return posterPath(id) + ".fit320x480.rgba-cache"; });
+}
+
 void SteamGridDbManager::warmPosterPresence(const std::vector<std::uint64_t>& titleIds) {
     for (const std::uint64_t id : titleIds) {
-        (void)hasPoster(id);
+        if (hasPoster(id)) (void)hasFittedPoster(id);
         (void)hasIcon(id);
         (void)hasGridWide(id);
         (void)hasGridSquare(id);

@@ -549,10 +549,14 @@ void WidgetEditScreen::addContent(Tab& tab) {
         tab.items.push_back(askRow(pinned ? tr("widget.pin_change", "Change playlist")
                                           : tr("widget.pin_one", "Always the same playlist"),
                                    tr("widget.pin_one_desc", "Choose one from Spotify or YouTube"), choose, Ask::FixPlaylist));
-        if (pinned)
+        if (pinned) {
+            tab.items.push_back(askRow(tr("widget.pin_refresh", "Refresh playlist"),
+                                       tr("widget.pin_refresh_desc", "Reads its name and cover again"),
+                                       tr("widget.pin_refresh_button", "Refresh"), Ask::RefreshPlaylist));
             tab.items.push_back(askRow(tr("widget.pin_all", "Go through all of them"),
                                        tr("widget.pin_all_desc", "X on the widget goes to the next one"),
                                        tr("widget.use", "Use"), Ask::AllPlaylists));
+        }
         return;
     }
     switch (m_widget.type) {

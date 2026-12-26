@@ -64,10 +64,11 @@ void DateTimeWidget::onContentRender(nxui::Renderer& ren) {
     nxui::Vec2 dateSz = sf->measure(m_dateStr);
     float contentH = timeSz.y + 2.f + dateSz.y * kDateScale;
     // Time and icon, centred together; "12:00 PM" shrinks to leave it room.
-    const float room = rect().width - 16.f - kIconSize - kIconGap;
+    const float icon = m_iconShown ? kIconGap + kIconSize : 0.f;
+    const float room = rect().width - 16.f - icon;
     const float scale = timeSz.x > room ? room / timeSz.x : 1.f;
     const float timeW = timeSz.x * scale;
-    float tx = cr.x + (cr.width - (timeW + kIconGap + kIconSize)) * 0.5f;
+    float tx = cr.x + (cr.width - (timeW + icon)) * 0.5f;
     float ty = cr.y + (cr.height - contentH) * 0.5f;
     ren.drawText(m_timeStr, {tx, ty + timeSz.y * (1.f - scale) * 0.5f}, m_font,
                  m_textColor.withAlpha(m_opacity), scale);

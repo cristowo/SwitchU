@@ -148,6 +148,7 @@ public:
     static std::vector<std::uint64_t> clearAllArtwork();
     static bool hasIcon(std::uint64_t titleId);
     static bool hasPoster(std::uint64_t titleId);
+    static bool hasFittedPoster(std::uint64_t titleId); // at the row's size, quick to read
     // Fill the hasPoster() answer cache for these titles (call off the UI thread).
     static void warmPosterPresence(const std::vector<std::uint64_t>& titleIds);
     static bool hasGridWide(std::uint64_t titleId);

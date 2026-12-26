@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <sys/stat.h>
+#include <utility>
 
 namespace switchu::switify {
 namespace {
@@ -271,9 +272,15 @@ PinInfo Client::pinInfo() const {
     return m_pin;
 }
 
-void Client::fetchImage(std::string url, std::string path) {
+std::vector<std::string> Client::takeFetched() {
+    std::lock_guard lock(m_mutex);
+    return std::exchange(m_fetched, {});
+}
+
+void Client::fetchImage(std::string url, std::string path, bool onlyMissing) {
     Request request;
     request.isFetch = true;
+    request.onlyMissing = onlyMissing;
     request.query = std::move(url);
     request.path = std::move(path);
     queue(std::move(request));
@@ -362,6 +369,7 @@ void Client::execute(const Request& request) {
     }
 
     if (request.isFetch) {
+        if (request.onlyMissing && fileExists(request.path)) return;
         // Plain HTTPS: Switify does not have to be running.
         try {
             auto bytes = themeshop::http::getBytes(request.query, {}, {}, [this]() {
@@ -373,6 +381,8 @@ void Client::execute(const Request& request) {
                 std::filesystem::create_directories(
                     std::filesystem::path(request.path).parent_path(), error);
                 writeFileAtomically(request.path, bytes);
+                std::lock_guard lock(m_mutex);
+                m_fetched.push_back(request.path);
             } else {
                 DebugLog::log("%s picture refused (%zu bytes)", m_target.tag, bytes.size());
             }

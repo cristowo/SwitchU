@@ -1080,7 +1080,13 @@
     "pin_library_failed": "無法讀取您的音樂庫。請檢查網路連線後重試。",
     "pin_not_ready_desc": "請先從音樂小工具或快速設定啟動 Spotify，再新增播放清單。",
     "pin_not_ready_title": "Spotify 尚未就緒",
-    "pin_old_switify": "需要 SwitchU 附帶的 Switify 版本。請更新後重試。"
+    "pin_old_switify": "需要 SwitchU 附帶的 Switify 版本。請更新後重試。",
+    "pin_refresh": "重新整理播放清單",
+    "pin_refresh_desc": "重新讀取名稱與封面",
+    "pin_refresh_button": "重新整理",
+    "pin_refreshing": "正在重新整理...",
+    "pin_refreshed": "播放清單已重新整理",
+    "pin_refresh_not_ready": "請先從音樂小工具或快速設定啟動 Spotify，然後再試一次。"
   },
   "controller_test": {
     "title": "控制器測試",
@@ -1232,7 +1238,9 @@
       "strip_middle": "置中",
       "strip_row": "側邊圖示",
       "strip_row_desc": "直向時始終位於列下方，因為列內放不下。",
-      "auto_theme": "自動主題"
+      "auto_theme": "自動主題",
+      "views": "使用的檢視",
+      "views_desc": "檢視按鈕和長按 − 只在勾選的檢視間切換。至少保留一個。"
     },
     "badge": {
       "icons": "圖示",

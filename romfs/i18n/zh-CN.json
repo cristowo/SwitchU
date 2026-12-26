@@ -1080,7 +1080,13 @@
     "pin_library_failed": "无法读取您的音乐库。请检查网络连接后重试。",
     "pin_not_ready_desc": "请先从音乐小组件或快速设置启动 Spotify，再添加播放列表。",
     "pin_not_ready_title": "Spotify 尚未就绪",
-    "pin_old_switify": "需要 SwitchU 附带的 Switify 版本。请更新后重试。"
+    "pin_old_switify": "需要 SwitchU 附带的 Switify 版本。请更新后重试。",
+    "pin_refresh": "刷新播放列表",
+    "pin_refresh_desc": "重新读取名称和封面",
+    "pin_refresh_button": "刷新",
+    "pin_refreshing": "正在刷新...",
+    "pin_refreshed": "播放列表已刷新",
+    "pin_refresh_not_ready": "请先从音乐小组件或快速设置启动 Spotify，然后重试。"
   },
   "controller_test": {
     "title": "手柄测试",
@@ -1232,7 +1238,9 @@
       "strip_middle": "居中",
       "strip_row": "侧边图标",
       "strip_row_desc": "竖屏时始终位于栏下方，因为栏内放不下。",
-      "auto_theme": "自动主题"
+      "auto_theme": "自动主题",
+      "views": "使用的视图",
+      "views_desc": "视图按钮和长按 − 只在勾选的视图间切换。至少保留一个。"
     },
     "badge": {
       "icons": "图标",

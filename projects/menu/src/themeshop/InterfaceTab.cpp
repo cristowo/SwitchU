@@ -1,4 +1,5 @@
 #include "ThemeShopTabBuilders.hpp"
+#include "settings/ShellRows.hpp"
 #include "settings/tabs/TabBuilders.hpp"
 #include "widgets/ThemeTone.hpp"
 
@@ -21,6 +22,26 @@ ThemeShopScreen::Tab themeshop::tabs::InterfaceTab::build(ThemeShopScreen& scree
         it.label = std::move(title);
         t.items.push_back(std::move(it));
     };
+    addSection(i18n.tr("page_tools.view", "View"));
+    {
+        SettingItem it = settings::shells::homeViewsRow(
+            i18n.tr("themeshop.options.views_desc",
+                    "Changing the view goes only through the ticked ones. At least one stays."),
+            screen.m_hiddenViews, true, [&screen](unsigned hidden) {
+                screen.m_hiddenViews = hidden;
+                if (screen.m_hiddenViewsCb) screen.m_hiddenViewsCb(hidden);
+            });
+        it.label = i18n.tr("themeshop.options.views", "Views in use");
+        it.onChange = [apply = std::move(it.onChange), last = it.intVal](SettingItem& self) mutable {
+            if (self.intVal == 0) { // the last one ticked stays
+                self.intVal = last;
+                return;
+            }
+            last = self.intVal;
+            apply(self);
+        };
+        t.items.push_back(std::move(it));
+    }
     addSection(i18n.tr("page_tools.view_grid", "Grid"));
     {
         SettingItem it;

@@ -877,7 +877,9 @@
       "theme_music_override_desc": "I temi con musica possono sostituire la tua playlist.",
       "theme_music_play": "Riproduci la musica del tema quando lo applichi",
       "theme_music_play_desc": "Avvia i brani del tema dopo averlo applicato.",
-      "auto_theme": "Tema automatico"
+      "auto_theme": "Tema automatico",
+      "views": "Viste in uso",
+      "views_desc": "Il pulsante della vista e − tenuto premuto passano solo per quelle spuntate. Ne resta sempre almeno una."
     },
     "icons": {
       "tint_color": "Colore",
@@ -1379,7 +1381,13 @@
     "pin_not_ready_title": "Spotify non è pronto",
     "pin_old_switify": "Serve la versione di Switify inclusa in SwitchU. Aggiornala e riprova.",
     "create": "Crea nuovo widget",
-    "title": "Widget"
+    "title": "Widget",
+    "pin_refresh": "Aggiorna playlist",
+    "pin_refresh_desc": "Rilegge il nome e la copertina",
+    "pin_refresh_button": "Aggiorna",
+    "pin_refreshing": "Aggiornamento...",
+    "pin_refreshed": "Playlist aggiornata",
+    "pin_refresh_not_ready": "Avvia prima Spotify, dal widget della musica o dalle Impostazioni rapide, e riprova."
   },
   "switify": {
     "refused": "Spotify non invia l'audio. Nuovo tentativo...",

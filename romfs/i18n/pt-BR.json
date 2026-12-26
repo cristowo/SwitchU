@@ -877,7 +877,9 @@
       "theme_music_override_desc": "Temas com música podem trocar sua playlist.",
       "theme_music_play": "Tocar a música do tema ao aplicar",
       "theme_music_play_desc": "Inicia as faixas do tema depois de aplicar.",
-      "auto_theme": "Tema automático"
+      "auto_theme": "Tema automático",
+      "views": "Visualizações em uso",
+      "views_desc": "O botão de visualização e segurar − passam só pelas marcadas. Sempre fica pelo menos uma."
     },
     "icons": {
       "tint_color": "Cor",
@@ -1379,7 +1381,13 @@
     "pin_not_ready_title": "O Spotify não está pronto",
     "pin_old_switify": "Isso precisa da versão do Switify que vem com o SwitchU. Atualize e tente de novo.",
     "create": "Criar novo widget",
-    "title": "Widget"
+    "title": "Widget",
+    "pin_refresh": "Atualizar playlist",
+    "pin_refresh_desc": "Lê de novo o nome e a capa",
+    "pin_refresh_button": "Atualizar",
+    "pin_refreshing": "Atualizando...",
+    "pin_refreshed": "Playlist atualizada",
+    "pin_refresh_not_ready": "Inicie o Spotify primeiro, pelo widget de música ou pelas Configurações rápidas, e tente de novo."
   },
   "switify": {
     "refused": "O Spotify não envia o som. Tentando de novo...",

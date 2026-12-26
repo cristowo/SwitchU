@@ -155,8 +155,10 @@ public:
     void readPlaylist(const std::string& key);
     void setPinWatch(bool wanted) { m_pinWatch.store(wanted); }
     PinInfo pinInfo() const;
-    // A picture to a file (JPEG, at most 512 KiB). Asked once; see it arrive.
-    void fetchImage(std::string url, std::string path);
+    // A picture to a file (JPEG, at most 512 KiB), or only if it has none; and
+    // those that arrived since the last time.
+    void fetchImage(std::string url, std::string path, bool onlyMissing);
+    std::vector<std::string> takeFetched();
 
 private:
     struct Request {
@@ -169,6 +171,7 @@ private:
         bool isLaunch = false;
         bool isRestart = false;
         bool isFetch = false; // query: URL, path: the file
+        bool onlyMissing = false;
         std::string path;
     };
 
@@ -197,6 +200,7 @@ private:
     std::atomic<bool> m_levelsAvailable;
     std::array<std::uint8_t, kLevelBands> m_levels{};
     std::vector<Request> m_requests;
+    std::vector<std::string> m_fetched;
     NowPlaying m_now;
     BrowsePage m_browse;
     std::shared_ptr<const Cover> m_cover;

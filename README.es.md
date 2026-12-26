@@ -33,7 +33,8 @@ carátula o el del tema. El juego elegido se mueve y brilla, y el **stick derech
 | ![La vista de una fila con los juegos en cajas y cartuchos](screenshots/row.jpg) | ![Los juegos de pie en baldas](screenshots/shelf.jpg) | ![La ventana para elegir la forma y el color de un juego](screenshots/look.jpg) |
 | Con las carátulas laterales giradas. | Todos de pie, con widgets y pines entre medias. | Forma, color y carátula, para uno o para todos. |
 
-¿Prefieres lo clásico? La cuadrícula de siempre sigue ahí, y cada vista guarda su propio orden. Mantén **−** para cambiar.
+¿Prefieres lo clásico? La cuadrícula de siempre sigue ahí, y cada vista guarda su propio orden. Mantén **−** para cambiar, y desmarca las que no
+uses en *Personalizar* → *Menú principal* → *Vistas en uso*.
 
 | Cada juego a su tamaño | La cuadrícula que quieras | Las páginas se mueven enteras |
 | --- | --- | --- |
@@ -166,6 +167,17 @@ HOME y con cortes al despertar la consola. Si actualizas el overlay oficial, rep
 | --- | --- | --- |
 | Spotify | Sí | Botón HOME, o el overlay **Switify** en [Ultrahand](https://github.com/ppkantorski/Ultrahand-Overlay) |
 | YouTube Music | Sí | Botón HOME |
+
+**Desde la app de Spotify del celular o del escritorio.** Con *Allow Spotify remote control* activado (app Switify, *Settings* → *Playback controls*),
+el Spotify del celular o del computador maneja la consola: reproducir y pausar, anterior y siguiente, volumen, y qué playlist o álbum
+suena. Solo cuando la manejas desde ahí, por ahora:
+
+- Elegir una canción puede empezar su playlist por otra.
+- Una canción del buscador puede pararse al terminar, sin nada detrás.
+- *Añadir a la cola* no hace nada.
+- Llevarte la música de vuelta al celular o al computador no pausa la consola.
+
+Mientras tanto, **pon otra playlist** desde la app: esa sí suena. Desde la propia consola nada de esto pasa.
 
 </details>
 

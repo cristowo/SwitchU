@@ -877,7 +877,9 @@
       "theme_music_override_desc": "Thema's met muziek kunnen je afspeellijst vervangen.",
       "theme_music_play": "Themamuziek afspelen bij toepassen",
       "theme_music_play_desc": "Start de nummers van het thema na het toepassen.",
-      "auto_theme": "Automatisch thema"
+      "auto_theme": "Automatisch thema",
+      "views": "Gebruikte weergaven",
+      "views_desc": "De weergaveknop en − ingedrukt houden gaan alleen langs de aangevinkte. Er blijft er altijd minstens één."
     },
     "icons": {
       "tint_color": "Kleur",
@@ -1379,7 +1381,13 @@
     "pin_not_ready_title": "Spotify is niet gereed",
     "pin_old_switify": "Hiervoor is de Switify-versie van SwitchU nodig. Werk die bij en probeer het opnieuw.",
     "create": "Nieuwe widget maken",
-    "title": "Widget"
+    "title": "Widget",
+    "pin_refresh": "Afspeellijst vernieuwen",
+    "pin_refresh_desc": "Leest de naam en hoes opnieuw",
+    "pin_refresh_button": "Vernieuwen",
+    "pin_refreshing": "Vernieuwen...",
+    "pin_refreshed": "Afspeellijst vernieuwd",
+    "pin_refresh_not_ready": "Start eerst Spotify via de muziekwidget of Snelle instellingen en probeer het opnieuw."
   },
   "switify": {
     "refused": "Spotify stuurt geen geluid. Opnieuw proberen...",

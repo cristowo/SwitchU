@@ -1080,7 +1080,13 @@
     "pin_library_failed": "ライブラリを読み込めませんでした。インターネット接続を確認して、もう一度お試しください。",
     "pin_not_ready_desc": "先に音楽ウィジェットかクイック設定からSpotifyを起動し、プレイリストを追加してください。",
     "pin_not_ready_title": "Spotifyの準備ができていません",
-    "pin_old_switify": "SwitchUに付属のSwitifyが必要です。更新してもう一度お試しください。"
+    "pin_old_switify": "SwitchUに付属のSwitifyが必要です。更新してもう一度お試しください。",
+    "pin_refresh": "プレイリストを更新",
+    "pin_refresh_desc": "名前とカバーを読み込み直します",
+    "pin_refresh_button": "更新",
+    "pin_refreshing": "更新中...",
+    "pin_refreshed": "プレイリストを更新しました",
+    "pin_refresh_not_ready": "先に音楽ウィジェットかクイック設定から Spotify を起動して、もう一度お試しください。"
   },
   "controller_test": {
     "title": "コントローラーテスト",
@@ -1232,7 +1238,9 @@
       "strip_middle": "中央",
       "strip_row": "サイドアイコン",
       "strip_row_desc": "縦向きではバーに収まらないため、常にバーの下に表示します。",
-      "auto_theme": "自動テーマ"
+      "auto_theme": "自動テーマ",
+      "views": "使う表示",
+      "views_desc": "表示ボタンと−長押しは、チェックした表示だけを切り替えます。少なくとも1つは残ります。"
     },
     "badge": {
       "icons": "アイコン",

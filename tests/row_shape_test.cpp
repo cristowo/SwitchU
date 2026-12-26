@@ -227,5 +227,15 @@ int main() {
     for (const float x : {-190.f, 190.f})
         for (const float y : {-250.f, 250.f})
             assert(most.project(x, y, 0.f).w > 0.5f);
+    // The views switched off: never all, and changing the view skips them.
+    using enum HomeView;
+    constexpr unsigned grid = homeViewBit(Grid), row = homeViewBit(Row), shelf = homeViewBit(Cartridges);
+    static_assert(hiddenHomeViews(kEveryHomeView) == 0 && hiddenHomeViews(~0u) == 0 && hiddenHomeViews(grid | 8u) == grid);
+    static_assert(nextHomeView(Grid, 0, true) == Row && nextHomeView(Row, 0, true) == Cartridges
+                  && nextHomeView(Cartridges, 0, true) == Grid && nextHomeView(Row, 0, false) == Grid);
+    static_assert(nextHomeView(Row, grid, true) == Cartridges && nextHomeView(Cartridges, grid, true) == Row);
+    static_assert(nextHomeView(Grid, row, true) == Cartridges && nextHomeView(Row, shelf, true) == Grid);
+    static_assert(nextHomeView(Row, grid | shelf, true) == Row && nextHomeView(Row, grid, false) == Row);
+    static_assert(nextHomeView(Grid, grid | shelf, true) == Row); // the one on show, just switched off
     return 0;
 }
