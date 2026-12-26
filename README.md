@@ -142,12 +142,15 @@ In 2.1.0, the settings windows take 6–8 ms to draw, instead of 17–20 ms.
 > **Use emuMMC.** This is a HOME menu for consoles with [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere). Like any homebrew,
 > using it on a sysNAND that connects to Nintendo's services can end in a ban.
 
+**Tested on** system version **22.5.0** with **Atmosphère 1.11.2**. Others should work, but we have not tried them. Your Atmosphère has to
+support your system version.
+
 1. Download **`SwitchU-LilyPad.zip`** from the [latest release](../../releases/latest).
 2. Extract it to the **root of the SD card** and merge the `atmosphere`, `switch` and `config` folders.
 3. Reboot the console.
 
-Already using SwitchU? Extract over it: your settings, folders and covers are kept. **To remove it**, use *SwitchU Manager* or rename
-`atmosphere/contents/0100000000001000` and reboot: the usual HOME is back.
+Already using SwitchU? Extract over it: your settings, folders and covers are kept. To turn it off or remove it, see
+[If something goes wrong](#-if-something-goes-wrong).
 
 <details>
 <summary><b>Add Spotify</b> (optional, needs Spotify Premium)</summary>
@@ -187,6 +190,44 @@ and the news in `.github/release-notes.md`.
 
 Everything SwitchU already had (theme shop, accessibility, controllers, parental controls, Frame Tap) is in the
 [original README](docs/SwitchU-original.md).
+
+## 🩹 If something goes wrong
+
+Start with what can be undone:
+
+1. **The console starts:** open *SwitchU Manager*, choose **Disable SwitchU** and restart. The usual HOME is back, nothing is deleted, and
+   you turn it on again from the same place.
+2. **It does not reach HOME:** turn it off, put the SD card in a computer and, in `atmosphere/contents/0100000000001000`, rename
+   `exefs.nsp` to `exefs.nsp.disabled`. It does the same as the Manager.
+3. **To see if it is your settings:** with SwitchU on, rename `config/SwitchU` to `config/SwitchU-old` and restart. If the problem is gone,
+   it came from there and there is no need to uninstall.
+
+<details>
+<summary><b>Remove it completely</b></summary>
+
+Delete from the SD card:
+
+| What | What it is |
+| --- | --- |
+| `atmosphere/contents/0100000000001000/exefs.nsp` (or `exefs.nsp.disabled`) | What replaces HOME. Only the file: NXThemes keeps its themes in the same folder. |
+| `atmosphere/contents/420000000059544D` | The YouTube Music service. |
+| `switch/SwitchU` and `switch/SwitchU-Manager` | The menu and its Manager. Save your music and your icon packs first if you put any there. |
+| `config/SwitchU` | Your settings, order, folders, covers and themes. Keep it if you may come back. |
+
+</details>
+
+<details>
+<summary><b>Report a bug</b></summary>
+
+Say your system version, your Atmosphère version and what you were doing, and attach:
+
+- `menu.log` and `daemon.log`, from `config/SwitchU`. If you have restarted since, also the `menu-…` and `daemon-…` logs of that moment.
+- The latest report in `atmosphere/crash_reports` or `atmosphere/fatal_errors`, if there is one.
+
+**Never share** `config/SwitchU/settings.json` or `config/Switify/credentials.json`: they can hold your SteamGridDB key and your Spotify
+session.
+
+</details>
 
 ## Credits
 
